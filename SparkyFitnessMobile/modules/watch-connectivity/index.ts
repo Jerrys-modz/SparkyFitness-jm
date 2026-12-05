@@ -1255,9 +1255,58 @@ export interface GarminGoalsTopic {
   nutrients?: GarminGoalNutrient[];
 }
 
+/**
+ * One set of the Garmin Workout topic. Weights are always kg (the watch
+ * converts for `unit`). A key is left out when the plan has no value for it:
+ * Connect IQ messages never carry null.
+ */
+export interface GarminWorkoutSet {
+  /** The phone's own set id, stringified; a watch echoes it back when it logs the set. */
+  id: string;
+  reps?: number;
+  weightKg?: number;
+  /** Planned hold length of a timed set, seconds. */
+  seconds?: number;
+  /** Rest to run after this set, seconds. */
+  restSec: number;
+  /** `warmup`, `drop` ... for a set that is not a normal working set; `carry` for a weighted carry the watch shows but cannot log yet. */
+  kind?: string;
+}
+
+export interface GarminWorkoutExercise {
+  /** The exercise entry id. */
+  id: string;
+  /** Cut to `GARMIN_WORKOUT_NAME_MAX` characters. */
+  name: string;
+  sets: GarminWorkoutSet[];
+}
+
+/**
+ * The Garmin Workout topic: the strength session live on the phone. With no
+ * session it is just `{ active: false }`, which clears the watch's copy.
+ */
+export interface GarminWorkoutTopic {
+  active: boolean;
+  sessionId?: string;
+  name?: string;
+  /** Weight display unit; the figures stay kg. */
+  unit?: 'kg' | 'lb';
+  /** Epoch ms the live session began on the phone. */
+  startedAt?: number;
+  exercises?: GarminWorkoutExercise[];
+  /**
+   * Set ids in the phone's cursor order. Left out when it is just the
+   * exercises' sets one after another.
+   */
+  order?: string[];
+  /** True when sets were left out to keep the message under the size cap. */
+  truncated?: boolean;
+}
+
 /** Every topic a Garmin snapshot carries, by topic name. */
 export interface GarminSnapshotTopics {
   goals: GarminGoalsTopic;
+  workout?: GarminWorkoutTopic;
 }
 
 /**

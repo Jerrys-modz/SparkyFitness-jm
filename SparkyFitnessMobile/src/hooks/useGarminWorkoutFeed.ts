@@ -1,0 +1,90 @@
+import { useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useActiveWorkoutStore } from '../stores/activeWorkoutStore';
+import { getGarminSync } from '../services/garminSync';
+import {
+  lastGarminPush,
+  setGarminWorkoutTopic,
+} from '../services/garminWorkoutFeed';
+import { addLog } from '../services/LogService';
+import { buildGarminSnapshot } from '../utils/garminSnapshot';
+import {
+  buildGarminWorkoutTopic,
+  GARMIN_NO_WORKOUT,
+} from '../utils/garminWorkoutTopic';
+import { isTempSetId } from '../utils/workoutSession';
+import { buildWatchWorkoutStartPayload } from './useStartLiveWorkout';
+import { usePreferences } from './usePreferences';
+
+type ActiveWorkoutState = ReturnType<typeof useActiveWorkoutStore.getState>;
+
+/**
+ * Keeps the Garmin watches' Workout topic in step with the live strength
+ * session: built from the same plan the Apple Watch and Wear OS are armed
+ * with, so every watch shows the phone's own targets and rest. Each change is
+ * published with the last context push, which carries the Goals topic and the
+ * owner; the sync sends a watch only the topics it does not hold.
+ *
+ * Waits while a set still has a temporary id: the watch echoes the set id
+ * back when it logs the set, and a temporary one means nothing to the phone.
+ */
+export function useGarminWorkoutFeed(enabled: boolean): void {
+  const { t } = useTranslation();
+  const { preferences } = usePreferences();
+  const unit: 'kg' | 'lb' =
+    preferences?.default_weight_unit === 'lbs' ||
+    preferences?.default_weight_unit === 'st_lbs'
+      ? 'lb'
+      : 'kg';
+
+  useEffect(() => {
+    if (!enabled) return;
+
+    const topicFor = (state: ActiveWorkoutState) => {
+      const { session } = state;
+      if (session == null || session.type !== 'preset') {
+        return GARMIN_NO_WORKOUT;
+      }
+      if (
+        session.exercises.some((exercise) =>
+          exercise.sets.some((set) => isTempSetId(set.id))
+        )
+      ) {
+        return null;
+      }
+      return buildGarminWorkoutTopic(
+        buildWatchWorkoutStartPayload(
+          session,
+          t,
+          state.watchArmedAt ?? Date.now()
+        ),
+        { unit }
+      );
+    };
+
+    const sync = (state: ActiveWorkoutState): void => {
+      const topic = topicFor(state);
+      if (topic === null || !setGarminWorkoutTopic(topic)) return;
+      const garmin = getGarminSync();
+      const push = lastGarminPush();
+      if (!garmin || !push) return;
+      garmin
+        .publish(buildGarminSnapshot(push.context, topic), push.epoch)
+        .catch((error: unknown) =>
+          addLog(`Garmin workout publish failed: ${String(error)}`, 'WARNING')
+        );
+    };
+
+    sync(useActiveWorkoutStore.getState());
+    return useActiveWorkoutStore.subscribe((state, prev) => {
+      if (
+        state.session === prev.session &&
+        state.steps === prev.steps &&
+        state.watchArmedAt === prev.watchArmedAt
+      ) {
+        return;
+      }
+      sync(state);
+    });
+  }, [enabled, t, unit]);
+}

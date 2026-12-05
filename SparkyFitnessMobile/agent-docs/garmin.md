@@ -2,7 +2,7 @@
 
 Longer notes for the "Garmin" section of [`SparkyFitnessMobile/AGENTS.md`](../AGENTS.md).
 
-The Garmin port of the Apple Watch app is built one feature at a time (the Apple Watch inventory lists every feature). Shipped so far: the bridge and the **Goals** page with its glance. Android has a tested transport; iOS has an untested one (see [iOS](#ios)).
+The Garmin port of the Apple Watch app is built one feature at a time (the Apple Watch inventory lists every feature). Shipped so far: the bridge and the **Goals** page with its glance; the phone also sends the live strength session as the `workout` topic (the watch page and logging back are next). Android has a tested transport; iOS has an untested one (see [iOS](#ios)).
 
 Until the watch app is on the Connect IQ Store, the whole feature is on only in development builds: `isGarminWatchEnabled()` (`src/constants/garmin.ts`) is `Platform.OS === 'android' && (__DEV__ || GARMIN_WATCH_APP_RELEASED) && isGarminAvailable()`, and it gates the Settings row, the sync and every start from JS. A release build therefore starts the Connect IQ SDK only if a flag left by a development build of the same package makes the process start it (see Phone side), and its UI clears that flag the first time it runs; that keeps the SDK's exported broadcast receiver off ordinary installs. Flip `GARMIN_WATCH_APP_RELEASED` when the store listing exists.
 
@@ -62,6 +62,23 @@ Built by `buildGarminSnapshot` from the same context the Apple Watch gets (`Watc
 | `nutrients`                       | array              | `goalNutrients` in order, each `{key, label, unit, consumed, progress}` plus `goal` only when the nutrient has a goal (a goal that rounds to 0 or less counts as none). `consumed` and `goal` are rounded to whole numbers. Empty array when the phone sends none. |
 
 The watch shows the figures only when `goals.day` equals the watch's own local date; otherwise (absent, or yesterday) it shows the not-synced state. It also reads a malformed or partial topic (a `day` without all three calorie figures) as not synced, treats any `energyUnit` other than `kJ` as kcal, re-clamps progress to 0…1, and skips a nutrient row without a key, label or amount, as the Apple Watch mapper does.
+
+### Topic `workout`
+
+The strength session live on the phone, built by `buildGarminWorkoutTopic` (`utils/garminWorkoutTopic.ts`) from the same plan the Apple Watch and Wear OS are armed with (`buildWatchWorkoutStartPayload`), so every watch shows the phone's own targets and rest. `useGarminWorkoutFeed` (mounted in `WatchWorkoutGate`) rebuilds it whenever the session, its steps or its arm change and republishes the last context push with it (`services/garminWorkoutFeed.ts` holds the topic and that push); it waits while any set still has a temporary id, since the watch echoes the set id back.
+
+| Key         | Type             | Meaning                                                                                                                                     |
+| ----------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `active`    | boolean          | Always present. `false` alone (`{active: false}`) clears the watch's copy: no session is live.                                              |
+| `sessionId` | string           | The live session id. A set logged on the watch names it.                                                                                    |
+| `name`      | string           | The workout's name, cut to 24 characters.                                                                                                   |
+| `unit`      | `"kg"` or `"lb"` | Display unit for weights. The figures stay kg.                                                                                              |
+| `startedAt` | epoch ms         | When the live session began on the phone. Absent until it has.                                                                              |
+| `exercises` | array            | `{id, name, sets}` in library order; `id` is the exercise entry id and `name` is cut to 24 characters.                                      |
+| `order`     | array of strings | Set ids in the phone's cursor order. Absent when that is just the exercises' sets one after another (it differs for interleaved supersets). |
+| `truncated` | boolean          | Present (true) when sets were left out to stay under the message cap (60 sets).                                                             |
+
+A set is `{id, restSec, reps?, weightKg?, seconds?, kind?}`: `id` is the phone's set id as a string, `restSec` the rest to run after it, `seconds` a timed hold's planned length, and `kind` `warmup`, `drop` and so on for a set that is not a normal working set, or `carry` for a weighted carry (shown, not yet loggable on the watch). A value the plan lacks is left out. Nothing here is on the watch yet: the topic is built and sent, and the watch ignores a topic it does not know. Next: the Workout page on the watch and the watch → phone `setCompleted` / `workoutStop` messages, which the native links will hand to the same handlers as the Apple Watch's.
 
 ## Watch app
 
