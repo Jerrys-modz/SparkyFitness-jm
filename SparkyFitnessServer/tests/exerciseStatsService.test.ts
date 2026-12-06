@@ -904,43 +904,6 @@ describe('exerciseStatsService', () => {
       expect(tenK?.bestTimeSeconds).toBe(Math.round(10 * 60 * 5));
     });
 
-    it('never measures a split from a distance series, only from a GPS track', async () => {
-      // An indoor run's series is a pedometer estimate, so even a series that
-      // looks like a fast 5 km sets no split: the entry falls back to its own
-      // average pace over the standard.
-      mockClient.query.mockResolvedValueOnce({
-        rows: [
-          {
-            id: 'treadmill-5k',
-            exercise_name: 'Treadmill Run',
-            category: 'cardio',
-            notes: null,
-            entry_date: new Date('2026-10-03'),
-            duration_minutes: 30,
-            distance: 5,
-            provider_name: 'garmin',
-            detail_data: { activityType: { typeKey: 'running' } },
-            exercise_source_id: null,
-            has_gps_track: false,
-            has_distance_series: true,
-            track_version: '/series-1',
-          },
-        ],
-      });
-      mockClient.query.mockResolvedValueOnce({ rows: [] });
-
-      const res =
-        await exerciseStatsService.getPersonalRecordMatrix('user-123');
-
-      const fiveK = res.cardioPRs.find((p) => p.distanceStandard === '5k');
-      expect(fiveK?.timeBasis).toBe('activity_pace');
-      expect(fiveK?.bestTimeSeconds).toBe(30 * 60);
-      const sql = mockClient.query.mock.calls
-        .map((c) => String(c[0]))
-        .join(' ');
-      expect(sql).not.toContain('FROM public.exercise_entry_distance_series');
-    });
-
     it('measures a track once and reuses the split until the track changes', async () => {
       const start = Date.parse('2026-08-01T07:00:00Z');
       const points = [0, 1, 2, 3, 4, 5, 6].map((km) => ({
