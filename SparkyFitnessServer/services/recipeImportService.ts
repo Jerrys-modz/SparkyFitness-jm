@@ -59,6 +59,7 @@ import {
   nutrientNumber,
 } from './recipeImportMath.js';
 import { mealFingerprint } from './recipeImportMealSnapshot.js';
+import { mealieRecipeDetails } from '../integrations/mealie/mealieRecipeDetails.js';
 import type { FoodVariantInput, MealFoodInput } from '../types/nutrition.js';
 
 function requireOwner(userId: string, actorId: string): void {
