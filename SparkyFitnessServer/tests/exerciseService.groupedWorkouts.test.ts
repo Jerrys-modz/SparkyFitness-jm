@@ -2269,9 +2269,33 @@ describe('_reconcileExerciseEntrySetsWithClient', () => {
     expect(update).toBeDefined();
     expect(update!.sql).toMatch(/rir = \$12/);
     expect(update!.params[11]).toBe(2);
-    // id and entry id follow the new column.
-    expect(update!.params[12]).toBe(1);
-    expect(update!.params[13]).toBe('entry-a');
+    // id and entry id follow the new columns.
+    expect(update!.params[13]).toBe(1);
+    expect(update!.params[14]).toBe('entry-a');
+  });
+
+  it('writes side on in-place updates and inserts, defaulting to both sides', async () => {
+    const client = makeClient([1, 2]);
+    await reconcile(client, 'entry-a', [
+      { id: 1, set_number: 1, reps: 10, side: 'left' },
+      { id: 2, set_number: 2, reps: 10 },
+      { set_number: 3, reps: 10, side: 'right' },
+    ]);
+
+    const updates = client.calls.filter(({ sql }) =>
+      /UPDATE exercise_entry_sets/.test(sql)
+    );
+    expect(updates).toHaveLength(2);
+    expect(updates[0].sql).toMatch(/side = \$13/);
+    expect(updates[0].params[12]).toBe('left');
+    expect(updates[1].params[12]).toBeNull();
+
+    const insert = client.calls.find(({ sql }) =>
+      /INSERT INTO exercise_entry_sets/.test(sql)
+    );
+    expect(insert).toBeDefined();
+    expect(insert!.sql).toMatch(/rir, side, completed_at/);
+    expect(insert!.sql).toContain("'right'");
   });
 
   it('removes existing sets that are not referenced', async () => {
@@ -2574,12 +2598,12 @@ describe('_createExerciseEntryWithClient id threading', () => {
       /INSERT INTO exercise_entries/.test(sql)
     );
     expect(insert).toBeDefined();
-    expect(insert!.sql).toContain('$77');
+    expect(insert!.sql).toContain('$78');
     expect(insert!.sql).toContain('modality');
     expect(insert!.sql).toContain(', id)');
-    // $77 is the last param — the client uuid (after shoe_id).
-    expect(insert!.params).toHaveLength(77);
-    expect(insert!.params[76]).toBe('client-uuid-1');
+    // $78 is the last param — the client uuid (after shoe_id).
+    expect(insert!.params).toHaveLength(78);
+    expect(insert!.params[77]).toBe('client-uuid-1');
   });
 
   it('omits the id column when no id is provided (defaults to gen_random_uuid)', async () => {
@@ -2596,9 +2620,9 @@ describe('_createExerciseEntryWithClient id threading', () => {
       /INSERT INTO exercise_entries/.test(sql)
     );
     expect(insert).toBeDefined();
-    expect(insert!.sql).not.toContain('$77');
+    expect(insert!.sql).not.toContain('$78');
     expect(insert!.sql).not.toMatch(/shoe_id, id\)/);
-    expect(insert!.params).toHaveLength(76);
+    expect(insert!.params).toHaveLength(77);
   });
 });
 
@@ -2665,7 +2689,7 @@ describe('_createExerciseEntryWithClient default shoe', () => {
     );
 
     expect(insertOf(client).sql).toContain('health_activity_type, shoe_id)');
-    expect(insertOf(client).params[75]).toBe('shoe-1');
+    expect(insertOf(client).params[76]).toBe('shoe-1');
     const shoeQuery = shoeQueryOf(client)!;
     // Only a pair the run could have been worn in: on or after its start.
     expect(shoeQuery.sql).toMatch(
@@ -2703,7 +2727,7 @@ describe('_createExerciseEntryWithClient default shoe', () => {
       'preset-entry-1'
     );
 
-    expect(insertOf(client).params[75]).toBe('shoe-1');
+    expect(insertOf(client).params[76]).toBe('shoe-1');
   });
 
   it('gives no shoe to an entry that is not a run', async () => {
@@ -2718,7 +2742,7 @@ describe('_createExerciseEntryWithClient default shoe', () => {
     );
 
     expect(shoeQueryOf(client)).toBeUndefined();
-    expect(insertOf(client).params[75]).toBeNull();
+    expect(insertOf(client).params[76]).toBeNull();
   });
 
   it('keeps the shoe the caller chose, including none', async () => {
@@ -2732,7 +2756,7 @@ describe('_createExerciseEntryWithClient default shoe', () => {
       'preset-entry-1'
     );
     expect(shoeQueryOf(chosen)).toBeUndefined();
-    expect(insertOf(chosen).params[75]).toBe('shoe-2');
+    expect(insertOf(chosen).params[76]).toBe('shoe-2');
 
     const none = makeClient('Running', 'shoe-1');
     await create(
@@ -2744,7 +2768,7 @@ describe('_createExerciseEntryWithClient default shoe', () => {
       'preset-entry-1'
     );
     expect(shoeQueryOf(none)).toBeUndefined();
-    expect(insertOf(none).params[75]).toBeNull();
+    expect(insertOf(none).params[76]).toBeNull();
   });
 
   it('leaves a run without a shoe when there is no eligible default pair', async () => {
@@ -2759,6 +2783,6 @@ describe('_createExerciseEntryWithClient default shoe', () => {
     );
 
     expect(shoeQueryOf(client)).toBeDefined();
-    expect(insertOf(client).params[75]).toBeNull();
+    expect(insertOf(client).params[76]).toBeNull();
   });
 });
