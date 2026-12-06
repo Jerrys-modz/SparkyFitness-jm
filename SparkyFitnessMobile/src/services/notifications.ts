@@ -4,6 +4,8 @@ import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
 import Toast from 'react-native-toast-message';
 import { addLog } from './LogService';
+import { MEAL_REMINDER_KIND } from '../utils/mealReminders';
+import { MACRO_ALERT_KIND, type MacroAlert } from '../utils/macroAlerts';
 import {
   BRUSHING_TIMER_KIND,
   COOKING_TIMER_KIND,

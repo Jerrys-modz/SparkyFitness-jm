@@ -88,6 +88,7 @@ export function useAppStartup({ shouldYieldObserverSync }: AppStartupArgs) {
     const stopChallengeResponses = initChallengeNotificationResponses();
     const stopCoachResponses = initCoachNotificationResponses();
     const stopFuelingResponses = initFuelingNotificationResponses();
+    const stopMealReminderResponses = initMealReminderNotificationResponses();
 
     // Keeps the iOS Live Activity or Android ongoing notification in sync
     // with the active-workout store.

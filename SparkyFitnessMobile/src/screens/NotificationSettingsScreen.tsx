@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View, ScrollView, Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -37,6 +37,16 @@ import {
   MAX_CHECKIN_REMINDERS,
   MAX_ORAL_CARE_REMINDERS,
 } from '../utils/checkinReminderTimes';
+import { MAX_MEAL_REMINDERS } from '../utils/mealReminders';
+import { useMealTypes } from '../hooks/useMealTypes';
+import {
+  DEFAULT_MACRO_ALERT_PERCENT,
+  DEFAULT_MACRO_ALERT_TIME,
+  MACRO_ALERT_KEYS,
+  MACRO_ALERT_PERCENTS,
+  type MacroAlertKey,
+  type MacroAlertPercent,
+} from '../utils/macroAlerts';
 import { formatTimeLabel } from '../utils/entryTimeDisplay';
 import { useReminderTimeRows } from '../components/ReminderTimeRows';
 import { isValidReminderWindow } from '../utils/hydrationReminder';
@@ -248,6 +258,184 @@ const NotificationSettingsScreen: React.FC<NotificationSettingsScreenProps> = ({
     },
     [setImmunizationRemindersEnabled]
   );
+
+  const macroLabels = useMemo<Record<MacroAlertKey, string>>(
+    () => ({
+      protein: t('nutrients.protein', { defaultValue: 'Protein' }),
+      carbs: t('nutrients.carbs', { defaultValue: 'Carbs' }),
+      fat: t('nutrients.fat', { defaultValue: 'Fat' }),
+      fiber: t('nutrients.fiber', { defaultValue: 'Fiber' }),
+      calories: t('nutrients.calories', { defaultValue: 'Calories' }),
+    }),
+    [t]
+  );
+  const macroPercentSegments = useMemo(
+    () =>
+      MACRO_ALERT_PERCENTS.map((percent) => ({
+        key: String(percent),
+        label: `${percent}%`,
+      })),
+    []
+  );
+
+  const handleMacroAlertsToggle = useCallback(
+    async (value: boolean) => {
+      if (!value) {
+        setMacroAlertsEnabled(false);
+        return;
+      }
+      const status = await requestNotificationPermission();
+      bannerRef.current?.refresh();
+      if (status === 'granted') {
+        setMacroAlertsEnabled(true);
+        if (macroAlertRules.length === 0) {
+          setMacroAlertRules([
+            {
+              macro: 'protein',
+              percent: DEFAULT_MACRO_ALERT_PERCENT,
+              time: DEFAULT_MACRO_ALERT_TIME,
+            },
+          ]);
+        }
+      }
+    },
+    [macroAlertRules.length, setMacroAlertRules, setMacroAlertsEnabled]
+  );
+
+  useEffect(() => {
+    if (editingMacro) macroTimeSheetRef.current?.present();
+  }, [editingMacro]);
+
+  const openMacroTimeSheet = useCallback((macro: MacroAlertKey) => {
+    setEditingMacro((prev) => ({ macro, nonce: (prev?.nonce ?? 0) + 1 }));
+  }, []);
+
+  const handleMacroTimeSelect = useCallback(
+    (time: string) => {
+      if (!editingMacro) return;
+      setMacroAlertRules(
+        macroAlertRules.map((r) =>
+          r.macro === editingMacro.macro ? { ...r, time } : r
+        )
+      );
+    },
+    [editingMacro, macroAlertRules, setMacroAlertRules]
+  );
+
+  const handleMacroPercentSelect = useCallback(
+    (macro: MacroAlertKey, percent: MacroAlertPercent) => {
+      setMacroAlertRules(
+        macroAlertRules.map((r) => (r.macro === macro ? { ...r, percent } : r))
+      );
+    },
+    [macroAlertRules, setMacroAlertRules]
+  );
+
+  const handleChangeMacroAlertMacro = useCallback(
+    (from: MacroAlertKey, to: MacroAlertKey) => {
+      if (from === to) return;
+      setMacroAlertRules(
+        macroAlertRules.map((r) => (r.macro === from ? { ...r, macro: to } : r))
+      );
+    },
+    [macroAlertRules, setMacroAlertRules]
+  );
+
+  const handleRemoveMacroAlert = useCallback(
+    (macro: MacroAlertKey) => {
+      setMacroAlertRules(macroAlertRules.filter((r) => r.macro !== macro));
+    },
+    [macroAlertRules, setMacroAlertRules]
+  );
+
+  const nextUnruledMacro = MACRO_ALERT_KEYS.find(
+    (macro) => !macroAlertRules.some((r) => r.macro === macro)
+  );
+
+  const handleAddMacroAlert = useCallback(() => {
+    if (!nextUnruledMacro) return;
+    setMacroAlertRules([
+      ...macroAlertRules,
+      {
+        macro: nextUnruledMacro,
+        percent: DEFAULT_MACRO_ALERT_PERCENT,
+        time: DEFAULT_MACRO_ALERT_TIME,
+      },
+    ]);
+  }, [nextUnruledMacro, macroAlertRules, setMacroAlertRules]);
+
+  const handleMealRemindersToggle = useCallback(
+    async (value: boolean) => {
+      if (!value) {
+        setMealRemindersEnabled(false);
+        return;
+      }
+      const status = await requestNotificationPermission();
+      bannerRef.current?.refresh();
+      // Same rule as the other reminders: never show "on" while the OS would
+      // silently drop every reminder.
+      if (status === 'granted') setMealRemindersEnabled(true);
+    },
+    [setMealRemindersEnabled]
+  );
+
+  useEffect(() => {
+    if (editingMealTypeId) mealTimeSheetRef.current?.present();
+  }, [editingMealTypeId]);
+
+  const openMealTimeSheet = useCallback((mealTypeId: string) => {
+    setEditingMealTypeId((prev) => ({
+      mealTypeId,
+      nonce: (prev?.nonce ?? 0) + 1,
+    }));
+  }, []);
+
+  const handleMealTimeSelect = useCallback(
+    (time: string) => {
+      if (!editingMealTypeId) return;
+      setMealReminders(
+        mealReminders.map((r) =>
+          r.mealTypeId === editingMealTypeId.mealTypeId ? { ...r, time } : r
+        )
+      );
+    },
+    [editingMealTypeId, mealReminders, setMealReminders]
+  );
+
+  const handleChangeMealReminderMeal = useCallback(
+    (fromId: string, toId: string) => {
+      if (fromId === toId) return;
+      setMealReminders(
+        mealReminders.map((r) =>
+          r.mealTypeId === fromId ? { ...r, mealTypeId: toId } : r
+        )
+      );
+    },
+    [mealReminders, setMealReminders]
+  );
+
+  const handleRemoveMealReminder = useCallback(
+    (mealTypeId: string) => {
+      setMealReminders(
+        mealReminders.filter((r) => r.mealTypeId !== mealTypeId)
+      );
+    },
+    [mealReminders, setMealReminders]
+  );
+
+  const nextUnremindedMeal = mealTypes.find(
+    (m) => !mealReminders.some((r) => r.mealTypeId === m.id)
+  );
+
+  const handleAddMealReminder = useCallback(() => {
+    if (!nextUnremindedMeal) return;
+    setMealReminders([
+      ...mealReminders,
+      { mealTypeId: nextUnremindedMeal.id, time: '12:00' },
+    ]);
+    openMealTimeSheet(nextUnremindedMeal.id);
+  }, [nextUnremindedMeal, mealReminders, setMealReminders, openMealTimeSheet]);
+
 
   const oralCareRemindersEnabled = useAppPreferencesStore(
     (s) => s.oralCareRemindersEnabled
@@ -1047,6 +1235,25 @@ const NotificationSettingsScreen: React.FC<NotificationSettingsScreenProps> = ({
 
       {checkinReminderRows.sheet}
       {oralCareReminderRows.sheet}
+      <TimeSheet
+        ref={macroTimeSheetRef}
+        value={
+          macroAlertRules.find((r) => r.macro === editingMacro?.macro)?.time ??
+          ''
+        }
+        onSelectTime={handleMacroTimeSelect}
+        commitOn="done"
+      />
+      <TimeSheet
+        ref={mealTimeSheetRef}
+        value={
+          mealReminders.find(
+            (r) => r.mealTypeId === editingMealTypeId?.mealTypeId
+          )?.time ?? ''
+        }
+        onSelectTime={handleMealTimeSelect}
+        commitOn="done"
+      />
       <TimeSheet
         ref={startTimeSheetRef}
         value={waterReminderWindowStart}
