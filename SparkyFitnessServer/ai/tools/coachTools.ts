@@ -40,6 +40,12 @@ function thirtyDayWindowStart(end: string): string {
   return addDays(end, -29);
 }
 
+function roundedOrNull(value: string | number | null | undefined) {
+  return value === null || value === undefined
+    ? null
+    : Number(Number(value).toFixed(1));
+}
+
 async function getHealthSummary(
   userId: string,
   startDate: string,
@@ -83,6 +89,11 @@ async function getHealthSummary(
     startDate,
     end
   );
+  const heart = await coachRepository.getHeartVitalsInRange(
+    userId,
+    startDate,
+    end
+  );
   // Resolved rather than summed: a device "Active Calories" row already contains the
   // logged workouts beside it, so SUM(calories_burned) overstates the period.
   const resolvedBurned = await getResolvedExerciseCaloriesTotal(
@@ -110,6 +121,9 @@ async function getHealthSummary(
       latest_weight: weight
         ? { weight: Number(weight.weight), date: dayString(weight.entry_date) }
         : null,
+      avg_resting_heart_rate: roundedOrNull(heart.avg_resting_heart_rate),
+      avg_hrv_ms: roundedOrNull(heart.avg_hrv),
+      avg_workout_heart_rate: roundedOrNull(heart.avg_workout_heart_rate),
     },
     hydration: {
       total_water_ml: Number(water.total_water),
