@@ -82,7 +82,11 @@ import {
 } from '../hooks/useLiveExerciseCoaching';
 import type { ExerciseProgressionPatch } from '../hooks/draftExercisesSlice';
 import { useHeartRateZoneColor } from '../hooks/useHeartRateZoneColor';
-import { useLiveHeartRate } from '../stores/liveHeartRateStore';
+import {
+  useLiveHeartRate,
+  useLiveHeartRateStore,
+} from '../stores/liveHeartRateStore';
+import { heartRateSourceLabel as heartRateSourceLabelFor } from '../utils/heartRateSourceLabel';
 import { useActiveWorkoutStore } from '../stores/activeWorkoutStore';
 import AdaptiveSuggestionBanner from './AdaptiveSuggestionBanner';
 import ProgressionHintBanner from './ProgressionHintBanner';
@@ -1553,6 +1557,7 @@ function ActiveWorkoutExerciseCard({
             {heartRateText != null && (
               <ExerciseHeartRateChip
                 text={heartRateText}
+                sourceLabel={heartRateSourceLabel}
                 color={
                   !readOnly ? (liveZoneColor ?? heartRateColor) : heartRateColor
                 }
