@@ -68,7 +68,7 @@ async function getDashboardStats(
       ),
       userRepository.getUserProfile(userId),
       preferenceRepository.getUserPreferences(userId),
-      calorieRuleHistoryRepository.getCalorieRuleHistory(userId, date, date),
+      loadCalorieRuleTimeline(userId, date, date),
       nutrientGoalPreferenceService.getEffectiveGoalTypes(userId, {
         markDefaults: true,
       }),

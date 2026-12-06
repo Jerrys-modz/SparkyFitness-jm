@@ -469,7 +469,7 @@ async function calculateAdaptiveTdeeRange(
     // Each day uses the settings in force on it, not today's (#1795).
     const preferencesOn = (dateStr: string) =>
       userPreferences &&
-      preferencesOnDay(userPreferences, calorieRuleHistory, dateStr);
+      preferencesOnTimelineDay(userPreferences, calorieRuleTimeline, dateStr);
     const activityCaloriesByDate = requestedDays.some((dateStr) => {
       const dayPreferences = preferencesOn(dateStr);
       return isAdaptiveActivitySeparated(
