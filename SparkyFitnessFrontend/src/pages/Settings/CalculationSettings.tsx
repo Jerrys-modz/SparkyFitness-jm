@@ -276,6 +276,22 @@ const CalculationSettings = () => {
       offsets: [...savedCalorieCyclingOffsets],
     });
   });
+  const [weeklyBudget, setWeeklyBudget] = useState({
+    enabled: contextWeeklyCalorieBudgetEnabled,
+    maxShiftPercent: contextWeeklyCalorieBudgetMaxShiftPercent,
+  });
+  useOnChange(
+    [
+      contextWeeklyCalorieBudgetEnabled,
+      contextWeeklyCalorieBudgetMaxShiftPercent,
+    ],
+    () => {
+      setWeeklyBudget({
+        enabled: contextWeeklyCalorieBudgetEnabled,
+        maxShiftPercent: contextWeeklyCalorieBudgetMaxShiftPercent,
+      });
+    }
+  );
   // The weekday the cycling chart and the Live Preview show; today until a
   // day is picked on the chart.
   const [pickedCyclingDay, setPickedCyclingDay] = useState<number | null>(null);

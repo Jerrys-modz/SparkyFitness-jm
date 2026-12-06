@@ -975,6 +975,14 @@ export const PreferencesProvider: React.FC<{ children: React.ReactNode }> = ({
                 ...CALORIE_CYCLING_DEFAULT_OFFSETS,
               ]
             );
+            setWeeklyCalorieBudgetEnabledState(
+              data.weekly_calorie_budget_enabled ?? false
+            );
+            setWeeklyCalorieBudgetMaxShiftPercentState(
+              normalizeWeeklyBudgetShiftPercent(
+                data.weekly_calorie_budget_max_shift_percent
+              )
+            );
             setAdaptiveActivitySeparateState(
               data.adaptive_activity_separate ?? false
             );
@@ -1257,6 +1265,11 @@ export const PreferencesProvider: React.FC<{ children: React.ReactNode }> = ({
         calorie_cycling_mode: edits.calorieCyclingMode ?? calorieCyclingMode,
         calorie_cycling_offsets:
           edits.calorieCyclingOffsets ?? calorieCyclingOffsets,
+        weekly_calorie_budget_enabled:
+          edits.weeklyCalorieBudgetEnabled ?? weeklyCalorieBudgetEnabled,
+        weekly_calorie_budget_max_shift_percent:
+          edits.weeklyCalorieBudgetMaxShiftPercent ??
+          weeklyCalorieBudgetMaxShiftPercent,
         goal_mode_custom_percentage:
           edits.goalModeCustomPercentage ?? goalModeCustomPercentage,
         goal_mode_weekly_change_kg:

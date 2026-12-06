@@ -208,6 +208,11 @@ async function getUserGoalsForRange(
     (actorUserId === userId
       ? true
       : await canAccessUserData(userId, 'checkin_read', actorUserId));
+  // Weekly calorie budget: calories logged per day, and the ledger of the
+  // days already worked out (oldest first).
+  let eatenByDate = new Map<string, number>();
+  const budgetLedger: WeeklyBudgetLedgerDay[] = [];
+  let budgetToday = '';
   if (adjust && userPreferences) {
     let anyAdaptiveDay = false;
     let anyDeviceProjectionDay = false;
@@ -228,7 +233,27 @@ async function getUserGoalsForRange(
       anyDeviceProjectionDay ||=
         adjustmentMode === 'tdee' || adjustmentMode === 'smart';
     }
-    if (anyExerciseMacroDay) {
+    if (anyBudgetDay) {
+      budgetToday = todayInZone(
+        userPreferences.timezone || (await loadUserTimezone(userId))
+      );
+      const rows = (await getDailyNutritionTotalsRange(
+        userId,
+        startDate,
+        endDate
+      )) as { entry_date: string | Date; calories: string | number | null }[];
+      eatenByDate = new Map(
+        rows.map((row) => [
+          row.entry_date instanceof Date
+            ? localDateToDay(row.entry_date)
+            : String(row.entry_date).slice(0, 10),
+          Number(row.calories) || 0,
+        ])
+      );
+    }
+    // The weekly budget counts a day's credited exercise as part of what the
+    // day allowed, so it needs the same activity calories as the macro credit.
+    if (anyExerciseMacroDay || anyBudgetDay) {
       activityCaloriesByDate = await getAdaptiveActivityCalories(
         userId,
         startDate,
@@ -739,7 +764,7 @@ async function getUserGoalsForRange(
       };
     }
 
-    result[dateStr] = processedGoals;
+    if (dateStr >= requestedStartDate) result[dateStr] = processedGoals;
     cursor = addDays(cursor, 1);
   }
 

@@ -929,6 +929,12 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ navigation }) => {
             customNutrients={customNutrients}
           />
         )}
+        {summary.weeklyCalorieBudget && (
+          <WeeklyCalorieBudgetCard
+            budget={summary.weeklyCalorieBudget}
+            eatenToday={summary.calorieBalance.eaten}
+          />
+        )}
         {isDayEmpty && mealTypes.length > 0 ? (
           renderFoodSection(summary.foodEntries)
         ) : isDayEmpty ? (
