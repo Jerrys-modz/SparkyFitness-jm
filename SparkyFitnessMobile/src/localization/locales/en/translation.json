@@ -13385,6 +13385,11 @@
     "nothingToSchedule": "This plan has no reminders left to schedule.",
     "notPermitted": "Turn on notifications to get fueling reminders.",
     "startFailed": "Could not set the reminders.",
-    "disclaimer": "General guidance, not medical advice. Practise your plan in training before race day."
+    "disclaimer": "General guidance, not medical advice. Practise your plan in training before race day.",
+    "watch": {
+      "save": "Use on Apple Watch",
+      "saved": "Saved. Turn on fuel reminders when you start a run on your watch.",
+      "hint": "Your watch offers this plan when you start a run on it, even without your phone. Reminders on the watch are separate from the ones on this phone."
+    }
   }
 }
