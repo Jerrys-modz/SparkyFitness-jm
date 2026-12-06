@@ -49,23 +49,6 @@ import {
 /** The fewest points the server takes as a route (`points` is `.min(2)`). */
 const MIN_ROUTE_POINTS = 2;
 
-/** Library names the three activities are logged under. */
-const EXERCISE_NAMES: Record<DiaryActivity, string> = {
-  walk: 'Walking',
-  run: 'Running',
-  ride: 'Cycling',
-  jumpRope: 'Jump Rope',
-};
-
-// Only used when the library has no exercise of that name, so the entry still
-// gets a calorie estimate. Rough figures for an average adult.
-const FALLBACK_CALORIES_PER_HOUR: Record<DiaryActivity, number> = {
-  walk: 250,
-  run: 600,
-  ride: 450,
-  jumpRope: 700,
-};
-
 /** The library exercise a recording of `activity` is logged against, if there is one. */
 async function findRecordingExercise(
   activity: DiaryActivity
@@ -121,17 +104,6 @@ export async function recordingCaloriesPerHour(
     ? exercise.calories_per_hour
     : null;
 }
-
-/**
- * Names an indoor entry is logged under. They avoid "Treadmill Walk": sport
- * detection reads "treadmill" as running, so a walk would match two sports and
- * fall back to "other". "Indoor" is a modifier, not a sport.
- */
-const INDOOR_ENTRY_NAMES: Record<RecordingActivity, string> = {
-  walk: 'Indoor Walking',
-  run: 'Indoor Running',
-  ride: 'Indoor Cycling',
-};
 
 const pad = (value: number) => String(value).padStart(2, '0');
 

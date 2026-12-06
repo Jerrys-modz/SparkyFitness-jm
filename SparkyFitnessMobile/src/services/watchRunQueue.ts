@@ -35,6 +35,8 @@ import {
   measureWatchOutdoorTest,
 } from '../utils/fitnessTest';
 import { saveFitnessTest } from './fitnessTestService';
+import { newUuid } from '../utils/ids';
+import { notifyOutboxChanged } from '../offline/events';
 
 /**
  * Walks and runs the watch sent that are not in the diary yet. A payload is
