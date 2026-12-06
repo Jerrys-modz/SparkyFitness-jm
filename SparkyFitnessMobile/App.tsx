@@ -31,6 +31,7 @@ import {
   type StartLiveWorkoutNavigation,
 } from './src/hooks/useStartLiveWorkout';
 import WatchConnectivity from './modules/watch-connectivity';
+import { useWatchConnectivity } from './src/hooks/useWatchConnectivity';
 import { useAppStartup } from './src/hooks/useAppStartup';
 import { useOfflineUploads } from './src/hooks/useOfflineUploads';
 import { useAppBootstrap } from './src/hooks/useAppBootstrap';
@@ -367,7 +368,7 @@ function WatchWorkoutGate() {
     []
   );
   const { startLiveWorkout } = useStartLiveWorkout(watchStartNavigation);
-  useWatchWorkoutBridge(
+  const { ingestPhoneHeartRate } = useWatchWorkoutBridge(
     watchSupported,
     isServerConnected,
     setTelemetryPending,
@@ -392,6 +393,10 @@ function WatchWorkoutGate() {
   );
   useWatchPlanSync(watchSupported);
   useWatchWorkoutEdit(watchSupported);
+  // Headphone heart rate (AirPods Pro 3) comes through a workout session on
+  // the phone. With a watch paired it only steps in when the watch is silent.
+  const { isPaired: watchPaired } = useWatchConnectivity();
+  usePhoneHeartRate(watchPaired, ingestPhoneHeartRate);
   return null;
 }
 

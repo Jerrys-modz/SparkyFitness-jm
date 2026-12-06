@@ -649,6 +649,18 @@ function ActiveWorkoutExerciseCard({
   const liveBpm = useLiveHeartRate(isLive ? String(exercise.id) : null);
   // Live readings take the person's heart rate zone color, as on the watch.
   const liveZoneColor = useHeartRateZoneColor(liveBpm);
+  // What measured it, when known: a live reading says so itself (the phone's
+  // own reading is marked, the watch's is not); a saved one carries the entry's
+  // `hr_source`, which stays empty for synced and older workouts.
+  const liveHeartRateSource = useLiveHeartRateStore((s) =>
+    s.reading?.source === 'phone' ? 'headphones' : 'watch'
+  );
+  const heartRateSource = readOnly
+    ? (exercise.hr_source ?? null)
+    : liveBpm != null
+      ? liveHeartRateSource
+      : null;
+  const heartRateSourceLabel = heartRateSourceLabelFor(t, heartRateSource);
   const heartRateText = (() => {
     if (!readOnly) return liveBpm != null ? String(liveBpm) : null;
     const avg = exercise.avg_heart_rate;
