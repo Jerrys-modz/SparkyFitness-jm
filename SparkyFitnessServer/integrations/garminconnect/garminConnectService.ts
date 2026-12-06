@@ -731,6 +731,46 @@ async function pushCourse(
   }
 }
 
+interface WeighInToSend {
+  date: string;
+  weight_kg: number;
+  body_fat_percentage: number | null;
+}
+
+interface WeighInResult {
+  date: string;
+  status: 'sent' | 'already_on_garmin';
+}
+
+/** Sends weigh-ins to the person's Garmin account (the service skips ones it already has). */
+async function pushWeighIns(
+  userId: string,
+  entries: WeighInToSend[]
+): Promise<WeighInResult[]> {
+  try {
+    const tokens = await getDecryptedGarminTokens(userId);
+    const response = await postWithRetry<{
+      results?: WeighInResult[];
+      new_tokens?: GarminTokenPayload;
+    }>(`${GARMIN_MICROSERVICE_URL}/data/push_weight`, {
+      user_id: userId,
+      tokens,
+      entries,
+    });
+    if (response.data.new_tokens) {
+      await saveRefreshedGarminTokens(userId, tokens, response.data.new_tokens);
+    }
+    return response.data.results ?? [];
+  } catch (error: unknown) {
+    const { detail, errorData } = formatGarminMicroserviceError(error);
+    log('error', `Error sending weigh-ins for user ${userId}:`, errorData);
+    throw garminServiceError(
+      `Failed to send weigh-ins to Garmin: ${detail}`,
+      error
+    );
+  }
+}
+
 /**
  * One request to the microservice's root route. Never throws: any failure,
  * including a timeout, reads as unreachable.
@@ -761,6 +801,7 @@ export {
   syncGarminHealthAndWellness,
   fetchGarminActivitiesAndWorkouts,
   fetchGarminNutritionDiary,
+  pushWeighIns,
   formatGarminMicroserviceError,
   checkGarminMicroserviceHealth,
   pushCourse,
@@ -777,6 +818,7 @@ export default {
   syncGarminHealthAndWellness,
   fetchGarminActivitiesAndWorkouts,
   fetchGarminNutritionDiary,
+  pushWeighIns,
   formatGarminMicroserviceError,
   checkGarminMicroserviceHealth,
   pushCourse,
