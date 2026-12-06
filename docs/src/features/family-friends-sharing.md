@@ -127,7 +127,7 @@ The following data can be **read** by delegates who hold at least one of `can_ma
 * Diet phases (`diet_phases` — your dated plan of loss, maintenance and gain phases, which sets your Goal Mode by date). Family members who can see your calorie targets see them follow your phases, and those with diary access can open the plan on the Goals page, but only you can change it.
 * Calorie settings history (`user_calorie_rule_history` — the goal mode, activity level, BMR, exercise-adjusted percentage macro opt-in, calorie cycling, the weekly calorie budget and its week start, and other calculation settings in force from each change on, so past days keep their calorie and macro targets). It is recorded automatically when the owner changes those settings; family members can see it alongside the preferences, but cannot change it.
 * Dashboard widget layout and the website tabs you hid (`user_dashboard_layouts`). Hidden tabs only change your own view: someone acting for you sees the tabs their permissions allow.
-* Onboarding data and completion status (`onboarding_data`, `onboarding_status`). The setup questions are only ever shown to you: someone acting for you never gets them, and the server refuses to answer, skip or reset them, or to change your goal weight or its target date, or read its plan, for you.
+* Onboarding data and completion status (`onboarding_data`, `onboarding_status`). The setup questions are only ever shown to you: someone acting for you never gets them, and the server refuses to answer, skip or reset them, or to change your goal weight, its target date or your body fat goal, or read its plan, for you. They can see your goals on your charts.
 
 Delegates with only library permissions **cannot** read or write any of the above.
 

@@ -359,6 +359,7 @@ export * from './utils/raceTimePredictions.ts';
 export * from './utils/smoothing.ts';
 export * from './utils/bestEfforts.ts';
 export * from './utils/weightTrend.ts';
+export * from './utils/bodyFatGoal.ts';
 export * from './utils/goalWeightPlan.ts';
 export * from './utils/workoutFeedbackForm.ts';
 export * from './utils/adaptiveCoaching.ts';

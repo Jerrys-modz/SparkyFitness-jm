@@ -9408,20 +9408,20 @@
       "presets": "Goal presets",
       "weekly": "Weekly plans",
       "goalWeight": "Goal weight",
-      "dietPhases": "Diet phases"
+      "dietPhases": "Diet phases",
+      "bodyFat": "Body fat goal"
     },
     "goalWeight": {
       "description": "Your target weight. Weight charts use it to show your progress.",
       "placeholder": "Goal weight ({{unit}})",
       "invalid": "Enter a weight above zero.",
-      "save": "Save goal weight",
       "clear": "Clear",
-      "saved": "Goal weight saved.",
-      "saveFailed": "Failed to save goal weight.",
       "dateLabel": "Target date (optional)",
       "pickDate": "Pick a date",
       "removeDate": "Remove date",
-      "dateHint": "Pick a day to see the weekly pace it needs. Your calorie goal only changes if you choose to use that pace."
+      "dateHint": "Pick a day to see the weekly pace it needs. Your calorie goal only changes if you choose to use that pace.",
+      "saveHint": "Changes are saved with Save at the top.",
+      "dateNeedsWeight": "Enter a goal weight to go with the target date."
     },
     "meals": {
       "mustBe100": "Meal percentages must total 100%.",
@@ -9630,7 +9630,16 @@
       "useLossPace": "Use lose {{pace}} {{unit}} a week",
       "useGainPace": "Use gain {{pace}} {{unit}} a week",
       "useHighCut": "Use {{mode}}",
-      "switchToMaintain": "Switch calorie goal to {{mode}}"
+      "switchToMaintain": "Switch calorie goal to {{mode}}",
+      "belowFloorOff": "This pace would put calories under the standard safe minimum. Your safety floor is off, so nothing will hold it back.",
+      "useFastestAllowed": "Use the fastest allowed: lose {{pace}} {{unit}} a week"
+    },
+    "bodyFat": {
+      "description": "Your target body fat percentage, for body recomposition. The Body fat chart in Reports draws it as a goal line, projects when you will reach it and estimates the weight it means at your current lean mass.",
+      "methodNote": "Body fat readings vary a lot between methods (smart scales, calipers, tape formulas, DEXA) and even day to day on the same scale. Compare readings from one method, taken the same way.",
+      "placeholder": "Body fat goal (%)",
+      "invalid": "Enter a body fat goal from {{min}}% to {{max}}%.",
+      "clearHint": "Leave it empty and save to remove the goal."
     }
   },
   "reports": {
@@ -9977,7 +9986,13 @@
     "insightWaistDown": "Your waist is down {{amount}}.",
     "insightWaistUp": "Your waist is up {{amount}}.",
     "insightToGoal": "You are {{amount}} from your goal weight.",
-    "insightSteps": "You averaged {{steps}} steps on the days you recorded them."
+    "insightSteps": "You averaged {{steps}} steps on the days you recorded them.",
+    "bodyFatGoal": "Body fat goal",
+    "bodyFatToGoal": "{{amount}} points to go",
+    "impliedGoalWeight": "Goal weight at this lean mass",
+    "impliedGoalWeightHint": "An estimate: your latest weight and body fat, with lean mass kept the same. Body fat readings vary by method.",
+    "bodyFatChartTitle": "Body fat",
+    "bodyFatChartEmpty": "No body fat readings for this period"
   },
   "substancesReport": {
     "title": "Caffeine and alcohol",
