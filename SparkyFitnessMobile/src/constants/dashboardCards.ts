@@ -3,6 +3,7 @@ import type { FeatureKey } from '@workspace/shared';
 
 export const DASHBOARD_CARD_KEYS = [
   'calorieRing',
+  'dailyScores',
   'askSparky',
   'macros',
   'exercise',
@@ -93,6 +94,8 @@ export const DASHBOARD_CARD_TITLES: Record<
     t('dashboardSettings.milestones', { defaultValue: 'Next milestone' }),
   weightProgress: (t) =>
     t('dashboardSettings.weightProgress', { defaultValue: 'Weight Progress' }),
+  dailyScores: (t) =>
+    t('dashboardSettings.dailyScores', { defaultValue: 'Daily Scores' }),
 };
 
 export const DASHBOARD_CARD_SUBTITLES: Record<
@@ -186,5 +189,10 @@ export const DASHBOARD_CARD_SUBTITLES: Record<
     t('dashboardSettings.weightProgressSubtitle', {
       defaultValue:
         'Show change from your starting weight, progress to goal and milestones',
+    }),
+  dailyScores: (t) =>
+    t('dashboardSettings.dailyScoresSubtitle', {
+      defaultValue:
+        'Show Recovery, Strain and Sleep scores against your own history',
     }),
 };

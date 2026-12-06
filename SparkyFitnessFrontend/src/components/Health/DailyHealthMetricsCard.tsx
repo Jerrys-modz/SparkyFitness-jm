@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { hasValidTrainingLoad } from '@/utils/dailyHealthMetrics';
 
 interface DailyHealthMetricsCardProps {
   metrics?: DailyHealthMetrics;
@@ -93,8 +94,15 @@ export const DailyHealthMetricsCard: React.FC<DailyHealthMetricsCardProps> = ({
   const showRestingHr = metrics.resting_heart_rate != null;
   const showVo2Max = metrics.vo2_max != null;
   const showReadiness = metrics.training_readiness_score != null;
-  const showTrainingLoad =
-    metrics.acute_training_load != null || metrics.weekly_training_load != null;
+  const showTrainingLoad = hasValidTrainingLoad(metrics);
+  const validAcwrRatio =
+    metrics.acwr_ratio != null && metrics.acwr_ratio >= 0
+      ? metrics.acwr_ratio
+      : null;
+  const validChronicLoad =
+    metrics.chronic_training_load != null && metrics.chronic_training_load >= 0
+      ? metrics.chronic_training_load
+      : null;
 
   // Garmin's running fitness figures. Each reading is shown only when present
   // (a watch without the feature leaves it null), and 0 is a real score.
@@ -358,13 +366,13 @@ export const DailyHealthMetricsCard: React.FC<DailyHealthMetricsCardProps> = ({
               ) : null}
             </div>
             <span className="text-[11px] text-muted-foreground font-mono truncate">
-              {metrics.acwr_ratio != null
+              {validAcwrRatio != null
                 ? t('dailyHealthMetrics.ratio', 'Ratio: {{val}}', {
-                    val: metrics.acwr_ratio,
+                    val: validAcwrRatio,
                   })
-                : metrics.chronic_training_load != null
+                : validChronicLoad != null
                   ? t('dailyHealthMetrics.chronic', 'Chronic: {{val}}', {
-                      val: metrics.chronic_training_load,
+                      val: validChronicLoad,
                     })
                   : '--'}
             </span>

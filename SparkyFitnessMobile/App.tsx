@@ -188,6 +188,7 @@ import {
   SafeDailyNutritionDetails,
   SafeNutrientTrends,
   SafeExerciseStatistics,
+  SafeDailyScoresDetail,
   SafeReports,
   SafeNutritionReport,
   SafeSleepAnalytics,
@@ -1186,6 +1187,11 @@ function AppContent() {
             name="ExerciseStatistics"
             component={SafeExerciseStatistics}
             options={createStackScreenOptions(t('screens.exerciseStatistics', { defaultValue: 'Exercise Statistics' }), { headerBackButtonDisplayMode: 'minimal' })}
+          />
+          <Stack.Screen
+            name="DailyScoresDetail"
+            component={SafeDailyScoresDetail}
+            options={createStackScreenOptions(t('screens.dailyScores', { defaultValue: 'Daily Scores' }), { headerBackButtonDisplayMode: 'minimal' })}
           />
           <Stack.Screen
             name="Reports"
