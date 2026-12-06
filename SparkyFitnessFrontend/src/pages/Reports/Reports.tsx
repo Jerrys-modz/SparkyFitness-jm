@@ -29,6 +29,7 @@ import ReportsTables, {
 import ExerciseReportsDashboard from '@/pages/Reports/ExerciseReportsDashboard';
 import SleepReport from '@/pages/Reports/SleepReport';
 import BodyBatteryCard from '@/pages/Reports/BodyBatteryCard';
+import { WeightPlateauCard } from '@/pages/Reports/WeightPlateauCard';
 import RespirationCard from '@/pages/Reports/RespirationCard';
 import HeartRateAnalyticsCard from '@/pages/Reports/HeartRateAnalyticsCard';
 

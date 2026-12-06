@@ -46,6 +46,7 @@ import MealReminderReconciler from '../components/MealReminderReconciler';
 import MacroAlertReconciler from '../components/MacroAlertReconciler';
 import HealthTrendsPager from '../components/HealthTrendsPager';
 import { useWeightTrendOptions } from '../hooks/useWeightTrendOptions';
+import WeightPlateauCard from '../components/WeightPlateauCard';
 import HydrationGauge from '../components/HydrationGauge';
 import CustomWaterAmountSheet, {
   type CustomWaterAmountSheetRef,

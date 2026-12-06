@@ -18,6 +18,7 @@ import MeasurementTimelineCard from '../components/reports/MeasurementTimelineCa
 import WeightLineChart from '../components/WeightLineChart';
 import ExpenditureReportCard from '../components/reports/ExpenditureReportCard';
 import { useWeightTrendOptions } from '../hooks/useWeightTrendOptions';
+import WeightPlateauCard from '../components/WeightPlateauCard';
 import StepsBarChart from '../components/StepsBarChart';
 import StatusView from '../components/StatusView';
 import { resolveWeightGoal } from '../utils/healthTrendGoals';
@@ -397,6 +398,9 @@ const MeasurementsReportScreen: React.FC<
               endDate={reportWindow.endDate}
               chartRange={reportWindow.chartRange}
             />
+          ) : null}
+          {isSectionShown('measurements.weightChart') ? (
+            <WeightPlateauCard enabled={isConnected} />
           ) : null}
           {isSectionShown('measurements.weight') && weightRows.length > 0 ? (
             <ReportSummaryCard
