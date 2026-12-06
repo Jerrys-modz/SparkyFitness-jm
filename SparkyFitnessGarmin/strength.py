@@ -83,39 +83,30 @@ _BY_NORMALISED = {" ".join(_tokens(entry["name"])): entry for entry, _ in _CATAL
 # words. They land on the catalog's generic exercise of the right muscle group, so
 # the step is a fly and not "Total Body"; the Sparky name stays in the step note.
 _GENERIC_ALIASES = {
-    "pec deck": ("FLYE", "FLYE"),
-    "pec deck fly": ("FLYE", "FLYE"),
-    "reverse pec deck fly": ("FLYE", "FLYE"),
-    "reverse pec deck": ("FLYE", "FLYE"),
-    "machine fly": ("FLYE", "FLYE"),
-    "rear delt fly": ("FLYE", "FLYE"),
-    "rear delt machine fly": ("FLYE", "FLYE"),
+    "pec deck": ("FLYE", ""),
+    "pec deck fly": ("FLYE", ""),
+    "reverse pec deck fly": ("FLYE", ""),
+    "reverse pec deck": ("FLYE", ""),
+    "machine fly": ("FLYE", ""),
+    "rear delt fly": ("FLYE", ""),
+    "rear delt machine fly": ("FLYE", ""),
     "cable fly": ("FLYE", "CABLE_CROSSOVER"),
     "cable chest fly": ("FLYE", "CABLE_CROSSOVER"),
     "cable crossover": ("FLYE", "CABLE_CROSSOVER"),
     # Garmin has no machine chest press, and the dumbbell and cable variants it
     # does have are not the same exercise; its plain Bench Press is the nearest.
-    "chest press": ("BENCH_PRESS", "BENCH_PRESS"),
-    "machine chest press": ("BENCH_PRESS", "BENCH_PRESS"),
-    "chest press machine": ("BENCH_PRESS", "BENCH_PRESS"),
-    "seated chest press": ("BENCH_PRESS", "BENCH_PRESS"),
+    "chest press": ("BENCH_PRESS", ""),
+    "machine chest press": ("BENCH_PRESS", ""),
+    "chest press machine": ("BENCH_PRESS", ""),
+    "seated chest press": ("BENCH_PRESS", ""),
 }
 
-# Catalog entries Garmin accepts but stores with an empty exercise name (the
-# step then shows nothing useful). They are sent as their category alone, with
-# the Sparky name as the step note. Taken from the upstream catalog check in
-# python-garminconnect PR 491; extend it as more are confirmed.
-_STORES_BLANK = {("SHOULDER_PRESS", "BARBELL_SHOULDER_PRESS"): "Shoulder Press"}
 _BY_CATEGORY_AND_KEY = {(e["category"], e["exercise"]): e for e in EXERCISES}
 
 
 def match_garmin_exercise(name: str) -> dict[str, str] | None:
     """The Garmin catalog entry that best fits a Sparky exercise name, or None."""
-    found = _match(name)
-    if found and (found["category"], found["exercise"]) in _STORES_BLANK:
-        label = _STORES_BLANK[(found["category"], found["exercise"])]
-        return {"name": label, "category": found["category"], "exercise": ""}
-    return found
+    return _match(name)
 
 
 def _match(name: str) -> dict[str, str] | None:
@@ -189,12 +180,7 @@ def build_strength_workout(
             while index + run < len(sets) and _sets_signature(sets[index + run]) == _sets_signature(sets[index]):
                 run += 1
             current = sets[index]
-            # garminconnect writes weightValue as grams (kg * 1000), but Garmin
-            # Connect shows that raw number in the person's unit (a 45 kg set
-            # read "45,000 lbs"), so hand it kilograms divided by 1000 and the
-            # value sent is the kilograms themselves.
-            weight_kg = current.get("weight_kg")
-            weight = weight_kg / 1000.0 if weight_kg else None
+            weight = current.get("weight_kg") or None
             rest = _int(current.get("rest_seconds"), DEFAULT_REST_SECONDS)
             duration = current.get("duration_seconds")
             is_last_block = index + run >= len(sets) and exercise is exercises[-1]
