@@ -192,6 +192,19 @@ router.delete(
     }
   }
 );
+router.post('/match', async (req, res, next) => {
+  try {
+    res.json(
+      await matchIngredientLines(
+        req.userId,
+        ingredientMatchRequestSchema.parse(req.body)
+      )
+    );
+  } catch (error) {
+    next(error);
+  }
+});
+
 /**
  * @swagger
  * /v2/recipe-imports/source:
