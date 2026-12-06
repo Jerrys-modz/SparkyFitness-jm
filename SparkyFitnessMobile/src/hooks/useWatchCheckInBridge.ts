@@ -1491,6 +1491,7 @@ export function useWatchCheckInBridge(enabled: boolean): void {
             ? { day: today, count: Math.round(todayRow.steps) }
             : null,
         stepGoal,
+        goalWeightKg,
         pageOrder: resolveKeyOrder(watchPageOrder, WATCH_PAGE_KEYS),
         ...(watchHiddenPages !== undefined && watchFeaturesOff !== undefined
           ? { hiddenPages: watchHiddenPages, offFeatures: watchFeaturesOff }
@@ -1568,6 +1569,7 @@ export function useWatchCheckInBridge(enabled: boolean): void {
     scheduledWorkouts,
     waterGoalMl,
     stepGoal,
+    goalWeightKg,
     waterDisplayUnit,
     timeFormat,
     watchPageOrder,
