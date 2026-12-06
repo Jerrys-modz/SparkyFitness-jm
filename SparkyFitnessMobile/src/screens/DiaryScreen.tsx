@@ -48,6 +48,7 @@ import DiaryEntrySelectionBar, {
   createDiaryEntrySelectionHeader,
 } from '../components/DiaryEntrySelectionBar';
 import DiaryCalorieMacroSummary from '../components/DiaryCalorieMacroSummary';
+import WeeklyCalorieBudgetCard from '../components/WeeklyCalorieBudgetCard';
 import EmptyDayIllustration from '../components/EmptyDayIllustration';
 import ExerciseSummary from '../components/ExerciseSummary';
 import FoodSummary from '../components/FoodSummary';

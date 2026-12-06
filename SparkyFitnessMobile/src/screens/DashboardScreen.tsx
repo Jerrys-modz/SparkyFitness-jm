@@ -36,6 +36,7 @@ import ActionSheet, {
   type ActionSheetRef,
 } from '../components/ActionSheet';
 import CalorieRingCard from '../components/CalorieRingCard';
+import WeeklyCalorieBudgetCard from '../components/WeeklyCalorieBudgetCard';
 import CycleCard from '../components/CycleCard';
 import DateNavigator from '../components/DateNavigator';
 import FamilyDashboardView from '../components/FamilyDashboardView';

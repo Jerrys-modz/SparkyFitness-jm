@@ -222,6 +222,7 @@ export * from './utils/calorieRuleDefaults.ts';
 export * from './utils/onboardingPlan.ts';
 export * from './utils/dietPhases.ts';
 export * from './utils/calorieCycling.ts';
+export * from './utils/weeklyCalorieBudget.ts';
 export * from './utils/exerciseCalorieLink.ts';
 export * from './utils/servingSizeConversions.ts';
 export * from './utils/cookedWeight.ts';

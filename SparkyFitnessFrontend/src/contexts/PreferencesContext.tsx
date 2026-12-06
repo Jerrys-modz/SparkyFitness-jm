@@ -60,6 +60,8 @@ import {
   DEFAULT_GLUCOSE_UNIT,
   CALORIE_CYCLING_DEFAULT_OFFSETS,
   parseCalorieCyclingOffsets,
+  normalizeWeeklyBudgetShiftPercent,
+  WEEKLY_CALORIE_BUDGET_DEFAULT_SHIFT_PERCENT,
   type CalorieCyclingMode,
   type GlucoseUnit,
   type ChartScaleMode,
@@ -170,6 +172,8 @@ interface PreferencesContextType {
   autoUpdateMacrosWithWeighIn: boolean;
   calorieCyclingMode: CalorieCyclingMode;
   calorieCyclingOffsets: number[];
+  weeklyCalorieBudgetEnabled: boolean;
+  weeklyCalorieBudgetMaxShiftPercent: number;
   goalModeCustomPercentage: number;
   goalModeWeeklyChangeKg: number;
   calorieSafetyFloorMode: CalorieSafetyFloorMode;
@@ -324,6 +328,8 @@ export interface DefaultPreferences {
   auto_update_macros_with_weigh_in?: boolean;
   calorie_cycling_mode?: CalorieCyclingMode;
   calorie_cycling_offsets?: number[];
+  weekly_calorie_budget_enabled?: boolean;
+  weekly_calorie_budget_max_shift_percent?: number;
   goal_mode_custom_percentage: number;
   goal_mode_weekly_change_kg: number;
   calorie_safety_floor_mode: SharedUserPreferences['calorie_safety_floor_mode'];
@@ -476,6 +482,12 @@ export const PreferencesProvider: React.FC<{ children: React.ReactNode }> = ({
   const [calorieCyclingOffsets, setCalorieCyclingOffsetsState] = useState<
     number[]
   >([...CALORIE_CYCLING_DEFAULT_OFFSETS]);
+  const [weeklyCalorieBudgetEnabled, setWeeklyCalorieBudgetEnabledState] =
+    useState(false);
+  const [
+    weeklyCalorieBudgetMaxShiftPercent,
+    setWeeklyCalorieBudgetMaxShiftPercentState,
+  ] = useState<number>(WEEKLY_CALORIE_BUDGET_DEFAULT_SHIFT_PERCENT);
   const [adaptiveActivitySeparate, setAdaptiveActivitySeparateState] =
     useState(false);
   const [goalModeCustomPercentage, setGoalModeCustomPercentageState] =
@@ -1375,6 +1387,8 @@ export const PreferencesProvider: React.FC<{ children: React.ReactNode }> = ({
       autoUpdateMacrosWithWeighIn,
       calorieCyclingMode,
       calorieCyclingOffsets,
+      weeklyCalorieBudgetEnabled,
+      weeklyCalorieBudgetMaxShiftPercent,
       goalModeCustomPercentage,
       goalModeWeeklyChangeKg,
       calorieSafetyFloorMode,
@@ -1717,6 +1731,8 @@ export const PreferencesProvider: React.FC<{ children: React.ReactNode }> = ({
       autoUpdateMacrosWithWeighIn,
       calorieCyclingMode,
       calorieCyclingOffsets,
+      weeklyCalorieBudgetEnabled,
+      weeklyCalorieBudgetMaxShiftPercent,
       goalModeCustomPercentage,
       goalModeWeeklyChangeKg,
       calorieSafetyFloorMode,
@@ -1847,6 +1863,8 @@ export const PreferencesProvider: React.FC<{ children: React.ReactNode }> = ({
       autoUpdateMacrosWithWeighIn,
       calorieCyclingMode,
       calorieCyclingOffsets,
+      weeklyCalorieBudgetEnabled,
+      weeklyCalorieBudgetMaxShiftPercent,
       goalModeCustomPercentage,
       goalModeWeeklyChangeKg,
       calorieSafetyFloorMode,

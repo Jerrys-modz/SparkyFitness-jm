@@ -28,6 +28,9 @@ import {
   MAX_WEIGHT_TREND_EMA_ALPHA,
   MIN_WEIGHT_TREND_EMA_ALPHA,
   WEIGHT_TREND_METHODS,
+  WEEKLY_CALORIE_BUDGET_DEFAULT_SHIFT_PERCENT,
+  WEEKLY_CALORIE_BUDGET_MAX_SHIFT_PERCENT,
+  WEEKLY_CALORIE_BUDGET_MIN_SHIFT_PERCENT,
   type FeatureChoices,
   type FeatureChoicesPatch,
   type UserPreferencesMutator,
@@ -190,6 +193,38 @@ function validateWeightTrendPreferences(
     throw Object.assign(
       new Error(
         `weight_trend_ema_alpha must be a number between ${MIN_WEIGHT_TREND_EMA_ALPHA} and ${MAX_WEIGHT_TREND_EMA_ALPHA}.`
+      ),
+      { status: 400 }
+    );
+  }
+}
+/** Weekly calorie budget: a boolean switch and a whole daily cap within range. */
+function validateWeeklyCalorieBudget(
+  preferences: Pick<
+    UserPreferencesMutator,
+    'weekly_calorie_budget_enabled' | 'weekly_calorie_budget_max_shift_percent'
+  >
+): void {
+  if (
+    preferences.weekly_calorie_budget_enabled !== undefined &&
+    !userPreferencesMutatorSchema.shape.weekly_calorie_budget_enabled.safeParse(
+      preferences.weekly_calorie_budget_enabled
+    ).success
+  ) {
+    throw Object.assign(
+      new Error('weekly_calorie_budget_enabled must be a boolean.'),
+      { status: 400 }
+    );
+  }
+  if (
+    preferences.weekly_calorie_budget_max_shift_percent !== undefined &&
+    !userPreferencesMutatorSchema.shape.weekly_calorie_budget_max_shift_percent.safeParse(
+      preferences.weekly_calorie_budget_max_shift_percent
+    ).success
+  ) {
+    throw Object.assign(
+      new Error(
+        `weekly_calorie_budget_max_shift_percent must be a whole percentage between ${WEEKLY_CALORIE_BUDGET_MIN_SHIFT_PERCENT} and ${WEEKLY_CALORIE_BUDGET_MAX_SHIFT_PERCENT}.`
       ),
       { status: 400 }
     );
@@ -413,6 +448,9 @@ function getDefaultPreferences() {
     calorie_cycling_offsets: [...CALORIE_CYCLING_DEFAULT_OFFSETS],
     weight_trend_smoothing: DEFAULT_WEIGHT_TREND_METHOD,
     weight_trend_ema_alpha: DEFAULT_WEIGHT_TREND_EMA_ALPHA,
+    weekly_calorie_budget_enabled: false,
+    weekly_calorie_budget_max_shift_percent:
+      WEEKLY_CALORIE_BUDGET_DEFAULT_SHIFT_PERCENT,
   };
 }
 /**
@@ -440,6 +478,7 @@ async function updateUserPreferences(
     validateCalorieCycling(preferenceData);
     validateBloodAlcoholPreferences(preferenceData);
     validateWeightTrendPreferences(preferenceData);
+    validateWeeklyCalorieBudget(preferenceData);
     await validateChartScaleMode(preferenceData);
     assertValidTemperatureUnit(preferenceData);
     assertValidGlucoseUnit(preferenceData);
@@ -567,6 +606,7 @@ async function upsertUserPreferences(
     validateCalorieCycling(preferenceData);
     validateBloodAlcoholPreferences(preferenceData);
     validateWeightTrendPreferences(preferenceData);
+    validateWeeklyCalorieBudget(preferenceData);
     await validateChartScaleMode(preferenceData);
     assertValidTemperatureUnit(preferenceData);
     assertValidGlucoseUnit(preferenceData);

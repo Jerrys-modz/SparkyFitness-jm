@@ -153,6 +153,8 @@ async function updateUserPreferences(
         weight_trend_smoothing = COALESCE($68, weight_trend_smoothing),
         weight_trend_ema_alpha = COALESCE($69, weight_trend_ema_alpha),
         running_critical_power_watts = CASE WHEN $66 THEN $65::integer ELSE running_critical_power_watts END,
+        weekly_calorie_budget_enabled = COALESCE($65, weekly_calorie_budget_enabled),
+        weekly_calorie_budget_max_shift_percent = COALESCE($66, weekly_calorie_budget_max_shift_percent),
         measurement_decimal_places = COALESCE($40, measurement_decimal_places),
         added_sugar_algorithm = COALESCE($43, added_sugar_algorithm),
         calorie_safety_floor_mode = COALESCE($45, calorie_safety_floor_mode),
@@ -235,6 +237,8 @@ async function updateUserPreferences(
         preferenceData.auto_update_macros_with_weigh_in,
         preferenceData.running_critical_power_watts ?? null,
         'running_critical_power_watts' in preferenceData,
+        preferenceData.weekly_calorie_budget_enabled,
+        preferenceData.weekly_calorie_budget_max_shift_percent,
       ]
     );
     return result.rows[0];
@@ -349,6 +353,8 @@ async function upsertUserPreferences(
        weight_trend_ema_alpha,
        auto_update_macros_with_weigh_in,
        running_critical_power_watts,
+       weekly_calorie_budget_enabled,
+       weekly_calorie_budget_max_shift_percent,
        created_at, updated_at
      ) VALUES (
        $1, COALESCE($2, 'yyyy-MM-dd'), COALESCE($44, 'HH:mm'), COALESCE($3, 'lbs'), COALESCE($4, 'in'), COALESCE($5, 'km'),
@@ -404,6 +410,8 @@ async function upsertUserPreferences(
        COALESCE($69, 0.25),
        COALESCE($70, FALSE),
        $65::integer,
+       COALESCE($65, FALSE),
+       COALESCE($66::smallint, 20),
        now(), now()
      )
      ON CONFLICT (user_id) DO UPDATE SET
@@ -462,6 +470,8 @@ async function upsertUserPreferences(
        weight_trend_smoothing = COALESCE($68, user_preferences.weight_trend_smoothing),
        weight_trend_ema_alpha = COALESCE($69, user_preferences.weight_trend_ema_alpha),
        running_critical_power_watts = CASE WHEN $66 THEN $65::integer ELSE user_preferences.running_critical_power_watts END,
+       weekly_calorie_budget_enabled = COALESCE($65, user_preferences.weekly_calorie_budget_enabled),
+       weekly_calorie_budget_max_shift_percent = COALESCE($66, user_preferences.weekly_calorie_budget_max_shift_percent),
        measurement_decimal_places = COALESCE(EXCLUDED.measurement_decimal_places, user_preferences.measurement_decimal_places),
        added_sugar_algorithm = COALESCE(EXCLUDED.added_sugar_algorithm, user_preferences.added_sugar_algorithm),
        calorie_safety_floor_mode = COALESCE($45, user_preferences.calorie_safety_floor_mode),
@@ -555,6 +565,8 @@ async function upsertUserPreferences(
         preferenceData.auto_update_macros_with_weigh_in,
         preferenceData.running_critical_power_watts ?? null,
         'running_critical_power_watts' in preferenceData,
+        preferenceData.weekly_calorie_budget_enabled,
+        preferenceData.weekly_calorie_budget_max_shift_percent,
       ]
     );
     return result.rows[0];
