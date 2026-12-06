@@ -310,6 +310,9 @@ const Reports = () => {
         return (
           <div className="space-y-6">
             <ChartErrorBoundary>
+              <WeightPlateauCard />
+            </ChartErrorBoundary>
+            <ChartErrorBoundary>
               <WidgetGrid
                 pageKey="reports-measurements"
                 widgets={measurementChartWidgets}

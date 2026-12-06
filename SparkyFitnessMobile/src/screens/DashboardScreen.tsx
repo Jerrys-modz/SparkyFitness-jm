@@ -1259,6 +1259,7 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
                       activePage={chartPage}
                       onPageSelected={setChartPage}
                     />
+                    <WeightPlateauCard enabled={isConnected} />
                   </View>
                 ) : null;
               case 'trainingLoad':

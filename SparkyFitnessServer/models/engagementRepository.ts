@@ -31,6 +31,21 @@ interface WeightRow {
 
 // Every weigh-in from `startDate` (a user-timezone day string) on, oldest first,
 // for the shared plateau check.
+async function getRecentWeights(userId: string, limit = 7) {
+  const client = await getClient(userId);
+  try {
+    const result = await client.query(
+      `SELECT weight, entry_date FROM check_in_measurements
+       WHERE user_id = $1 AND weight IS NOT NULL
+       ORDER BY entry_date DESC LIMIT $2`,
+      [userId, limit]
+    );
+    return result.rows;
+  } finally {
+    client.release();
+  }
+}
+
 async function getWeightsSince(
   userId: string,
   startDate: string
@@ -141,6 +156,7 @@ async function getTodayActivityCounts(
 
 export {
   getLastExerciseDate,
+  getRecentWeights,
   getWeightsSince,
   getWeeklyLoggedDayCount,
   getLoggedDates,
@@ -148,6 +164,7 @@ export {
 };
 export default {
   getLastExerciseDate,
+  getRecentWeights,
   getWeightsSince,
   getWeeklyLoggedDayCount,
   getLoggedDates,

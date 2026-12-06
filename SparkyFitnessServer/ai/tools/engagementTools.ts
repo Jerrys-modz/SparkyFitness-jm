@@ -1,5 +1,11 @@
 import { tool } from 'ai';
-import { loggingStreak, todayInZone } from '@workspace/shared';
+import {
+  addDays,
+  detectWeightPlateau,
+  loggingStreak,
+  todayInZone,
+  weightGoalDirection,
+} from '@workspace/shared';
 import { log } from '../../config/logging.js';
 import { actorUserIdFor } from '../../db/poolManager.js';
 import engagementRepository from '../../models/engagementRepository.js';
