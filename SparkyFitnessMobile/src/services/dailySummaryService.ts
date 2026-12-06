@@ -136,6 +136,14 @@ export async function loadDailySummaryRawData(
   return applyWaitingToRawData(raw, await readWaitingForDay(date));
 }
 
+export async function loadDailySummaryRawData(
+  date: string
+): Promise<DailySummaryRawData> {
+  const data = await fetchDailySummary(date);
+  const foodEntries = await resolveCollapsedFoodEntries(date, data.foodEntries);
+  return rawFromDailySummaryResponse(data, foodEntries);
+}
+
 export function buildDailySummary(
   date: string,
   raw: DailySummaryRawData

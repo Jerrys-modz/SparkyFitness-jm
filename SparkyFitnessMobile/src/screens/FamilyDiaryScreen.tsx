@@ -9,6 +9,7 @@ import CalendarSheet, {
 } from '../components/CalendarSheet';
 import DateNavigator from '../components/DateNavigator';
 import Icon from '../components/Icon';
+import FamilyDashboardSummary from '../components/FamilyDashboardSummary';
 import StatusView from '../components/StatusView';
 import Button from '../components/ui/Button';
 import { useFamilyDailySummary } from '../hooks';
@@ -100,14 +101,6 @@ const FamilyDiaryScreen: React.FC<FamilyDiaryScreenProps> = ({
         {t('familyDiary.back', { defaultValue: 'Back' })}
       </Button>
     </View>
-  ) : groups.length === 0 ? (
-    <StatusView
-      icon="food"
-      iconTone="muted"
-      title={t('familyDiary.emptyForDate', {
-        defaultValue: 'No food entries for this date',
-      })}
-    />
   ) : (
     <ScrollView
       contentContainerStyle={{
@@ -115,12 +108,20 @@ const FamilyDiaryScreen: React.FC<FamilyDiaryScreenProps> = ({
         paddingBottom: insets.bottom + activeWorkoutBarPadding + 24,
       }}
     >
+      {data ? <FamilyDashboardSummary data={data} date={selectedDate} /> : null}
       <Text className="mb-3 text-sm text-text-secondary">
         {t('familyDiary.diaryForDate', {
           date: formatDate(selectedDate, locale),
           defaultValue: 'Family diary · {{date}}',
         })}
       </Text>
+      {groups.length === 0 ? (
+        <Text className="py-6 text-center text-text-secondary">
+          {t('familyDiary.emptyForDate', {
+            defaultValue: 'No food entries for this date',
+          })}
+        </Text>
+      ) : null}
       {groups.map((group) => {
         const totals = calculateFamilyCopyTotals(
           group.entries.map((entry) => ({ entry, quantity: entry.quantity }))
