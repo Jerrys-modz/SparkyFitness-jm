@@ -86,6 +86,8 @@ export interface Profile {
   gender: string | null;
   menstruation_status?: MenstruationStatus | null;
   target_weight?: string | number | null;
+  /** YYYY-MM-DD day to reach the goal weight, when set. */
+  target_weight_date?: string | null;
 }
 
 export interface ProfileFormState {
