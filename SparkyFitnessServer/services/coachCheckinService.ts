@@ -435,6 +435,7 @@ async function runCheckinForUser(
   let wins = winsToday;
   if (budget <= 0) return;
 
+  const milestonesOn = milestonesOnFor(candidate);
   const options = await signalOptions(userId, coaches);
   const firstOfDay =
     treatAsFirst ||

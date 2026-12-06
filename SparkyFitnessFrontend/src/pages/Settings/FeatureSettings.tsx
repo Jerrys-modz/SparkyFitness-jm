@@ -6,6 +6,7 @@ import {
   Sparkles,
   Timer,
   ToggleRight,
+  Trophy,
   type LucideIcon,
 } from 'lucide-react';
 import {
