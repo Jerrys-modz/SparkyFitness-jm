@@ -21,6 +21,7 @@ import type {
   RaceDistance,
   SharedPregnancy,
   WorkoutFormat,
+  WorkoutProgramFile,
 } from '@workspace/shared';
 import type { FoodFormData } from '../components/FoodForm';
 import type { NutritionLabelScan } from '../utils/labelScanFood';
