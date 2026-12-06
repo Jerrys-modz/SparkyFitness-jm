@@ -24,6 +24,11 @@ class HeartRateZonesRequest(BaseModel):
     tokens: str
 
 
+class GearRequest(BaseModel):
+    user_id: str
+    tokens: str
+
+
 class HealthAndWellnessRequest(BaseModel):
     user_id: str
     tokens: str
