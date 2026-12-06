@@ -9927,7 +9927,8 @@
       "sleepChronotype": "Chronotype",
       "sleepBaseline": "Baseline sleep need",
       "weightProgress": "Weight progress",
-      "waistToHeight": "Waist-to-height ratio"
+      "waistToHeight": "Waist-to-height ratio",
+      "appetite": "Hunger & fullness"
     },
     "hydrationSections": "Hydration report",
     "measurementsSections": "Measurements report",
@@ -13770,5 +13771,28 @@
     "from": "Waist {{waist}} on {{date}}, height {{height}}",
     "trendLabel": "Ratio from {{first}} to {{last}}",
     "note": "Screening bands for adults (keep your waist under half your height). Not a diagnosis; they may not fit children, pregnancy or very muscular builds."
+  },
+  "appetite": {
+    "title": "Hunger & fullness",
+    "subtitle": "How hungry, full and snacky you felt today, from 0 (not at all) to 10 (extremely).",
+    "save": "Save check-in",
+    "saved": "Check-in saved",
+    "saveFailed": "Failed to save check-in",
+    "metric": {
+      "hunger": "Hunger",
+      "food_noise": "Cravings",
+      "fullness": "Fullness",
+      "energy": "Energy"
+    },
+    "report": {
+      "title": "Hunger & fullness",
+      "daysLogged_one": "Average of {{count}} logged day, from 0 to 10",
+      "daysLogged_other": "Average of {{count}} logged days, from 0 to 10",
+      "score": "{{value}} / 10",
+      "hungrierDays": "Eaten on hungrier days",
+      "otherDays": "Eaten on other days",
+      "chartLabel": "Hunger by day, next to calories eaten",
+      "averages": "Hunger & fullness averages"
+    }
   }
 }

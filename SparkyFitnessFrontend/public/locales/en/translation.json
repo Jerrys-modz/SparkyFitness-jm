@@ -5173,7 +5173,17 @@
     "mindfulnessSection": {
       "hrvMs": "HRV {{hrv_rmssd}} ms"
     },
-    "failedToCalculateBodyFatWithError": "Failed to calculate body fat: {{error}}"
+    "failedToCalculateBodyFatWithError": "Failed to calculate body fat: {{error}}",
+    "appetite": {
+      "title": "Hunger & fullness",
+      "subtitle": "How hungry, full and snacky you felt today, from 0 (not at all) to 10 (extremely). Shown next to your calories in Reports.",
+      "metric": {
+        "hunger": "Hunger",
+        "food_noise": "Cravings",
+        "fullness": "Fullness",
+        "energy": "Energy"
+      }
+    }
   },
   "mindfulness": {
     "title": "Mindfulness",
@@ -6489,6 +6499,13 @@
       "from": "Waist {{waist}} on {{date}}, height {{height}}",
       "ratio": "Ratio",
       "note": "Screening bands for adults (keep your waist under half your height). Not a diagnosis; they may not fit children, pregnancy or very muscular builds."
+    },
+    "appetite": {
+      "title": "Hunger & fullness vs calories",
+      "description_one": "Average scores (0-10) over {{count}} logged day, next to the calories you ate each day.",
+      "description_other": "Average scores (0-10) over {{count}} logged days, next to the calories you ate each day.",
+      "hungerCalories": "On your hungrier days you ate {{high}} on average, against {{low}} on the others.",
+      "caloriesEaten": "Eaten ({{unit}})"
     }
   },
   "sleepHealth": {

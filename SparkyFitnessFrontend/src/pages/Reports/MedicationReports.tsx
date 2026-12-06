@@ -50,6 +50,8 @@ import {
   addDays,
   instantToDay,
   GLP1_CHECKIN_CATEGORY_NAMES,
+  appetiteMetric,
+  type AppetiteMetricKey,
 } from '@workspace/shared';
 import {
   useMedicationDisplayPreferences,

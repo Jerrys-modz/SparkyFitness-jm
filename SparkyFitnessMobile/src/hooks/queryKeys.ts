@@ -663,3 +663,11 @@ export const onboardingStartWeightQueryKey = ['onboardingStartWeight'] as const;
 /** Today's estimated daily expenditure, for the weight progress fat estimate. */
 export const adaptiveTdeeQueryKey = (date: string) =>
   ['adaptiveTdee', date] as const;
+
+/** Hunger, fullness and cravings scores over a report range. */
+export const appetiteTrendQueryKeyRoot = ['appetiteTrend'] as const;
+export const appetiteTrendQueryKey = (startDate: string, endDate: string) =>
+  [...appetiteTrendQueryKeyRoot, startDate, endDate] as const;
+
+/** The person's optional-feature choices (#3487), both platforms. */
+export const featureChoicesQueryKey = ['featureChoices'] as const;

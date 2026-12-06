@@ -222,6 +222,8 @@ const Reports = () => {
       ? 'all'
       : selectedTable;
 
+  const appetiteEnabled = useWebFeatureEnabled('appetite');
+
   const { data: goalData } = useDailyGoalsRange(startDate, endDate, true, true);
 
   const measurementChartWidgets = useMeasurementChartWidgets({

@@ -49,6 +49,7 @@ import {
   calculateAge,
   energyFromKcal,
   isRawSeriesCategory,
+  isAppetiteCategoryName,
   normalizeEnergyUnit,
   withoutHiddenCategories,
 } from '@workspace/shared';
@@ -91,6 +92,8 @@ import type { RootStackScreenProps } from '../types/navigation';
 import { useNativeIOSHeadersActive } from '../services/nativeTabBarPreference';
 import { useScreenHeader } from '../hooks/useScreenHeader';
 import { useGuidedCheckIn } from '../hooks/useGuidedCheckIn';
+import { useMobileFeatureEnabled } from '../hooks/useFeatureEnabled';
+import AppetiteCheckInCard from '../components/AppetiteCheckInCard';
 import { useDiaryDateStore } from '../stores/diaryDateStore';
 import {
   useCustomCategories,
@@ -326,8 +329,13 @@ const MeasurementsAddScreen: React.FC<Props> = ({ navigation, route }) => {
    * always part of the form regardless of expansion. Saving goes through
    * `shownCustomCategories` below. */
   const dailyCustomCategories = useMemo(
-    () => (customCategories ?? []).filter(isDailyCustomCategory),
-    [customCategories]
+    () =>
+      (customCategories ?? []).filter(
+        (cat) =>
+          isDailyCustomCategory(cat) &&
+          !(showAppetiteCard && isAppetiteCategoryName(cat.name, 'appetite'))
+      ),
+    [customCategories, showAppetiteCard]
   );
 
   /** SHOWN: the form model less the categories of a feature turned off on
@@ -1573,6 +1581,14 @@ const MeasurementsAddScreen: React.FC<Props> = ({ navigation, route }) => {
             />
           </TouchableOpacity>
         )}
+
+        {showAppetiteCard ? (
+          <AppetiteCheckInCard
+            key={selectedDate}
+            date={selectedDate}
+            variant="appetite"
+          />
+        ) : null}
 
         {isLoading || isPreferencesLoading ? (
           <View className="py-12 items-center">

@@ -108,6 +108,10 @@ export const OPTIONAL_FEATURES = {
     storage: 'choices',
     platforms: ['mobile'],
   },
+  // Hunger, fullness and cravings check-in and its report
+  // (`utils/appetiteCheckIn.ts`). On by default: it existed before the switch
+  // for GLP-1 users, whose Medications check-in does not follow it.
+  appetite: { group: 'nutrition', defaultEnabled: true, storage: 'choices' },
 } as const satisfies Record<string, FeatureDefinition>;
 
 export type FeatureKey = keyof typeof OPTIONAL_FEATURES;

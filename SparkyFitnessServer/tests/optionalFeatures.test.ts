@@ -52,6 +52,19 @@ describe('optional features registry', () => {
     expect(featureStorage('fasting')).toBe('choices');
     expect(featureStorage('mindfulness')).toBe('choices');
     expect(featureStorage('recipesTab')).toBe('choices');
+    expect(featureStorage('appetite')).toBe('choices');
+  });
+
+  it('shows the appetite check-in until it is turned off', () => {
+    const none = { choices: undefined, cycleEnabled: undefined };
+    expect(isFeatureEnabled('appetite', 'web', none)).toBe(true);
+    const off = {
+      choices: { mobile: { appetite: false } },
+      cycleEnabled: undefined,
+    };
+    expect(isFeatureEnabled('appetite', 'mobile', off)).toBe(false);
+    expect(isFeatureEnabled('appetite', 'web', off)).toBe(true);
+    expect(isFeatureExplicitlyOff('appetite', 'mobile', off)).toBe(true);
   });
 
   it('keeps choices for the website and the mobile app', () => {

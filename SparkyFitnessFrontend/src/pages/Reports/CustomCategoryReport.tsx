@@ -29,6 +29,7 @@ import {
   healthMetricUnitLabel,
 } from '@/utils/healthMetricLabels';
 import {
+  APPETITE_CATEGORY_NAMES,
   CustomCategoriesResponse,
   CustomMeasurementsResponse,
   getPrecision,

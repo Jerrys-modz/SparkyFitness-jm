@@ -2,6 +2,7 @@ import type { TFunction } from 'i18next';
 import {
   formatDose,
   calculateTotalMedicationDose,
+  type AppetiteMetricKey,
   type Medication,
   type SharedScheduleRule,
   type MedicationDoseFields,
@@ -183,7 +184,7 @@ export function injectionSiteLabel(siteId: string, t: TFunction): string {
 }
 
 export function glp1CheckInMetricLabel(
-  metricKey: 'hunger' | 'food_noise' | 'fullness' | 'energy',
+  metricKey: AppetiteMetricKey,
   t: TFunction
 ): string {
   switch (metricKey) {
