@@ -6,6 +6,12 @@ import { useScreenHeader } from '../hooks/useScreenHeader';
 import { useSleepAnalytics } from '../hooks/useSleepAnalytics';
 import { useSleepNeed } from '../hooks/useSleepNeed';
 import { formatLocalizedNumber, getAppLocale } from '../localization';
+import {
+  ChronotypeCard,
+  EnergyCard,
+  SleepBaselineCard,
+  SleepDebtCard,
+} from '../components/sleepScience/SleepScienceCards';
 import ReportScreenLayout from '../components/reports/ReportScreenLayout';
 import ReportInsights from '../components/reports/ReportInsights';
 import ReportSummaryCard from '../components/reports/ReportSummaryCard';
@@ -35,13 +41,8 @@ type MetricConfig = {
 
 const getValue = (point: SleepAnalyticsPoint) => Math.max(0, point.value);
 
-/**
- * Ties the Debt recovery row to the sleep debt the web report shows: tonight
- * only pays back part of it (a quarter, capped at 2 h), and a negative debt is
- * a surplus that lowers tonight's need.
- */
-const debtHint = (
-  debtHours: number | null | undefined,
+const formatSeconds = (
+  seconds: number | null,
   t: ReturnType<typeof useTranslation>['t']
 ): string => {
   if (seconds === null) return '-';
@@ -112,7 +113,6 @@ const SleepAnalyticsScreen: React.FC<SleepAnalyticsScreenProps> = () => {
     isError: sleepNeedFailed,
     refetch: refetchSleepNeed,
   } = useSleepNeed();
-  const { data: sleepNeed } = useSleepNeed();
   const days = reportWindow.days;
 
   const header = useScreenHeader({
@@ -385,14 +385,14 @@ const SleepAnalyticsScreen: React.FC<SleepAnalyticsScreenProps> = () => {
                 label: t('sleepAnalytics.weekdayBedtime', {
                   defaultValue: 'Weeknight bedtime',
                 }),
-                value: formatSleepClock(analytics.weekdayBedtimeMinutes),
+                value: formatClock(analytics.weekdayBedtimeMinutes),
                 testID: 'sleep-weekday-bedtime',
               },
               {
                 label: t('sleepAnalytics.weekendBedtime', {
                   defaultValue: 'Weekend bedtime',
                 }),
-                value: formatSleepClock(analytics.weekendBedtimeMinutes),
+                value: formatClock(analytics.weekendBedtimeMinutes),
                 testID: 'sleep-weekend-bedtime',
               },
             ]
@@ -460,14 +460,14 @@ const SleepAnalyticsScreen: React.FC<SleepAnalyticsScreenProps> = () => {
           label: t('sleepAnalytics.avgBedtime', {
             defaultValue: 'Average bedtime',
           }),
-          value: formatSleepClock(analytics.averageBedtimeMinutes),
+          value: formatClock(analytics.averageBedtimeMinutes),
           testID: 'sleep-avg-bedtime',
         },
         {
           label: t('sleepAnalytics.avgWake', {
             defaultValue: 'Average wake time',
           }),
-          value: formatSleepClock(analytics.averageWakeMinutes),
+          value: formatClock(analytics.averageWakeMinutes),
           testID: 'sleep-avg-wake',
         },
         ...(analytics.bedtimeVariabilityMinutes === null
@@ -661,89 +661,6 @@ const SleepAnalyticsScreen: React.FC<SleepAnalyticsScreenProps> = () => {
             <ReportInsights lines={insightLines} testIDPrefix="sleep" />
           ) : null}
           {sleepNeedCard}
-          {isSectionShown('sleep.need') && sleepNeed ? (
-            <ReportSummaryCard
-              title={t('sleepAnalytics.needTonight', {
-                defaultValue: 'Sleep need tonight',
-              })}
-              rows={[
-                {
-                  label: t('sleepAnalytics.needTotal', {
-                    defaultValue: 'Total',
-                  }),
-                  value: formatSleepSeconds(sleepNeed.total_need * 3600, t),
-                  testID: 'sleep-need-total',
-                },
-                {
-                  label: t('sleepAnalytics.needBaseline', {
-                    defaultValue: 'Baseline',
-                  }),
-                  value: formatSleepSeconds(sleepNeed.baseline_need * 3600, t),
-                  testID: 'sleep-need-baseline',
-                },
-                {
-                  label: t('sleepAnalytics.needStrain', {
-                    defaultValue: 'Strain',
-                  }),
-                  value: formatSleepSeconds(
-                    (sleepNeed.strain_addition ?? 0) * 3600,
-                    t
-                  ),
-                  hint: t('sleepAnalytics.needStrainHint', {
-                    defaultValue: "From today's workouts",
-                  }),
-                  testID: 'sleep-need-strain',
-                },
-                {
-                  label: t('sleepAnalytics.needDebt', {
-                    defaultValue: 'Debt recovery',
-                  }),
-                  value: formatSleepSeconds(
-                    (sleepNeed.debt_addition ?? 0) * 3600,
-                    t
-                  ),
-                  hint: debtHint(sleepNeed.current_debt_hours, t),
-                  testID: 'sleep-need-debt',
-                },
-                ...(sleepNeed.recovery_score_yesterday != null
-                  ? [
-                      {
-                        label: t('sleepAnalytics.recovery', {
-                          defaultValue: 'Recovery',
-                        }),
-                        value: t('sleepAnalytics.recoveryScore', {
-                          defaultValue: '{{score}}/100',
-                          score: formatLocalizedNumber(
-                            Math.round(sleepNeed.recovery_score_yesterday)
-                          ),
-                        }),
-                        hint: t('sleepAnalytics.recoveryHint', {
-                          defaultValue:
-                            'Your readiness: sleep, resting heart rate and HRV',
-                        }),
-                        testID: 'sleep-need-recovery',
-                      },
-                    ]
-                  : []),
-                ...(sleepNeed.training_load_score != null
-                  ? [
-                      {
-                        label: t('sleepAnalytics.trainingLoad', {
-                          defaultValue: 'Training load',
-                        }),
-                        value: formatLocalizedNumber(
-                          Math.round(sleepNeed.training_load_score)
-                        ),
-                        hint: t('sleepAnalytics.trainingLoadHint', {
-                          defaultValue: 'Heart-rate-weighted workout minutes',
-                        }),
-                        testID: 'sleep-need-training-load',
-                      },
-                    ]
-                  : []),
-              ]}
-            />
-          ) : null}
           {isSectionShown('sleep.debt') ? <SleepDebtCard /> : null}
           {isSectionShown('sleep.energy') ? <EnergyCard /> : null}
           {isSectionShown('sleep.stages') && analytics ? (
@@ -756,7 +673,7 @@ const SleepAnalyticsScreen: React.FC<SleepAnalyticsScreenProps> = () => {
                   label: t('sleepAnalytics.stageDeep', {
                     defaultValue: 'Deep',
                   }),
-                  value: formatSleepSeconds(analytics.stages.deepSeconds, t),
+                  value: formatSeconds(analytics.stages.deepSeconds, t),
                   hint: stageShare(analytics.stagePct.deep),
                   testID: 'sleep-stage-deep',
                 },
@@ -764,13 +681,13 @@ const SleepAnalyticsScreen: React.FC<SleepAnalyticsScreenProps> = () => {
                   label: t('sleepAnalytics.stageLight', {
                     defaultValue: 'Light',
                   }),
-                  value: formatSleepSeconds(analytics.stages.lightSeconds, t),
+                  value: formatSeconds(analytics.stages.lightSeconds, t),
                   hint: stageShare(analytics.stagePct.light),
                   testID: 'sleep-stage-light',
                 },
                 {
                   label: t('sleepAnalytics.stageRem', { defaultValue: 'REM' }),
-                  value: formatSleepSeconds(analytics.stages.remSeconds, t),
+                  value: formatSeconds(analytics.stages.remSeconds, t),
                   hint: stageShare(analytics.stagePct.rem),
                   testID: 'sleep-stage-rem',
                 },
@@ -778,7 +695,7 @@ const SleepAnalyticsScreen: React.FC<SleepAnalyticsScreenProps> = () => {
                   label: t('sleepAnalytics.stageAwake', {
                     defaultValue: 'Awake',
                   }),
-                  value: formatSleepSeconds(analytics.stages.awakeSeconds, t),
+                  value: formatSeconds(analytics.stages.awakeSeconds, t),
                   hint: stageShare(analytics.stagePct.awake),
                   testID: 'sleep-stage-awake',
                 },

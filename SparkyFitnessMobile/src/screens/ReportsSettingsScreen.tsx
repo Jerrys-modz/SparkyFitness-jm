@@ -186,10 +186,6 @@ const SECTION_LABELS: Record<
     t('reportsSettings.sections.sleepNeed', {
       defaultValue: 'Sleep need tonight',
     }),
-  'sleep.need': (t) =>
-    t('reportsSettings.sections.sleepNeed', {
-      defaultValue: 'Sleep need tonight',
-    }),
   'sleep.debt': (t) =>
     t('reportsSettings.sections.sleepDebt', { defaultValue: 'Sleep debt' }),
   'sleep.energy': (t) =>

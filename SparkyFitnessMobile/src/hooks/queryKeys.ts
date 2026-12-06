@@ -180,8 +180,6 @@ export const waterIntakeRangeQueryKey = (startDate: string, endDate: string) =>
   [...waterIntakeRangeRootQueryKey, startDate, endDate] as const;
 
 export const sleepRangeQueryKeyRoot = ['sleepRange'] as const;
-/** Tonight's sleep need; it moves with both synced sleep and logged workouts. */
-export const sleepNeedQueryKey = ['sleepNeed'] as const;
 /**
  * Sleep science figures (need, debt, chronotype, energy, baseline). One root
  * so a health sync or a baseline recalculation refreshes them all.
