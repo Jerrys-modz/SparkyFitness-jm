@@ -668,6 +668,3 @@ export const adaptiveTdeeQueryKey = (date: string) =>
 export const appetiteTrendQueryKeyRoot = ['appetiteTrend'] as const;
 export const appetiteTrendQueryKey = (startDate: string, endDate: string) =>
   [...appetiteTrendQueryKeyRoot, startDate, endDate] as const;
-
-/** The person's optional-feature choices (#3487), both platforms. */
-export const featureChoicesQueryKey = ['featureChoices'] as const;

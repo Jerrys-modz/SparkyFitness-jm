@@ -3825,6 +3825,10 @@
       },
       "milestones": {
         "description": "Earn milestones for streaks, totals and firsts, such as a 30-day logging streak or a first 10K, and see what comes next in Reports."
+      },
+      "appetite": {
+        "label": "Hunger and cravings",
+        "description": "Log hunger, fullness and cravings in Check-In and follow the trend in Reports."
       }
     },
     "weeklyCalorieBudget": {

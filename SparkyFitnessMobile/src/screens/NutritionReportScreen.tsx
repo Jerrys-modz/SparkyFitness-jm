@@ -26,7 +26,7 @@ import MacroSplitBar from '../components/reports/MacroSplitBar';
 import CaloriesBarChart from '../components/CaloriesBarChart';
 import AppetiteReportCard from '../components/reports/AppetiteReportCard';
 import { useAppetiteTrend } from '../hooks/useAppetiteTrend';
-import { useMobileFeatureEnabled } from '../hooks/useFeatureEnabled';
+import { useMobileFeatures } from '../hooks/useMobileFeatures';
 import StatusView from '../components/StatusView';
 import Icon from '../components/Icon';
 import { formatTooltipDate } from '../components/charts/chartFormatting';
@@ -56,8 +56,9 @@ const NutritionReportScreen: React.FC<NutritionReportScreenProps> = ({
     window: reportWindow,
   });
   const days = reportWindow.days;
+  const { isEnabled: isFeatureOn } = useMobileFeatures();
   const appetiteShown =
-    useMobileFeatureEnabled('appetite') && isSectionShown('nutrition.appetite');
+    isFeatureOn('appetite') && isSectionShown('nutrition.appetite');
   const appetiteNutrition = useMemo(
     () =>
       (report?.series ?? []).map((point) => ({

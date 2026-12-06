@@ -353,6 +353,24 @@ function MilestonesFeatureRows() {
   );
 }
 
+/** Hunger, fullness and cravings check-in and its report, on by default. */
+function AppetiteFeatureRows() {
+  const { t } = useTranslation();
+  return (
+    <ChoiceFeatureRows
+      feature="appetite"
+      icon="food"
+      title={t('featureSettings.appetite.title', {
+        defaultValue: 'Hunger and cravings',
+      })}
+      description={t('featureSettings.appetite.description', {
+        defaultValue:
+          'Log hunger, fullness and cravings with your check-in and follow the trend in Reports.',
+      })}
+    />
+  );
+}
+
 /** AI coaches (#2013): messages from coaches in Sparky chat. Off by default. */
 function AiCoachesFeatureRows() {
   const { t } = useTranslation();
@@ -410,6 +428,8 @@ function FeatureRows({ feature }: { feature: FeatureKey }): ReactElement {
       return <MindfulnessFeatureRows />;
     case 'milestones':
       return <MilestonesFeatureRows />;
+    case 'appetite':
+      return <AppetiteFeatureRows />;
     case 'aiCoaches':
       return <AiCoachesFeatureRows />;
     case 'recipesTab':

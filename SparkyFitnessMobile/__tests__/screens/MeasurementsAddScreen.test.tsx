@@ -60,9 +60,6 @@ jest.mock('../../src/hooks/useUpsertCheckIn', () => ({
 }));
 
 let mockAppetiteFeatureOn = false;
-jest.mock('../../src/hooks/useFeatureEnabled', () => ({
-  useMobileFeatureEnabled: () => mockAppetiteFeatureOn,
-}));
 jest.mock('../../src/components/AppetiteCheckInCard', () => {
   const { Text } = jest.requireActual('react-native');
   return {
@@ -82,7 +79,10 @@ jest.mock('../../src/hooks/useCustomMeasurements', () => ({
 // Categories of features turned off on purpose (Settings → Features).
 let mockHiddenCategories: ReadonlySet<string> = new Set();
 jest.mock('../../src/hooks/useMobileFeatures', () => ({
-  useMobileFeatures: () => ({ hiddenCustomCategories: mockHiddenCategories }),
+  useMobileFeatures: () => ({
+    hiddenCustomCategories: mockHiddenCategories,
+    isEnabled: () => mockAppetiteFeatureOn,
+  }),
 }));
 
 jest.mock('../../src/components/Icon', () => {

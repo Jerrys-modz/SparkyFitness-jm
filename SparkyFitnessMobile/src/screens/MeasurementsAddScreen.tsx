@@ -92,7 +92,6 @@ import type { RootStackScreenProps } from '../types/navigation';
 import { useNativeIOSHeadersActive } from '../services/nativeTabBarPreference';
 import { useScreenHeader } from '../hooks/useScreenHeader';
 import { useGuidedCheckIn } from '../hooks/useGuidedCheckIn';
-import { useMobileFeatureEnabled } from '../hooks/useFeatureEnabled';
 import AppetiteCheckInCard from '../components/AppetiteCheckInCard';
 import { useDiaryDateStore } from '../stores/diaryDateStore';
 import {
@@ -322,6 +321,8 @@ const MeasurementsAddScreen: React.FC<Props> = ({ navigation, route }) => {
   // reach the form state; health-sync names do, collapsed under "More
   // categories" so they cannot flood the screen. Memoized so the
   // reconciliation effect below has a stable identity across renders.
+  const { isEnabled: isFeatureOn } = useMobileFeatures();
+  const showAppetiteCard = isFeatureOn('appetite') && !guidedCheckIn;
   /** FORM MODEL: every Daily category (health-sync names included), except
    * raw data series (see `isDailyCustomCategory`). Used by
    * syncCustomForm / reconciliation / dirty preservation — never the

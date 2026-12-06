@@ -46,7 +46,13 @@ export function useAppetiteTrend({
             fetchCustomMeasurementsRange(id, startDate, endDate)
           )
         )
-      ).flat(),
+      )
+        .flat()
+        // Servers send the day as `date`, older ones as `entry_date`.
+        .flatMap((row) => {
+          const entryDate = row.entry_date ?? row.date;
+          return entryDate ? [{ ...row, entry_date: entryDate }] : [];
+        }),
     enabled: enabled && categoryIds.length > 0,
   });
   useRefetchOnFocus(query.refetch, enabled && categoryIds.length > 0);

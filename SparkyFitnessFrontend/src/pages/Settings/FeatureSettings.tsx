@@ -7,6 +7,7 @@ import {
   Timer,
   ToggleRight,
   Trophy,
+  Utensils,
   type LucideIcon,
 } from 'lucide-react';
 import {
@@ -307,6 +308,21 @@ function MilestonesFeatureRow() {
   );
 }
 
+function AppetiteFeatureRow() {
+  const { t } = useTranslation();
+  return (
+    <ChoiceFeatureRow
+      feature="appetite"
+      icon={Utensils}
+      label={choiceFeatureLabel(t, 'appetite')}
+      description={t(
+        'settings.features.appetite.description',
+        'Log hunger, fullness and cravings in Check-In and follow the trend in Reports.'
+      )}
+    />
+  );
+}
+
 function AiCoachesFeatureRow() {
   const { t } = useTranslation();
   return (
@@ -343,6 +359,8 @@ function FeatureRow({ feature }: { feature: FeatureKey }): ReactElement {
       return <MindfulnessFeatureRow />;
     case 'milestones':
       return <MilestonesFeatureRow />;
+    case 'appetite':
+      return <AppetiteFeatureRow />;
     case 'aiCoaches':
       return <AiCoachesFeatureRow />;
     case 'recipesTab':

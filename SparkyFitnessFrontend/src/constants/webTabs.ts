@@ -124,6 +124,9 @@ export function choiceFeatureLabel(
       return t('checkIn.tabs.mindfulness', 'Mindfulness');
     case 'milestones':
       return t('milestones.title', 'Milestones');
+    case 'appetite':
+      // No tab of its own: it lives on Check-In and Reports.
+      return t('settings.features.appetite.label', 'Hunger and cravings');
     case 'aiCoaches':
       return t('coaches.settings.title', 'Coaches');
     case 'recipesTab':

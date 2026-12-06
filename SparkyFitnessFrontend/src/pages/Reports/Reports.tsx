@@ -60,6 +60,7 @@ import {
   exportExerciseEntries,
   exportFoodDiary,
 } from '@/utils/reportUtil';
+import { AppetiteTrendCard } from './AppetiteTrendCard';
 import { ChartErrorBoundary } from '../Errors/ChartErrorFallback';
 import { CustomCategoriesResponse, parseBodyFatGoal } from '@workspace/shared';
 import { useDailyGoalsRange } from '@/hooks/Goals/useGoals';
@@ -208,7 +209,7 @@ const Reports = () => {
   } = reportsData || {};
   // The reproductive Health categories leave the charts and tables while
   // cycle is turned off (Settings > Features); their data is kept.
-  const { hiddenCustomCategories } = useWebFeatures();
+  const { hiddenCustomCategories, isEnabled } = useWebFeatures();
   const customCategories = useMemo(
     () => withoutHiddenCategories(allCustomCategories, hiddenCustomCategories),
     [allCustomCategories, hiddenCustomCategories]
@@ -222,7 +223,7 @@ const Reports = () => {
       ? 'all'
       : selectedTable;
 
-  const appetiteEnabled = useWebFeatureEnabled('appetite');
+  const appetiteEnabled = isEnabled('appetite');
 
   const { data: goalData } = useDailyGoalsRange(startDate, endDate, true, true);
 
@@ -367,6 +368,15 @@ const Reports = () => {
                 measurementsData={customMeasurementsData}
               />
             </ChartErrorBoundary>
+            {appetiteEnabled && (
+              <ChartErrorBoundary>
+                <AppetiteTrendCard
+                  customCategories={customCategories}
+                  customMeasurementsData={customMeasurementsData}
+                  nutritionData={nutritionData}
+                />
+              </ChartErrorBoundary>
+            )}
           </div>
         );
       case 'heart-rate':

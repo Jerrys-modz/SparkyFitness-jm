@@ -49,7 +49,6 @@ import {
   compareDays,
   addDays,
   instantToDay,
-  GLP1_CHECKIN_CATEGORY_NAMES,
   appetiteMetric,
   type AppetiteMetricKey,
 } from '@workspace/shared';
@@ -366,12 +365,12 @@ const MedicationReports = ({
     });
 
     // Custom Measurements for GLP-1 Check-ins
-    const categoryNamed = (name: string) =>
-      customCategories.find((c) => c.name === name);
-    const hungerCat = categoryNamed(GLP1_CHECKIN_CATEGORY_NAMES.hunger);
-    const foodNoiseCat = categoryNamed(GLP1_CHECKIN_CATEGORY_NAMES.food_noise);
-    const fullnessCat = categoryNamed(GLP1_CHECKIN_CATEGORY_NAMES.fullness);
-    const energyCat = categoryNamed(GLP1_CHECKIN_CATEGORY_NAMES.energy);
+    const byMetric = (key: AppetiteMetricKey) =>
+      customCategories.find((c) => c.name === appetiteMetric(key).categoryName);
+    const hungerCat = byMetric('hunger');
+    const foodNoiseCat = byMetric('food_noise');
+    const fullnessCat = byMetric('fullness');
+    const energyCat = byMetric('energy');
 
     customMeasurementsData.forEach((m) => {
       const dStr = m.entry_date.split('T')[0];

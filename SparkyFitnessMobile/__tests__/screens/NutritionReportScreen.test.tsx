@@ -34,8 +34,8 @@ jest.mock('../../src/hooks/useNutritionReport', () => ({
   useNutritionReport: (args: unknown) => mockUseNutritionReport(args),
 }));
 let mockAppetiteFeatureOn = false;
-jest.mock('../../src/hooks/useFeatureEnabled', () => ({
-  useMobileFeatureEnabled: () => mockAppetiteFeatureOn,
+jest.mock('../../src/hooks/useMobileFeatures', () => ({
+  useMobileFeatures: () => ({ isEnabled: () => mockAppetiteFeatureOn }),
 }));
 const mockAppetiteTrend = {
   days: [
