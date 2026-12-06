@@ -19,6 +19,11 @@ class PushWeightRequest(BaseModel):
     entries: list[WeighInItem]
 
 
+class HeartRateZonesRequest(BaseModel):
+    user_id: str
+    tokens: str
+
+
 class HealthAndWellnessRequest(BaseModel):
     user_id: str
     tokens: str

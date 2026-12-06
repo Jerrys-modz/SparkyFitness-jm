@@ -21,6 +21,7 @@ from schemas import (
     GarminLoginRequest,
     PushWeightRequest,
     HealthAndWellnessRequest,
+    HeartRateZonesRequest,
     ActivitiesAndWorkoutsRequest,
     NutritionDiaryRequest,
     PushCourseRequest,
@@ -212,6 +213,28 @@ async def push_weight(request_data: PushWeightRequest):
         }
     except ValueError as error:
         raise HTTPException(status_code=502, detail=f"Garmin rejected the weigh-in: {error}")
+    except GarminConnectAuthenticationError as error:
+        raise HTTPException(status_code=401, detail=f"Garmin authentication failed: {error}")
+    except GarminConnectTooManyRequestsError as error:
+        raise HTTPException(status_code=429, detail=f"Garmin rate limit: {error}")
+    except GarminConnectConnectionError as error:
+        raise HTTPException(status_code=502, detail=f"Garmin connection error: {error}")
+
+
+@router.post("/data/heart_rate_zones")
+async def get_heart_rate_zones(request_data: HeartRateZonesRequest):
+    """The heart rate zones configured on the person's Garmin account, per sport."""
+    if not request_data.tokens:
+        raise HTTPException(status_code=400, detail="Missing tokens.")
+    try:
+        garmin = Garmin(is_cn=IS_CN)
+        await asyncio.to_thread(garmin.login, request_data.tokens)
+        zones = await safe_garmin_call(garmin.get_heart_rate_zones_v2)
+        return {
+            "status": "success",
+            "zones": zones or [],
+            "new_tokens": json.loads(garmin.client.dumps()),
+        }
     except GarminConnectAuthenticationError as error:
         raise HTTPException(status_code=401, detail=f"Garmin authentication failed: {error}")
     except GarminConnectTooManyRequestsError as error:
