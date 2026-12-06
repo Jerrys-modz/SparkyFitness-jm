@@ -321,6 +321,9 @@
 "watch.run.cue.milestone.5k" = "5K done. Nice work.";
 "watch.run.cue.halfway" = "Halfway there. Keep it up.";
 "watch.run.cue.lastMinute" = "One minute left. Finish strong.";
+"watch.run.cue.fuel" = "Time to fuel. Take %lld grams of carbs.";
+"watch.run.cue.drink" = "Time to drink. About %lld milliliters.";
+"watch.run.cue.fuelAndDrink" = "Time to fuel. Take %1$lld grams of carbs, and have about %2$lld milliliters to drink.";
 "watch.run.cue.checkInTime" = "%@ done.";
 "watch.run.cue.checkInMileOne" = "%@. %@ mile. Average pace %@ per mile.";
 "watch.run.cue.checkInMiles" = "%@. %@ miles. Average pace %@ per mile.";
