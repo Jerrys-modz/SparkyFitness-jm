@@ -137,7 +137,8 @@ export type RootStackParamList = {
   MealPlans: undefined;
   WorkoutPlans: undefined;
   WorkoutSplits: undefined;
-  WorkoutSplitImport: { splitId: string };
+  WorkoutFinder: undefined;
+  WorkoutSplitImport: { splitId: string; trainer?: TrainerOptions };
   /** A shared workout file, already checked against the shared schema. */
   WorkoutProgramImport: { program: WorkoutProgramFile };
   WorkoutPlanForm:
