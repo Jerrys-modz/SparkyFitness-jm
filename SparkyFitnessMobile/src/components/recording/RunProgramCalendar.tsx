@@ -18,6 +18,10 @@ import Button from '../ui/Button';
 import Icon from '../Icon';
 import { workoutTitle } from './RunProgramCard';
 import { useCSSVariable } from 'uniwind';
+import {
+  useGarminLinked,
+  useSendRunWeekToGarmin,
+} from '../../hooks/useGarminWorkoutPush';
 
 /** Runs listed before "Show all". */
 const PREVIEW_RUNS = 4;
@@ -47,6 +51,8 @@ const RunProgramCalendar: React.FC<{
   const { t } = useTranslation();
   const accent = useCSSVariable('--color-accent-primary') as string;
   const [showAll, setShowAll] = useState(false);
+  const garminLinked = useGarminLinked();
+  const sendProgram = useSendRunWeekToGarmin('program');
   if (status.finished) return null;
 
   const base = {
