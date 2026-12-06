@@ -8,7 +8,11 @@ import { authenticate } from '../../middleware/authMiddleware.js';
 import { createRequireSelfActor } from '../../middleware/requireSelfMiddleware.js';
 import service from '../../services/recipeImportService.js';
 import { readRecipeSource } from '../../services/recipeSourceService.js';
-import { recipeSourceRequestSchema } from '@workspace/shared';
+import {
+  ingredientMatchRequestSchema,
+  recipeSourceRequestSchema,
+} from '@workspace/shared';
+import { matchIngredientLines } from '../../services/ingredientMatchService.js';
 import { RecipeImportError } from '../../services/recipeImportMath.js';
 import {
   recipeImportPreviewRequestSchema,

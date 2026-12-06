@@ -614,3 +614,8 @@ export const weatherConditionsQueryKey = (lat: number, lon: number) =>
 
 /** The person's shopping list. */
 export const shoppingListQueryKey = ['shoppingList'] as const;
+
+/** The dated meal planner, one key per range asked for. */
+export const mealPlannerQueryKeyRoot = ['mealPlanner'] as const;
+export const mealPlannerQueryKey = (start: string, end: string) =>
+  [...mealPlannerQueryKeyRoot, start, end] as const;
