@@ -27,6 +27,7 @@ import {
   Star,
   ChefHat,
   Download,
+  ShoppingCart,
 } from 'lucide-react';
 import {
   DropdownMenu,
@@ -75,6 +76,8 @@ import {
 } from '@workspace/shared';
 import { RecipeSourceImportDialog } from '@/components/recipes/RecipeSourceImportDialog';
 import { RecipeDetailsView } from '@/components/recipes/RecipeDetailsView';
+import { ShoppingListDialog } from '@/components/recipes/ShoppingListDialog';
+import { AddMealToShoppingListButton } from '@/components/recipes/AddMealToShoppingListButton';
 
 import { useBulkSelection } from '@/hooks/useBulkSelection';
 import BulkActionToolbar from '@/components/BulkActionToolbar';
@@ -157,6 +160,7 @@ const MealManagement: React.FC = () => {
   const [ingredientsLoaded, setIngredientsLoaded] = useState(true);
   const [showMealBuilderDialog, setShowMealBuilderDialog] = useState(false);
   const [showSourceImport, setShowSourceImport] = useState(false);
+  const [showShoppingList, setShowShoppingList] = useState(false);
   const [importedRecipe, setImportedRecipe] = useState<ImportedRecipe | null>(
     null
   );
@@ -728,6 +732,15 @@ const MealManagement: React.FC = () => {
             {!isActingOnBehalf && activeUserId && (
               <Button
                 variant="outline"
+                onClick={() => setShowShoppingList(true)}
+              >
+                <ShoppingCart className="mr-2 h-4 w-4" />
+                {t('shoppingList.title', 'Shopping list')}
+              </Button>
+            )}
+            {!isActingOnBehalf && activeUserId && (
+              <Button
+                variant="outline"
                 onClick={() => setShowSourceImport(true)}
               >
                 <Download className="mr-2 h-4 w-4" />
@@ -980,6 +993,11 @@ const MealManagement: React.FC = () => {
         </DialogContent>
       </Dialog>
 
+      <ShoppingListDialog
+        open={showShoppingList}
+        onOpenChange={setShowShoppingList}
+      />
+
       <RecipeSourceImportDialog
         open={showSourceImport}
         onOpenChange={setShowSourceImport}
@@ -1063,6 +1081,12 @@ const MealManagement: React.FC = () => {
               meal={viewingMeal}
               images={usableFoodImages(viewingMeal.images)}
             />
+          ) : null}
+
+          {viewingMeal?.id &&
+          !isActingOnBehalf &&
+          (viewingMeal.foods?.length ?? 0) > 0 ? (
+            <AddMealToShoppingListButton mealId={viewingMeal.id} />
           ) : null}
 
           {viewingMeal?.id && !isActingOnBehalf && (
