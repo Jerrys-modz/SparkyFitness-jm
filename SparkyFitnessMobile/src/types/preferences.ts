@@ -33,6 +33,9 @@ export interface UserPreferences {
   weight_trend_smoothing?: WeightTrendMethod;
   /** Share of each new day blended into the exponential trend, 0.05 to 0.5. */
   weight_trend_ema_alpha?: number;
+  /** The runner's own critical power in watts (50 to 600); null or absent
+   *  means power zones are estimated from the run. */
+  running_critical_power_watts?: number | null;
   default_measurement_unit?: 'cm' | 'inches' | 'ft_in';
   date_format?:
     | 'MM/DD/YYYY'

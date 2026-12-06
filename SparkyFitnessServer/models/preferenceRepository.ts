@@ -152,6 +152,7 @@ async function updateUserPreferences(
         bac_display_unit = COALESCE($67, bac_display_unit),
         weight_trend_smoothing = COALESCE($68, weight_trend_smoothing),
         weight_trend_ema_alpha = COALESCE($69, weight_trend_ema_alpha),
+        running_critical_power_watts = CASE WHEN $66 THEN $65::integer ELSE running_critical_power_watts END,
         measurement_decimal_places = COALESCE($40, measurement_decimal_places),
         added_sugar_algorithm = COALESCE($43, added_sugar_algorithm),
         calorie_safety_floor_mode = COALESCE($45, calorie_safety_floor_mode),
@@ -232,6 +233,8 @@ async function updateUserPreferences(
         preferenceData.weight_trend_smoothing,
         preferenceData.weight_trend_ema_alpha,
         preferenceData.auto_update_macros_with_weigh_in,
+        preferenceData.running_critical_power_watts ?? null,
+        'running_critical_power_watts' in preferenceData,
       ]
     );
     return result.rows[0];
@@ -345,6 +348,7 @@ async function upsertUserPreferences(
        weight_trend_smoothing,
        weight_trend_ema_alpha,
        auto_update_macros_with_weigh_in,
+       running_critical_power_watts,
        created_at, updated_at
      ) VALUES (
        $1, COALESCE($2, 'yyyy-MM-dd'), COALESCE($44, 'HH:mm'), COALESCE($3, 'lbs'), COALESCE($4, 'in'), COALESCE($5, 'km'),
@@ -399,6 +403,7 @@ async function upsertUserPreferences(
        COALESCE($68, 'sma'),
        COALESCE($69, 0.25),
        COALESCE($70, FALSE),
+       $65::integer,
        now(), now()
      )
      ON CONFLICT (user_id) DO UPDATE SET
@@ -456,6 +461,7 @@ async function upsertUserPreferences(
        bac_display_unit = COALESCE($67, user_preferences.bac_display_unit),
        weight_trend_smoothing = COALESCE($68, user_preferences.weight_trend_smoothing),
        weight_trend_ema_alpha = COALESCE($69, user_preferences.weight_trend_ema_alpha),
+       running_critical_power_watts = CASE WHEN $66 THEN $65::integer ELSE user_preferences.running_critical_power_watts END,
        measurement_decimal_places = COALESCE(EXCLUDED.measurement_decimal_places, user_preferences.measurement_decimal_places),
        added_sugar_algorithm = COALESCE(EXCLUDED.added_sugar_algorithm, user_preferences.added_sugar_algorithm),
        calorie_safety_floor_mode = COALESCE($45, user_preferences.calorie_safety_floor_mode),
@@ -547,6 +553,8 @@ async function upsertUserPreferences(
         preferenceData.weight_trend_smoothing,
         preferenceData.weight_trend_ema_alpha,
         preferenceData.auto_update_macros_with_weigh_in,
+        preferenceData.running_critical_power_watts ?? null,
+        'running_critical_power_watts' in preferenceData,
       ]
     );
     return result.rows[0];
