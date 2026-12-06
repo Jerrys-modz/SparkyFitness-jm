@@ -24,6 +24,7 @@ import {
   useWorkoutPlans,
 } from '../hooks';
 import { useScreenHeader } from '../hooks/useScreenHeader';
+import { usePickWorkoutProgramFile } from '../hooks/useWorkoutProgramSharing';
 import type { RootStackScreenProps } from '../types/navigation';
 import type {
   WorkoutPlanAssignment,

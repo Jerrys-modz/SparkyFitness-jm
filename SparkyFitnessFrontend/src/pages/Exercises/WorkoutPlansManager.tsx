@@ -32,7 +32,6 @@ import {
   usePushStrengthPlanToGarminMutation,
 } from '@/hooks/Integrations/useGarminWorkoutPush';
 import { useExportWorkoutProgramMutation } from '@/hooks/Exercises/useWorkoutPrograms';
-import { useActiveUser } from '@/contexts/ActiveUserContext';
 import ImportWorkoutProgramDialog from './ImportWorkoutProgramDialog';
 import { usePreferences } from '@/contexts/PreferencesContext';
 import { error } from '@/utils/logging';
@@ -61,9 +60,6 @@ const WorkoutPlansManager = () => {
   const { t } = useTranslation();
   const { mutate: exportProgram, isPending: isExporting } =
     useExportWorkoutProgramMutation();
-  // Importing adds to the person's own library, so it is off while acting
-  // on behalf of someone (the server route is owner-only).
-  const { isActingOnBehalf } = useActiveUser();
   const [isImportDialogOpen, setIsImportDialogOpen] = useState(false);
   const { user } = useAuth();
   const { isActingOnBehalf } = useActiveUser();

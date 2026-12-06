@@ -24,6 +24,7 @@ import {
   useSendPresetToGarmin,
 } from '../hooks/useGarminWorkoutPush';
 import { useScreenHeader, type HeaderItem } from '../hooks/useScreenHeader';
+import { useShareWorkoutProgram } from '../hooks/useWorkoutProgramSharing';
 import { useStartLiveWorkout } from '../hooks/useStartLiveWorkout';
 import { useAppPreferencesStore } from '../stores/appPreferencesStore';
 import { useDiaryDateStore } from '../stores/diaryDateStore';

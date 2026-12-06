@@ -39,7 +39,6 @@ import { toast } from '@/hooks/use-toast';
 import { useAuth } from '@/hooks/useAuth';
 import { useActiveUser } from '@/contexts/ActiveUserContext';
 import { useExportWorkoutProgramMutation } from '@/hooks/Exercises/useWorkoutPrograms';
-import { useActiveUser } from '@/contexts/ActiveUserContext';
 import ImportWorkoutProgramDialog from './ImportWorkoutProgramDialog';
 import type { WorkoutPreset } from '@/types/workout';
 import WorkoutPresetForm from './WorkoutPresetForm';
@@ -76,9 +75,6 @@ const WorkoutPresetsManager = () => {
   const { t } = useTranslation();
   const { mutate: exportProgram, isPending: isExporting } =
     useExportWorkoutProgramMutation();
-  // Importing adds to the person's own library, so it is off while acting
-  // on behalf of someone (the server route is owner-only).
-  const { isActingOnBehalf } = useActiveUser();
   const [isImportDialogOpen, setIsImportDialogOpen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();

@@ -86,6 +86,9 @@ import {
   SafeMealPlanForm,
   SafeWorkoutPlans,
   SafeWorkoutPlanForm,
+  SafeWorkoutSplits,
+  SafeWorkoutSplitImport,
+  SafeWorkoutProgramImport,
   SafeWorkoutPlanDetail,
   SafeWaterContainers,
   SafeWaterLog,
@@ -928,6 +931,21 @@ function AppContent() {
             name="WorkoutPlans"
             component={SafeWorkoutPlans}
             options={createStackScreenOptions(t('workoutPlans.title', { defaultValue: 'Workout plans' }), { headerBackTitle: t('navigation.library', { defaultValue: 'Library' }) })}
+          />
+          <Stack.Screen
+            name="WorkoutSplits"
+            component={SafeWorkoutSplits}
+            options={createStackScreenOptions(t('screens.workoutSplits', { defaultValue: 'Workout programs' }), { headerBackTitle: t('navigation.library', { defaultValue: 'Library' }) })}
+          />
+          <Stack.Screen
+            name="WorkoutSplitImport"
+            component={SafeWorkoutSplitImport}
+            options={createStackScreenOptions(t('workoutSplits.import.screenTitle', { defaultValue: 'Add program' }), { headerBackTitle: t('screens.workoutSplits', { defaultValue: 'Workout programs' }) })}
+          />
+          <Stack.Screen
+            name="WorkoutProgramImport"
+            component={SafeWorkoutProgramImport}
+            options={createStackScreenOptions(t('workoutPrograms.import.screenTitle', { defaultValue: 'Add workouts' }), { headerBackTitle: t('screens.workoutSplits', { defaultValue: 'Workout programs' }) })}
           />
           <Stack.Screen
             name="WorkoutPlanForm"

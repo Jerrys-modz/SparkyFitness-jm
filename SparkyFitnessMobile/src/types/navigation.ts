@@ -135,6 +135,10 @@ export type RootStackParamList = {
   RecipeSourceImport: undefined;
   MealPlans: undefined;
   WorkoutPlans: undefined;
+  WorkoutSplits: undefined;
+  WorkoutSplitImport: { splitId: string };
+  /** A shared workout file, already checked against the shared schema. */
+  WorkoutProgramImport: { program: WorkoutProgramFile };
   WorkoutPlanForm:
     | {
         template?: WorkoutPlanTemplate;
