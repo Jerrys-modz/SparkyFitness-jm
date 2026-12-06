@@ -20,6 +20,7 @@ import type {
   PresetSessionResponse,
   RaceDistance,
   SharedPregnancy,
+  TrainerOptions,
   WorkoutFormat,
   WorkoutProgramFile,
 } from '@workspace/shared';
