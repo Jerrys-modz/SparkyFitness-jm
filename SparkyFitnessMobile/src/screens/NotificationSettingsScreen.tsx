@@ -463,6 +463,13 @@ const NotificationSettingsScreen: React.FC<NotificationSettingsScreenProps> = ({
     [setOralCareRemindersEnabled]
   );
 
+  const milestoneNotificationsEnabled = useAppPreferencesStore(
+    (s) => s.milestoneNotificationsEnabled
+  );
+  const setMilestoneNotificationsEnabled = useAppPreferencesStore(
+    (s) => s.setMilestoneNotificationsEnabled
+  );
+
   const challengeWeekNotificationsEnabled = useAppPreferencesStore(
     (s) => s.challengeWeekNotificationsEnabled
   );
@@ -622,6 +629,7 @@ const NotificationSettingsScreen: React.FC<NotificationSettingsScreenProps> = ({
   const fastingOn = isFeatureOn('fasting');
   const medicationsOn = isFeatureOn('medications');
   const oralCareOn = isFeatureOn('oralCare');
+  const milestonesOn = isFeatureOn('milestones');
   const { isConnected } = useServerConnection();
   const featuresOffNoticeAt = !fastingOn
     ? 'fasting'
@@ -1229,6 +1237,37 @@ const NotificationSettingsScreen: React.FC<NotificationSettingsScreenProps> = ({
                 rightAccessory={null}
               />
             )}
+          </SettingsRowGroup>
+        )}
+
+        {notificationsEnabled &&
+          featuresOffNoticeAt === 'milestones' &&
+          featuresOffNotice}
+
+        {notificationsEnabled && milestonesOn && (
+          <SettingsRowGroup
+            title={t('notificationSettings.milestonesGroup', {
+              defaultValue: 'Milestones',
+            })}
+          >
+            <SettingsRow
+              title={t('notificationSettings.milestones', {
+                defaultValue: 'Milestones',
+              })}
+              subtitle={t('notificationSettings.milestonesSubtitle', {
+                defaultValue: 'Alert when you earn a milestone.',
+              })}
+              subtitleNumberOfLines={0}
+              rightAccessory={
+                <Switch
+                  accessibilityLabel={t('notificationSettings.milestones', {
+                    defaultValue: 'Milestones',
+                  })}
+                  value={milestoneNotificationsEnabled}
+                  onValueChange={setMilestoneNotificationsEnabled}
+                />
+              }
+            />
           </SettingsRowGroup>
         )}
       </ScrollView>

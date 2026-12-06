@@ -30,6 +30,9 @@ vi.mock('../services/providerSyncScheduler.js', () => ({
 vi.mock('../services/coachCheckinService.js', () => ({
   runCoachCheckins: vi.fn(),
 }));
+vi.mock('../services/milestoneService.js', () => ({
+  runMilestoneJob: vi.fn(),
+}));
 vi.mock('../services/demoSeedService.js', () => ({
   scheduleDemoMidnightReset: mocks.demoReset,
 }));

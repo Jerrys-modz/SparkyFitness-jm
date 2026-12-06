@@ -1,4 +1,5 @@
 import express from 'express';
+import { refreshMilestonesInBackground } from '../services/milestoneTrigger.js';
 import {
   importFitResponseSchema,
   attachExerciseEntryWatchTelemetryRequestSchema,
