@@ -52,19 +52,13 @@ const MealsLibraryScreen: React.FC<MealsLibraryScreenProps> = ({
   return (
     <View className="flex-1 bg-background">
       {header}
-      {isConnected ? (
-        <Button
-          variant="secondary"
-          className="mx-4 my-2"
-          onPress={() => navigation.navigate('RecipeImport')}
-        >
-          {t('recipeImport.title', {
-            defaultValue: 'Import recipe ingredients',
-          })}
-        </Button>
-      ) : null}
-      {canRead ? renderSearchBar() : null}
-      <ServerGate offlineCapable>{renderContent()}</ServerGate>
+      <RecipeLibraryBody
+        ownershipFilter={ownershipFilter}
+        onResetOwnershipFilter={() => setOwnershipFilter('all')}
+        onOpenMeal={handleMealPress}
+        onImportMealie={() => navigation.navigate('RecipeImport')}
+        onImportSource={() => navigation.navigate('RecipeSourceImport')}
+      />
     </View>
   );
 };

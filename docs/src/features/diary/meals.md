@@ -51,7 +51,6 @@ Meal Management:
 Adding a meal:
 ![image](https://github.com/user-attachments/assets/827cc881-5472-461f-94e4-3f86023b58c1)
 
-### Importing a recipe as a meal
 ### Keeping a meal as a recipe
 
 Any saved meal can also be a recipe. In the meal editor (web) or the meal form (mobile), the optional **Recipe** section adds:
