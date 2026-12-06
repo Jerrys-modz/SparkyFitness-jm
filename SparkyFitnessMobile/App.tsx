@@ -151,6 +151,10 @@ import {
   SafeShoes,
   SafeShoeForm,
   SafePlateInventory,
+  SafeBikes,
+  SafeBikeForm,
+  SafeBikeDetail,
+  SafeBikeComponentForm,
   SafeAiSettings,
   SafeAiServiceForm,
   SafeFoodSettings,
@@ -1496,6 +1500,26 @@ function AppContent() {
             name="PlateInventory"
             component={SafePlateInventory}
             options={createStackScreenOptions(t('plates.title', { defaultValue: 'Plates & bars' }), { headerBackTitle: t('equipmentHub.title', { defaultValue: 'Equipment' }) })}
+          />
+          <Stack.Screen
+            name="Bikes"
+            component={SafeBikes}
+            options={createStackScreenOptions(t('bikes.title', { defaultValue: 'Bikes' }), { headerBackTitle: t('equipmentHub.title', { defaultValue: 'Equipment' }) })}
+          />
+          <Stack.Screen
+            name="BikeForm"
+            component={SafeBikeForm}
+            options={createStackScreenOptions(t('bikes.title', { defaultValue: 'Bikes' }), { headerBackTitle: t('bikes.title', { defaultValue: 'Bikes' }) })}
+          />
+          <Stack.Screen
+            name="BikeDetail"
+            component={SafeBikeDetail}
+            options={createStackScreenOptions(t('bikes.title', { defaultValue: 'Bikes' }), { headerBackTitle: t('bikes.title', { defaultValue: 'Bikes' }) })}
+          />
+          <Stack.Screen
+            name="BikeComponentForm"
+            component={SafeBikeComponentForm}
+            options={createStackScreenOptions(t('bikes.components', { defaultValue: 'Components' }), { headerBackTitle: t('bikes.title', { defaultValue: 'Bikes' }) })}
           />
           <Stack.Screen
             name="DashboardSettings"

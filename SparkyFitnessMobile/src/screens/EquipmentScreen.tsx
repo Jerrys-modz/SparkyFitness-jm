@@ -53,6 +53,15 @@ const EquipmentScreen: React.FC<Props> = ({ navigation }) => {
             onPress={() => navigation.navigate('PlateInventory')}
             testID="equipment-plates"
           />
+          <SettingsRow
+            icon="exercise-cycling"
+            title={t('bikes.title', { defaultValue: 'Bikes' })}
+            subtitle={t('equipmentHub.bikesSubtitle', {
+              defaultValue: 'Bikes, their distance and component wear',
+            })}
+            onPress={() => navigation.navigate('Bikes')}
+            testID="equipment-bikes"
+          />
         </SettingsRowGroup>
       </ScrollView>
     </View>

@@ -36,6 +36,7 @@ import {
   barLabel,
   formatPlateWeight,
 } from '@/components/PlateCalculator/plateFormat';
+import BikeEquipment from './BikeEquipment';
 import { ShoeFormDialog } from './ShoeFormDialog';
 import { PlateInventoryDialog } from './PlateInventoryDialog';
 
@@ -330,7 +331,7 @@ const EquipmentManager: React.FC = () => {
           <CardDescription>
             {t(
               'shoes.subtitle',
-              'Keep track of the mileage on each pair of running shoes.'
+              'Keep track of the mileage on your running shoes and the distance on your bikes.'
             )}
           </CardDescription>
         </div>
@@ -382,6 +383,8 @@ const EquipmentManager: React.FC = () => {
           isSaving={createShoe.isPending || updateShoe.isPending}
           garminGear={garminGear}
         />
+        <BikeEquipment />
+
         <ConfirmationDialog
           open={pendingDelete !== null}
           onOpenChange={(open) => !open && setPendingDelete(null)}

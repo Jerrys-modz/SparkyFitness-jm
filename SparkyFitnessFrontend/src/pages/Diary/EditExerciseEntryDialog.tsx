@@ -84,11 +84,14 @@ import {
   toSetTableModality,
 } from '@/constants/exercises';
 import { CardioLog } from '../Exercises/CardioLog';
+import { BikeSelect } from '@/components/Bikes/BikeSelect';
 import { ShoeSelect } from '@/components/Shoes/ShoeSelect';
+import { useAssignBikeMutation } from '@/hooks/Bikes/useBikes';
 import { useAssignShoeMutation } from '@/hooks/Shoes/useShoes';
 import { cn } from '@/lib/utils';
 import { v4 as uuidv4 } from 'uuid';
 import {
+  classifyActivitySport,
   resolveExerciseModality,
   setsDurationMinutes,
   toHourMinute,
@@ -308,6 +311,13 @@ const EditExerciseEntryDialog = ({
   // The server's reading of the sport, from the same provider data as the
   // VO2 max report; the diary's own copy of that data is stripped.
   const isRun = exerciseEntrySport(entry) === 'running';
+  // A ride is given a bike instead of a pair of shoes.
+  const isRide =
+    classifyActivitySport({
+      exerciseName: entry.exercise_snapshot?.name,
+      category: entry.exercise_snapshot?.category,
+      notes: entry.notes,
+    }).sport === 'cycling';
 
   // Laps/GPS only exist for cardio (duration_distance) entries; skip the request
   // entirely for strength-set edits instead of firing two calls that always come back
@@ -370,6 +380,7 @@ const EditExerciseEntryDialog = ({
   const [initialSetsSignature] = useState(() => setsSignature(sets));
   const [initialCaloriesInput] = useState(entry.calories_burned || '');
 
+  const [bikeId, setBikeId] = useState<string | null>(entry.bike_id ?? null);
   const [avgHeartRateInput, setAvgHeartRateInput] = useState<number | ''>(
     entry.avg_heart_rate != null ? entry.avg_heart_rate : ''
   );
@@ -625,6 +636,7 @@ const EditExerciseEntryDialog = ({
   const [excludeFromVo2, setExcludeFromVo2] = useState(
     entry.exclude_from_vo2_estimate === true
   );
+  const { mutateAsync: assignBike } = useAssignBikeMutation();
   const queryClient = useQueryClient();
 
   const handleCopyRawData = async () => {
@@ -948,8 +960,11 @@ const EditExerciseEntryDialog = ({
         },
       });
 
-      if (isCardio && shoeId !== (entry.shoe_id ?? null)) {
+      if (isCardio && !isRide && shoeId !== (entry.shoe_id ?? null)) {
         await assignShoe({ exerciseEntryId: entry.id, shoeId });
+      }
+      if (isCardio && isRide && bikeId !== (entry.bike_id ?? null)) {
+        await assignBike({ exerciseEntryId: entry.id, bikeId });
       }
 
       info(
@@ -1025,7 +1040,19 @@ const EditExerciseEntryDialog = ({
             />
           </div>
 
-          {isCardio && (
+          {isCardio && isRide && (
+            <div className="space-y-2">
+              <Label htmlFor="exercise-entry-bike">
+                {t('bikes.bike', 'Bike')}
+              </Label>
+              <BikeSelect
+                id="exercise-entry-bike"
+                value={bikeId}
+                onChange={setBikeId}
+              />
+            </div>
+          )}
+          {isCardio && !isRide && (
             <div className="space-y-2">
               <Label htmlFor="exercise-entry-shoe">
                 {t('shoes.shoe', 'Shoe')}

@@ -193,6 +193,7 @@ export default defineConfig({
             { text: 'Fueling Plan', link: '/features/exercises/fueling-plan' },
             { text: 'Route Generation', link: '/features/exercises/route-generation' },
             { text: 'Following a Route on Apple Watch', link: '/features/exercises/route-following-on-watch' },
+            { text: 'Bike Inventory', link: '/features/exercises/bike-inventory' },
             { text: 'Progression & Per-Set Ramp', link: '/features/exercises/progression-and-per-set-ramp' },
             { text: 'Bodyweight Exercises', link: '/features/exercises/bodyweight-exercises' },
             { text: 'Workout Effort', link: '/features/exercises/workout-effort' },

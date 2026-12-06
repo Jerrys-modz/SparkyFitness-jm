@@ -17,6 +17,7 @@ _Last updated: 2026-10-24_
 _Last updated: 2026-11-16_
 _Last updated: 2026-11-16_
 _Last updated: 2026-11-16_
+*Last updated: 2026-10-16*
 
 `@workspace/shared` is a source-first TypeScript workspace library package for schemas, constants, and timezone/day helpers consumed by SparkyFitnessServer, SparkyFitnessFrontend, and SparkyFitnessMobile.
 
@@ -116,6 +117,9 @@ _Last updated: 2026-11-16_
 - Chat approval capability: `src/schemas/api/Chat.api.zod.ts` defines `approvals` (default false). Only clients that render and respond to approval cards should send true; clients resend the saved assistant message ID and `approval-responded` tool parts. The same module defines outside-source metadata, saved-row history metadata and `chatApprovalResponsesReady`, which waits for every pending approval before resending.
 
 - Outside tool opt-in contracts: `src/schemas/api/McpServer.api.zod.ts` defines the safe per-person server list and whole-list save request; `UserPreferences.zod.ts` mirrors `chat_mcp_server_ids`.
+- `src/ai/`, `src/cycle/`, `src/medications/`, `src/mood/` - domain-specific helpers.
+- `src/schemas/api/Bikes.api.zod.ts` - bike and bike-component contracts, plus `DEFAULT_COMPONENT_LIFE`, the due-soon/due-now thresholds and `computeComponentWear`, which the server uses to derive wear and `wear_state` (nothing in web or mobile recomputes it). Table schemas are `schemas/database/Bikes.zod.ts` and `BikeComponents.zod.ts`.
+- `src/symptoms/` - generic symptom tracking: constants and enums (scales, templates, sections, option kinds), template section resolution (`resolveSections`), built-in symptoms and pick-lists, head/body region ids for the location maps, and custom-field validation. The API contract is `src/schemas/api/Symptoms.api.zod.ts`.
 
 ## Naming Convention
 

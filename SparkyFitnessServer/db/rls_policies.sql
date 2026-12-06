@@ -62,6 +62,8 @@ BEGIN
     'custom_reports',
     'action_tags',
     'shopping_list_items',
+    'bikes',
+    'bike_components',
     'custom_run_programs',
     'fitness_tests',
     'routes',
@@ -819,6 +821,9 @@ SELECT create_owner_policy('custom_reports');
 -- owner-only: a delegate must not define an action that logs on the owner's behalf.
 SELECT create_owner_policy('action_tags');
 SELECT create_owner_policy('shopping_list_items');
+-- Bikes and their components are the same kind of equipment: diary delegates manage them.
+SELECT create_diary_policy('bikes');
+SELECT create_diary_policy('bike_components');
 -- Custom policy for exercise_entries to allow access if linked to an owned exercise_preset_entry
 CREATE POLICY select_exercise_preset_entry_linked_policy ON public.exercise_entries FOR SELECT TO PUBLIC
 USING (

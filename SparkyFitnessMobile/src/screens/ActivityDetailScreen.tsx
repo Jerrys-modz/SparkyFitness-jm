@@ -17,6 +17,7 @@ import Button from '../components/ui/Button';
 import SafeImage from '../components/SafeImage';
 import ProgramWorkoutBadge from '../components/recording/ProgramWorkoutBadge';
 import FitnessTestBadge from '../components/recording/FitnessTestBadge';
+import BikePickerCard from '../components/BikePickerCard';
 import ShoePickerCard from '../components/ShoePickerCard';
 import WorkoutNotesCard from '../components/WorkoutNotesCard';
 import { useActiveWorkoutBarPadding } from '../components/ActiveWorkoutBar';
@@ -125,6 +126,14 @@ const ActivityDetailScreen: React.FC<Props> = ({ navigation, route }) => {
 
   // Only a run feeds the estimated VO2 max, so only a run offers the switch.
   const isRun = exerciseEntrySport(session) === 'running';
+
+  // A ride is picked a bike instead of a pair of shoes.
+  const isRide =
+    classifyActivitySport({
+      exerciseName: name,
+      category: session.exercise_snapshot?.category,
+      notes: session.notes,
+    }).sport === 'cycling';
 
   const firstImage = session.exercise_snapshot?.images?.[0];
   const firstImageSource = firstImage ? getImageSource(firstImage) : null;
@@ -844,7 +853,11 @@ const ActivityDetailScreen: React.FC<Props> = ({ navigation, route }) => {
 
         {!isEditing && isCardioModality(modality) && (
           <View className="mt-4">
-            <ShoePickerCard exerciseEntryId={session.id} />
+            {isRide ? (
+              <BikePickerCard exerciseEntryId={session.id} />
+            ) : (
+              <ShoePickerCard exerciseEntryId={session.id} />
+            )}
           </View>
         )}
 

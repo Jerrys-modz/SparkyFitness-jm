@@ -121,6 +121,8 @@ These tables are managed by Better Auth and are not exposed through family shari
 | `plate_inventories` | Bars and plates a person owns, for the plate calculator (one row per user) |
 | `shopping_list_items` | A person's shopping list, one line per thing to buy, merged by food or name and unit (owner-only) |
 | `action_tags` | NFC tags: a random tag code plus the saved action a tap runs (owner-only) |
+| `bikes` | Bike inventory with distance and moving time from linked rides; linked from `exercise_entries.bike_id` |
+| `bike_components` | Per-bike components with install date, expected life and wear; replaced parts stay as retired history |
 | `exercise_entry_laps` | Lap split intervals for workouts |
 | `exercise_entry_hr_zones` | Heart-rate time-in-zone splits per workout |
 | `exercise_entry_distance_series` | Distance-against-time rows for an indoor entry with no route, behind its pace chart. One row per workout (`points` is JSONB) |
