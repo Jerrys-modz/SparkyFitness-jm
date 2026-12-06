@@ -228,6 +228,33 @@ const RunProgramCalendar: React.FC<{
                 'A workout you miss is not skipped: the dates after it move along.',
             })}
           </Text>
+          {garminLinked && schedule.days.length > 0 ? (
+            <View className="mt-3">
+              <Button
+                variant="outline"
+                onPress={() => sendProgram.mutate(false)}
+                disabled={sendProgram.isPending}
+                testID="run-program-send-all-to-garmin"
+              >
+                {sendProgram.isPending
+                  ? t('garminPush.sending', { defaultValue: 'Sending…' })
+                  : t('garminPush.sendAll', {
+                      defaultValue: 'Send all to Garmin',
+                    })}
+              </Button>
+              <Button
+                variant="outline"
+                className="mt-2"
+                onPress={() => sendProgram.mutate(true)}
+                disabled={sendProgram.isPending}
+                testID="run-program-send-all-to-garmin-treadmill"
+              >
+                {t('garminPush.sendAllTreadmill', {
+                  defaultValue: 'Send all for treadmill',
+                })}
+              </Button>
+            </View>
+          ) : null}
           <View className="mt-3.5 pl-5" testID="run-program-timeline">
             <View
               className="absolute bg-border-subtle"
