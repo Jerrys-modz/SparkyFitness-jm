@@ -7,6 +7,7 @@ _Last updated: 2026-11-16_
 _Last updated: 2026-11-29_
 _Last updated: 2026-10-19_
 _Last updated: 2026-11-21_
+_Last updated: 2026-11-09_
 
 SparkyFitness Mobile is a React Native 0.88 + Expo SDK 58 app for syncing Apple Health / Health Connect data with the SparkyFitness backend, tracking nutrition, hydration, fasting, measurements, exercise, saved foods, meal templates, custom exercises, workout presets, iOS / Android widgets, the active workout HUD, and the Sparky AI chat.
 
@@ -389,7 +390,7 @@ npx expo prebuild --clean
 ## Widgets And Native Config
 
 - iOS widgets live under `targets/widget/`, share data through the app group from `app.identifiers.js`, and reload through `ExtensionStorage` in `useWidgetSync`.
-- Current iOS widgets are calorie, macro and water widgets; Android has the same three. When changing display, update Swift views, shared helpers, TS snapshot shape, and reload kind handling together.
+- Current iOS widgets are calorie, macro and water widgets, plus the generic `customWidget` the in-app builder feeds (Settings > Widgets, iOS only, layouts device-local); Android has the same three fixed widgets. Custom widgets: see [widgets-and-native-config.md](agent-docs/widgets-and-native-config.md#custom-widgets-ios-builder). When changing display, update Swift views, shared helpers, TS snapshot shape, and reload kind handling together.
 - Widget string keys are derived from the Swift sources, not tracked by hand: `__tests__/config/helpers/widgetSwiftKeys.ts` discovers every `.swift` file under `targets/widget/` (recursively) and extracts the literal keys passed to `localizedWidgetString`, `configurationDisplayName` and `.description`. A new key must therefore be added to `targets/widget/en.lproj/Localizable.strings`, and — for `localizedWidgetString` keys — to the `fallbackWidgetString` map, or the contract tests fail. Target-language files stay optional and fall back to EN.
 - Android widgets live under `targets/android-widget/`. `plugins/withCalorieWidget.ts` copies Kotlin/templates/resources, registers receivers, wires the native module package, and documents the pattern for adding another widget.
 - Resizable Android widgets: see [widgets-and-native-config.md](agent-docs/widgets-and-native-config.md#resizable-android-widgets).
@@ -526,6 +527,7 @@ const androidService = require('../../src/services/healthConnectService.ts');
 - Fasting bug: inspect `FastingDetailScreen`, `FastingCard`, `FastingGoalReconciler`, `useFasting`, `useFastingTimer`, `fastingApi`, `notifications`, and card visibility preferences.
 - Measurements/hydration bug: inspect dashboard/diary/measurements screens, summaries/gauges, measurement/water/check-in hooks, API, date helpers, widget sync, writeback, and unit conversions.
 - Scan/photo bug: inspect food scan/search, `FoodPhotoFlow`, photo screens, AI setting hook/API, estimate hook/API, intro persistence, haptics, icon usage, and route params.
+- Custom widget (builder) bug: inspect `WidgetEditorScreen`, `WidgetsScreen`, `stores/widgetLayoutStore.ts`, `services/widgetMetricSnapshot.ts`, `useCustomWidgetLayoutSync` (layouts, app root), `useWidgetSync` (numbers), `targets/widget/customWidget.swift` and the contract `../shared/src/utils/widgetLayout.ts`.
 - Widget/deep-link bug: inspect `useWidgetSync`, `CalorieWidgetBridge`, widget targets, widget plugins, `app.config.ts`, `app.identifiers.js`, `App.tsx`, and dashboard.
 - Widget string shows as a raw key: inspect `targets/widget/en.lproj/Localizable.strings`, the `fallbackWidgetString` map in `SharedHelpers.swift`, and the derived-key contract in `__tests__/config/helpers/widgetSwiftKeys.ts`.
 - AI services (Settings → AI): `AiSettingsScreen` shows the service in use (`useActiveAiServiceSetting`) above `components/AiServicesSection.tsx`, which picks the service for chat and AI features (`active_ai_service_id`) and an optional one for photos and labels (`active_vision_ai_service_id`, both through `PUT /api/user-preferences`), lists the person's own services (tap to edit, switch to enable) and the admin's shared ones (read-only), and offers Add when `useUserAiConfigAllowed` is true. `AiServiceFormScreen` (route `AiServiceForm`, `{ serviceId? }`) adds or edits one and runs the connection test; form rules are in `utils/aiServiceForm.ts`, type and effort names in `utils/aiServiceLabels.ts`, requests in `services/api/aiServicesApi.ts` (`POST /api/chat` `save_ai_service_settings`, `DELETE`/`test` under `/api/chat/ai-service-settings`), hooks in `hooks/useAiServices.ts` (every change invalidates the `ai-service-settings` root and preferences). The server overwrites URL, model and instructions with what is sent, so an on/off change resends the saved values. Provider facts (types, key and URL rules, suggested models, error text) come from shared `ai/aiProviders.ts`. Not on the phone yet: OpenCode Go's live model list (its model is typed), chat history auto-clear and the global (admin) services.

@@ -451,3 +451,4 @@ export * from './utils/formula.ts';
 export * from './utils/customReport.ts';
 export * from './utils/liveDailyTotals.ts';
 export * from './utils/indoorRunWalkSplit.ts';
+export * from './utils/widgetLayout.ts';

@@ -22,6 +22,7 @@ import { Uniwind, useUniwind, useCSSVariable } from 'uniwind';
 
 import { queryClient, serverConnectionQueryKey, serverConfigsQueryKey, useSyncHealthData, useServerConnection, drainQuickActionNavigation, useControlRouteHandoff, useQuickActions, useWatchCheckInBridge, useWatchFastingBridge, useWatchComplicationSync, useWatchPlanSync, useWatchRecordingBridge, useWatchSetTargetsSync, useWatchWorkoutBridge, useWatchWorkoutEdit, useWatchRunBridge, useWatchRouteBridge, usePreferences } from './src/hooks';
 import { useCycleSheetLabel } from './src/hooks/useAddMenuItemLabel';
+import { useCustomWidgetLayoutSync } from './src/hooks/useCustomWidgetLayoutSync';
 import { configureRunLiveActivity } from './src/services/runLiveActivity';
 import { useWatchWorkoutStart } from './src/hooks/useWatchWorkoutStart';
 import { useLiveWorkoutInputsCapture } from './src/hooks/useLiveWorkoutInputsCapture';
@@ -153,6 +154,8 @@ import {
   SafeWatchComplications,
   SafeWatchComplicationEdit,
   SafeAddMenuSettings,
+  SafeWidgets,
+  SafeWidgetEditor,
   SafeDiarySettings,
   SafeOfflineSettings,
   SafeCustomCategories,
@@ -432,6 +435,8 @@ function AppContent() {
   const syncMutation = useSyncHealthData();
   const { shouldYieldObserverSync } = useAutoSyncOnOpen({ initialRoute, syncMutation });
   useAppStartup({ shouldYieldObserverSync });
+  // The widgets built in the app, mirrored to the widget wherever the person is.
+  useCustomWidgetLayoutSync();
 
   const copyFromYesterdaySheetRef = useRef<CopyFromYesterdaySheetRef>(null);
   const { copyFromYesterday, isPending: copyFromYesterdayPending } =
@@ -565,6 +570,14 @@ function AppContent() {
         RecordActivity: 'record-activity',
         // The brushing timer's Live Activity opens the oral care screen.
         OralCare: 'oral-care',
+        // Taps on a custom widget's numbers (WIDGET_METRIC_LINK_PATHS in
+        // shared/src/utils/widgetLayout.ts); a test keeps the two in step.
+        NutritionReport: 'reports/nutrition',
+        HydrationReport: 'reports/hydration',
+        MeasurementsReport: 'reports/measurements',
+        SleepAnalytics: 'reports/sleep',
+        HeartRateReport: 'reports/heart-rate',
+        ExerciseStatistics: 'exercise-statistics',
         // Route generation; without a routing provider the screen explains that.
         RouteGenerate: 'routes/generate',
         // Planned against completed training: sparkyfitnessmobile://training-calendar
@@ -1455,6 +1468,16 @@ function AppContent() {
             name="AddMenuSettings"
             component={SafeAddMenuSettings}
             options={createStackScreenOptions(t('screens.addMenuSettings', { defaultValue: 'Quick Actions' }), { headerBackTitle: t('navigation.settings', { defaultValue: 'Settings' }) })}
+          />
+          <Stack.Screen
+            name="Widgets"
+            component={SafeWidgets}
+            options={createStackScreenOptions(t('screens.widgets', { defaultValue: 'Widgets' }), { headerBackTitle: t('navigation.settings', { defaultValue: 'Settings' }) })}
+          />
+          <Stack.Screen
+            name="WidgetEditor"
+            component={SafeWidgetEditor}
+            options={createStackScreenOptions(t('screens.widgetEditor', { defaultValue: 'Widget' }), { headerBackTitle: t('screens.widgets', { defaultValue: 'Widgets' }) })}
           />
           <Stack.Screen
             name="WorkoutSettings"
