@@ -50,6 +50,7 @@ import PersonalRecordsScreen from '../screens/PersonalRecordsScreen';
 import TrainingCalendarScreen from '../screens/TrainingCalendarScreen';
 import WatchRunLiveScreen from '../screens/WatchRunLiveScreen';
 import MealPlanFormScreen from '../screens/MealPlanFormScreen';
+import FuelingPlanScreen from '../screens/FuelingPlanScreen';
 import WorkoutPlansScreen from '../screens/WorkoutPlansScreen';
 import WorkoutProgramImportScreen from '../screens/WorkoutProgramImportScreen';
 import WorkoutFinderScreen from '../screens/WorkoutFinderScreen';

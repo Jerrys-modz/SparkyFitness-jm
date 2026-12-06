@@ -86,6 +86,7 @@ import {
   SafeMealPlanForm,
   SafeWorkoutPlans,
   SafeWorkoutPlanForm,
+  SafeFuelingPlan,
   SafeWorkoutSplits,
   SafeWorkoutFinder,
   SafeWorkoutSplitImport,
@@ -932,6 +933,11 @@ function AppContent() {
             name="WorkoutPlans"
             component={SafeWorkoutPlans}
             options={createStackScreenOptions(t('workoutPlans.title', { defaultValue: 'Workout plans' }), { headerBackTitle: t('navigation.library', { defaultValue: 'Library' }) })}
+          />
+          <Stack.Screen
+            name="FuelingPlan"
+            component={SafeFuelingPlan}
+            options={createStackScreenOptions(t('screens.fuelingPlan', { defaultValue: 'Fueling plan' }), { headerBackTitle: t('navigation.library', { defaultValue: 'Library' }) })}
           />
           <Stack.Screen
             name="WorkoutSplits"

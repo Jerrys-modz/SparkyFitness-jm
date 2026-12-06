@@ -136,6 +136,7 @@ export type RootStackParamList = {
   RecipeSourceImport: undefined;
   MealPlans: undefined;
   WorkoutPlans: undefined;
+  FuelingPlan: undefined;
   WorkoutSplits: undefined;
   WorkoutFinder: undefined;
   WorkoutSplitImport: { splitId: string; trainer?: TrainerOptions };
