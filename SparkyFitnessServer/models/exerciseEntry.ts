@@ -26,7 +26,10 @@ import {
   plannedEntryEditedSql,
   plannedSessionJsonSql,
 } from '../utils/plannedEntrySql.js';
-import { getDefaultShoeForRunWithClient } from './shoeRepository.js';
+import {
+  getDefaultShoeForRunWithClient,
+  getShoeForGarminGearWithClient,
+} from './shoeRepository.js';
 import {
   mergeManualFields,
   storedManualFields,
