@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
+import { useOnChange } from '@/hooks/useOnChange';
 import { useTranslation } from 'react-i18next';
 import type { BikeResponse, CreateBikeBody } from '@workspace/shared';
 import {
@@ -49,15 +50,14 @@ export const BikeFormDialog: React.FC<BikeFormDialogProps> = ({
   const [startingDistance, setStartingDistance] = useState('0');
   const [isDefault, setIsDefault] = useState(false);
 
-  useEffect(() => {
+  useOnChange([open, bike], () => {
     if (!open) return;
     setName(bike?.name ?? '');
     setBrand(bike?.brand ?? '');
     setModel(bike?.model ?? '');
     setStartingDistance(bike ? toDisplay(bike.starting_distance_km) : '0');
     setIsDefault(bike?.is_default ?? false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, bike]);
+  });
 
   const startingValue = Number(startingDistance || 0);
   const isValid =

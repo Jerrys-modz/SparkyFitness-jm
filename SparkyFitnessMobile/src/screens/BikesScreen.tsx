@@ -16,7 +16,6 @@ import { useScreenHeader } from '../hooks/useScreenHeader';
 import { usePreferences } from '../hooks/usePreferences';
 import { useBikes } from '../hooks/useBikes';
 import { formatLocalizedNumber } from '../localization';
-import { useNativeIOSHeadersActive } from '../services/nativeTabBarPreference';
 import { formatMovingTime } from '../utils/bikeComponents';
 import { kmToMiles } from '../utils/unitConversions';
 import type { RootStackScreenProps } from '../types/navigation';
@@ -124,7 +123,6 @@ const BikesScreen: React.FC<Props> = ({ navigation }) => {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const activeWorkoutBarPadding = useActiveWorkoutBarPadding('stack');
-  const usesNativeHeader = useNativeIOSHeadersActive();
   const { preferences } = usePreferences();
   const distanceUnit =
     (preferences?.default_distance_unit as 'km' | 'miles') ?? 'km';
@@ -155,10 +153,7 @@ const BikesScreen: React.FC<Props> = ({ navigation }) => {
     ));
 
   return (
-    <View
-      className="flex-1 bg-background"
-      style={usesNativeHeader ? undefined : { paddingTop: insets.top }}
-    >
+    <View className="flex-1 bg-background">
       {header}
       {isError ? (
         <StatusView

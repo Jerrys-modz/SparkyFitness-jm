@@ -16,6 +16,15 @@ beforeEach(() => {
   } as unknown as Awaited<ReturnType<typeof getClient>>);
 });
 
+/** Zero-based position of the "was sent" flag bound by the statement's
+ * `running_critical_power_watts = CASE WHEN $n` clause, so adding a column
+ * elsewhere does not move this test. */
+const flagIndex = (sql: string): number => {
+  const match = /running_critical_power_watts = CASE WHEN \$(\d+)/.exec(sql);
+  if (!match) throw new Error('running_critical_power_watts clause not found');
+  return Number(match[1]) - 1;
+};
+
 describe('running critical power preference', () => {
   it('binds the value and a "was sent" flag in both statements', async () => {
     await preferenceRepository.updateUserPreferences('user-1', {
@@ -31,9 +40,9 @@ describe('running critical power preference', () => {
       [updateSql, updateParams],
       [upsertSql, upsertParams],
     ] as const) {
-      expect(sql).toContain('running_critical_power_watts = CASE WHEN $66');
-      expect(params[64]).toBe(280);
-      expect(params[65]).toBe(true);
+      const flag = flagIndex(sql);
+      expect(params[flag - 1]).toBe(280);
+      expect(params[flag]).toBe(true);
     }
   });
 
@@ -42,11 +51,12 @@ describe('running critical power preference', () => {
       running_critical_power_watts: null,
     });
     await preferenceRepository.updateUserPreferences('user-1', {});
-    const [[, cleared], [, omitted]] = query.mock.calls;
-    expect(cleared[64]).toBeNull();
-    expect(cleared[65]).toBe(true);
-    expect(omitted[64]).toBeNull();
-    expect(omitted[65]).toBe(false);
+    const [[sql, cleared], [, omitted]] = query.mock.calls;
+    const flag = flagIndex(sql);
+    expect(cleared[flag - 1]).toBeNull();
+    expect(cleared[flag]).toBe(true);
+    expect(omitted[flag - 1]).toBeNull();
+    expect(omitted[flag]).toBe(false);
   });
 
   it.each([49, 601, 280.5])('rejects %s watts', async (watts) => {

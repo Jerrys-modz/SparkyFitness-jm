@@ -12,7 +12,6 @@ import { useScreenHeader } from '../hooks/useScreenHeader';
 import { usePreferences } from '../hooks/usePreferences';
 import { useBike, useBikeComponentMutations } from '../hooks/useBikes';
 import { formatLocalizedNumber } from '../localization';
-import { useNativeIOSHeadersActive } from '../services/nativeTabBarPreference';
 import { componentTypeLabel, formatMovingTime } from '../utils/bikeComponents';
 import { toLocalDateString } from '../utils/dateUtils';
 import { kmToMiles } from '../utils/unitConversions';
@@ -100,7 +99,6 @@ const BikeDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const activeWorkoutBarPadding = useActiveWorkoutBarPadding('stack');
-  const usesNativeHeader = useNativeIOSHeadersActive();
   const { preferences } = usePreferences();
   const distanceUnit =
     (preferences?.default_distance_unit as 'km' | 'miles') ?? 'km';
@@ -179,10 +177,7 @@ const BikeDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   const history = bike?.components.filter((c) => c.status === 'retired') ?? [];
 
   return (
-    <View
-      className="flex-1 bg-background"
-      style={usesNativeHeader ? undefined : { paddingTop: insets.top }}
-    >
+    <View className="flex-1 bg-background">
       {header}
       {bike ? (
         <ScrollView

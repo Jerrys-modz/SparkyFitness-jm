@@ -355,7 +355,13 @@ export async function pushWorkoutPlanToGarmin(
     const end = planDay(plan.end_date);
     const last = end && compareDays(end, horizon) < 0 ? end : horizon;
     for (const a of plan.assignments ?? []) {
-      if (a.workout_preset_id == null || a.day_of_week == null) continue;
+      if (
+        a.workout_preset_id === null ||
+        a.workout_preset_id === undefined ||
+        a.day_of_week === null ||
+        a.day_of_week === undefined
+      )
+        continue;
       const key = String(a.workout_preset_id);
       const days = daysByPreset.get(key) ?? new Set<string>();
       for (

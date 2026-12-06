@@ -54,6 +54,10 @@ jest.mock('../../src/services/runProgramService', () => ({
   applyProgramRealign: jest.fn(() => Promise.resolve()),
 }));
 jest.mock('../../src/hooks/useRunGoals', () => ({ useRunGoals: jest.fn() }));
+jest.mock('../../src/hooks/useGarminWorkoutPush', () => ({
+  useGarminLinked: () => false,
+  useSendRunWeekToGarmin: () => ({ mutate: jest.fn(), isPending: false }),
+}));
 jest.mock('../../src/hooks/useRefetchOnFocus', () => ({
   useRefetchOnFocus: jest.fn(),
 }));

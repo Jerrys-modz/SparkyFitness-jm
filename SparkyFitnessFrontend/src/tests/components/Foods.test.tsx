@@ -65,6 +65,9 @@ jest.mock('@/api/Foods/favoritesService', () => ({
 }));
 
 // Stub the sibling sections + heavy dialogs so this test isolates the food table.
+jest.mock('@/components/mealPlanner/MealPlanSection', () => ({
+  MealPlanSection: () => <div data-testid="meal-plan-section" />,
+}));
 jest.mock('@/pages/Foods/MealManagement', () => () => (
   <div data-testid="meal-management" />
 ));

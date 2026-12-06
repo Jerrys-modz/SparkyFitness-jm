@@ -4,6 +4,10 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import CheckIn from '@/pages/CheckIn/CheckIn';
 import { setWebFeatureChoices } from '@/tests/mocks/webFeatures';
 
+jest.mock('@/pages/CheckIn/AppetiteCheckIn', () => ({
+  __esModule: true,
+  default: () => null,
+}));
 jest.mock('react-i18next', () =>
   jest.requireActual('@/tests/mocks/reactI18next')
 );

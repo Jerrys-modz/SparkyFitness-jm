@@ -17,7 +17,7 @@ _Last updated: 2026-10-24_
 _Last updated: 2026-11-16_
 _Last updated: 2026-11-16_
 _Last updated: 2026-11-16_
-*Last updated: 2026-10-16*
+_Last updated: 2026-10-16_
 
 `@workspace/shared` is a source-first TypeScript workspace library package for schemas, constants, and timezone/day helpers consumed by SparkyFitnessServer, SparkyFitnessFrontend, and SparkyFitnessMobile.
 

@@ -3349,7 +3349,10 @@
     },
     "milestones": {
       "title": "Milestones",
-      "description": "Earn milestones for streaks, totals and firsts, such as a 30-day logging streak or a first 10K."
+      "description": "Earn milestones for streaks, totals and firsts, such as a 30-day logging streak or a first 10K."    },
+    "appetite": {
+      "title": "Hunger and cravings",
+      "description": "Log hunger, fullness and cravings with your check-in and follow the trend in Reports."
     }
   },
   "measurements": {

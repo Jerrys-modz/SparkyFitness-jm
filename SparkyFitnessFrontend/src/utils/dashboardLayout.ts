@@ -336,6 +336,16 @@ export function generateDefaultLayouts(mealKeys: string[]): DashboardLayouts {
     minW: 4,
     minH: 7,
   });
+  // Last: hidden until chosen in Customize layout (DiaryWidgetGrid).
+  lg.push({
+    i: 'weightProgress',
+    x: 0,
+    y: lgY + 34,
+    w: 12,
+    h: 14,
+    minW: 4,
+    minH: 8,
+  });
 
   // md (10 cols): energy + nutrition top row, water below, then meals.
   const md: WidgetLayout[] = [
@@ -360,6 +370,15 @@ export function generateDefaultLayouts(mealKeys: string[]): DashboardLayouts {
     h: 12,
     minW: 4,
     minH: 7,
+  });
+  md.push({
+    i: 'weightProgress',
+    x: 0,
+    y: mdY + 34,
+    w: 10,
+    h: 16,
+    minW: 4,
+    minH: 8,
   });
 
   // sm / xs: single column, everything stacked.

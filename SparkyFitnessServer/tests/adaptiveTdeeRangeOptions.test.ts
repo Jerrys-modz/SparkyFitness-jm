@@ -13,6 +13,10 @@ import { buildAdaptiveSeries } from './helpers/adaptiveTdeeSeries.js';
 vi.mock('../models/calorieRuleHistoryRepository.js', () => ({
   default: { getCalorieRuleHistory: async () => [] },
 }));
+vi.mock('../services/dietPhaseService.js', () => ({
+  loadDietPhasesForCalories: vi.fn(async () => []),
+  resolvePhases: vi.fn(async () => []),
+}));
 vi.mock('../models/userRepository');
 vi.mock('../models/preferenceRepository');
 vi.mock('../models/measurementRepository');

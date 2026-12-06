@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { View, ScrollView, Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -435,7 +441,6 @@ const NotificationSettingsScreen: React.FC<NotificationSettingsScreenProps> = ({
     ]);
     openMealTimeSheet(nextUnremindedMeal.id);
   }, [nextUnremindedMeal, mealReminders, setMealReminders, openMealTimeSheet]);
-
 
   const oralCareRemindersEnabled = useAppPreferencesStore(
     (s) => s.oralCareRemindersEnabled

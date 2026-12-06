@@ -43,6 +43,7 @@ describe('optional features registry', () => {
       'milestones',
       'aiCoaches',
       'recipesTab',
+      'appetite',
     ]);
     expect(featureStorage('cycle')).toBe('cycleSettings');
     expect(featureStorage('medications')).toBe('choices');

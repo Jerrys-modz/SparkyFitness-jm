@@ -24,6 +24,14 @@ jest.mock('react-i18next', () =>
   jest.requireActual('@/tests/mocks/reactI18next')
 );
 
+jest.mock('@/hooks/Integrations/useGarminWorkoutPush', () => ({
+  useGarminLinked: () => false,
+  usePushRunWeekToGarminMutation: () => ({
+    mutate: jest.fn(),
+    isPending: false,
+  }),
+}));
+
 jest.mock('@/hooks/Exercises/useRunProgram', () => ({
   useRunProgram: jest.fn(),
   useCustomRunPrograms: jest.fn(),

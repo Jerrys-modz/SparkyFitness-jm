@@ -6,6 +6,13 @@ const mockPushPlan = jest.fn();
 let mockGarminLinked = false;
 let mockScheduleType: 'weekly' | 'sequential' = 'weekly';
 
+jest.mock('@/hooks/Exercises/useWorkoutPrograms', () => ({
+  useExportWorkoutProgramMutation: () => ({
+    mutate: jest.fn(),
+    isPending: false,
+  }),
+}));
+
 jest.mock('@/hooks/Integrations/useGarminWorkoutPush', () => ({
   useGarminLinked: () => mockGarminLinked,
   usePushStrengthPlanToGarminMutation: () => ({

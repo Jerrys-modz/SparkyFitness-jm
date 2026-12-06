@@ -101,11 +101,12 @@ const CheckIn = () => {
   const appetiteEnabled = isEnabled('appetite');
   // While the hunger & fullness card shows, its categories are logged there
   // and not again as plain custom measurements in the form below.
-  const formCustomCategories = appetiteEnabled
-    ? customCategories.filter(
-        (c) => !isAppetiteCategoryName(c.name, 'appetite')
-      )
-    : customCategories;
+  const formCustomCategories =
+    appetiteEnabled && customCategories
+      ? customCategories.filter(
+          (c) => !isAppetiteCategoryName(c.name, 'appetite')
+        )
+      : customCategories;
   const photoDates = useCheckInPhotoDates();
 
   const [editingFast, setEditingFast] = useState<FastingLog | null>(null);

@@ -24,7 +24,10 @@ import {
   useWorkoutPlans,
 } from '../hooks';
 import { useScreenHeader } from '../hooks/useScreenHeader';
-import { usePickWorkoutProgramFile } from '../hooks/useWorkoutProgramSharing';
+import {
+  usePickWorkoutProgramFile,
+  useShareWorkoutProgram,
+} from '../hooks/useWorkoutProgramSharing';
 import type { RootStackScreenProps } from '../types/navigation';
 import type {
   WorkoutPlanAssignment,
@@ -42,18 +45,23 @@ function assignmentName(assignment: WorkoutPlanAssignment): string {
 interface PlanCardProps {
   plan: WorkoutPlanTemplate;
   isDeleting: boolean;
+  isSharing: boolean;
   onOpen: (plan: WorkoutPlanTemplate) => void;
   onDelete: (plan: WorkoutPlanTemplate) => void;
+  onShare: (plan: WorkoutPlanTemplate) => void;
 }
 
 const PlanCard: React.FC<PlanCardProps> = ({
   plan,
   isDeleting,
+  isSharing,
   onOpen,
   onDelete,
+  onShare,
 }) => {
   const { t, i18n } = useTranslation();
   const dateLocale = i18n.language.startsWith('pl') ? 'pl-PL' : 'en-US';
+  const [shareColor] = useCSSVariable(['--color-accent-primary']) as [string];
   const { updateWorkoutPlanAsync, isPending: isToggling } =
     useUpdateWorkoutPlan(plan.id);
   const weekdays = useMemo(
@@ -225,6 +233,18 @@ const PlanCard: React.FC<PlanCardProps> = ({
       <View className="flex-row justify-end mt-2 border-t border-border-subtle pt-2">
         <Pressable
           accessibilityRole="button"
+          accessibilityLabel={t('workoutPrograms.share.named', {
+            defaultValue: 'Share {{name}} as a file',
+            name: plan.plan_name,
+          })}
+          disabled={isSharing}
+          className="p-3"
+          onPress={() => onShare(plan)}
+        >
+          <Icon name="share" size={20} color={shareColor} />
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
           accessibilityLabel={t('workoutPlans.deleteNamed', {
             defaultValue: 'Delete {{name}}',
             name: plan.plan_name,
@@ -253,6 +273,7 @@ const WorkoutPlansScreen: React.FC<WorkoutPlansScreenProps> = ({
   });
   const { deleteWorkoutPlanAsync, isPending: isDeleting } =
     useDeleteWorkoutPlan();
+  const { shareProgram, isSharing } = useShareWorkoutProgram();
 
   const showError = useCallback(
     (title: string) => {
@@ -349,6 +370,10 @@ const WorkoutPlansScreen: React.FC<WorkoutPlansScreenProps> = ({
     <PlanCard
       plan={item}
       isDeleting={isDeleting}
+      isSharing={isSharing}
+      onShare={(plan) =>
+        shareProgram({ kind: 'plan', id: plan.id, name: plan.plan_name })
+      }
       onOpen={(plan) =>
         navigation.navigate('WorkoutPlanDetail', { template: plan })
       }

@@ -43,9 +43,7 @@ import {
   setLoadSql,
   setVolumeSql,
 } from '../utils/exerciseLoadSql.js';
-import {
-  aboveSpeedCeiling,
-} from '../utils/bestSplit.js';
+import { aboveSpeedCeiling } from '../utils/bestSplit.js';
 
 interface SqlRow {
   [key: string]: unknown;

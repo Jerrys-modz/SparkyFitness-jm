@@ -125,7 +125,7 @@ export async function registerLocalizedNotificationPresentation(): Promise<void>
         'notifications.channels.fueling',
         'Fueling reminders'
       ),
-      importance: Notifications.AndroidImportance.HIGH,
+      importance: AndroidImportance.HIGH,
       enableVibrate: true,
     });
     await ensureMoodCheckinChannel();
@@ -329,7 +329,7 @@ export async function ensureMealReminderChannel(): Promise<void> {
       'notifications.channels.mealReminders',
       'Meal reminders'
     ),
-    importance: Notifications.AndroidImportance.HIGH,
+    importance: AndroidImportance.HIGH,
     enableVibrate: true,
   });
 }
@@ -341,7 +341,7 @@ export async function ensureMacroAlertChannel(): Promise<void> {
       'notifications.channels.macroAlerts',
       'Macro alerts'
     ),
-    importance: Notifications.AndroidImportance.HIGH,
+    importance: AndroidImportance.HIGH,
     enableVibrate: true,
   });
 }
