@@ -23,6 +23,7 @@ import { initMoodCheckinNotificationResponses } from '../../src/services/moodChe
 import { initSymptomNotificationActions } from '../../src/services/symptomNotificationHandler';
 import { initChallengeNotificationResponses } from '../../src/services/challengeNotificationHandler';
 import { initCoachNotificationResponses } from '../../src/services/coachNotificationHandler';
+import { initFuelingNotificationResponses } from '../../src/services/fuelingNotificationHandler';
 import { initMedicationNotificationActions } from '../../src/services/medicationNotificationHandler';
 
 jest.mock('expo-splash-screen', () => ({
@@ -80,6 +81,10 @@ jest.mock('../../src/services/challengeNotificationHandler', () => ({
 
 jest.mock('../../src/services/coachNotificationHandler', () => ({
   initCoachNotificationResponses: jest.fn(() => jest.fn()),
+}));
+
+jest.mock('../../src/services/fuelingNotificationHandler', () => ({
+  initFuelingNotificationResponses: jest.fn(() => jest.fn()),
 }));
 
 jest.mock('../../src/services/workoutLiveActivity', () => ({
@@ -260,6 +265,18 @@ describe('useAppStartup', () => {
   it('stops the coach notification tap listener on unmount', async () => {
     const stop = jest.fn();
     (initCoachNotificationResponses as jest.Mock).mockReturnValue(stop);
+    const { unmount } = renderHook(() =>
+      useAppStartup({ shouldYieldObserverSync })
+    );
+    await waitFor(() => expect(initNotifications).toHaveBeenCalled());
+    expect(stop).not.toHaveBeenCalled();
+    unmount();
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops the fueling reminder listener on unmount', async () => {
+    const stop = jest.fn();
+    (initFuelingNotificationResponses as jest.Mock).mockReturnValue(stop);
     const { unmount } = renderHook(() =>
       useAppStartup({ shouldYieldObserverSync })
     );

@@ -23,6 +23,7 @@ import {
 import { initMoodCheckinNotificationResponses } from '../services/moodCheckinNotificationHandler';
 import { initChallengeNotificationResponses } from '../services/challengeNotificationHandler';
 import { initCoachNotificationResponses } from '../services/coachNotificationHandler';
+import { initFuelingNotificationResponses } from '../services/fuelingNotificationHandler';
 import { initMedicationNotificationActions } from '../services/medicationNotificationHandler';
 import { initSymptomNotificationActions } from '../services/symptomNotificationHandler';
 import { initWorkoutLiveActivity } from '../services/workoutLiveActivity';
@@ -188,6 +189,7 @@ export function useAppStartup({ shouldYieldObserverSync }: AppStartupArgs) {
       stopSymptomActions();
       stopChallengeResponses();
       stopCoachResponses();
+      stopFuelingResponses();
       if (Platform.OS === 'ios') {
         stopObservers();
       }
