@@ -47,11 +47,21 @@ _PENALISED = {
     "trx",
     "board",
     "circuit",
+    # A qualifier the person did not type: "Chest Press" is not the alternating,
+    # single-arm or weighted variant of it.
+    "alternating",
+    "single",
+    "arm",
+    "one",
+    "static",
+    "weighted",
+    "partial",
+    "triple",
 }
 _PREFERRED = ("barbell", "dumbbell", "cable", "machine")
 
 # One word in Sparky, two in Garmin's names (or the other way round).
-_SPLIT_WORDS = {"pulldown": "pull down", "pullup": "pull up", "pushup": "push up", "situp": "sit up", "chinup": "chin up"}
+_SPLIT_WORDS = {"pulldown": "pull down", "pullup": "pull up", "pushup": "push up", "situp": "sit up", "chinup": "chin up", "pushdown": "press down"}
 
 
 def _tokens(text: str) -> list[str]:
@@ -69,14 +79,46 @@ _CATALOG = [(entry, set(_tokens(entry["name"]))) for entry in EXERCISES]
 _BY_NORMALISED = {" ".join(_tokens(entry["name"])): entry for entry, _ in _CATALOG}
 
 
+# Machine and cable names Garmin's catalog has no entry for, by their normalised
+# words. They land on the catalog's generic exercise of the right muscle group, so
+# the step is a fly and not "Total Body"; the Sparky name stays in the step note.
+_GENERIC_ALIASES = {
+    "pec deck": ("FLYE", ""),
+    "pec deck fly": ("FLYE", ""),
+    "reverse pec deck fly": ("FLYE", ""),
+    "reverse pec deck": ("FLYE", ""),
+    "machine fly": ("FLYE", ""),
+    "rear delt fly": ("FLYE", ""),
+    "rear delt machine fly": ("FLYE", ""),
+    "cable fly": ("FLYE", "CABLE_CROSSOVER"),
+    "cable chest fly": ("FLYE", "CABLE_CROSSOVER"),
+    "cable crossover": ("FLYE", "CABLE_CROSSOVER"),
+    # Garmin has no machine chest press, and the dumbbell and cable variants it
+    # does have are not the same exercise; its plain Bench Press is the nearest.
+    "chest press": ("BENCH_PRESS", ""),
+    "machine chest press": ("BENCH_PRESS", ""),
+    "chest press machine": ("BENCH_PRESS", ""),
+    "seated chest press": ("BENCH_PRESS", ""),
+}
+
+_BY_CATEGORY_AND_KEY = {(e["category"], e["exercise"]): e for e in EXERCISES}
+
+
 def match_garmin_exercise(name: str) -> dict[str, str] | None:
     """The Garmin catalog entry that best fits a Sparky exercise name, or None."""
+    return _match(name)
+
+
+def _match(name: str) -> dict[str, str] | None:
     exact = BY_NAME.get(name.strip())
     if exact:
         return exact
     normalised = _BY_NORMALISED.get(" ".join(_tokens(name)))
     if normalised:
         return normalised
+    alias = _GENERIC_ALIASES.get(" ".join(_tokens(name)))
+    if alias and alias in _BY_CATEGORY_AND_KEY:
+        return _BY_CATEGORY_AND_KEY[alias]
     wanted = set(_tokens(name))
     if not wanted:
         return None
