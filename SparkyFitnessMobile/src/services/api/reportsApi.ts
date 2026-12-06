@@ -6,6 +6,7 @@ import {
   type FitnessFatigueResponse,
   type TrainingCalendarResponse,
   type TrainingConsistency,
+  type TrainingConsistencyModality,
   type StrengthVolume,
   type TrainingLoad,
 } from '@workspace/shared';
