@@ -38,21 +38,6 @@ export const fetchProfile = async (): Promise<UserProfile> =>
     },
   });
 
-/**
- * Sets the goal weight (kilograms), or clears it with null.
- */
-export const saveTargetWeight = async (
-  targetWeightKg: number | null
-): Promise<{ targetWeight: number | null }> => {
-  return apiFetch<{ targetWeight: number | null }>({
-    endpoint: '/api/onboarding/target-weight',
-    serviceName: 'Profile API',
-    operation: 'save goal weight',
-    method: 'PUT',
-    body: { targetWeight: targetWeightKg },
-  });
-};
-
 /** Saves the profile fields goal setup asks for. */
 export const updateProfileBasics = async (
   data: Partial<Pick<UserProfile, 'gender' | 'date_of_birth'>>,

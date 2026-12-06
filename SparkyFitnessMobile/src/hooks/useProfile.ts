@@ -1,6 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { fetchProfile, saveTargetWeight } from '../services/api/profileApi';
-import { profileQueryKey } from './queryKeys';
+import {
+  fetchGoalWeightPlan,
+  fetchProfile,
+  saveTargetWeight,
+} from '../services/api/profileApi';
+import { goalWeightPlanQueryKey, profileQueryKey } from './queryKeys';
 
 export function useProfile() {
   const query = useQuery({
@@ -15,22 +19,6 @@ export function useProfile() {
     isError: query.isError,
     error: query.error,
     refetch: query.refetch,
-  };
-}
-
-/** Saves or clears the goal weight (kg) and refreshes the profile and its charts. */
-export function useSetTargetWeight() {
-  const queryClient = useQueryClient();
-  const mutation = useMutation({
-    mutationFn: (targetWeightKg: number | null) =>
-      saveTargetWeight(targetWeightKg),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: profileQueryKey }),
-  });
-
-  return {
-    saveTargetWeight: mutation.mutateAsync,
-    isSaving: mutation.isPending,
   };
 }
 
