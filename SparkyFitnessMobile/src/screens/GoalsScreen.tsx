@@ -44,12 +44,7 @@ import type {
 } from '../services/api/nutrientGoalPreferencesApi';
 import { NUTRIENT_META, getNutrientLabel } from '../constants/nutrients';
 import {
-  AddedSugarAlgorithm,
   allMacrosArePercentage,
-  FatBreakdownAlgorithm,
-  MineralCalculationAlgorithm,
-  SugarCalculationAlgorithm,
-  VitaminCalculationAlgorithm,
   calculateAge,
   calculateSingleNutrientAutoValue,
   calorieCyclingPattern,

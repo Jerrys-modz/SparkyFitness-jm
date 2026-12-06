@@ -7,7 +7,6 @@ import {
 } from '../../offline/collections';
 import { readSavedSingle } from '../../offline/foodLibrary';
 import { withOfflineFallback } from '../../offline/withOfflineFallback';
-import type { ServerConfig } from '../storage';
 import { ApiError } from './errors';
 import { getTodayDate } from '../../utils/dateUtils';
 
