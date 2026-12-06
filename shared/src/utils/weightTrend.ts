@@ -22,6 +22,11 @@ export interface WeightTrendOptions {
   /** Only read by the `ema` method. */
   alpha?: number;
 }
+//
+// The smoothing, rate and goal forecast are not weight-specific: any daily
+// body measurement with a target (body fat %, for one) goes through the
+// `TrendSample` / `TrendPoint` versions below. The weight names are kept as
+// thin wrappers for the callers that already use them.
 
 /** Trend days used to fit the current rate of change. */
 const RATE_WINDOW_DAYS = 14;
@@ -86,7 +91,7 @@ function sortedLogged(samples: readonly TrendSample[]): TrendSample[] {
 
 /** Trend for every calendar day from `logged[0]` to the last entry (`logged` sorted, deduped). */
 function dailyTrendOf(
-  logged: readonly WeightSample[],
+  logged: readonly TrendSample[],
   options: WeightTrendOptions = {}
 ): number[] {
   if (logged.length === 0) return [];
@@ -121,10 +126,10 @@ function dailyTrendOf(
  * the last entry and non-finite or non-positive values are ignored. Output is
  * sorted by date.
  */
-export function computeWeightTrend(
-  samples: readonly WeightSample[],
+export function computeMeasurementTrend(
+  samples: readonly TrendSample[],
   options?: WeightTrendOptions
-): WeightTrendPoint[] {
+): MeasurementTrendPoint[] {
   const logged = sortedLogged(samples);
   if (logged.length === 0) return [];
   const first = logged[0]!.date;
@@ -140,9 +145,10 @@ const toTrendSamples = (samples: readonly WeightSample[]): TrendSample[] =>
 
 /** `computeMeasurementTrend` for weigh-ins, keeping the `weight` field name. */
 export function computeWeightTrend(
-  samples: readonly WeightSample[]
+  samples: readonly WeightSample[],
+  options?: WeightTrendOptions
 ): WeightTrendPoint[] {
-  return computeMeasurementTrend(toTrendSamples(samples)).map((p) => ({
+  return computeMeasurementTrend(toTrendSamples(samples), options).map((p) => ({
     date: p.date,
     weight: p.value,
     trend: p.trend,
@@ -390,7 +396,7 @@ export function detectWeightPlateau(
   options: WeightPlateauOptions = {}
 ): WeightPlateau | null {
   if (direction === 'none') return null;
-  const logged = sortedLogged(samples);
+  const logged = sortedLogged(toTrendSamples(samples));
   if (logged.length < PLATEAU_MIN_WEIGH_INS) return null;
   const first = logged[0]!.date;
   const last = logged[logged.length - 1]!;
