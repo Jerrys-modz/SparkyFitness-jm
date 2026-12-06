@@ -445,3 +445,4 @@ export * from './utils/expenditureTrend.ts';
 export * from './utils/formula.ts';
 export * from './utils/customReport.ts';
 export * from './utils/liveDailyTotals.ts';
+export * from './utils/indoorRunWalkSplit.ts';
