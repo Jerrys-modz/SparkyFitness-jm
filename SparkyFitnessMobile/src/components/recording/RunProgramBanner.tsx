@@ -20,6 +20,10 @@ import {
   completeProgramWorkout,
   useRunProgram,
 } from '../../services/runProgramService';
+import {
+  useGarminLinked,
+  useSendRunWorkoutToGarmin,
+} from '../../hooks/useGarminWorkoutPush';
 import { useTrainingLoad } from '../../hooks/useTrainingLoad';
 import { useFitnessFatigue } from '../../hooks/useFitnessFatigue';
 import { useRefetchOnFocus } from '../../hooks/useRefetchOnFocus';
@@ -118,6 +122,8 @@ const RunProgramBanner: React.FC<{
   } = useRunProgram();
   const { load } = useTrainingLoad();
   const { data: fitnessFatigue } = useFitnessFatigue(loaded && enabled);
+  const garminLinked = useGarminLinked();
+  const sendToGarmin = useSendRunWorkoutToGarmin();
   // The program may have changed on another device or through Sparky.
   useRefetchOnFocus(refetch, true);
 
@@ -298,6 +304,33 @@ const RunProgramBanner: React.FC<{
       </View>
       {isToday ? (
         <ZoneCheckNote program={status.program} workout={workout} />
+      ) : null}
+      {/* The server sends the program's next workout, so only offer it for that one. */}
+      {isToday && garminLinked && run.index === status.done ? (
+        <Button
+          variant="outline"
+          className="mt-3"
+          onPress={() => sendToGarmin.mutate({ date: today })}
+          disabled={sendToGarmin.isPending}
+          testID="run-program-send-to-garmin"
+        >
+          {sendToGarmin.isPending
+            ? t('garminPush.sending', { defaultValue: 'Sending…' })
+            : t('garminPush.send', { defaultValue: 'Send to Garmin' })}
+        </Button>
+      ) : null}
+      {isToday && garminLinked && run.index === status.done ? (
+        <Button
+          variant="outline"
+          className="mt-2"
+          onPress={() => sendToGarmin.mutate({ date: today, indoor: true })}
+          disabled={sendToGarmin.isPending}
+          testID="run-program-send-to-garmin-treadmill"
+        >
+          {t('garminPush.sendTreadmill', {
+            defaultValue: 'Send for treadmill',
+          })}
+        </Button>
       ) : null}
       {ease ? (
         <View className="mt-3 pt-3 border-t border-border-subtle">

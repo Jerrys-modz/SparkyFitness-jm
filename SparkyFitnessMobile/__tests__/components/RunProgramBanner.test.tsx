@@ -34,6 +34,15 @@ jest.mock('../../src/hooks/useRefetchOnFocus', () => ({
   useRefetchOnFocus: jest.fn(),
 }));
 jest.mock('../../src/services/LogService', () => ({ addLog: jest.fn() }));
+const mockSendToGarmin = jest.fn();
+let mockGarminLinked = false;
+jest.mock('../../src/hooks/useGarminWorkoutPush', () => ({
+  useGarminLinked: () => mockGarminLinked,
+  useSendRunWorkoutToGarmin: () => ({
+    mutate: mockSendToGarmin,
+    isPending: false,
+  }),
+}));
 
 const mockedProgram = jest.mocked(useRunProgram);
 const today = toLocalDateString(new Date());
@@ -53,6 +62,8 @@ const program = (
 });
 
 beforeEach(() => {
+  mockGarminLinked = false;
+  mockSendToGarmin.mockClear();
   mockedProgram.mockReturnValue(program());
   jest.mocked(useTrainingLoad).mockReturnValue({
     load: undefined,
@@ -382,4 +393,20 @@ describe('readiness offer', () => {
     );
     expect(screen.queryByText(/Readiness is/)).toBeNull();
   });
+});
+
+test('offers Send to Garmin only when Garmin is linked', () => {
+  const { rerender } = render(
+    <RunProgramBanner date={today} exerciseEntries={[]} onStart={jest.fn()} />
+  );
+  expect(screen.queryByTestId('run-program-send-to-garmin')).toBeNull();
+
+  mockGarminLinked = true;
+  rerender(
+    <RunProgramBanner date={today} exerciseEntries={[]} onStart={jest.fn()} />
+  );
+  fireEvent.press(screen.getByTestId('run-program-send-to-garmin'));
+  expect(mockSendToGarmin).toHaveBeenCalledWith({ date: today });
+  fireEvent.press(screen.getByTestId('run-program-send-to-garmin-treadmill'));
+  expect(mockSendToGarmin).toHaveBeenCalledWith({ date: today, indoor: true });
 });
