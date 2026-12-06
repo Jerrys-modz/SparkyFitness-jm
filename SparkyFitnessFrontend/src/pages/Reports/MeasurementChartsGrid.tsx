@@ -105,6 +105,7 @@ export function generateReportsMeasurementsDefaultLayouts(
     key === STEPS_WIDGET_KEY ||
     key === GLUCOSE_WIDGET_KEY ||
     key === EXPENDITURE_WIDGET_KEY ||
+    isSummaryWidgetKey(key) ||
     isCustomCategoryWidgetKey(key);
 
   const metricKeys = widgetKeys.filter((key) => !isSpecialKey(key));

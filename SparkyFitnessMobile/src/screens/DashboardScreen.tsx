@@ -1291,6 +1291,19 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
                     navigation={navigation}
                   />
                 ) : null;
+              case 'weightProgress':
+                // Always about today, whatever day the Dashboard shows.
+                return weightProgressCardVisible ? (
+                  <WeightProgressCard
+                    key="weightProgress"
+                    targetWeightKg={
+                      profile?.target_weight
+                        ? Number(profile.target_weight)
+                        : null
+                    }
+                    weightMode={preferences?.default_weight_unit ?? 'kg'}
+                  />
+                ) : null;
               case 'labResults':
                 return labResultsCardVisible ? (
                   <LabResultsCard key="labResults" navigation={navigation} />

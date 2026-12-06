@@ -5,7 +5,6 @@ import { todayInZone } from '@workspace/shared';
 import { log } from '../config/logging.js';
 
 import { loadUserTimezone } from '../utils/timezoneLoader.js';
-import { loadUserTimezone } from '../utils/timezoneLoader.js';
 import {
   instantToDay,
   type OnboardingStartWeightResponse,
