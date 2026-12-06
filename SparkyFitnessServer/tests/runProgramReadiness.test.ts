@@ -135,6 +135,15 @@ describe('suggestFromReadiness', () => {
   it('works with a computed readiness', () => {
     const readiness = computeReadiness({
       fitnessFatigue: { points: [], today: null, status: 'noData' },
+      // Recovery needs a watch measure: sleep alone is not scored.
+      hrv: {
+        current: 30,
+        lastNight: 30,
+        recentNights: 7,
+        baseline: 60,
+        spread: 0.1,
+        nights: 30,
+      },
       sleepHours: 3,
       sleepNeedHours: 8,
     });

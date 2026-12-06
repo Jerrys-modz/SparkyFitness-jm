@@ -361,7 +361,7 @@ const RunProgramBanner: React.FC<{
                     workouts: ease.count,
                     percent: Math.abs(ease.percent),
                     defaultValue:
-                      'Your training jumped well above your usual this week. Ease the running in the next {{workouts}} workouts by {{percent}}% to lower the injury risk?',
+                      'Your training jumped well above your usual this week. Ease the running in the next {{workouts}} workouts by {{percent}}% to bring it back toward your usual?',
                   })
                 : ease.readiness.level === 'low'
                   ? t('runPrograms.banner.easeReadiness.low', {
