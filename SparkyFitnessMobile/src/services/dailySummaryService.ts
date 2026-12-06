@@ -105,6 +105,27 @@ export function applyWaitingToRawData(
   };
 }
 
+type DailySummaryResponse = Awaited<ReturnType<typeof fetchDailySummary>>;
+
+/** The raw summary figures a daily summary response carries. */
+export function rawFromDailySummaryResponse(
+  data: DailySummaryResponse,
+  foodEntries: DailySummaryRawData['foodEntries'] = data.foodEntries
+): DailySummaryRawData {
+  return {
+    goals: data.goals,
+    foodEntries,
+    exerciseEntries: data.exerciseSessions,
+    waterIntake: { water_ml: data.waterIntake },
+    waterIntakeBreakdown: data.waterIntakeBreakdown ?? null,
+    stepCalories: data.stepCalories ?? 0,
+    calorieBalance: data.calorieBalance,
+    supplementTotals: data.supplementTotals,
+    adjustedGoals: data.adjustedGoals ?? null,
+    calorieCycling: data.calorieCycling,
+  };
+}
+
 export async function loadDailySummaryRawData(
   date: string
 ): Promise<DailySummaryRawData> {
@@ -120,28 +141,10 @@ export async function loadDailySummaryRawData(
     if (serverMayBeDown(error)) return data.foodEntries;
     throw error;
   });
-
-  const raw: DailySummaryRawData = {
-    goals: data.goals,
-    foodEntries,
-    exerciseEntries: data.exerciseSessions,
-    waterIntake: { water_ml: data.waterIntake },
-    waterIntakeBreakdown: data.waterIntakeBreakdown ?? null,
-    stepCalories: data.stepCalories ?? 0,
-    calorieBalance: data.calorieBalance,
-    supplementTotals: data.supplementTotals,
-    adjustedGoals: data.adjustedGoals ?? null,
-    calorieCycling: data.calorieCycling,
-  };
-  return applyWaitingToRawData(raw, await readWaitingForDay(date));
-}
-
-export async function loadDailySummaryRawData(
-  date: string
-): Promise<DailySummaryRawData> {
-  const data = await fetchDailySummary(date);
-  const foodEntries = await resolveCollapsedFoodEntries(date, data.foodEntries);
-  return rawFromDailySummaryResponse(data, foodEntries);
+  return applyWaitingToRawData(
+    rawFromDailySummaryResponse(data, foodEntries),
+    await readWaitingForDay(date)
+  );
 }
 
 export function buildDailySummary(
