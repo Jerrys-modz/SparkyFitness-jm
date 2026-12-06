@@ -8,6 +8,7 @@ import type { ExerciseEntryResponse } from '@workspace/shared';
 
 import { useScreenHeader } from '../hooks/useScreenHeader';
 import { useCardioSessionDetail } from '../hooks/useCardioSessionDetail';
+import { useBestEfforts } from '../hooks/useBestEfforts';
 import { getAppLocale } from '../localization';
 import { useActiveWorkoutBarPadding } from '../components/ActiveWorkoutBar';
 import {
@@ -21,6 +22,7 @@ import {
   splitsFromTrack,
 } from '../utils/cardioSession';
 import { useTemperatureUnit } from '../hooks/useTemperatureUnit';
+import { isRunSession, runBestEfforts } from '../utils/bestEfforts';
 import { bpmText, sessionStats } from '../utils/cardioSessionStats';
 import Button from '../components/ui/Button';
 import { shareRouteAsGpx } from '../services/gpxExport';
@@ -29,6 +31,7 @@ import RouteMap from '../components/exerciseStats/RouteMap';
 import HeartRateChart from '../components/exerciseStats/HeartRateChart';
 import PaceChart from '../components/exerciseStats/PaceChart';
 import SplitsTable from '../components/recording/SplitsTable';
+import RunBestEfforts from '../components/exerciseStats/RunBestEfforts';
 import HeartRateZones from '../components/exerciseStats/HeartRateZones';
 import RunningPowerCard from '../components/exerciseStats/RunningPowerCard';
 import RunningDynamicsCard from '../components/exerciseStats/RunningDynamicsCard';
@@ -174,6 +177,12 @@ const CardioSessionScreen: React.FC<CardioSessionScreenProps> = ({
         : [],
     [detail.route, detail.heartRate, unitMeters]
   );
+  const isRun = isRunSession(session);
+  const runEfforts = React.useMemo(
+    () => (isRun ? runBestEfforts(detail.route) : []),
+    [isRun, detail.route]
+  );
+  const board = useBestEfforts(isRun && runEfforts.length > 0);
   const paceUnitLabel =
     distanceUnit === 'miles'
       ? t('exerciseStatistics.cardio.perMile', { defaultValue: '/mi' })
@@ -281,6 +290,15 @@ const CardioSessionScreen: React.FC<CardioSessionScreenProps> = ({
               </Text>
             )}
           </Card>
+        ) : null}
+
+        {runEfforts.length > 0 ? (
+          <RunBestEfforts
+            efforts={runEfforts}
+            distanceUnit={distanceUnit}
+            board={board.efforts}
+            activityId={session.id}
+          />
         ) : null}
 
         {paceSeries.length >= 2 ? (

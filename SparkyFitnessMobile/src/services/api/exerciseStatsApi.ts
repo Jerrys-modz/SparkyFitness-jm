@@ -1,5 +1,6 @@
 import type {
   ExerciseActivityQueryItem,
+  BestEffortsResponse,
   ExerciseActivityQueryResponse,
   ExercisePRMatrixResponse,
   ExerciseEntryGpsPoints,
@@ -141,3 +142,11 @@ export async function fetchCardioSessionsWindow(
     `Cardio session window exceeds ${WINDOW_MAX_PAGES * WINDOW_PAGE_SIZE} entries`
   );
 }
+
+/** The fastest 1 km, mile, 5 km, 10 km and half marathon found inside any run. */
+export const fetchBestEfforts = (): Promise<BestEffortsResponse> =>
+  apiFetch<BestEffortsResponse>({
+    endpoint: '/api/exercise-stats/best-efforts',
+    serviceName: SERVICE,
+    operation: 'fetch best efforts',
+  });
