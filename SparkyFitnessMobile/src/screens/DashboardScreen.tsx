@@ -62,6 +62,7 @@ import { MindfulnessCard } from '../components/mindfulness/MindfulnessCard';
 import SymptomsCard from '../components/SymptomsCard';
 import MoodCard from '../components/mood/MoodCard';
 import LabResultsCard from '../components/labs/LabResultsCard';
+import WeightProgressCard from '../components/reports/WeightProgressCard';
 import OralCareCard from '../components/oralCare/OralCareCard';
 import { oralCareQueryKeyRoot } from '../hooks/useOralCare';
 import ChallengesCard from '../components/challenges/ChallengesCard';
@@ -603,6 +604,9 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
   );
   const labResultsCardVisible = useAppPreferencesStore(
     (s) => s.labResultsCardVisible
+  );
+  const weightProgressCardVisible = useAppPreferencesStore(
+    (s) => s.weightProgressCardVisible
   );
   const oralCareCardVisible = useAppPreferencesStore(
     (s) => s.oralCareCardVisible

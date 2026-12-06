@@ -5,6 +5,11 @@ import { todayInZone } from '@workspace/shared';
 import { log } from '../config/logging.js';
 
 import { loadUserTimezone } from '../utils/timezoneLoader.js';
+import { loadUserTimezone } from '../utils/timezoneLoader.js';
+import {
+  instantToDay,
+  type OnboardingStartWeightResponse,
+} from '@workspace/shared';
 /**
  * Finishing the onboarding as Female turns cycle tracking on (#3487 step 7).
  * Only the answer sent with the onboarding counts, never the profile's gender,
@@ -133,7 +138,26 @@ async function setTargetBodyFat(
     throw new Error('Failed to save target body fat.', { cause: error });
   }
 }
+/**
+ * The setup wizard's weight, with the day it was given in the profile
+ * timezone, for the weight progress start point. Nulls when there is none.
+ */
+async function getStartWeight(
+  userId: string
+): Promise<OnboardingStartWeightResponse> {
+  const row = await onboardingRepository.getOnboardingStartWeight(userId);
+  const raw = row?.current_weight;
+  const weight = raw === null || raw === undefined ? NaN : Number(raw);
+  if (!row || !Number.isFinite(weight) || weight <= 0) {
+    return { weightKg: null, date: null };
+  }
+  const date = row.created_at
+    ? instantToDay(row.created_at, await loadUserTimezone(userId))
+    : null;
+  return { weightKg: weight, date };
+}
 export { processOnboardingData };
+export { getStartWeight };
 export { setTargetWeight };
 export { setTargetBodyFat };
 export { checkOnboardingStatus };
@@ -141,6 +165,7 @@ export { resetOnboardingStatus };
 export { skipOnboarding };
 export default {
   processOnboardingData,
+  getStartWeight,
   setTargetWeight,
   setTargetBodyFat,
   checkOnboardingStatus,

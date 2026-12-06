@@ -11,6 +11,8 @@ import WaterIntake from './WaterIntake';
 import CaffeineCard from './CaffeineCard';
 import BloodAlcoholCard from './BloodAlcoholCard';
 import ChallengeStandingsCard from './ChallengeStandingsCard';
+import WeightProgressCard from '@/pages/Reports/WeightProgressCard';
+import { useProfileQuery } from '@/hooks/Settings/useProfile';
 import MealCard from './MealCard';
 import ExerciseCard from './ExerciseCard';
 import DiaryWidgetGrid, { type DiaryWidget } from './DiaryWidgetGrid';
@@ -25,6 +27,7 @@ import {
   Dumbbell,
   HeartPulse,
   Trophy,
+  Scale,
 } from 'lucide-react';
 import { DailyHealthMetricsCard } from '@/components/Health/DailyHealthMetricsCard';
 import { useDailyHealthMetrics } from '@/hooks/useGenericHealth';
@@ -78,6 +81,18 @@ import {
 } from '@/hooks/Challenges/useChallenges';
 import { useNutrientGoalPreferences } from '@/hooks/Settings/useNutrientGoalPreferences';
 import { getCalorieBudget } from '@/utils/calorieBudget';
+
+/** The weight progress widget, reading the goal weight only once it is shown. */
+const DiaryWeightProgress = ({ userId }: { userId: string | null }) => {
+  const { data: profile } = useProfileQuery(userId ?? undefined);
+  return (
+    <WeightProgressCard
+      targetWeightKg={
+        profile?.target_weight ? Number(profile.target_weight) : null
+      }
+    />
+  );
+};
 
 const Diary = () => {
   const { t } = useTranslation();
@@ -573,6 +588,15 @@ const Diary = () => {
         render: () => <BloodAlcoholCard date={selectedDate} />,
       });
     }
+
+    // Always about today, whatever day the Diary shows. Hidden until turned on
+    // in Customize layout (DiaryWidgetGrid).
+    list.push({
+      key: 'weightProgress',
+      title: t('reports.weightProgress.title', 'Weight progress'),
+      icon: Scale,
+      render: () => <DiaryWeightProgress userId={activeUserId} />,
+    });
 
     return list;
     // eslint-disable-next-line react-hooks/exhaustive-deps

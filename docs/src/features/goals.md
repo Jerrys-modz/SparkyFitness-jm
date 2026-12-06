@@ -42,6 +42,8 @@ You can also pick an optional **target date**: the day you want to reach your go
 
 When your setting is too slow, too fast, or points the wrong way, you can tap **Use … a week** to switch your calorie goal to **Weekly weight change** at that pace (or **Use High cut** when its pace is close). Nothing changes until you tap. If the pace would put calories under your safety floor, the calorie engine would raise the target back to the floor, so that pace is not offered: you see the warning and the earliest reachable date, and a **Use the fastest allowed** button for the fastest pace the floor permits. With the floor **Disabled** nothing holds the target back, so the warning is shown but the button for the pace stays. Once the date passes, you are asked to pick a new one; the date is never moved for you. When your trend reaches the goal, you are offered to switch the calorie goal to Maintain.
 
+Your goal weight also drives the **Toward goal** figure and the halfway and goal milestones of the [Weight progress](/features/measurements#weight-progress) card in Reports → Measurements.
+
 The destination weight and the desired weekly pace are separate settings. Under [Calculation Settings → Goal Mode](/features/settings/calculation-settings#_4-goal-mode-caloric-deficits), select **Weekly weight change** to choose maintenance, loss, or gain in kg or g per week. The weekly pace adjusts the calorie target; it does not change the saved destination weight.
 
 ## Body Fat Goal
@@ -78,11 +80,11 @@ SparkyFitness's built-in "Sugars" goal reflects **total sugar** (naturally occur
 
 When editing goals for a custom nutrient that looks like an added-sugar tracker (recognized name variants: "Sugar(s)" or "Added Sugar(s)", singular or plural, case-insensitive) and is set to Maximum, an **Auto-calculate** control appears next to its goal field, offering three evidence-based options:
 
-| Option | Basis | Formula |
-| :--- | :--- | :--- |
-| **WHO Ideal** | WHO's conditional recommendation for additional health benefit | 5% of your daily calorie goal ÷ 4 kcal/g |
-| **WHO Maximum** | WHO's strong recommendation | 10% of your daily calorie goal ÷ 4 kcal/g |
-| **AHA Fixed** | American Heart Association | 36g/day (men), 25g/day (women) — a flat guideline, not scaled by calories |
+| Option          | Basis                                                          | Formula                                                                   |
+| :-------------- | :------------------------------------------------------------- | :------------------------------------------------------------------------ |
+| **WHO Ideal**   | WHO's conditional recommendation for additional health benefit | 5% of your daily calorie goal ÷ 4 kcal/g                                  |
+| **WHO Maximum** | WHO's strong recommendation                                    | 10% of your daily calorie goal ÷ 4 kcal/g                                 |
+| **AHA Fixed**   | American Heart Association                                     | 36g/day (men), 25g/day (women) — a flat guideline, not scaled by calories |
 
 Picking an option fills in the computed gram value; you can still edit it manually afterward.
 
@@ -127,7 +129,7 @@ So a weekly plan and a diet phase work together: the plan picks the numbers you 
 
 ## Interactions with Calculation Settings
 
-The Nutrient Goal Direction feature only changes how progress is *displayed* against whatever goal number already exists — it doesn't compute goal values itself (except the Added Sugar auto-calculate above). Two things to be aware of when combining it with [Calculation Settings](/features/settings/calculation-settings):
+The Nutrient Goal Direction feature only changes how progress is _displayed_ against whatever goal number already exists — it doesn't compute goal values itself (except the Added Sugar auto-calculate above). Two things to be aware of when combining it with [Calculation Settings](/features/settings/calculation-settings):
 
-- **Calories in Target mode vs. Adaptive/Dynamic goals:** if your Daily Calorie Goal Adjustment is set to Adaptive, Dynamic, Percentage Earn-Back, or Device Projection, your calorie *goal value* recalculates regularly (e.g. as your Adaptive TDEE updates). A manually entered Target band for calories does **not** move with it — you'll need to revisit and adjust the band yourself if your adaptive goal shifts significantly. Target range for calories pairs best with a **Fixed** goal adjustment, where the goal value stays constant.
+- **Calories in Target mode vs. Adaptive/Dynamic goals:** if your Daily Calorie Goal Adjustment is set to Adaptive, Dynamic, Percentage Earn-Back, or Device Projection, your calorie _goal value_ recalculates regularly (e.g. as your Adaptive TDEE updates). A manually entered Target band for calories does **not** move with it — you'll need to revisit and adjust the band yourself if your adaptive goal shifts significantly. Target range for calories pairs best with a **Fixed** goal adjustment, where the goal value stays constant.
 - **Two separate "sugar" calculations:** Calculation Settings' **Sugar Calculation Algorithm** (WHO Guidelines/Low-Carb-Keto/Balanced) computes a recommendation for the built-in **Total Sugar** goal. The **Auto-calculate** control described above is a distinct calculation for your **Added Sugars** custom nutrient. They share "WHO guidelines" terminology but target different fields with different percentages — check which one you're adjusting.

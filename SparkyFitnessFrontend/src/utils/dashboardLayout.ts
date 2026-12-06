@@ -292,6 +292,7 @@ export function buildWidgetKeys(
     'challenges',
     'caffeine',
     'bloodAlcohol',
+    'weightProgress',
   ];
 }
 
@@ -379,6 +380,7 @@ export function generateDefaultLayouts(mealKeys: string[]): DashboardLayouts {
     push('challenges', 7, 4);
     push('caffeine', 11, 7);
     push('bloodAlcohol', 12, 7);
+    push('weightProgress', 20, 8);
     return out;
   };
 

@@ -27,6 +27,7 @@ describe('buildWidgetKeys', () => {
       'challenges',
       'caffeine',
       'bloodAlcohol',
+      'weightProgress',
     ]);
   });
 });
