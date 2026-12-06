@@ -23,7 +23,9 @@ import RunProgramRealignCard, {
 } from '../components/recording/RunProgramRealignCard';
 import RunProgramGuide from '../components/recording/RunProgramGuide';
 import Button from '../components/ui/Button';
-import SegmentedControl from '../components/SegmentedControl';
+import ProgramActionRow, {
+  ProgramActionList,
+} from '../components/recording/ProgramActionRow';
 import CalendarSheet, {
   type CalendarSheetRef,
 } from '../components/CalendarSheet';
@@ -463,6 +465,21 @@ const RunProgramsScreen: React.FC<Props> = ({ navigation }) => {
               'Follow a plan that builds up week by week. Pick a program to see what it involves, then start it when you are ready.',
           })}
         </Text>
+        <View className="bg-surface rounded-xl px-4 mt-4">
+          <ProgramActionList>
+            <ProgramActionRow
+              label={t('runPrograms.browse.open', {
+                defaultValue: 'Browse all programs',
+              })}
+              hint={t('runPrograms.browse.openHint', {
+                defaultValue:
+                  'Look at any program week by week. Your plan stays as it is.',
+              })}
+              onPress={() => navigation.navigate('RunProgramBrowse')}
+              testID="browse-programs"
+            />
+          </ProgramActionList>
+        </View>
         <RunProgramGuide defaultOpen />
         {PICKER_PROGRAMS.map((basic) => (
           <RunProgramPickerCard
