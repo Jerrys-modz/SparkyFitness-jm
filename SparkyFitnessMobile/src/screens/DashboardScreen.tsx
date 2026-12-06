@@ -42,6 +42,8 @@ import FamilyDashboardView from '../components/FamilyDashboardView';
 import ExerciseProgressCard from '../components/ExerciseProgressCard';
 import FastingCard from '../components/FastingCard';
 import HydrationReminderReconciler from '../components/HydrationReminderReconciler';
+import MealReminderReconciler from '../components/MealReminderReconciler';
+import MacroAlertReconciler from '../components/MacroAlertReconciler';
 import HealthTrendsPager from '../components/HealthTrendsPager';
 import { useWeightTrendOptions } from '../hooks/useWeightTrendOptions';
 import HydrationGauge from '../components/HydrationGauge';
@@ -1315,6 +1317,8 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
             cannot cancel a chain when reminders are switched off. It owns its
             own queries, so it needs nothing from the rendered state. */}
         <HydrationReminderReconciler />
+        <MealReminderReconciler />
+        <MacroAlertReconciler />
         {renderedContent}
         <ActionSheet
           ref={familySheetRef}

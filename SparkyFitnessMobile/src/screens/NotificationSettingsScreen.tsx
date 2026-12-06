@@ -10,6 +10,7 @@ import { useActiveWorkoutBarPadding } from '../components/ActiveWorkoutBar';
 import NotificationPermissionBanner, {
   type NotificationPermissionBannerHandle,
 } from '../components/NotificationPermissionBanner';
+import ReminderRuleRow from '../components/ReminderRuleRow';
 import SegmentedControl from '../components/SegmentedControl';
 import TimeSheet, { type TimeSheetRef } from '../components/TimeSheet';
 import Switch from '../components/ui/Switch';
@@ -128,6 +129,35 @@ const NotificationSettingsScreen: React.FC<NotificationSettingsScreenProps> = ({
   const setCheckinReminderTimes = useAppPreferencesStore(
     (s) => s.setCheckinReminderTimes
   );
+  const mealRemindersEnabled = useAppPreferencesStore(
+    (s) => s.mealRemindersEnabled
+  );
+  const setMealRemindersEnabled = useAppPreferencesStore(
+    (s) => s.setMealRemindersEnabled
+  );
+  const mealReminders = useAppPreferencesStore((s) => s.mealReminders);
+  const setMealReminders = useAppPreferencesStore((s) => s.setMealReminders);
+  const { mealTypes } = useMealTypes({ enabled: mealRemindersEnabled });
+  const macroAlertsEnabled = useAppPreferencesStore(
+    (s) => s.macroAlertsEnabled
+  );
+  const setMacroAlertsEnabled = useAppPreferencesStore(
+    (s) => s.setMacroAlertsEnabled
+  );
+  const macroAlertRules = useAppPreferencesStore((s) => s.macroAlertRules);
+  const setMacroAlertRules = useAppPreferencesStore(
+    (s) => s.setMacroAlertRules
+  );
+  const macroTimeSheetRef = useRef<TimeSheetRef>(null);
+  const [editingMacro, setEditingMacro] = useState<{
+    macro: MacroAlertKey;
+    nonce: number;
+  } | null>(null);
+  const mealTimeSheetRef = useRef<TimeSheetRef>(null);
+  const [editingMealTypeId, setEditingMealTypeId] = useState<{
+    mealTypeId: string;
+    nonce: number;
+  } | null>(null);
   const { preferences } = usePreferences();
   const startTimeSheetRef = useRef<TimeSheetRef>(null);
   const endTimeSheetRef = useRef<TimeSheetRef>(null);
@@ -833,6 +863,184 @@ const NotificationSettingsScreen: React.FC<NotificationSettingsScreenProps> = ({
                 />
               }
             />
+          </SettingsRowGroup>
+        )}
+
+        {notificationsEnabled && (
+          <SettingsRowGroup
+            title={t('notificationSettings.mealReminders', {
+              defaultValue: 'Meal reminders',
+            })}
+          >
+            <SettingsRow
+              title={t('notificationSettings.mealReminderToggle', {
+                defaultValue: 'Meal logging reminders',
+              })}
+              subtitle={t('notificationSettings.mealReminderToggleSubtitle', {
+                defaultValue:
+                  'A nudge to log each meal. Skipped when that meal is already logged.',
+              })}
+              subtitleNumberOfLines={0}
+              rightAccessory={
+                <Switch
+                  accessibilityLabel={t(
+                    'notificationSettings.mealReminderToggle',
+                    { defaultValue: 'Meal logging reminders' }
+                  )}
+                  value={mealRemindersEnabled}
+                  onValueChange={handleMealRemindersToggle}
+                />
+              }
+            />
+            {mealRemindersEnabled &&
+              mealReminders.map((reminder) => {
+                const mealName =
+                  mealTypes.find((m) => m.id === reminder.mealTypeId)?.name ??
+                  t('notificationSettings.mealReminderUnknownMeal', {
+                    defaultValue: 'Meal',
+                  });
+                const options = [
+                  ...(mealTypes.some((m) => m.id === reminder.mealTypeId)
+                    ? []
+                    : [{ label: mealName, value: reminder.mealTypeId }]),
+                  ...mealTypes
+                    .filter(
+                      (m) =>
+                        m.id === reminder.mealTypeId ||
+                        !mealReminders.some((r) => r.mealTypeId === m.id)
+                    )
+                    .map((m) => ({ label: m.name, value: m.id })),
+                ];
+                return (
+                  <ReminderRuleRow
+                    key={reminder.mealTypeId}
+                    value={reminder.mealTypeId}
+                    options={options}
+                    onChangeValue={(mealTypeId) =>
+                      handleChangeMealReminderMeal(
+                        reminder.mealTypeId,
+                        mealTypeId
+                      )
+                    }
+                    pickerTitle={t('notificationSettings.mealReminderPicker', {
+                      defaultValue: 'Remind me to log',
+                    })}
+                    timeLabel={
+                      formatTimeLabel(
+                        reminder.time,
+                        preferences?.time_format
+                      ) ?? reminder.time
+                    }
+                    onPressTime={() => openMealTimeSheet(reminder.mealTypeId)}
+                    onRemove={() =>
+                      handleRemoveMealReminder(reminder.mealTypeId)
+                    }
+                    removeLabel={t('notificationSettings.mealReminderRemove', {
+                      defaultValue: 'Remove {{meal}} reminder',
+                      meal: mealName,
+                    })}
+                  />
+                );
+              })}
+            {mealRemindersEnabled &&
+              nextUnremindedMeal &&
+              mealReminders.length < MAX_MEAL_REMINDERS && (
+                <SettingsRow
+                  icon="add"
+                  title={t('notificationSettings.mealReminderAdd', {
+                    defaultValue: 'Add meal reminder',
+                  })}
+                  onPress={handleAddMealReminder}
+                  rightAccessory={null}
+                />
+              )}
+          </SettingsRowGroup>
+        )}
+
+        {notificationsEnabled && (
+          <SettingsRowGroup
+            title={t('notificationSettings.macroAlerts', {
+              defaultValue: 'Macro alerts',
+            })}
+          >
+            <SettingsRow
+              title={t('notificationSettings.macroAlertToggle', {
+                defaultValue: 'Macro alerts',
+              })}
+              subtitle={t('notificationSettings.macroAlertToggleSubtitle', {
+                defaultValue:
+                  'A heads-up when you are behind on a target at the time you choose. It only fires if you are still behind, based on what you have logged when you last opened the app.',
+              })}
+              subtitleNumberOfLines={0}
+              rightAccessory={
+                <Switch
+                  accessibilityLabel={t(
+                    'notificationSettings.macroAlertToggle',
+                    { defaultValue: 'Macro alerts' }
+                  )}
+                  value={macroAlertsEnabled}
+                  onValueChange={handleMacroAlertsToggle}
+                />
+              }
+            />
+            {macroAlertsEnabled &&
+              macroAlertRules.map((rule) => {
+                const macroName = macroLabels[rule.macro];
+                const options = MACRO_ALERT_KEYS.filter(
+                  (macro) =>
+                    macro === rule.macro ||
+                    !macroAlertRules.some((r) => r.macro === macro)
+                ).map((macro) => ({ label: macroLabels[macro], value: macro }));
+                return (
+                  <ReminderRuleRow
+                    key={rule.macro}
+                    value={rule.macro}
+                    options={options}
+                    onChangeValue={(macro) =>
+                      handleChangeMacroAlertMacro(rule.macro, macro)
+                    }
+                    pickerTitle={t('notificationSettings.macroAlertPicker', {
+                      defaultValue: 'Alert me about',
+                    })}
+                    timeLabel={
+                      formatTimeLabel(rule.time, preferences?.time_format) ??
+                      rule.time
+                    }
+                    onPressTime={() => openMacroTimeSheet(rule.macro)}
+                    onRemove={() => handleRemoveMacroAlert(rule.macro)}
+                    removeLabel={t('notificationSettings.macroAlertRemove', {
+                      defaultValue: 'Remove {{macro}} alert',
+                      macro: macroName,
+                    })}
+                  >
+                    <Text className="text-xs text-text-secondary mb-2">
+                      {t('notificationSettings.macroAlertShareLabel', {
+                        defaultValue: 'Alert if under this share of the target',
+                      })}
+                    </Text>
+                    <SegmentedControl
+                      segments={macroPercentSegments}
+                      activeKey={String(rule.percent)}
+                      onSelect={(key) =>
+                        handleMacroPercentSelect(
+                          rule.macro,
+                          Number(key) as MacroAlertPercent
+                        )
+                      }
+                    />
+                  </ReminderRuleRow>
+                );
+              })}
+            {macroAlertsEnabled && nextUnruledMacro && (
+              <SettingsRow
+                icon="add"
+                title={t('notificationSettings.macroAlertAdd', {
+                  defaultValue: 'Add macro alert',
+                })}
+                onPress={handleAddMacroAlert}
+                rightAccessory={null}
+              />
+            )}
           </SettingsRowGroup>
         )}
       </ScrollView>

@@ -24,6 +24,7 @@ import { initMoodCheckinNotificationResponses } from '../services/moodCheckinNot
 import { initChallengeNotificationResponses } from '../services/challengeNotificationHandler';
 import { initCoachNotificationResponses } from '../services/coachNotificationHandler';
 import { initFuelingNotificationResponses } from '../services/fuelingNotificationHandler';
+import { initMealReminderNotificationResponses } from '../services/mealReminderNotificationHandler';
 import { initMedicationNotificationActions } from '../services/medicationNotificationHandler';
 import { initSymptomNotificationActions } from '../services/symptomNotificationHandler';
 import { initWorkoutLiveActivity } from '../services/workoutLiveActivity';
@@ -191,6 +192,7 @@ export function useAppStartup({ shouldYieldObserverSync }: AppStartupArgs) {
       stopChallengeResponses();
       stopCoachResponses();
       stopFuelingResponses();
+      stopMealReminderResponses();
       if (Platform.OS === 'ios') {
         stopObservers();
       }

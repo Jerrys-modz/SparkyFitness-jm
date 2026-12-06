@@ -6,6 +6,14 @@ import {
   normalizeOralCareReminderTimes,
 } from '../utils/checkinReminderTimes';
 import {
+  normalizeMealReminders,
+  type MealReminder,
+} from '../utils/mealReminders';
+import {
+  normalizeMacroAlertRules,
+  type MacroAlertRule,
+} from '../utils/macroAlerts';
+import {
   clampGuidedCountdownSec,
   clampGuidedSpeechRate,
   type CompareQuestion,
@@ -154,6 +162,10 @@ export const PREFERENCE_DEFAULTS = {
   mutedCoachNotificationIds: [] as string[],
   oralCareReminderTimes: [...DEFAULT_ORAL_CARE_REMINDER_TIMES] as string[],
   challengeWeekNotificationsEnabled: true,
+  mealRemindersEnabled: false,
+  mealReminders: [] as MealReminder[],
+  macroAlertsEnabled: false,
+  macroAlertRules: [] as MacroAlertRule[],
   liquidGlassTabBarEnabled: false,
   activeWorkoutMetricColumn: 'rpe' as ActiveWorkoutMetricColumn,
   diarySummaryVisible: false,
@@ -272,6 +284,10 @@ export type AppPreferencesData = {
   mutedCoachNotificationIds: string[];
   oralCareReminderTimes: string[];
   challengeWeekNotificationsEnabled: boolean;
+  mealRemindersEnabled: boolean;
+  mealReminders: MealReminder[];
+  macroAlertsEnabled: boolean;
+  macroAlertRules: MacroAlertRule[];
   liquidGlassTabBarEnabled: boolean;
   activeWorkoutMetricColumn: ActiveWorkoutMetricColumn;
   diarySummaryVisible: boolean;
@@ -473,6 +489,10 @@ export interface AppPreferencesState extends AppPreferencesData {
   setCoachNotificationMuted: (coachId: string, muted: boolean) => void;
   setOralCareReminderTimes: (times: string[]) => void;
   setChallengeWeekNotificationsEnabled: (enabled: boolean) => void;
+  setMealRemindersEnabled: (enabled: boolean) => void;
+  setMealReminders: (reminders: MealReminder[]) => void;
+  setMacroAlertsEnabled: (enabled: boolean) => void;
+  setMacroAlertRules: (rules: MacroAlertRule[]) => void;
   setLiquidGlassTabBarEnabled: (value: boolean) => void;
   setActiveWorkoutMetricColumn: (value: ActiveWorkoutMetricColumn) => void;
   setDiarySummaryVisible: (value: boolean) => void;
@@ -688,6 +708,13 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
         set({ oralCareReminderTimes: normalizeOralCareReminderTimes(times) }),
       setChallengeWeekNotificationsEnabled: (enabled) =>
         set({ challengeWeekNotificationsEnabled: enabled }),
+      setMealRemindersEnabled: (enabled) =>
+        set({ mealRemindersEnabled: enabled }),
+      setMealReminders: (reminders) =>
+        set({ mealReminders: normalizeMealReminders(reminders) }),
+      setMacroAlertsEnabled: (enabled) => set({ macroAlertsEnabled: enabled }),
+      setMacroAlertRules: (rules) =>
+        set({ macroAlertRules: normalizeMacroAlertRules(rules) }),
       setLiquidGlassTabBarEnabled: (value) =>
         set({ liquidGlassTabBarEnabled: value }),
       setActiveWorkoutMetricColumn: (value) =>
@@ -939,6 +966,10 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
         oralCareReminderTimes: state.oralCareReminderTimes,
         challengeWeekNotificationsEnabled:
           state.challengeWeekNotificationsEnabled,
+        mealRemindersEnabled: state.mealRemindersEnabled,
+        mealReminders: state.mealReminders,
+        macroAlertsEnabled: state.macroAlertsEnabled,
+        macroAlertRules: state.macroAlertRules,
         liquidGlassTabBarEnabled: state.liquidGlassTabBarEnabled,
         // Older persisted blobs without these keys backfill via the default
         // shallow merge — no version bump needed.

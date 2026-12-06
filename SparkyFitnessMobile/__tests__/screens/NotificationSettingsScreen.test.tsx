@@ -49,6 +49,15 @@ jest.mock('../../src/hooks/usePreferences', () => ({
   usePreferences: () => ({ preferences: { time_format: 'HH:mm' } }),
 }));
 
+jest.mock('../../src/hooks/useMealTypes', () => ({
+  useMealTypes: () => ({
+    mealTypes: [
+      { id: 'breakfast', name: 'Breakfast' },
+      { id: 'lunch', name: 'Lunch' },
+    ],
+  }),
+}));
+
 type MockTimeSheetProps = {
   value: string;
   onSelectTime: (time: string) => void;
@@ -814,6 +823,131 @@ describe('NotificationSettingsScreen', () => {
       expect(useAppPreferencesStore.getState().checkinReminderTimes).toEqual([
         '20:30',
         '21:15',
+      ]);
+    });
+  });
+
+  describe('meal reminders', () => {
+    function mealSwitch(
+      getAllByRole: ReturnType<typeof renderScreen>['getAllByRole']
+    ) {
+      const match = getAllByRole('switch').find(
+        (element) =>
+          element.props.accessibilityLabel === 'Meal logging reminders'
+      );
+      if (!match) throw new Error('Meal logging reminders switch not rendered');
+      return match;
+    }
+
+    it('turns on after permission is granted', async () => {
+      useAppPreferencesStore.setState({ notificationsEnabled: true });
+      const { getAllByRole } = renderScreen();
+      fireEvent(mealSwitch(getAllByRole), 'valueChange', true);
+      await waitFor(() => {
+        expect(useAppPreferencesStore.getState().mealRemindersEnabled).toBe(
+          true
+        );
+      });
+    });
+
+    it('stays off when permission is denied', async () => {
+      mockRequestPermission.mockResolvedValue('denied');
+      useAppPreferencesStore.setState({ notificationsEnabled: true });
+      const { getAllByRole } = renderScreen();
+      fireEvent(mealSwitch(getAllByRole), 'valueChange', true);
+      await act(async () => {});
+      expect(useAppPreferencesStore.getState().mealRemindersEnabled).toBe(
+        false
+      );
+    });
+
+    it('adds the first meal without a reminder and removes it again', () => {
+      useAppPreferencesStore.setState({
+        notificationsEnabled: true,
+        mealRemindersEnabled: true,
+      });
+      const { getByText, getByLabelText } = renderScreen();
+      fireEvent.press(getByText('Add meal reminder'));
+      expect(useAppPreferencesStore.getState().mealReminders).toEqual([
+        { mealTypeId: 'breakfast', time: '12:00' },
+      ]);
+      fireEvent.press(getByLabelText('Remove Breakfast reminder'));
+      expect(useAppPreferencesStore.getState().mealReminders).toEqual([]);
+    });
+
+    it('lets you pick which meal a reminder is for', () => {
+      useAppPreferencesStore.setState({
+        notificationsEnabled: true,
+        mealRemindersEnabled: true,
+        mealReminders: [{ mealTypeId: 'breakfast', time: '08:00' }],
+      });
+      const { getByRole } = renderScreen();
+      fireEvent.press(getByRole('radio', { name: 'Lunch' }));
+      expect(useAppPreferencesStore.getState().mealReminders).toEqual([
+        { mealTypeId: 'lunch', time: '08:00' },
+      ]);
+    });
+  });
+
+  describe('macro alerts', () => {
+    function macroSwitch(
+      getAllByRole: ReturnType<typeof renderScreen>['getAllByRole']
+    ) {
+      const match = getAllByRole('switch').find(
+        (element) => element.props.accessibilityLabel === 'Macro alerts'
+      );
+      if (!match) throw new Error('Macro alerts switch not rendered');
+      return match;
+    }
+
+    it('turns on with a default protein rule once permission is granted', async () => {
+      useAppPreferencesStore.setState({ notificationsEnabled: true });
+      const { getAllByRole } = renderScreen();
+      fireEvent(macroSwitch(getAllByRole), 'valueChange', true);
+      await waitFor(() => {
+        expect(useAppPreferencesStore.getState().macroAlertsEnabled).toBe(true);
+      });
+      expect(useAppPreferencesStore.getState().macroAlertRules).toEqual([
+        { macro: 'protein', percent: 70, time: '18:00' },
+      ]);
+    });
+
+    it('stays off when permission is denied', async () => {
+      mockRequestPermission.mockResolvedValue('denied');
+      useAppPreferencesStore.setState({ notificationsEnabled: true });
+      const { getAllByRole } = renderScreen();
+      fireEvent(macroSwitch(getAllByRole), 'valueChange', true);
+      await act(async () => {});
+      expect(useAppPreferencesStore.getState().macroAlertsEnabled).toBe(false);
+    });
+
+    it('adds the next macro, changes its share and removes it', () => {
+      useAppPreferencesStore.setState({
+        notificationsEnabled: true,
+        macroAlertsEnabled: true,
+        macroAlertRules: [{ macro: 'protein', percent: 70, time: '18:00' }],
+      });
+      const { getByText, getByLabelText } = renderScreen();
+      fireEvent.press(getByText('Add macro alert'));
+      expect(
+        useAppPreferencesStore.getState().macroAlertRules.map((r) => r.macro)
+      ).toEqual(['protein', 'carbs']);
+      fireEvent.press(getByLabelText('Remove Carbs alert'));
+      expect(
+        useAppPreferencesStore.getState().macroAlertRules.map((r) => r.macro)
+      ).toEqual(['protein']);
+    });
+
+    it('lets you pick which macro an alert is for', () => {
+      useAppPreferencesStore.setState({
+        notificationsEnabled: true,
+        macroAlertsEnabled: true,
+        macroAlertRules: [{ macro: 'protein', percent: 70, time: '18:00' }],
+      });
+      const { getByRole } = renderScreen();
+      fireEvent.press(getByRole('radio', { name: 'Fiber' }));
+      expect(useAppPreferencesStore.getState().macroAlertRules).toEqual([
+        { macro: 'fiber', percent: 70, time: '18:00' },
       ]);
     });
   });
