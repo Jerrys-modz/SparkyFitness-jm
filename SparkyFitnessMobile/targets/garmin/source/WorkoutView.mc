@@ -1,4 +1,5 @@
 import Toybox.Activity;
+import Toybox.Attention;
 import Toybox.Application;
 import Toybox.Graphics;
 import Toybox.Lang;
@@ -7,9 +8,10 @@ import Toybox.Time;
 import Toybox.Timer;
 import Toybox.WatchUi;
 
-// The Workout page: the phone's live strength session at a glance. Select
-// opens the set screen (WorkoutSetView), where reps and weight are typed and
-// the set is logged. With no session on the phone it says how to start one.
+// The Workout page: the phone's live strength session at a glance. The
+// Start / Resume button opens the set screen (WorkoutSetView), where reps and
+// weight are changed and the set is logged. With no session on the phone it
+// says how to start one; with every set done it offers Finish.
 class WorkoutView extends WatchUi.View {
     function initialize() {
         View.initialize();
@@ -17,9 +19,8 @@ class WorkoutView extends WatchUi.View {
 
     function onUpdate(dc as Dc) as Void {
         var w = dc.getWidth();
-        var h = dc.getHeight();
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
-        dc.clear();
+        var k = DayPageDraw.scale(dc);
+        DayPageDraw.clear(dc);
         var data = Workout.read();
         if (data == null) {
             // The phone ended the session (finished or discarded there): keep
@@ -27,21 +28,25 @@ class WorkoutView extends WatchUi.View {
             if (WorkoutRecorder.isRecording()) {
                 WorkoutRecorder.finish(true);
             }
-            WorkoutDraw.centered(dc, w / 2, h * 0.38, Graphics.FONT_MEDIUM, WatchUi.loadResource(Rez.Strings.WorkoutTitle) as String, Graphics.COLOR_WHITE);
-            WorkoutDraw.centered(dc, w / 2, h * 0.58, Graphics.FONT_XTINY, WatchUi.loadResource(Rez.Strings.WorkoutNone) as String, Graphics.COLOR_LT_GRAY);
+            DayPageDraw.centered(dc, w / 2, 62 * k, Graphics.FONT_XTINY, DayPageDraw.str(Rez.Strings.WorkoutTitle), GoalPalette.SECONDARY_TEXT);
+            DayPageDraw.centered(dc, w / 2, 150 * k, Graphics.FONT_XTINY, DayPageDraw.str(Rez.Strings.WorkoutNone1), GoalPalette.TEXT);
+            DayPageDraw.centered(dc, w / 2, 190 * k, Graphics.FONT_XTINY, "SparkyFitness", GoalPalette.TEXT);
+            DayPageDraw.centered(dc, w / 2, 230 * k, Graphics.FONT_XTINY, DayPageDraw.str(Rez.Strings.WorkoutNone2), GoalPalette.TEXT);
             return;
         }
         var total = data.setCount();
         var done = Workout.doneCount(data);
-        WorkoutDraw.centered(dc, w / 2, h * 0.24, Graphics.FONT_SMALL, data.name.length() > 0 ? data.name : (WatchUi.loadResource(Rez.Strings.WorkoutTitle) as String), Graphics.COLOR_WHITE);
-        WorkoutDraw.centered(dc, w / 2, h * 0.46, Graphics.FONT_NUMBER_MEDIUM, done.toString() + "/" + total.toString(), Graphics.COLOR_GREEN);
-        WorkoutDraw.centered(dc, w / 2, h * 0.64, Graphics.FONT_XTINY, WatchUi.loadResource(Rez.Strings.WorkoutSetsDone) as String, Graphics.COLOR_LT_GRAY);
-        if (WorkoutRecorder.isRecording()) {
-            WorkoutDraw.centered(dc, w / 2, h * 0.08, Graphics.FONT_XTINY, WatchUi.loadResource(Rez.Strings.WorkoutRecording) as String, Graphics.COLOR_RED);
-        }
         var cursor = Workout.nextCursor(data);
-        var hint = cursor != null ? Rez.Strings.WorkoutSelectToLog : Rez.Strings.WorkoutSelectToFinish;
-        WorkoutDraw.centered(dc, w / 2, h * 0.82, Graphics.FONT_XTINY, WatchUi.loadResource(hint) as String, Graphics.COLOR_ORANGE);
+        var fraction = total > 0 ? done.toFloat() / total.toFloat() : 0.0;
+        var finished = cursor == null;
+        DayPageDraw.centered(dc, w / 2, 62 * k, Graphics.FONT_XTINY, data.name.length() > 0 ? data.name : DayPageDraw.str(Rez.Strings.WorkoutTitle), GoalPalette.SECONDARY_TEXT);
+        DayPageDraw.ringAt(dc, 208.0, 170.0, 92.0, 14.0, fraction, finished ? 0x30D158 : 0x6FB1FF);
+        DayPageDraw.centered(dc, w / 2, 160 * k, Graphics.FONT_SMALL, done.toString() + "/" + total.toString(), GoalPalette.TEXT);
+        DayPageDraw.centered(dc, w / 2, 204 * k, Graphics.FONT_XTINY, DayPageDraw.str(Rez.Strings.WorkoutSetsDone), GoalPalette.SECONDARY_TEXT);
+        var label = finished ? DayPageDraw.str(Rez.Strings.WorkoutFinishShort) : DayPageDraw.str(done == 0 ? Rez.Strings.WorkoutStart : Rez.Strings.WorkoutResume);
+        DayPageDraw.button(dc, 278.0, 56.0, finished ? 0x30D158 : 0x1E6FD0, label, finished ? Graphics.COLOR_BLACK : GoalPalette.TEXT);
+        var more = WorkoutRecorder.isRecording() ? Rez.Strings.WorkoutRecording : Rez.Strings.WorkoutMore;
+        DayPageDraw.centered(dc, w / 2, 352 * k, Graphics.FONT_XTINY, DayPageDraw.str(more), WorkoutRecorder.isRecording() ? Graphics.COLOR_RED : Graphics.COLOR_DK_GRAY);
     }
 }
 
@@ -55,7 +60,16 @@ class WorkoutDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onTap(clickEvent as WatchUi.ClickEvent) as Boolean {
-        return open();
+        var at = clickEvent.getCoordinates();
+        var k = DayPageDraw.scaleOf(System.getDeviceSettings().screenWidth);
+        var y = at[1] / k;
+        if (y >= 338.0) {
+            return onMenu();
+        }
+        if (y >= 268.0) {
+            return open();
+        }
+        return false;
     }
 
     function onSwipe(event as WatchUi.SwipeEvent) as Boolean {
@@ -67,16 +81,22 @@ class WorkoutDelegate extends WatchUi.BehaviorDelegate {
         if (Workout.read() == null) {
             return false;
         }
-        var menu = new WatchUi.Menu2({:title => WatchUi.loadResource(Rez.Strings.WorkoutTitle) as String});
-        menu.addItem(new WatchUi.MenuItem(WatchUi.loadResource(Rez.Strings.WorkoutFinish) as String, null, :finish, {}));
-        menu.addItem(new WatchUi.MenuItem(WatchUi.loadResource(Rez.Strings.WorkoutDiscard) as String, null, :discard, {}));
+        var menu = new WatchUi.Menu2({:title => DayPageDraw.str(Rez.Strings.WorkoutTitle)});
+        menu.addItem(new WatchUi.MenuItem(DayPageDraw.str(Rez.Strings.WorkoutFinish), null, :finish, {}));
+        menu.addItem(new WatchUi.MenuItem(DayPageDraw.str(Rez.Strings.WorkoutDiscard), null, :discard, {}));
         WatchUi.pushView(menu, new WorkoutMenuDelegate(), WatchUi.SLIDE_UP);
         return true;
     }
 
     private function open() as Boolean {
-        if (Workout.read() == null) {
+        var data = Workout.read();
+        if (data == null) {
             return false;
+        }
+        if (Workout.nextCursor(data) == null) {
+            // Every set is done: the finish flow (rating, then summary).
+            WorkoutActions.askEffort(-1);
+            return true;
         }
         // The recording runs from the moment the set screen opens, so the
         // first set's lap holds its real time.
@@ -130,7 +150,12 @@ module WorkoutActions {
             return;
         }
         var view = new WorkoutEffortView(extraPops);
-        WatchUi.switchToView(view, new WorkoutEffortDelegate(view), WatchUi.SLIDE_UP);
+        if (extraPops < 0) {
+            // From the overview page: nothing to close, Back returns to it.
+            WatchUi.pushView(view, new WorkoutEffortDelegate(view), WatchUi.SLIDE_UP);
+        } else {
+            WatchUi.switchToView(view, new WorkoutEffortDelegate(view), WatchUi.SLIDE_UP);
+        }
     }
 
     // Leaves without keeping anything: the phone drops its session, the
@@ -227,6 +252,20 @@ class WorkoutSetView extends WatchUi.View {
                 _restEndsAt = 0;
             }
         }
+    }
+
+    function isTimed() as Boolean {
+        return _timed;
+    }
+
+    function plannedSeconds() as Number {
+        return _reps;
+    }
+
+    // A finished hold logs its real length.
+    function logSeconds(seconds as Number) as Void {
+        _reps = seconds;
+        logSet();
     }
 
     function isResting() as Boolean {
@@ -403,8 +442,8 @@ class WorkoutSetView extends WatchUi.View {
 
         // The Log set button, with the rest that follows.
         var rest = Workout.restAfter(data, cursor);
-        var label = DayPageDraw.str(Rez.Strings.WorkoutLogSet);
-        if (rest > 0) {
+        var label = DayPageDraw.str(_timed ? Rez.Strings.WorkoutStartHold : Rez.Strings.WorkoutLogSet);
+        if (rest > 0 && !_timed) {
             label = label + "  " + (rest / 60).format("%d") + ":" + (rest % 60).format("%02d");
         }
         DayPageDraw.button(dc, LOG_TOP, 60.0, 0x30D158, label, Graphics.COLOR_BLACK);
@@ -545,6 +584,11 @@ class WorkoutSetDelegate extends WatchUi.BehaviorDelegate {
     }
 
     private function select() as Boolean {
+        if (_view.isTimed() && Workout.nextCursor(Workout.read() as WorkoutData) != null) {
+            var hold = new WorkoutHoldView(_view);
+            WatchUi.pushView(hold, new WorkoutHoldDelegate(hold), WatchUi.SLIDE_UP);
+            return true;
+        }
         if (!_view.logSet()) {
             // All done: the effort screen takes this one's place.
             WorkoutActions.askEffort(0);
@@ -689,8 +733,119 @@ class WorkoutPlatesDelegate extends WatchUi.BehaviorDelegate {
     }
 }
 
-// The end of a workout: what was done, then "how hard was it" from 1 to 10.
-// Select sends the rating and finishes; Back finishes without one.
+// A timed hold: three seconds to get ready, then a ring counts the hold down.
+// It buzzes at the end and logs the real length; a tap ends it early.
+class WorkoutHoldView extends WatchUi.View {
+    private const READY_SECONDS = 3;
+    private var _set as WorkoutSetView;
+    private var _target as Number;
+    private var _startedAt as Number;
+    private var _timer as Timer.Timer;
+    private var _finished as Boolean = false;
+
+    function initialize(setView as WorkoutSetView) {
+        View.initialize();
+        _set = setView;
+        _target = setView.plannedSeconds();
+        _startedAt = Time.now().value();
+        _timer = new Timer.Timer();
+    }
+
+    function onShow() as Void {
+        _timer.start(method(:onTick), 500, true);
+    }
+
+    function onHide() as Void {
+        _timer.stop();
+    }
+
+    private function elapsed() as Number {
+        return Time.now().value() - _startedAt;
+    }
+
+    function onTick() as Void {
+        if (!_finished && elapsed() - READY_SECONDS >= _target) {
+            end();
+            return;
+        }
+        WatchUi.requestUpdate();
+    }
+
+    // Ends the hold (on time or early) and logs what was held.
+    function end() as Void {
+        if (_finished) {
+            return;
+        }
+        _finished = true;
+        var held = elapsed() - READY_SECONDS;
+        held = held < 1 ? 1 : (held > _target ? _target : held);
+        if (Attention has :vibrate) {
+            Attention.vibrate([new Attention.VibeProfile(100, 500)] as Array<Attention.VibeProfile>);
+        }
+        WatchUi.popView(WatchUi.SLIDE_DOWN);
+        _set.logSeconds(held);
+    }
+
+    // A tap or Select: ends a running hold early; during the countdown it
+    // starts nothing and does nothing.
+    function press() as Void {
+        if (elapsed() >= READY_SECONDS) {
+            end();
+        }
+    }
+
+    function onUpdate(dc as Dc) as Void {
+        var w = dc.getWidth();
+        var k = DayPageDraw.scale(dc);
+        DayPageDraw.clear(dc);
+        var gone = elapsed();
+        if (gone < READY_SECONDS) {
+            DayPageDraw.centered(dc, w / 2, 90 * k, Graphics.FONT_XTINY, DayPageDraw.str(Rez.Strings.WorkoutGetReady), GoalPalette.SECONDARY_TEXT);
+            DayPageDraw.centered(dc, w / 2, 208 * k, Graphics.FONT_NUMBER_HOT, (READY_SECONDS - gone).toString(), GoalPalette.TEXT);
+            return;
+        }
+        var remaining = _target - (gone - READY_SECONDS);
+        remaining = remaining < 0 ? 0 : remaining;
+        var fraction = _target > 0 ? remaining.toFloat() / _target.toFloat() : 0.0;
+        DayPageDraw.centered(dc, w / 2, 62 * k, Graphics.FONT_XTINY, DayPageDraw.str(Rez.Strings.WorkoutHold), GoalPalette.SECONDARY_TEXT);
+        DayPageDraw.ringAt(dc, 208.0, 200.0, 96.0, 16.0, fraction, 0x30D158);
+        DayPageDraw.centered(dc, w / 2, 200 * k, Graphics.FONT_MEDIUM, remaining.toString() + "s", GoalPalette.TEXT);
+        if (WorkoutRecorder.isRecording()) {
+            var heartRate = Activity.getActivityInfo().currentHeartRate;
+            if (heartRate != null) {
+                DayPageDraw.centered(dc, w / 2, 290 * k, Graphics.FONT_XTINY, heartRate.toString() + " bpm", Graphics.COLOR_RED);
+            }
+        }
+        DayPageDraw.centered(dc, w / 2, 340 * k, Graphics.FONT_XTINY, DayPageDraw.str(Rez.Strings.WorkoutTapToEnd), GoalPalette.SECONDARY_TEXT);
+    }
+}
+
+class WorkoutHoldDelegate extends WatchUi.BehaviorDelegate {
+    private var _view as WorkoutHoldView;
+
+    function initialize(view as WorkoutHoldView) {
+        BehaviorDelegate.initialize();
+        _view = view;
+    }
+
+    function onSelect() as Boolean {
+        _view.press();
+        return true;
+    }
+
+    function onTap(clickEvent as WatchUi.ClickEvent) as Boolean {
+        _view.press();
+        return true;
+    }
+
+    function onSwipe(event as WatchUi.SwipeEvent) as Boolean {
+        return false;
+    }
+}
+
+// "How hard was it?" from 1 to 10, then the summary. Up and Down or the
+// minus and plus change it; Save sends it; Skip goes on without one. Back
+// returns to the workout, nothing is finished until the summary's Done.
 class WorkoutEffortView extends WatchUi.View {
     private var _rating as Number;
     private var _extraPops as Number;
@@ -719,31 +874,40 @@ class WorkoutEffortView extends WatchUi.View {
                 link.sendWorkoutEffort(data.sessionId, _rating);
             }
         }
-        done();
+        skip();
     }
 
-    function done() as Void {
-        WorkoutActions.finish();
-        WatchUi.popView(WatchUi.SLIDE_DOWN);
-        for (var i = 0; i < _extraPops; i++) {
-            WatchUi.popView(WatchUi.SLIDE_DOWN);
-        }
+    function skip() as Void {
+        var summary = new WorkoutSummaryView(_extraPops);
+        WatchUi.switchToView(summary, new WorkoutSummaryDelegate(summary), WatchUi.SLIDE_LEFT);
     }
 
     function onUpdate(dc as Dc) as Void {
         var w = dc.getWidth();
-        var h = dc.getHeight();
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
-        dc.clear();
-        var data = Workout.read();
-        if (data != null) {
-            var summary = Lang.format(WatchUi.loadResource(Rez.Strings.WorkoutSummary) as String, [Workout.doneCount(data), data.setCount()]);
-            WorkoutDraw.centered(dc, w / 2, h * 0.14, Graphics.FONT_XTINY, summary, Graphics.COLOR_GREEN);
+        var k = DayPageDraw.scale(dc);
+        DayPageDraw.clear(dc);
+        DayPageDraw.centered(dc, w / 2, 60 * k, Graphics.FONT_XTINY, DayPageDraw.str(Rez.Strings.WorkoutEffortTitle), GoalPalette.TEXT);
+        // Green when easy, red at the top of the scale.
+        var color = _rating <= 3 ? 0x30D158 : (_rating <= 6 ? 0xFFD60A : (_rating <= 8 ? 0xFF9F0A : 0xFF453A));
+        DayPageDraw.ringAt(dc, 208.0, 168.0, 70.0, 14.0, _rating.toFloat() / 10.0, color);
+        DayPageDraw.centered(dc, w / 2, 168 * k, Graphics.FONT_MEDIUM, _rating.toString(), GoalPalette.TEXT);
+        DayPageDraw.centered(dc, 52 * k, 168 * k, Graphics.FONT_MEDIUM, "-", GoalPalette.SECONDARY_TEXT);
+        DayPageDraw.centered(dc, 364 * k, 168 * k, Graphics.FONT_MEDIUM, "+", GoalPalette.SECONDARY_TEXT);
+        DayPageDraw.centered(dc, w / 2, 254 * k, Graphics.FONT_XTINY, DayPageDraw.str(Rez.Strings.WorkoutEffortScale), GoalPalette.SECONDARY_TEXT);
+        DayPageDraw.chip(dc, 40.0, 284.0, 156.0, 52.0, 0x2A2A2A, DayPageDraw.str(Rez.Strings.WorkoutSkipRating), Graphics.COLOR_WHITE);
+        DayPageDraw.chip(dc, 206.0, 284.0, 170.0, 52.0, 0x30D158, DayPageDraw.str(Rez.Strings.WorkoutEffortSave), Graphics.COLOR_BLACK);
+    }
+
+    function tapAt(x as Float, y as Float) as Void {
+        if (y >= 276.0 && y <= 344.0) {
+            if (x < 200.0) {
+                skip();
+            } else {
+                confirm();
+            }
+        } else if (y >= 100.0 && y <= 240.0) {
+            adjust(x < 208.0 ? -1 : 1);
         }
-        WorkoutDraw.centered(dc, w / 2, h * 0.28, Graphics.FONT_SMALL, WatchUi.loadResource(Rez.Strings.WorkoutEffortTitle) as String, Graphics.COLOR_WHITE);
-        WorkoutDraw.centered(dc, w / 2, h * 0.52, Graphics.FONT_NUMBER_MEDIUM, _rating.toString(), Graphics.COLOR_ORANGE);
-        WorkoutDraw.centered(dc, w / 2, h * 0.70, Graphics.FONT_XTINY, WatchUi.loadResource(Rez.Strings.WorkoutEffortScale) as String, Graphics.COLOR_LT_GRAY);
-        WorkoutDraw.centered(dc, w / 2, h * 0.84, Graphics.FONT_SMALL, WatchUi.loadResource(Rez.Strings.WorkoutEffortSave) as String, Graphics.COLOR_GREEN);
     }
 }
 
@@ -770,21 +934,92 @@ class WorkoutEffortDelegate extends WatchUi.BehaviorDelegate {
         return true;
     }
 
-    // Back finishes without a rating.
-    function onBack() as Boolean {
+    function onSwipe(event as WatchUi.SwipeEvent) as Boolean {
+        return false;
+    }
+
+    function onTap(clickEvent as WatchUi.ClickEvent) as Boolean {
+        var at = clickEvent.getCoordinates();
+        var k = DayPageDraw.scaleOf(System.getDeviceSettings().screenWidth);
+        _view.tapAt(at[0] / k, at[1] / k);
+        return true;
+    }
+}
+
+// "Workout done": sets, time and heart rate. Done finishes the workout (the
+// phone saves its session, the recording becomes an activity).
+class WorkoutSummaryView extends WatchUi.View {
+    private var _extraPops as Number;
+
+    function initialize(extraPops as Number) {
+        View.initialize();
+        _extraPops = extraPops;
+    }
+
+    function done() as Void {
+        WorkoutActions.finish();
+        WatchUi.popView(WatchUi.SLIDE_DOWN);
+        for (var i = 0; i < _extraPops; i++) {
+            WatchUi.popView(WatchUi.SLIDE_DOWN);
+        }
+    }
+
+    private function row(dc as Dc, y as Float, label as String, value as String, k as Float) as Void {
+        var w = dc.getWidth();
+        dc.setColor(GoalPalette.SECONDARY_TEXT, Graphics.COLOR_TRANSPARENT);
+        dc.drawText((70 * k).toNumber(), (y * k).toNumber(), Graphics.FONT_XTINY, label, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.setColor(GoalPalette.TEXT, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(w - (70 * k).toNumber(), (y * k).toNumber(), Graphics.FONT_XTINY, value, Graphics.TEXT_JUSTIFY_RIGHT | Graphics.TEXT_JUSTIFY_VCENTER);
+    }
+
+    function onUpdate(dc as Dc) as Void {
+        var w = dc.getWidth();
+        var k = DayPageDraw.scale(dc);
+        DayPageDraw.clear(dc);
+        DayPageDraw.centered(dc, w / 2, 62 * k, Graphics.FONT_XTINY, DayPageDraw.str(Rez.Strings.WorkoutDoneTitle), 0x30D158);
+        var data = Workout.read();
+        if (data != null) {
+            row(dc, 116.0, DayPageDraw.str(Rez.Strings.WorkoutSummarySets), Workout.doneCount(data).toString() + "/" + data.setCount().toString(), k);
+        }
+        var info = Activity.getActivityInfo();
+        var timer = info != null ? info.timerTime : null;
+        if (timer != null) {
+            var total = timer / 1000;
+            var text = total >= 3600
+                ? (total / 3600).format("%d") + ":" + ((total % 3600) / 60).format("%02d") + ":" + (total % 60).format("%02d")
+                : (total / 60).format("%d") + ":" + (total % 60).format("%02d");
+            row(dc, 166.0, DayPageDraw.str(Rez.Strings.WorkoutSummaryTime), text, k);
+        }
+        var avg = info != null ? info.averageHeartRate : null;
+        var peak = info != null ? info.maxHeartRate : null;
+        if (avg != null && peak != null) {
+            row(dc, 216.0, DayPageDraw.str(Rez.Strings.WorkoutSummaryHr), avg.toString() + " / " + peak.toString(), k);
+        }
+        DayPageDraw.button(dc, 290.0, 56.0, 0x30D158, DayPageDraw.str(Rez.Strings.WorkoutDoneButton), Graphics.COLOR_BLACK);
+    }
+}
+
+class WorkoutSummaryDelegate extends WatchUi.BehaviorDelegate {
+    private var _view as WorkoutSummaryView;
+
+    function initialize(view as WorkoutSummaryView) {
+        BehaviorDelegate.initialize();
+        _view = view;
+    }
+
+    function onSelect() as Boolean {
         _view.done();
         return true;
     }
 
+    function onSwipe(event as WatchUi.SwipeEvent) as Boolean {
+        return false;
+    }
+
     function onTap(clickEvent as WatchUi.ClickEvent) as Boolean {
-        var y = clickEvent.getCoordinates()[1];
-        var h = System.getDeviceSettings().screenHeight;
-        if (y > h * 0.72) {
-            _view.confirm();
-        } else if (y < h * 0.5) {
-            _view.adjust(1);
-        } else {
-            _view.adjust(-1);
+        var y = clickEvent.getCoordinates()[1] / DayPageDraw.scaleOf(System.getDeviceSettings().screenWidth);
+        if (y >= 280.0) {
+            _view.done();
         }
         return true;
     }
