@@ -246,7 +246,7 @@ final class GarminLink: NSObject {
         for device in devices.values {
             sdk.unregister(forDeviceEvents: device, delegate: self)
         }
-        sdk.unregisterForAllAppMessages(self)
+        sdk.unregister(forAllAppMessages: self)
         devices = [:]
         connected = [:]
         appState = [:]
