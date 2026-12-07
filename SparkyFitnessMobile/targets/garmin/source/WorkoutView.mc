@@ -133,6 +133,29 @@ module WorkoutActions {
 }
 
 module WorkoutDraw {
+    // One colour per superset block, as on the other watches (blue first).
+    const BLOCK_COLORS = [Graphics.COLOR_BLUE, Graphics.COLOR_PURPLE, Graphics.COLOR_ORANGE, Graphics.COLOR_GREEN] as Array<Number>;
+
+    // The exercise name, led by its superset label ("A1") in the block's
+    // colour when it is in one. Drawn as two pieces centred together.
+    function exerciseTitle(dc as Dc, w as Number, y as Number or Float, data as WorkoutData, exerciseIndex as Number, name as String) as Void {
+        var label = Workout.supersetLabel(data, exerciseIndex);
+        if (label == null) {
+            centered(dc, w / 2, y, Graphics.FONT_XTINY, name, Graphics.COLOR_LT_GRAY);
+            return;
+        }
+        var color = BLOCK_COLORS[Workout.blockIndex(data, exerciseIndex) % BLOCK_COLORS.size()];
+        var font = Graphics.FONT_XTINY;
+        var gap = dc.getTextWidthInPixels(" ", font) * 2;
+        var labelWidth = dc.getTextWidthInPixels(label, font);
+        var nameWidth = dc.getTextWidthInPixels(name, font);
+        var left = (w - (labelWidth + gap + nameWidth)) / 2;
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(left, y, font, label, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(left + labelWidth + gap, y, font, name, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+    }
+
     function centered(dc as Dc, x as Number or Float, y as Number or Float, font as Graphics.FontType, text as String, color as Number) as Void {
         dc.setColor(color, Graphics.COLOR_TRANSPARENT);
         dc.drawText(x, y, font, text, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
@@ -260,7 +283,8 @@ class WorkoutSetView extends WatchUi.View {
         WorkoutRecorder.start();
         WorkoutRecorder.lapSet(data.exercises[cursor.exercise].name, cursor.set + 1, repsDone, kg, secondsDone);
         Workout.setDone(data.sessionId, set.id, true);
-        _restEndsAt = set.restSec > 0 ? Time.now().value() + set.restSec : 0;
+        var rest = Workout.restAfter(data, cursor);
+        _restEndsAt = rest > 0 ? Time.now().value() + rest : 0;
         _setId = null;
         WatchUi.requestUpdate();
         return true;
@@ -308,8 +332,14 @@ class WorkoutSetView extends WatchUi.View {
         var set = exercise.sets[cursor.set];
         sync(data, exercise, set);
 
-        WorkoutDraw.centered(dc, w / 2, h * 0.14, Graphics.FONT_XTINY, exercise.name, Graphics.COLOR_LT_GRAY);
+        WorkoutDraw.exerciseTitle(dc, w, h * 0.14, data, cursor.exercise, exercise.name);
+        var kind = set.kind;
         var setText = Lang.format(WatchUi.loadResource(Rez.Strings.WorkoutSetOf) as String, [cursor.set + 1, exercise.sets.size()]);
+        if (kind != null && kind.equals("warmup")) {
+            setText = WatchUi.loadResource(Rez.Strings.WorkoutWarmup) as String;
+        } else if (kind != null && kind.equals("drop")) {
+            setText = WatchUi.loadResource(Rez.Strings.WorkoutDropSet) as String;
+        }
         WorkoutDraw.centered(dc, w / 2, h * 0.26, Graphics.FONT_SMALL, setText, Graphics.COLOR_WHITE);
 
         var repsColor = _field == FIELD_REPS ? Graphics.COLOR_ORANGE : Graphics.COLOR_WHITE;

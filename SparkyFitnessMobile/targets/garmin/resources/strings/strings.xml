@@ -38,6 +38,8 @@
     <string id="WorkoutSelectToFinish">Select to finish</string>
     <string id="WorkoutAllDone">All sets done</string>
     <!-- $1$ is the set's number, $2$ how many the exercise has. -->
+    <string id="WorkoutWarmup">Warm-up</string>
+    <string id="WorkoutDropSet">Drop set</string>
     <string id="WorkoutSetOf">Set $1$ of $2$</string>
     <string id="WorkoutReps">reps</string>
     <string id="WorkoutDone">Done</string>

@@ -111,6 +111,24 @@ describe('buildGarminWorkoutTopic', () => {
     expect(topic.order).toEqual(['1', '3', '2']);
   });
 
+  test('carries the superset run of each member and leaves it out of the rest', () => {
+    const base = plan();
+    const topic = buildGarminWorkoutTopic(
+      plan({
+        exercises: [
+          { ...base.exercises[0], supersetRun: 0 },
+          { ...base.exercises[1], supersetRun: 0 },
+        ],
+        setOrder: ['1', '3', '2'],
+      })
+    );
+    expect(topic.exercises?.map((e) => e.ss)).toEqual([0, 0]);
+    expect(topic.order).toEqual(['1', '3', '2']);
+    expect(
+      buildGarminWorkoutTopic(plan()).exercises?.every((e) => !('ss' in e))
+    ).toBe(true);
+  });
+
   test('cuts long names', () => {
     const topic = buildGarminWorkoutTopic(
       plan({ workoutName: 'A very long workout name that will not fit' })

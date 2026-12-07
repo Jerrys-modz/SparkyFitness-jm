@@ -48,6 +48,9 @@ export function buildGarminWorkoutTopic(
       exercises.push({
         id: exercise.exerciseEntryId,
         name: shortName(exercise.name),
+        ...(typeof exercise.supersetRun === 'number'
+          ? { ss: exercise.supersetRun }
+          : {}),
         sets,
       });
     }

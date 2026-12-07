@@ -1278,6 +1278,12 @@ export interface GarminWorkoutExercise {
   id: string;
   /** Cut to `GARMIN_WORKOUT_NAME_MAX` characters. */
   name: string;
+  /**
+   * The superset run this exercise belongs to (the plan's `supersetRun`, 0
+   * based, shared by the members of a run). Left out for an exercise that is
+   * not in a superset.
+   */
+  ss?: number;
   sets: GarminWorkoutSet[];
 }
 
@@ -1295,8 +1301,8 @@ export interface GarminWorkoutTopic {
   startedAt?: number;
   exercises?: GarminWorkoutExercise[];
   /**
-   * Set ids in the phone's cursor order. Left out when it is just the
-   * exercises' sets one after another.
+   * Set ids in the phone's cursor order (interleaved for a superset). Left
+   * out when it is just the exercises' sets one after another.
    */
   order?: string[];
   /** True when sets were left out to keep the message under the size cap. */
