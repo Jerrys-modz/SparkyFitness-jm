@@ -193,6 +193,50 @@ module Workout {
         return built;
     }
 
+    // A superset is done round by round (A1, B1, A2, B2): when the phone did
+    // not send its own order, the members of a run take turns here. Anything
+    // not in a superset keeps its place.
+    function interleaveSupersets(data as WorkoutData, all as Array<WorkoutCursor>) as Array<WorkoutCursor> {
+        var result = [] as Array<WorkoutCursor>;
+        var i = 0;
+        while (i < data.exercises.size()) {
+            var run = data.exercises[i].superset;
+            var j = i;
+            while (run != null && j + 1 < data.exercises.size() && data.exercises[j + 1].superset == run) {
+                j++;
+            }
+            if (j == i) {
+                for (var a = 0; a < all.size(); a++) {
+                    if (all[a].exercise == i) {
+                        result.add(all[a]);
+                    }
+                }
+            } else {
+                var round = 0;
+                var added = true;
+                while (added) {
+                    added = false;
+                    for (var e = i; e <= j; e++) {
+                        var seen = 0;
+                        for (var a = 0; a < all.size(); a++) {
+                            if (all[a].exercise == e) {
+                                if (seen == round) {
+                                    result.add(all[a]);
+                                    added = true;
+                                    break;
+                                }
+                                seen++;
+                            }
+                        }
+                    }
+                    round++;
+                }
+            }
+            i = j + 1;
+        }
+        return result;
+    }
+
     function buildSequence(data as WorkoutData) as Array<WorkoutCursor> {
         var all = [] as Array<WorkoutCursor>;
         for (var i = 0; i < data.exercises.size(); i++) {
@@ -205,7 +249,7 @@ module Workout {
         }
         var order = data.order;
         if (order == null) {
-            return all;
+            return interleaveSupersets(data, all);
         }
         var ordered = [] as Array<WorkoutCursor>;
         var used = [] as Array<Boolean>;
