@@ -10288,6 +10288,8 @@
     "templates": {
       "caloriesLeft": "Calories ring",
       "macros": "Macros",
+      "macroRings": "Macro rings",
+      "fitnessRings": "Fitness rings",
       "dailySummary": "Daily summary",
       "hydration": "Hydration",
       "fasting": "Fasting clock",

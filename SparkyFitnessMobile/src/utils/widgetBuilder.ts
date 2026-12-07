@@ -248,6 +248,12 @@ export function widgetTemplateLabels(
       defaultValue: 'Calories ring',
     }),
     macros: t('widgets.templates.macros', { defaultValue: 'Macros' }),
+    macroRings: t('widgets.templates.macroRings', {
+      defaultValue: 'Macro rings',
+    }),
+    fitnessRings: t('widgets.templates.fitnessRings', {
+      defaultValue: 'Fitness rings',
+    }),
     dailySummary: t('widgets.templates.dailySummary', {
       defaultValue: 'Daily summary',
     }),
