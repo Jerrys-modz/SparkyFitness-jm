@@ -123,8 +123,9 @@ module DayPageDraw {
         var w = dc.getWidth();
         var k = scale(dc);
         centered(dc, w / 2, 62 * k, Graphics.FONT_XTINY, title, GoalPalette.SECONDARY_TEXT);
-        centered(dc, w / 2, 190 * k, Graphics.FONT_XTINY, str(Rez.Strings.DayNotSynced), GoalPalette.TEXT);
-        centered(dc, w / 2, 230 * k, Graphics.FONT_XTINY, str(Rez.Strings.DayNotSyncedLine2), GoalPalette.TEXT);
+        var synced = SnapshotStore.syncedToday();
+        centered(dc, w / 2, 190 * k, Graphics.FONT_XTINY, str(synced ? Rez.Strings.DayNothingYet : Rez.Strings.DayNotSynced), GoalPalette.TEXT);
+        centered(dc, w / 2, 230 * k, Graphics.FONT_XTINY, str(synced ? Rez.Strings.DayNothingYet2 : Rez.Strings.DayNotSyncedLine2), GoalPalette.TEXT);
     }
 
     // The topic when it is for today, else null.

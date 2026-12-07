@@ -62,6 +62,8 @@
     <string id="WorkoutEffortScale">1 easy · 10 max</string>
     <string id="WorkoutEffortSave">Save</string>
     <string id="DayNotSynced">Open SparkyFitness</string>
+    <string id="DayNothingYet">Nothing logged</string>
+    <string id="DayNothingYet2">today yet</string>
     <string id="DayNotSyncedLine2">on your phone to sync</string>
     <string id="PageWater">Water</string>
     <string id="PageFasting">Fasting</string>

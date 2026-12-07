@@ -202,6 +202,15 @@ module SnapshotStore {
         return owner != null ? owner : "";
     }
 
+    // Whether the phone has pushed for today. A page whose topic is missing
+    // then has nothing logged yet (the phone leaves out an empty topic),
+    // rather than being waiting for the phone.
+    function syncedToday() as Boolean {
+        var meta = Wire.dictionary(readValue(KEY_META));
+        var day = meta != null ? Wire.string(meta.get(META_TODAY)) : null;
+        return day != null && day.equals(today());
+    }
+
     // The watch's own local date as YYYY-MM-DD, the form the phone sends.
     function today() as String {
         var info = Gregorian.info(Time.now(), Time.FORMAT_SHORT);
