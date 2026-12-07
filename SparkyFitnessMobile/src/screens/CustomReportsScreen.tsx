@@ -1,0 +1,253 @@
+import React, { useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { useCSSVariable } from 'uniwind';
+import {
+  customReportSeriesStats,
+  customReportTrend,
+  type CustomReportResponse,
+} from '@workspace/shared';
+
+import { useScreenHeader } from '../hooks/useScreenHeader';
+import {
+  useCustomReportList,
+  useCustomReportRows,
+} from '../hooks/useCustomReports';
+import { useReportCustomization } from '../hooks/useReportCustomization';
+import { formatLocalizedNumber } from '../localization';
+import { customReportUnitsById } from '../utils/customReportUnits';
+import ReportScreenLayout from '../components/reports/ReportScreenLayout';
+import ReportSummaryCard, {
+  type ReportSummaryRow,
+} from '../components/reports/ReportSummaryCard';
+import CustomReportChart from '../components/reports/CustomReportChart';
+import type { RootStackScreenProps } from '../types/navigation';
+
+type CustomReportsScreenProps = RootStackScreenProps<'CustomReports'>;
+
+const formatNumber = (value: number): string =>
+  formatLocalizedNumber(value, { maximumFractionDigits: 2 });
+
+const formatSigned = (value: number): string =>
+  `${value > 0 ? '+' : ''}${formatNumber(value)}`;
+
+const Message: React.FC<{ text: string; testID: string }> = ({
+  text,
+  testID,
+}) => (
+  <View className="bg-surface rounded-xl p-4 my-2 shadow-sm" testID={testID}>
+    <Text className="text-text-secondary text-sm">{text}</Text>
+  </View>
+);
+
+const CustomReportsScreen: React.FC<CustomReportsScreenProps> = () => {
+  const { t } = useTranslation();
+  const accent = useCSSVariable('--color-accent-primary') as string;
+  const header = useScreenHeader({
+    title: t('customReports.title', { defaultValue: 'Custom charts' }),
+    left: { kind: 'back' },
+  });
+  const { window: reportWindow, rangeProps } = useReportCustomization();
+  const list = useCustomReportList();
+  const [pickedId, setPickedId] = useState<string | null>(null);
+
+  // A report deleted on the web while this was open falls back to the first one.
+  const report: CustomReportResponse | undefined =
+    list.reports.find((item) => item.id === pickedId) ?? list.reports[0];
+
+  const data = useCustomReportRows({
+    report,
+    startDate: reportWindow.startDate,
+    endDate: reportWindow.endDate,
+  });
+
+  const unitById = useMemo(
+    () => (report ? customReportUnitsById(report.config, data.units) : {}),
+    [report, data.units]
+  );
+
+  const summaryRows = useMemo<ReportSummaryRow[]>(() => {
+    if (!report) return [];
+    const bucketWord = {
+      day: t('customReports.perDay', { defaultValue: 'per day' }),
+      week: t('customReports.perWeek', { defaultValue: 'per week' }),
+      month: t('customReports.perMonth', { defaultValue: 'per month' }),
+    }[report.config.bucket];
+    return report.config.series.flatMap((series) => {
+      const stats = customReportSeriesStats(data.rows, series.id);
+      if (!stats) return [];
+      const unit = unitById[series.id] ? ` ${unitById[series.id]}` : '';
+      const trend = series.trend
+        ? customReportTrend(data.rows, series.id, report.config.bucket)
+        : null;
+      const parts = [
+        t('customReports.low', {
+          defaultValue: 'Low {{value}}',
+          value: formatNumber(stats.min),
+        }),
+        t('customReports.high', {
+          defaultValue: 'High {{value}}',
+          value: formatNumber(stats.max),
+        }),
+        t('customReports.change', {
+          defaultValue: 'Change {{value}}',
+          value: formatSigned(stats.change),
+        }),
+        ...(trend
+          ? [
+              t('customReports.trend', {
+                defaultValue: 'Trend {{value}} {{per}}',
+                value: formatSigned(trend.slopePerBucket),
+                per: bucketWord,
+              }),
+            ]
+          : []),
+      ];
+      return [
+        {
+          label: series.label,
+          value: `${formatNumber(stats.mean)}${unit}`,
+          hint: parts.join(' · '),
+          testID: `custom-report-summary-${series.id}`,
+        },
+      ];
+    });
+  }, [report, data.rows, unitById, t]);
+
+  let body: React.ReactNode;
+  if (list.isLoading) {
+    body = (
+      <View className="py-10 items-center" testID="custom-reports-loading">
+        <ActivityIndicator color={accent} />
+      </View>
+    );
+  } else if (list.serverTooOld) {
+    body = (
+      <Message
+        testID="custom-reports-too-old"
+        text={t('customReports.serverTooOld', {
+          defaultValue:
+            'Your server is too old for custom charts. Update it to use them here.',
+        })}
+      />
+    );
+  } else if (list.isError) {
+    body = (
+      <Message
+        testID="custom-reports-error"
+        text={t('customReports.loadFailed', {
+          defaultValue: 'Failed to load your custom charts.',
+        })}
+      />
+    );
+  } else if (!report) {
+    body = (
+      <Message
+        testID="custom-reports-empty"
+        text={t('customReports.empty', {
+          defaultValue:
+            'No custom charts yet. Build one in Reports → Custom on the web and it shows up here.',
+        })}
+      />
+    );
+  } else {
+    body = (
+      <>
+        {list.reports.length > 1 ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            className="mb-2"
+            testID="custom-report-picker"
+          >
+            {list.reports.map((item) => {
+              const selected = item.id === report.id;
+              return (
+                <Pressable
+                  key={item.id}
+                  onPress={() => setPickedId(item.id)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  testID={`custom-report-pick-${item.id}`}
+                  className={`px-3 py-1.5 mr-2 rounded-full border ${
+                    selected
+                      ? 'bg-accent-primary border-accent-primary'
+                      : 'bg-surface border-border-subtle'
+                  }`}
+                >
+                  <Text
+                    className={`text-sm ${
+                      selected
+                        ? 'text-white font-semibold'
+                        : 'text-text-primary'
+                    }`}
+                    numberOfLines={1}
+                  >
+                    {item.name}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        ) : null}
+
+        <View className="bg-surface rounded-xl p-4 my-2 shadow-sm">
+          <Text className="text-text-primary text-lg font-semibold mb-2">
+            {report.name}
+          </Text>
+          {data.isLoading ? (
+            <View className="h-40 items-center justify-center">
+              <ActivityIndicator color={accent} />
+            </View>
+          ) : data.serverTooOld ? (
+            <Text className="text-text-muted text-sm">
+              {t('customReports.serverTooOld', {
+                defaultValue:
+                  'Your server is too old for custom charts. Update it to use them here.',
+              })}
+            </Text>
+          ) : data.isError ? (
+            <Text className="text-text-muted text-sm">
+              {t('customReports.dataFailed', {
+                defaultValue: 'Failed to load this chart.',
+              })}
+            </Text>
+          ) : data.rows.length === 0 ? (
+            <Text className="text-text-muted text-sm">
+              {t('customReports.noData', {
+                defaultValue: 'Nothing recorded for this chart in this period.',
+              })}
+            </Text>
+          ) : (
+            <CustomReportChart
+              config={report.config}
+              rows={data.rows}
+              unitById={unitById}
+            />
+          )}
+        </View>
+
+        {summaryRows.length > 0 ? (
+          <ReportSummaryCard
+            title={t('customReports.summary', { defaultValue: 'Summary' })}
+            rows={summaryRows}
+          />
+        ) : null}
+      </>
+    );
+  }
+
+  return (
+    <ReportScreenLayout header={header} {...rangeProps}>
+      {body}
+    </ReportScreenLayout>
+  );
+};
+
+export default CustomReportsScreen;

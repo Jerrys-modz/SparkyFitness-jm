@@ -1024,7 +1024,8 @@
     "immunizations": "Immunizations",
     "immunizationAdd": "Add immunization",
     "immunizationEdit": "Edit immunization",
-    "immunizationImport": "Import record"
+    "immunizationImport": "Import record",
+    "customReports": "Custom charts"
   },
   "activityShare": {
     "title": "Share Activity",
@@ -9445,7 +9446,9 @@
     "insightAthletic": "Your average resting heart rate is in the athletic range (<60 bpm), reflecting strong cardiovascular efficiency.",
     "insightNormal": "A typical healthy adult resting heart rate ranges from 60 to 100 bpm. Lower rates generally reflect higher cardiovascular fitness.",
     "oralCare": "Oral care",
-    "oralCareSubtitle": "Brushing against your goal, streaks and time"
+    "oralCareSubtitle": "Brushing against your goal, streaks and time",
+    "custom": "Custom charts",
+    "customSubtitle": "Charts you built on the web"
   },
   "nutritionReport": {
     "title": "Nutrition",
@@ -10769,6 +10772,24 @@
       "customFloors": "Each zone must start above the one before it, from 30 to 250 bpm.",
       "saveFailed": "Could not save. Check the values and try again."
     }
+  },
+  "customReports": {
+    "title": "Custom charts",
+    "chartHint": "Press and hold the chart to see a day.",
+    "rightAxis": "(right)",
+    "perDay": "per day",
+    "perWeek": "per week",
+    "perMonth": "per month",
+    "low": "Low {{value}}",
+    "high": "High {{value}}",
+    "change": "Change {{value}}",
+    "trend": "Trend {{value}} {{per}}",
+    "serverTooOld": "Your server is too old for custom charts. Update it to use them here.",
+    "loadFailed": "Failed to load your custom charts.",
+    "empty": "No custom charts yet. Build one in Reports → Custom on the web and it shows up here.",
+    "dataFailed": "Failed to load this chart.",
+    "noData": "Nothing recorded for this chart in this period.",
+    "summary": "Summary"
   },
   "compareReport": {
     "groups": {
