@@ -25,6 +25,7 @@ module Protocol {
     const TYPE_SET_UNCOMPLETED = "setUncompleted";
     const TYPE_WORKOUT_STOP = "workoutStop";
     const TYPE_WORKOUT_DISCARD = "workoutDiscard";
+    const TYPE_WORKOUT_EFFORT = "workoutEffort";
 }
 
 typedef OutboundMessage as Dictionary<Communications.TransmitKeyType, Communications.TransmitType>;
@@ -105,6 +106,13 @@ class Link {
 
     function sendWorkoutStop(sessionId as String) as Void {
         enqueueWrite(workoutMessage(Protocol.TYPE_WORKOUT_STOP, sessionId));
+    }
+
+    // How hard the wearer found the workout, 1 to 10.
+    function sendWorkoutEffort(sessionId as String, rating as Number) as Void {
+        var message = workoutMessage(Protocol.TYPE_WORKOUT_EFFORT, sessionId);
+        message.put("rating", rating);
+        enqueueWrite(message);
     }
 
     function sendWorkoutDiscard(sessionId as String) as Void {

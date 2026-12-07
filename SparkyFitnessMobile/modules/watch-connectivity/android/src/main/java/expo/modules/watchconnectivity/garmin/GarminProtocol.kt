@@ -12,6 +12,7 @@ internal const val GARMIN_TYPE_SET_COMPLETED = "setCompleted"
 internal const val GARMIN_TYPE_SET_UNCOMPLETED = "setUncompleted"
 internal const val GARMIN_TYPE_WORKOUT_STOP = "workoutStop"
 internal const val GARMIN_TYPE_WORKOUT_DISCARD = "workoutDiscard"
+internal const val GARMIN_TYPE_WORKOUT_EFFORT = "workoutEffort"
 
 /**
  * The watch -> phone types the Garmin app sends; anything else is ignored.
@@ -27,7 +28,8 @@ internal val GARMIN_INBOUND_TYPES = setOf(
   GARMIN_TYPE_SET_COMPLETED,
   GARMIN_TYPE_SET_UNCOMPLETED,
   GARMIN_TYPE_WORKOUT_STOP,
-  GARMIN_TYPE_WORKOUT_DISCARD
+  GARMIN_TYPE_WORKOUT_DISCARD,
+  GARMIN_TYPE_WORKOUT_EFFORT
 )
 
 /**

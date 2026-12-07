@@ -49,4 +49,16 @@
     <string id="WorkoutRecording">Recording</string>
     <string id="WorkoutFinish">Finish and save</string>
     <string id="WorkoutDiscard">Discard workout</string>
+    <string id="WorkoutSkipRest">Skip rest</string>
+    <string id="WorkoutMoreRest">Rest +30 s</string>
+    <string id="WorkoutSwitchField">Switch reps / weight</string>
+    <string id="WorkoutExercises">Exercises</string>
+    <string id="WorkoutPlates">Plates</string>
+    <string id="WorkoutPlatesPerSide">Plates per side</string>
+    <string id="WorkoutPlatesNone">No plate load</string>
+    <!-- $1$ is the sets done, $2$ the sets planned. -->
+    <string id="WorkoutSummary">$1$ of $2$ sets done</string>
+    <string id="WorkoutEffortTitle">How hard was it?</string>
+    <string id="WorkoutEffortScale">1 easy · 10 max</string>
+    <string id="WorkoutEffortSave">Save</string>
 </strings>

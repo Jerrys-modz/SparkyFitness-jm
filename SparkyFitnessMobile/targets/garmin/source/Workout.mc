@@ -96,6 +96,8 @@ class WorkoutCursor {
 
 module Workout {
     const KEY_PROGRESS = "wprog";
+    // The exercise the wearer chose to do next, as [sessionId, exerciseIndex].
+    const KEY_FOCUS = "wfocus";
     const KG_PER_LB = 0.45359237d;
 
     // Parses a stored `workout` topic. Null when no session is active or the
@@ -270,6 +272,37 @@ module Workout {
 
     function clearProgress() as Void {
         Storage.deleteValue(KEY_PROGRESS);
+        Storage.deleteValue(KEY_FOCUS);
+    }
+
+    // Jumps to an exercise: its sets come next until it is done.
+    function setFocus(sessionId as String, exerciseIndex as Number) as Void {
+        Storage.setValue(KEY_FOCUS, [sessionId, exerciseIndex]);
+    }
+
+    function focusIndex(sessionId as String) as Number? {
+        var raw = Storage.getValue(KEY_FOCUS);
+        if (!(raw instanceof Array) || raw.size() != 2) {
+            return null;
+        }
+        var id = raw[0];
+        var index = raw[1];
+        if (!(id instanceof String) || !id.equals(sessionId) || !(index instanceof Number)) {
+            return null;
+        }
+        return index;
+    }
+
+    // Sets of one exercise already logged.
+    function exerciseDoneCount(data as WorkoutData, exerciseIndex as Number) as Number {
+        var count = 0;
+        var sets = data.exercises[exerciseIndex].sets;
+        for (var j = 0; j < sets.size(); j++) {
+            if (sets[j].isLoggable() && isDone(data.sessionId, sets[j].id)) {
+                count++;
+            }
+        }
+        return count;
     }
 
     function doneCount(data as WorkoutData) as Number {
@@ -289,6 +322,28 @@ module Workout {
     function nextCursor(data as WorkoutData) as WorkoutCursor? {
         var done = doneIds(data.sessionId);
         var all = sequence(data);
+        var focus = focusIndex(data.sessionId);
+        if (focus != null) {
+            // The chosen exercise first; once it has no set left the plan's
+            // own order carries on.
+            for (var f = 0; f < all.size(); f++) {
+                if (all[f].exercise != focus) {
+                    continue;
+                }
+                var focusId = data.exercises[focus].sets[all[f].set].id;
+                var focusDone = false;
+                for (var k = 0; k < done.size(); k++) {
+                    if (done[k].equals(focusId)) {
+                        focusDone = true;
+                        break;
+                    }
+                }
+                if (!focusDone) {
+                    return all[f];
+                }
+            }
+            Storage.deleteValue(KEY_FOCUS);
+        }
         for (var i = 0; i < all.size(); i++) {
             var id = data.exercises[all[i].exercise].sets[all[i].set].id;
             var logged = false;
@@ -419,5 +474,27 @@ module Workout {
             return display.toNumber().toString();
         }
         return display.format("%.1f");
+    }
+
+    // ---- Plates ----
+
+    // The plates on each side of the bar for a barbell load, heaviest first,
+    // as text ("45 + 25 + 10"), or null when the weight is at or under the
+    // bar or cannot be made from the usual plates.
+    function platesPerSide(display as Double, pounds as Boolean) as String? {
+        var bar = pounds ? 45.0d : 20.0d;
+        var plates = pounds ? [45.0d, 35.0d, 25.0d, 10.0d, 5.0d, 2.5d] : [25.0d, 20.0d, 15.0d, 10.0d, 5.0d, 2.5d, 1.25d];
+        var side = (display - bar) / 2.0d;
+        if (side <= 0.0d) {
+            return null;
+        }
+        var text = "";
+        for (var i = 0; i < plates.size(); i++) {
+            while (side >= plates[i] - 0.001d) {
+                text = text + (text.length() > 0 ? " + " : "") + weightText(plates[i]);
+                side = side - plates[i];
+            }
+        }
+        return side < 0.01d ? text : null;
     }
 }

@@ -91,7 +91,9 @@ class WorkoutMenuDelegate extends WatchUi.Menu2InputDelegate {
     function onSelect(item as WatchUi.MenuItem) as Void {
         var id = item.getId();
         if (id == :finish) {
-            WorkoutActions.finish();
+            // The effort screen takes this menu's place.
+            WorkoutActions.askEffort(0);
+            return;
         } else if (id == :discard) {
             WorkoutActions.discard();
         }
@@ -114,6 +116,17 @@ module WorkoutActions {
         }
         WorkoutRecorder.finish(true);
         Workout.clearProgress();
+    }
+
+    // Shows the summary and the 1 to 10 effort rating in place of the top
+    // view; finishing happens there. `extraPops` views under it are closed
+    // too once it is done.
+    function askEffort(extraPops as Number) as Void {
+        if (Workout.read() == null) {
+            return;
+        }
+        var view = new WorkoutEffortView(extraPops);
+        WatchUi.switchToView(view, new WorkoutEffortDelegate(view), WatchUi.SLIDE_UP);
     }
 
     // Leaves without keeping anything: the phone drops its session, the
@@ -209,6 +222,25 @@ class WorkoutSetView extends WatchUi.View {
                 _restEndsAt = 0;
             }
         }
+    }
+
+    function isResting() as Boolean {
+        return _restEndsAt > Time.now().value();
+    }
+
+    function skipRest() as Void {
+        _restEndsAt = 0;
+        WatchUi.requestUpdate();
+    }
+
+    function addRest(seconds as Number) as Void {
+        var now = Time.now().value();
+        _restEndsAt = (_restEndsAt > now ? _restEndsAt : now) + seconds;
+        WatchUi.requestUpdate();
+    }
+
+    function shownWeight() as Double {
+        return _weight;
     }
 
     function toggleField() as Void {
@@ -388,7 +420,23 @@ class WorkoutSetDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onMenu() as Boolean {
-        _view.toggleField();
+        var data = Workout.read();
+        if (data == null) {
+            return false;
+        }
+        var menu = new WatchUi.Menu2({:title => WatchUi.loadResource(Rez.Strings.WorkoutTitle) as String});
+        if (_view.isResting()) {
+            menu.addItem(new WatchUi.MenuItem(WatchUi.loadResource(Rez.Strings.WorkoutSkipRest) as String, null, :skipRest, {}));
+            menu.addItem(new WatchUi.MenuItem(WatchUi.loadResource(Rez.Strings.WorkoutMoreRest) as String, null, :moreRest, {}));
+        }
+        menu.addItem(new WatchUi.MenuItem(WatchUi.loadResource(Rez.Strings.WorkoutSwitchField) as String, null, :field, {}));
+        menu.addItem(new WatchUi.MenuItem(WatchUi.loadResource(Rez.Strings.WorkoutExercises) as String, null, :exercises, {}));
+        if (Workout.platesPerSide(_view.shownWeight(), data.pounds) != null) {
+            menu.addItem(new WatchUi.MenuItem(WatchUi.loadResource(Rez.Strings.WorkoutPlates) as String, null, :plates, {}));
+        }
+        menu.addItem(new WatchUi.MenuItem(WatchUi.loadResource(Rez.Strings.WorkoutFinish) as String, null, :finish, {}));
+        menu.addItem(new WatchUi.MenuItem(WatchUi.loadResource(Rez.Strings.WorkoutDiscard) as String, null, :discard, {}));
+        WatchUi.pushView(menu, new WorkoutSetMenuDelegate(_view), WatchUi.SLIDE_UP);
         return true;
     }
 
@@ -398,8 +446,8 @@ class WorkoutSetDelegate extends WatchUi.BehaviorDelegate {
 
     private function select() as Boolean {
         if (!_view.logSet()) {
-            WorkoutActions.finish();
-            WatchUi.popView(WatchUi.SLIDE_DOWN);
+            // All done: the effort screen takes this one's place.
+            WorkoutActions.askEffort(0);
         }
         return true;
     }
@@ -419,6 +467,224 @@ class WorkoutSetDelegate extends WatchUi.BehaviorDelegate {
         // The two numbers: a tap on the one not highlighted selects it, on
         // the highlighted one adds one step.
         _view.tapNumber(x < w / 2 ? FIELD_REPS : FIELD_WEIGHT);
+        return true;
+    }
+}
+
+// The set screen's menu: rest controls, the field switch, the exercise list,
+// the plate hint, and the ways out.
+class WorkoutSetMenuDelegate extends WatchUi.Menu2InputDelegate {
+    private var _view as WorkoutSetView;
+
+    function initialize(view as WorkoutSetView) {
+        Menu2InputDelegate.initialize();
+        _view = view;
+    }
+
+    function onSelect(item as WatchUi.MenuItem) as Void {
+        var id = item.getId();
+        if (id == :skipRest) {
+            _view.skipRest();
+        } else if (id == :moreRest) {
+            _view.addRest(30);
+        } else if (id == :field) {
+            _view.toggleField();
+        } else if (id == :exercises) {
+            pushExercises();
+            return;
+        } else if (id == :plates) {
+            var data = Workout.read();
+            if (data != null) {
+                var plates = new WorkoutPlatesView(_view.shownWeight(), data.pounds);
+                WatchUi.switchToView(plates, new WorkoutPlatesDelegate(), WatchUi.SLIDE_LEFT);
+                return;
+            }
+        } else if (id == :finish) {
+            // The effort screen replaces this menu; the set screen under it
+            // closes when that is done.
+            WorkoutActions.askEffort(1);
+            return;
+        } else if (id == :discard) {
+            WorkoutActions.discard();
+            WatchUi.popView(WatchUi.SLIDE_DOWN);
+            WatchUi.popView(WatchUi.SLIDE_DOWN);
+            return;
+        }
+        WatchUi.popView(WatchUi.SLIDE_DOWN);
+    }
+
+    private function pushExercises() as Void {
+        var data = Workout.read();
+        if (data == null) {
+            return;
+        }
+        var menu = new WatchUi.Menu2({:title => WatchUi.loadResource(Rez.Strings.WorkoutExercises) as String});
+        for (var i = 0; i < data.exercises.size(); i++) {
+            var exercise = data.exercises[i];
+            var label = Workout.supersetLabel(data, i);
+            var name = label != null ? label + " " + exercise.name : exercise.name;
+            var progress = Workout.exerciseDoneCount(data, i).toString() + "/" + exercise.sets.size().toString();
+            menu.addItem(new WatchUi.MenuItem(name, progress, i, {}));
+        }
+        WatchUi.switchToView(menu, new WorkoutExerciseMenuDelegate(), WatchUi.SLIDE_LEFT);
+    }
+}
+
+// Picking an exercise makes its sets the next ones.
+class WorkoutExerciseMenuDelegate extends WatchUi.Menu2InputDelegate {
+    function initialize() {
+        Menu2InputDelegate.initialize();
+    }
+
+    function onSelect(item as WatchUi.MenuItem) as Void {
+        var data = Workout.read();
+        var index = item.getId();
+        if (data != null && index instanceof Number && index >= 0 && index < data.exercises.size()) {
+            Workout.setFocus(data.sessionId, index);
+        }
+        WatchUi.popView(WatchUi.SLIDE_DOWN);
+    }
+}
+
+// Plates per side for the weight on the set screen.
+class WorkoutPlatesView extends WatchUi.View {
+    private var _weight as Double;
+    private var _pounds as Boolean;
+
+    function initialize(weight as Double, pounds as Boolean) {
+        View.initialize();
+        _weight = weight;
+        _pounds = pounds;
+    }
+
+    function onUpdate(dc as Dc) as Void {
+        var w = dc.getWidth();
+        var h = dc.getHeight();
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
+        dc.clear();
+        var plates = Workout.platesPerSide(_weight, _pounds);
+        WorkoutDraw.centered(dc, w / 2, h * 0.22, Graphics.FONT_SMALL, WatchUi.loadResource(Rez.Strings.WorkoutPlatesPerSide) as String, Graphics.COLOR_LT_GRAY);
+        var body = plates != null ? plates : (WatchUi.loadResource(Rez.Strings.WorkoutPlatesNone) as String);
+        WorkoutDraw.centered(dc, w / 2, h * 0.48, Graphics.FONT_MEDIUM, body, Graphics.COLOR_WHITE);
+        var unit = _pounds ? "lb" : "kg";
+        var total = Workout.weightText(_weight) + " " + unit;
+        WorkoutDraw.centered(dc, w / 2, h * 0.74, Graphics.FONT_XTINY, total, Graphics.COLOR_LT_GRAY);
+    }
+}
+
+class WorkoutPlatesDelegate extends WatchUi.BehaviorDelegate {
+    function initialize() {
+        BehaviorDelegate.initialize();
+    }
+
+    function onSelect() as Boolean {
+        WatchUi.popView(WatchUi.SLIDE_RIGHT);
+        return true;
+    }
+
+    function onTap(clickEvent as WatchUi.ClickEvent) as Boolean {
+        WatchUi.popView(WatchUi.SLIDE_RIGHT);
+        return true;
+    }
+}
+
+// The end of a workout: what was done, then "how hard was it" from 1 to 10.
+// Select sends the rating and finishes; Back finishes without one.
+class WorkoutEffortView extends WatchUi.View {
+    private var _rating as Number;
+    private var _extraPops as Number;
+
+    function initialize(extraPops as Number) {
+        View.initialize();
+        _rating = 7;
+        _extraPops = extraPops;
+    }
+
+    function adjust(direction as Number) as Void {
+        _rating = _rating + direction;
+        if (_rating < 1) {
+            _rating = 1;
+        } else if (_rating > 10) {
+            _rating = 10;
+        }
+        WatchUi.requestUpdate();
+    }
+
+    function confirm() as Void {
+        var data = Workout.read();
+        if (data != null) {
+            var link = (Application.getApp() as SparkyFitnessApp).link();
+            if (link != null) {
+                link.sendWorkoutEffort(data.sessionId, _rating);
+            }
+        }
+        done();
+    }
+
+    function done() as Void {
+        WorkoutActions.finish();
+        WatchUi.popView(WatchUi.SLIDE_DOWN);
+        for (var i = 0; i < _extraPops; i++) {
+            WatchUi.popView(WatchUi.SLIDE_DOWN);
+        }
+    }
+
+    function onUpdate(dc as Dc) as Void {
+        var w = dc.getWidth();
+        var h = dc.getHeight();
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
+        dc.clear();
+        var data = Workout.read();
+        if (data != null) {
+            var summary = Lang.format(WatchUi.loadResource(Rez.Strings.WorkoutSummary) as String, [Workout.doneCount(data), data.setCount()]);
+            WorkoutDraw.centered(dc, w / 2, h * 0.14, Graphics.FONT_XTINY, summary, Graphics.COLOR_GREEN);
+        }
+        WorkoutDraw.centered(dc, w / 2, h * 0.28, Graphics.FONT_SMALL, WatchUi.loadResource(Rez.Strings.WorkoutEffortTitle) as String, Graphics.COLOR_WHITE);
+        WorkoutDraw.centered(dc, w / 2, h * 0.52, Graphics.FONT_NUMBER_MEDIUM, _rating.toString(), Graphics.COLOR_ORANGE);
+        WorkoutDraw.centered(dc, w / 2, h * 0.70, Graphics.FONT_XTINY, WatchUi.loadResource(Rez.Strings.WorkoutEffortScale) as String, Graphics.COLOR_LT_GRAY);
+        WorkoutDraw.centered(dc, w / 2, h * 0.84, Graphics.FONT_SMALL, WatchUi.loadResource(Rez.Strings.WorkoutEffortSave) as String, Graphics.COLOR_GREEN);
+    }
+}
+
+class WorkoutEffortDelegate extends WatchUi.BehaviorDelegate {
+    private var _view as WorkoutEffortView;
+
+    function initialize(view as WorkoutEffortView) {
+        BehaviorDelegate.initialize();
+        _view = view;
+    }
+
+    function onPreviousPage() as Boolean {
+        _view.adjust(1);
+        return true;
+    }
+
+    function onNextPage() as Boolean {
+        _view.adjust(-1);
+        return true;
+    }
+
+    function onSelect() as Boolean {
+        _view.confirm();
+        return true;
+    }
+
+    // Back finishes without a rating.
+    function onBack() as Boolean {
+        _view.done();
+        return true;
+    }
+
+    function onTap(clickEvent as WatchUi.ClickEvent) as Boolean {
+        var y = clickEvent.getCoordinates()[1];
+        var h = System.getDeviceSettings().screenHeight;
+        if (y > h * 0.72) {
+            _view.confirm();
+        } else if (y < h * 0.5) {
+            _view.adjust(1);
+        } else {
+            _view.adjust(-1);
+        }
         return true;
     }
 }
