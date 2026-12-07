@@ -1,10 +1,11 @@
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, Switch, Text, View } from 'react-native';
+import { Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useActiveWorkoutBarPadding } from '../components/ActiveWorkoutBar';
 import FeaturesOffNotice from '../components/FeaturesOffNotice';
+import Icon from '../components/Icon';
 import { ReorderSwitchList } from '../components/ReorderSwitchList';
 import SettingsRow, { SettingsRowGroup } from '../components/SettingsRow';
 import { HEALTH_TREND_LABELS } from '../constants/healthTrends';
@@ -49,6 +50,9 @@ const HealthTrendsSettingsScreen: React.FC<HealthTrendsSettingsScreenProps> = ({
   );
   const setCustomReportPinned = useAppPreferencesStore(
     (s) => s.setCustomReportPinned
+  );
+  const moveCustomReportPin = useAppPreferencesStore(
+    (s) => s.moveCustomReportPin
   );
 
   const { isEnabled: isFeatureOn } = useMobileFeatures();
@@ -128,27 +132,75 @@ const HealthTrendsSettingsScreen: React.FC<HealthTrendsSettingsScreenProps> = ({
             })}
             subtitle={t('healthTrendsSettings.customChartsHint', {
               defaultValue:
-                'Charts you built on the web, shown after the graphs above. Pin up to {{max}}.',
+                'Your custom charts, shown after the graphs above in the order pinned. Pin up to {{max}}.',
               max: MAX_PINNED_CUSTOM_REPORTS,
             })}
           >
             {customReports.map((report) => {
-              const pinned = pinnedCustomReportIds.includes(report.id);
+              const pinnedIndex = pinnedCustomReportIds.indexOf(report.id);
+              const pinned = pinnedIndex !== -1;
               return (
                 <SettingsRow
                   key={report.id}
                   title={report.name}
                   testID={`custom-report-pin-row-${report.id}`}
                   rightAccessory={
-                    <Switch
-                      accessibilityLabel={report.name}
-                      testID={`custom-report-pin-${report.id}`}
-                      value={pinned}
-                      disabled={!pinned && pinLimitReached}
-                      onValueChange={(value) =>
-                        setCustomReportPinned(report.id, value)
-                      }
-                    />
+                    <View className="flex-row items-center gap-2">
+                      {pinned ? (
+                        <>
+                          <Pressable
+                            testID={`custom-report-up-${report.id}`}
+                            accessibilityRole="button"
+                            accessibilityLabel={t(
+                              'healthTrendsSettings.moveEarlier',
+                              {
+                                defaultValue: 'Move {{name}} earlier',
+                                name: report.name,
+                              }
+                            )}
+                            disabled={pinnedIndex === 0}
+                            hitSlop={8}
+                            style={{ opacity: pinnedIndex === 0 ? 0.3 : 1 }}
+                            onPress={() => moveCustomReportPin(report.id, -1)}
+                          >
+                            <Icon name="chevron-up" size={20} />
+                          </Pressable>
+                          <Pressable
+                            testID={`custom-report-down-${report.id}`}
+                            accessibilityRole="button"
+                            accessibilityLabel={t(
+                              'healthTrendsSettings.moveLater',
+                              {
+                                defaultValue: 'Move {{name}} later',
+                                name: report.name,
+                              }
+                            )}
+                            disabled={
+                              pinnedIndex === pinnedCustomReportIds.length - 1
+                            }
+                            hitSlop={8}
+                            style={{
+                              opacity:
+                                pinnedIndex === pinnedCustomReportIds.length - 1
+                                  ? 0.3
+                                  : 1,
+                            }}
+                            onPress={() => moveCustomReportPin(report.id, 1)}
+                          >
+                            <Icon name="chevron-down" size={20} />
+                          </Pressable>
+                        </>
+                      ) : null}
+                      <Switch
+                        accessibilityLabel={report.name}
+                        testID={`custom-report-pin-${report.id}`}
+                        value={pinned}
+                        disabled={!pinned && pinLimitReached}
+                        onValueChange={(value) =>
+                          setCustomReportPinned(report.id, value)
+                        }
+                      />
+                    </View>
                   }
                 />
               );

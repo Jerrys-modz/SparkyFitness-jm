@@ -67,7 +67,10 @@ import {
   type TreadmillCorrection,
 } from '../utils/treadmillCorrection';
 import { newUuid } from '../utils/ids';
-import { withCustomReportPinned } from '../utils/pinnedCustomReports';
+import {
+  movePinnedCustomReport,
+  withCustomReportPinned,
+} from '../utils/pinnedCustomReports';
 
 const STORE_KEY = '@SparkyFitness/app-preferences';
 const STORE_VERSION = 2;
@@ -503,6 +506,8 @@ export interface AppPreferencesState extends AppPreferencesData {
   setHealthTrendHidden: (key: HealthTrendKey, isHidden: boolean) => void;
   /** Pins or unpins a saved custom report on the Dashboard (at most `MAX_PINNED_CUSTOM_REPORTS`). */
   setCustomReportPinned: (id: string, pinned: boolean) => void;
+  /** Moves a pinned custom report one place earlier or later among the pinned pages. */
+  moveCustomReportPin: (id: string, delta: -1 | 1) => void;
   setAddMenuCards: (cards: AddMenuItemKey[]) => void;
   setAddMenuOrder: (order: AddMenuItemKey[]) => void;
   setAddMenuItemHidden: (key: AddMenuItemKey, isHidden: boolean) => void;
@@ -749,6 +754,14 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
             state.pinnedCustomReportIds,
             id,
             pinned
+          ),
+        })),
+      moveCustomReportPin: (id, delta) =>
+        set((state) => ({
+          pinnedCustomReportIds: movePinnedCustomReport(
+            state.pinnedCustomReportIds,
+            id,
+            delta
           ),
         })),
       setHealthTrendHidden: (key, isHidden) =>

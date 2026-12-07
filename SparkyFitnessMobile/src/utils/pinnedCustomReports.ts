@@ -26,6 +26,23 @@ export function withCustomReportPinned(
 }
 
 /**
+ * The pinned list with `id` moved one place earlier (`-1`) or later (`1`). An id that
+ * is not pinned, or already at that end, changes nothing.
+ */
+export function movePinnedCustomReport(
+  pinnedIds: readonly string[],
+  id: string,
+  delta: -1 | 1
+): string[] {
+  const from = pinnedIds.indexOf(id);
+  const to = from + delta;
+  if (from === -1 || to < 0 || to >= pinnedIds.length) return [...pinnedIds];
+  const next = [...pinnedIds];
+  [next[from], next[to]] = [next[to], next[from]];
+  return next;
+}
+
+/**
  * The saved reports that are pinned, in the order they were pinned. A pinned id with no
  * saved report (deleted on the web) is left out; it stays stored, so a report that is
  * only missing from a copy kept while offline comes back by itself.

@@ -1,6 +1,7 @@
 import type { CustomReportResponse } from '@workspace/shared';
 import {
   customReportPageKey,
+  movePinnedCustomReport,
   MAX_PINNED_CUSTOM_REPORTS,
   selectPinnedCustomReports,
   withCustomReportPinned,
@@ -52,5 +53,32 @@ describe('selectPinnedCustomReports', () => {
 describe('customReportPageKey', () => {
   it('cannot clash with a built-in graph key', () => {
     expect(customReportPageKey('abc')).toBe('custom:abc');
+  });
+});
+
+describe('movePinnedCustomReport', () => {
+  it('swaps a pin with its neighbour', () => {
+    expect(movePinnedCustomReport(['a', 'b', 'c'], 'b', -1)).toEqual([
+      'b',
+      'a',
+      'c',
+    ]);
+    expect(movePinnedCustomReport(['a', 'b', 'c'], 'b', 1)).toEqual([
+      'a',
+      'c',
+      'b',
+    ]);
+  });
+
+  it('does nothing past either end or for an id that is not pinned', () => {
+    expect(movePinnedCustomReport(['a', 'b'], 'a', -1)).toEqual(['a', 'b']);
+    expect(movePinnedCustomReport(['a', 'b'], 'b', 1)).toEqual(['a', 'b']);
+    expect(movePinnedCustomReport(['a', 'b'], 'z', 1)).toEqual(['a', 'b']);
+  });
+
+  it('does not change the list it is given', () => {
+    const ids = ['a', 'b'];
+    movePinnedCustomReport(ids, 'a', 1);
+    expect(ids).toEqual(['a', 'b']);
   });
 });

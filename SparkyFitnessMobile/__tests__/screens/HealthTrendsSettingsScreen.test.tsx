@@ -266,5 +266,36 @@ describe('HealthTrendsSettingsScreen', () => {
         false
       );
     });
+
+    test('moves a pinned report earlier or later', () => {
+      mockCustomReports = reports;
+      useAppPreferencesStore.setState({ pinnedCustomReportIds: ['a', 'b'] });
+      renderScreen();
+
+      fireEvent.press(screen.getByTestId('custom-report-down-a'));
+      expect(useAppPreferencesStore.getState().pinnedCustomReportIds).toEqual([
+        'b',
+        'a',
+      ]);
+      fireEvent.press(screen.getByTestId('custom-report-up-a'));
+      expect(useAppPreferencesStore.getState().pinnedCustomReportIds).toEqual([
+        'a',
+        'b',
+      ]);
+    });
+
+    test('offers no move buttons for a report that is not pinned, or past either end', () => {
+      mockCustomReports = reports;
+      useAppPreferencesStore.setState({ pinnedCustomReportIds: ['a', 'b'] });
+      renderScreen();
+
+      expect(screen.queryByTestId('custom-report-up-c')).toBeNull();
+      expect(
+        screen.getByTestId('custom-report-up-a').props.accessibilityState
+      ).toMatchObject({ disabled: true });
+      expect(
+        screen.getByTestId('custom-report-down-b').props.accessibilityState
+      ).toMatchObject({ disabled: true });
+    });
   });
 });

@@ -253,6 +253,52 @@ describe('CustomReportEditScreen: editing', () => {
     });
   });
 
+  it('saves a moving average with its window', async () => {
+    const screen = renderScreen(report.id);
+    expect(screen.queryByTestId('custom-report-series-window-0')).toBeNull();
+    act(() => mockSelects['Smoothing']('sma' as never));
+    fireEvent.changeText(
+      screen.getByTestId('custom-report-series-window-0'),
+      '14'
+    );
+    fireEvent.press(screen.getByLabelText('save-bar'));
+    await waitFor(() => expect(mockSave).toHaveBeenCalled());
+    expect(mockSave.mock.calls[0][0].body.config.series[0]).toMatchObject({
+      smoothing: 'sma',
+      smoothingWindow: 14,
+    });
+  });
+
+  it('leaves a blank window to the default and refuses one out of range', async () => {
+    const screen = renderScreen(report.id);
+    act(() => mockSelects['Smoothing']('sma' as never));
+    fireEvent.press(screen.getByLabelText('save-bar'));
+    await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1));
+    expect(
+      mockSave.mock.calls[0][0].body.config.series[0].smoothingWindow
+    ).toBeUndefined();
+
+    fireEvent.changeText(
+      screen.getByTestId('custom-report-series-window-0'),
+      '1'
+    );
+    fireEvent.press(screen.getByLabelText('save-bar'));
+    await waitFor(() => expect(Toast.show).toHaveBeenCalled());
+    expect(mockSave).toHaveBeenCalledTimes(1);
+  });
+
+  it('saves a curve fit with its order', async () => {
+    const screen = renderScreen(report.id);
+    act(() => mockSelects['Smoothing']('polynomial' as never));
+    act(() => mockSelects['Curve order'](4 as never));
+    fireEvent.press(screen.getByLabelText('save-bar'));
+    await waitFor(() => expect(mockSave).toHaveBeenCalled());
+    expect(mockSave.mock.calls[0][0].body.config.series[0]).toMatchObject({
+      smoothing: 'polynomial',
+      polyOrder: 4,
+    });
+  });
+
   it('shows the server refusal and stays on the screen', async () => {
     mockSave.mockRejectedValue(
       new ApiError('conflict', 409, JSON.stringify({ error: 'Name taken' }))

@@ -3926,6 +3926,10 @@
   "whatsNewPage": {
     "title": "What's New",
     "mockup": {
+      "customChartsTitle": "Weight and calories",
+      "customChartsBadge": "Dashboard",
+      "customChartsSeries": "2 series \u00b7 weekly",
+      "customChartsTrend": "Trend \u22120.3 kg/wk",
       "offlineBadge": "Offline",
       "offlineWaiting": "Waiting to upload",
       "offlineQueueItems": "1 workout, 2 foods, 1 drink",
@@ -3999,6 +4003,12 @@
       "logged": "Logged"
     },
     "features": {
+      "customCharts": {
+        "eyebrow": "CUSTOM CHARTS",
+        "headline": "Build your own charts",
+        "body": "Plot any metrics side by side, each with its own axis, chart type, colour, smoothing and trend line, or add a formula such as weight divided by calories. Create and edit them here or on the web, and pin up to three to your Dashboard health trends.",
+        "cta": "Open custom charts"
+      },
       "clientCertificate": {
         "eyebrow": "CLIENT CERTIFICATES",
         "headline": "Lock your server to your own devices",
@@ -7728,7 +7738,9 @@
     "stateShown": "Shown",
     "stateHidden": "Hidden",
     "customCharts": "Custom charts",
-    "customChartsHint": "Charts you built on the web, shown after the graphs above. Pin up to {{max}}."
+    "moveEarlier": "Move {{name}} earlier",
+    "moveLater": "Move {{name}} later",
+    "customChartsHint": "Your custom charts, shown after the graphs above in the order pinned. Pin up to {{max}}."
   },
   "quickActions": {
     "scanFood": "Scan food",
@@ -10816,6 +10828,14 @@
       "color": "Colour",
       "colorOption": "Colour {{number}}",
       "trend": "Show trend line",
+      "smoothing": "Smoothing",
+      "smoothingNone": "None",
+      "smoothingSma": "Moving average",
+      "smoothingEma": "Exponential average",
+      "smoothingPolynomial": "Curve fit",
+      "polyOrderOption": "Order {{order}}",
+      "polyOrder": "Curve order",
+      "smaWindow": "Average over the last {{min}} to {{max}} values (blank is {{default}}).",
       "formulaNeedsMetric": "A formula must use at least one metric.",
       "cannotSave": "This report cannot be saved.",
       "formulaDefaultLabel": "Formula",

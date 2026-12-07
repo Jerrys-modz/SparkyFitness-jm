@@ -7,11 +7,19 @@ import Toast from 'react-native-toast-message';
 import {
   CUSTOM_REPORT_BUCKETS,
   CUSTOM_REPORT_CHART_TYPES,
+  CUSTOM_REPORT_DEFAULT_POLY_ORDER,
+  CUSTOM_REPORT_MAX_POLY_ORDER,
+  CUSTOM_REPORT_MAX_SMA_WINDOW,
+  CUSTOM_REPORT_MIN_POLY_ORDER,
+  CUSTOM_REPORT_MIN_SMA_WINDOW,
+  CUSTOM_REPORT_SMOOTHING,
+  CUSTOM_REPORT_SMOOTHING_WINDOW,
   type CustomReportBucket,
   type CustomReportChartType,
   type CustomReportMetricKey,
   type CustomReportResponse,
   type CustomReportSeries,
+  type CustomReportSmoothing,
 } from '@workspace/shared';
 import BottomSheetPicker from '../components/BottomSheetPicker';
 import FormInput from '../components/FormInput';
@@ -108,6 +116,32 @@ const SeriesCard: React.FC<SeriesCardProps> = ({
     area: t('customReports.edit.chartArea', { defaultValue: 'Area' }),
     scatter: t('customReports.edit.chartScatter', { defaultValue: 'Dots' }),
   };
+  const smoothingLabels: Record<CustomReportSmoothing, string> = {
+    none: t('customReports.edit.smoothingNone', { defaultValue: 'None' }),
+    sma: t('customReports.edit.smoothingSma', {
+      defaultValue: 'Moving average',
+    }),
+    ema: t('customReports.edit.smoothingEma', {
+      defaultValue: 'Exponential average',
+    }),
+    polynomial: t('customReports.edit.smoothingPolynomial', {
+      defaultValue: 'Curve fit',
+    }),
+  };
+  const smoothingOptions = CUSTOM_REPORT_SMOOTHING.map((mode) => ({
+    label: smoothingLabels[mode],
+    value: mode,
+  }));
+  const polyOrderOptions = Array.from(
+    { length: CUSTOM_REPORT_MAX_POLY_ORDER - CUSTOM_REPORT_MIN_POLY_ORDER + 1 },
+    (_, i) => ({
+      label: t('customReports.edit.polyOrderOption', {
+        defaultValue: 'Order {{order}}',
+        order: CUSTOM_REPORT_MIN_POLY_ORDER + i,
+      }),
+      value: CUSTOM_REPORT_MIN_POLY_ORDER + i,
+    })
+  );
   const chartOptions = CUSTOM_REPORT_CHART_TYPES.map((type) => ({
     label: chartLabels[type],
     value: type,
@@ -274,6 +308,56 @@ const SeriesCard: React.FC<SeriesCardProps> = ({
           />
         ))}
       </View>
+
+      <Text className="text-sm font-semibold text-text-secondary mb-1.5 mt-3">
+        {t('customReports.edit.smoothing', { defaultValue: 'Smoothing' })}
+      </Text>
+      <BottomSheetPicker
+        value={series.smoothing}
+        options={smoothingOptions}
+        onSelect={(smoothing) => onChange({ ...series, smoothing })}
+        title={t('customReports.edit.smoothing', {
+          defaultValue: 'Smoothing',
+        })}
+      />
+      {series.smoothing === 'sma' ? (
+        <>
+          <Text className="text-xs text-text-muted mt-2 mb-1">
+            {t('customReports.edit.smaWindow', {
+              defaultValue:
+                'Average over the last {{min}} to {{max}} values (blank is {{default}}).',
+              min: CUSTOM_REPORT_MIN_SMA_WINDOW,
+              max: CUSTOM_REPORT_MAX_SMA_WINDOW,
+              default: CUSTOM_REPORT_SMOOTHING_WINDOW,
+            })}
+          </Text>
+          <FormInput
+            testID={`custom-report-series-window-${index}`}
+            value={series.smoothingWindow?.toString() ?? ''}
+            keyboardType="number-pad"
+            maxLength={2}
+            onChangeText={(text) => {
+              const digits = text.replace(/\D/g, '');
+              onChange({
+                ...series,
+                smoothingWindow: digits === '' ? undefined : Number(digits),
+              });
+            }}
+          />
+        </>
+      ) : null}
+      {series.smoothing === 'polynomial' ? (
+        <View className="mt-2">
+          <BottomSheetPicker
+            value={series.polyOrder ?? CUSTOM_REPORT_DEFAULT_POLY_ORDER}
+            options={polyOrderOptions}
+            onSelect={(polyOrder) => onChange({ ...series, polyOrder })}
+            title={t('customReports.edit.polyOrder', {
+              defaultValue: 'Curve order',
+            })}
+          />
+        </View>
+      ) : null}
 
       <View className="flex-row items-center mt-4">
         <Text className="flex-1 text-text-primary text-sm font-semibold mr-3">
