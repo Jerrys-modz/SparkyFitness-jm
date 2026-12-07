@@ -88,6 +88,7 @@ describe('ReportsSettingsScreen', () => {
       'oralCare',
       'compare',
       'milestones',
+      'custom',
     ]);
   });
 
@@ -115,6 +116,7 @@ describe('ReportsSettingsScreen', () => {
         'heartRate',
         'oralCare',
         'milestones',
+        'custom',
       ],
     });
 
@@ -159,7 +161,7 @@ describe('ReportsSettingsScreen', () => {
     test('keeps its place when the reports around it move', () => {
       renderScreen();
 
-      // Oral care sits between Heart Rate and Compare.
+      // Oral care sits between Heart Rate and Compare, which Custom follows.
       fireEvent(
         screen.getByTestId('reports-report-drag-handle-compare'),
         'accessibilityAction',
@@ -167,11 +169,12 @@ describe('ReportsSettingsScreen', () => {
       );
 
       const order = useAppPreferencesStore.getState().reportOrder;
-      expect(order.slice(-4)).toEqual([
+      expect(order.slice(-5)).toEqual([
         'compare',
         'oralCare',
         'heartRate',
         'milestones',
+        'custom',
       ]);
     });
 
@@ -187,6 +190,7 @@ describe('ReportsSettingsScreen', () => {
           'exercise',
           'heartRate',
           'milestones',
+          'custom',
         ],
       });
       renderScreen();
@@ -204,10 +208,11 @@ describe('ReportsSettingsScreen', () => {
 
       mockFeaturesOff = new Set();
       renderScreen();
-      expect(orderedRowKeys().slice(-3)).toEqual([
+      expect(orderedRowKeys().slice(-4)).toEqual([
         'oralCare',
         'compare',
         'milestones',
+        'custom',
       ]);
       expect(
         screen.getByTestId('reports-report-switch-oralCare').props.value
