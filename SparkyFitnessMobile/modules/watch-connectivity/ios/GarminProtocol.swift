@@ -9,10 +9,20 @@ import Foundation
 let garminProtocolVersion = 1
 let garminTypeAccountCleared = "accountCleared"
 let garminTypeRequestContext = "requestContext"
+let garminTypeSetCompleted = "setCompleted"
+let garminTypeSetUncompleted = "setUncompleted"
+let garminTypeWorkoutStop = "workoutStop"
+let garminTypeWorkoutDiscard = "workoutDiscard"
 
 /// Types the phone accepts from a watch. The SDK delivers any message from any
 /// app that holds the watch app's id, so anything not listed is dropped.
-let garminInboundTypes: Set<String> = [garminTypeRequestContext]
+let garminInboundTypes: Set<String> = [
+    garminTypeRequestContext,
+    garminTypeSetCompleted,
+    garminTypeSetUncompleted,
+    garminTypeWorkoutStop,
+    garminTypeWorkoutDiscard,
+]
 
 /// The watch app's mailbox holds 8 KB from the phone (Connect IQ SDK 2.2.0).
 let garminMessageByteCap = 8 * 1024

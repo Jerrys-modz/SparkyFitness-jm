@@ -140,6 +140,10 @@ import { getAppLocale } from '../localization';
 import { normalizeEnergyUnit, sleepScoreOf } from '@workspace/shared';
 import { buildGarminSnapshot } from '../utils/garminSnapshot';
 import {
+  getGarminWorkoutTopic,
+  rememberGarminPush,
+} from '../services/garminWorkoutFeed';
+import {
   garminAccountEpoch,
   getGarminSync,
   stopGarminWhenDisabled,
@@ -252,8 +256,13 @@ export async function sendContextToWatches(
     : Promise.resolve(false);
   const garmin = getGarminSync();
   if (garmin && garminEpoch !== null) {
+    rememberGarminPush(context, garminEpoch);
     void sendLoggingFailure(
-      () => garmin.publish(buildGarminSnapshot(context), garminEpoch),
+      () =>
+        garmin.publish(
+          buildGarminSnapshot(context, getGarminWorkoutTopic()),
+          garminEpoch
+        ),
       'Garmin snapshot push failed'
     );
   }

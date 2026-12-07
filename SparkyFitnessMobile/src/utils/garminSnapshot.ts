@@ -4,6 +4,7 @@ import type {
   GarminGoalNutrient,
   GarminGoalsTopic,
   GarminSnapshotPayload,
+  GarminWorkoutTopic,
   WatchContextPayload,
   WatchGoalNutrientPayload,
 } from '../../modules/watch-connectivity';
@@ -17,7 +18,8 @@ import type {
  * out of the dictionary rather than sent as null or undefined.
  */
 export function buildGarminSnapshot(
-  context: WatchContextPayload
+  context: WatchContextPayload,
+  workout?: GarminWorkoutTopic
 ): GarminSnapshotPayload {
   return {
     pushedAt: context.pushedAt,
@@ -28,6 +30,7 @@ export function buildGarminSnapshot(
         : '',
     topics: {
       goals: goalsTopic(context),
+      ...(workout ? { workout } : {}),
     },
   };
 }

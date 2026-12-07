@@ -20,7 +20,8 @@ import { FoodImageSourceProvider } from './src/components/FoodImageSourceProvide
 import { LightboxProvider } from './src/components/LightboxProvider';
 import { Uniwind, useUniwind, useCSSVariable } from 'uniwind';
 
-import { queryClient, serverConnectionQueryKey, serverConfigsQueryKey, useSyncHealthData, useServerConnection, drainQuickActionNavigation, useControlRouteHandoff, useQuickActions, useWatchCheckInBridge, useWatchFastingBridge, useWatchComplicationSync, useWatchPlanSync, useWatchRecordingBridge, useWatchSetTargetsSync, useWatchWorkoutBridge, usePhoneHeartRate, useWatchWorkoutEdit, useWatchRunBridge, useWatchRouteBridge, usePreferences } from './src/hooks';
+import { queryClient, serverConnectionQueryKey, serverConfigsQueryKey, useSyncHealthData, useServerConnection, drainQuickActionNavigation, useControlRouteHandoff, useQuickActions, useWatchCheckInBridge, useWatchFastingBridge, useWatchComplicationSync, useWatchPlanSync, useGarminWorkoutFeed, useWatchRecordingBridge, useWatchSetTargetsSync, useWatchWorkoutBridge, usePhoneHeartRate, useWatchWorkoutEdit, useWatchRunBridge, useWatchRouteBridge, usePreferences } from './src/hooks';
+import { isGarminWatchEnabled } from './src/constants/garmin';
 import { useCycleSheetLabel } from './src/hooks/useAddMenuItemLabel';
 import { useCustomWidgetLayoutSync } from './src/hooks/useCustomWidgetLayoutSync';
 import { configureRunLiveActivity } from './src/services/runLiveActivity';
@@ -414,6 +415,7 @@ function WatchWorkoutGate() {
     startLiveWorkout
   );
   useWatchPlanSync(watchSupported);
+  useGarminWorkoutFeed(isGarminWatchEnabled());
   useWatchWorkoutEdit(watchSupported);
   // Headphone heart rate (AirPods Pro 3) comes through a workout session on
   // the phone. With a watch paired it only steps in when the watch is silent.

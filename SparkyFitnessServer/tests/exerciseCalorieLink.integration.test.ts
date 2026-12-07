@@ -14,6 +14,7 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import type { CalorieLinkResolution } from '@workspace/shared';
 import { endPool } from '../db/poolManager.js';
 import {
+  autoLinkSyncedWorkouts,
   clearCalorieLink,
   getCalorieLinkSuggestions,
   setCalorieLink,
@@ -203,6 +204,39 @@ describe.runIf(RUN)('linking a synced strength session', () => {
       calories_burned: 575,
       match: 'overlap',
     });
+  });
+
+  it('links a logged workout to the Garmin session its sets were done in, and only then', async () => {
+    const { manualId, syncedIds } = await seed();
+    // Set completion times inside the Garmin session's window (10:05 + 60 min).
+    await db.query(
+      `INSERT INTO public.exercise_entry_sets
+         (exercise_entry_id, set_number, reps, weight, completed_at)
+       VALUES ($1, 1, 8, 60, $2)`,
+      [manualId, `${DAY}T10:30:00Z`]
+    );
+
+    const linked = await autoLinkSyncedWorkouts(userId, DAY, DAY, 'garmin');
+
+    expect(linked).toBe(1);
+    const saved = await rows([manualId, ...syncedIds]);
+    expect(new Set(saved.map((row) => row.calorie_link_id)).size).toBe(1);
+    expect(saved[0]!.calorie_link_id).not.toBeNull();
+    expect(saved.every((row) => row.calorie_link_resolution === 'synced')).toBe(
+      true
+    );
+    // A second run finds nothing left to link.
+    expect(await autoLinkSyncedWorkouts(userId, DAY, DAY, 'garmin')).toBe(0);
+  });
+
+  it('leaves a workout alone when only its time overlaps the Garmin session', async () => {
+    const { manualId, syncedIds } = await seed();
+
+    const linked = await autoLinkSyncedWorkouts(userId, DAY, DAY, 'garmin');
+
+    expect(linked).toBe(0);
+    const saved = await rows([manualId, ...syncedIds]);
+    expect(saved.every((row) => row.calorie_link_id === null)).toBe(true);
   });
 
   // Manual 475 against synced 575: `higher` keeps the synced side only when the

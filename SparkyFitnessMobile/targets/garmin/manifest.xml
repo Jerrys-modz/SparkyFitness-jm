@@ -8,11 +8,17 @@
         <!-- Every product needs its device files to build; add one as people test it. -->
         <iq:products>
             <iq:product id="fenix843mm"/>
+            <iq:product id="fr57042mm"/>
+            <iq:product id="fr57047mm"/>
         </iq:products>
         <iq:permissions>
             <!-- Background: the service that applies phone messages while the app is closed. -->
             <iq:uses-permission id="Background"/>
             <iq:uses-permission id="Communications"/>
+            <!-- Recording the workout as an activity: the recording, its lap fields and the heart-rate sensor. -->
+            <iq:uses-permission id="Fit"/>
+            <iq:uses-permission id="FitContributor"/>
+            <iq:uses-permission id="Sensor"/>
         </iq:permissions>
         <!-- English only for now; other languages come later through Weblate. -->
         <iq:languages>

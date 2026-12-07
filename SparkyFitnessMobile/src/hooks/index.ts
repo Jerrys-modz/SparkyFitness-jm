@@ -27,6 +27,7 @@ export { useWatchRecordingBridge } from './useWatchRecordingBridge';
 export { useWatchRunBridge } from './useWatchRunBridge';
 export { useWatchRouteBridge } from './useWatchRouteBridge';
 export { useWatchPlanSync } from './useWatchPlanSync';
+export { useGarminWorkoutFeed } from './useGarminWorkoutFeed';
 export { useWatchWorkoutEdit } from './useWatchWorkoutEdit';
 export { useWatchFastingBridge } from './useWatchFastingBridge';
 export { useWatchComplicationSync } from './useWatchComplicationSync';
