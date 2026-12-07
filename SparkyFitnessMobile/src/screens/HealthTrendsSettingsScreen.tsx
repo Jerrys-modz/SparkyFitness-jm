@@ -1,12 +1,14 @@
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useActiveWorkoutBarPadding } from '../components/ActiveWorkoutBar';
 import FeaturesOffNotice from '../components/FeaturesOffNotice';
 import { ReorderSwitchList } from '../components/ReorderSwitchList';
+import SettingsRow, { SettingsRowGroup } from '../components/SettingsRow';
 import { HEALTH_TREND_LABELS } from '../constants/healthTrends';
+import { useCustomReportList } from '../hooks/useCustomReports';
 import { useMobileFeatures } from '../hooks/useMobileFeatures';
 import { useServerConnection } from '../hooks/useServerConnection';
 import { useScreenHeader } from '../hooks/useScreenHeader';
@@ -17,6 +19,7 @@ import {
   resolveHealthTrendOrder,
   selectTrendsShownByFeature,
 } from '../utils/healthTrendPreferences';
+import { MAX_PINNED_CUSTOM_REPORTS } from '../utils/pinnedCustomReports';
 import { mergeSubsetOrder } from '../utils/reorderUtils';
 
 type HealthTrendsSettingsScreenProps =
@@ -41,8 +44,20 @@ const HealthTrendsSettingsScreen: React.FC<HealthTrendsSettingsScreenProps> = ({
     (s) => s.setHealthTrendHidden
   );
 
+  const pinnedCustomReportIds = useAppPreferencesStore(
+    (s) => s.pinnedCustomReportIds
+  );
+  const setCustomReportPinned = useAppPreferencesStore(
+    (s) => s.setCustomReportPinned
+  );
+
   const { isEnabled: isFeatureOn } = useMobileFeatures();
   const { isConnected } = useServerConnection();
+  const { reports: customReports } = useCustomReportList({
+    enabled: isConnected,
+  });
+  const pinLimitReached =
+    pinnedCustomReportIds.length >= MAX_PINNED_CUSTOM_REPORTS;
 
   const orderedKeys = useMemo(
     () => resolveHealthTrendOrder(healthTrendOrder),
@@ -105,6 +120,41 @@ const HealthTrendsSettingsScreen: React.FC<HealthTrendsSettingsScreenProps> = ({
             defaultValue: 'Reorder this graph in your Dashboard health trends',
           })}
         />
+        {customReports.length > 0 && (
+          <SettingsRowGroup
+            className="mt-4"
+            title={t('healthTrendsSettings.customCharts', {
+              defaultValue: 'Custom charts',
+            })}
+            subtitle={t('healthTrendsSettings.customChartsHint', {
+              defaultValue:
+                'Charts you built on the web, shown after the graphs above. Pin up to {{max}}.',
+              max: MAX_PINNED_CUSTOM_REPORTS,
+            })}
+          >
+            {customReports.map((report) => {
+              const pinned = pinnedCustomReportIds.includes(report.id);
+              return (
+                <SettingsRow
+                  key={report.id}
+                  title={report.name}
+                  testID={`custom-report-pin-row-${report.id}`}
+                  rightAccessory={
+                    <Switch
+                      accessibilityLabel={report.name}
+                      testID={`custom-report-pin-${report.id}`}
+                      value={pinned}
+                      disabled={!pinned && pinLimitReached}
+                      onValueChange={(value) =>
+                        setCustomReportPinned(report.id, value)
+                      }
+                    />
+                  }
+                />
+              );
+            })}
+          </SettingsRowGroup>
+        )}
         {items.length < orderedKeys.length && (
           <FeaturesOffNotice
             className="mt-4"

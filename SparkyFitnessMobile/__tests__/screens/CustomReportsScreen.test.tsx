@@ -4,6 +4,10 @@ import type { CustomReportResponse, CustomReportRow } from '@workspace/shared';
 
 import CustomReportsScreen from '../../src/screens/CustomReportsScreen';
 import { initializeI18n } from '../../src/localization/i18n';
+import {
+  useAppPreferencesStore,
+  __resetAppPreferencesStoreForTests,
+} from '../../src/stores/appPreferencesStore';
 import type { RootStackScreenProps } from '../../src/types/navigation';
 
 interface ListState {
@@ -96,6 +100,7 @@ const props = {
 } as unknown as RootStackScreenProps<'CustomReports'>;
 
 beforeEach(() => {
+  __resetAppPreferencesStoreForTests();
   mockUseRows.mockClear();
   mockRows = [
     { date: '2026-12-01', values: { steps: 8000 } },
@@ -171,5 +176,23 @@ describe('CustomReportsScreen', () => {
     expect(
       getByText('Nothing recorded for this chart in this period.')
     ).toBeTruthy();
+  });
+
+  it('pins the shown report to the Dashboard and unpins it', () => {
+    const { getByTestId } = render(<CustomReportsScreen {...props} />);
+    fireEvent(getByTestId('custom-report-pin'), 'valueChange', true);
+    expect(useAppPreferencesStore.getState().pinnedCustomReportIds).toEqual([
+      'a',
+    ]);
+    fireEvent(getByTestId('custom-report-pin'), 'valueChange', false);
+    expect(useAppPreferencesStore.getState().pinnedCustomReportIds).toEqual([]);
+  });
+
+  it('will not pin a fourth report', () => {
+    useAppPreferencesStore.setState({
+      pinnedCustomReportIds: ['x', 'y', 'z'],
+    });
+    const { getByTestId } = render(<CustomReportsScreen {...props} />);
+    expect(getByTestId('custom-report-pin').props.disabled).toBe(true);
   });
 });

@@ -7726,7 +7726,9 @@
     "moveUp": "Move up",
     "moveDown": "Move down",
     "stateShown": "Shown",
-    "stateHidden": "Hidden"
+    "stateHidden": "Hidden",
+    "customCharts": "Custom charts",
+    "customChartsHint": "Charts you built on the web, shown after the graphs above. Pin up to {{max}}."
   },
   "quickActions": {
     "scanFood": "Scan food",
@@ -10789,7 +10791,9 @@
     "empty": "No custom charts yet. Build one in Reports → Custom on the web and it shows up here.",
     "dataFailed": "Failed to load this chart.",
     "noData": "Nothing recorded for this chart in this period.",
-    "summary": "Summary"
+    "summary": "Summary",
+    "pin": "Show on Dashboard",
+    "pinHint": "Adds this chart to your Health Trends. Up to {{max}}."
   },
   "compareReport": {
     "groups": {

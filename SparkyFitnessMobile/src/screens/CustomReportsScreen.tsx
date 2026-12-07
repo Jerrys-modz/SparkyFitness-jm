@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Pressable,
   ScrollView,
+  Switch,
   Text,
   View,
 } from 'react-native';
@@ -20,6 +21,8 @@ import {
   useCustomReportRows,
 } from '../hooks/useCustomReports';
 import { useReportCustomization } from '../hooks/useReportCustomization';
+import { useAppPreferencesStore } from '../stores/appPreferencesStore';
+import { MAX_PINNED_CUSTOM_REPORTS } from '../utils/pinnedCustomReports';
 import { formatLocalizedNumber } from '../localization';
 import { customReportUnitsById } from '../utils/customReportUnits';
 import ReportScreenLayout from '../components/reports/ReportScreenLayout';
@@ -56,6 +59,10 @@ const CustomReportsScreen: React.FC<CustomReportsScreenProps> = () => {
   const { window: reportWindow, rangeProps } = useReportCustomization();
   const list = useCustomReportList();
   const [pickedId, setPickedId] = useState<string | null>(null);
+  const pinnedIds = useAppPreferencesStore((s) => s.pinnedCustomReportIds);
+  const setCustomReportPinned = useAppPreferencesStore(
+    (s) => s.setCustomReportPinned
+  );
 
   // A report deleted on the web while this was open falls back to the first one.
   const report: CustomReportResponse | undefined =
@@ -231,6 +238,33 @@ const CustomReportsScreen: React.FC<CustomReportsScreenProps> = () => {
               unitById={unitById}
             />
           )}
+        </View>
+
+        <View className="bg-surface rounded-xl px-4 py-3 my-2 shadow-sm flex-row items-center">
+          <View className="flex-1 mr-3">
+            <Text className="text-text-primary text-sm font-semibold">
+              {t('customReports.pin', { defaultValue: 'Show on Dashboard' })}
+            </Text>
+            <Text className="text-text-muted text-xs mt-0.5">
+              {t('customReports.pinHint', {
+                defaultValue:
+                  'Adds this chart to your Health Trends. Up to {{max}}.',
+                max: MAX_PINNED_CUSTOM_REPORTS,
+              })}
+            </Text>
+          </View>
+          <Switch
+            testID="custom-report-pin"
+            accessibilityLabel={t('customReports.pin', {
+              defaultValue: 'Show on Dashboard',
+            })}
+            value={pinnedIds.includes(report.id)}
+            disabled={
+              !pinnedIds.includes(report.id) &&
+              pinnedIds.length >= MAX_PINNED_CUSTOM_REPORTS
+            }
+            onValueChange={(value) => setCustomReportPinned(report.id, value)}
+          />
         </View>
 
         {summaryRows.length > 0 ? (

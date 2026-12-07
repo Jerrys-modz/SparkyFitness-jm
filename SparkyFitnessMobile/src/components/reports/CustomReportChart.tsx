@@ -36,9 +36,12 @@ interface CustomReportChartProps {
   rows: readonly CustomReportRow[];
   /** The unit text of each series by id, empty for a formula. */
   unitById: Readonly<Record<string, string>>;
+  /** Fits a Dashboard page: a shorter plot. */
+  compact?: boolean;
 }
 
 const PLOT_HEIGHT = 240;
+const COMPACT_PLOT_HEIGHT = 165;
 const TREND_DASH = [6, 4];
 /** Markers are drawn up to this many buckets unless the report says otherwise, as on the web. */
 const MARKER_BUCKET_LIMIT = 40;
@@ -57,6 +60,7 @@ const CustomReportChart: React.FC<CustomReportChartProps> = ({
   config,
   rows,
   unitById,
+  compact = false,
 }) => {
   const { t } = useTranslation();
   const font = useChartFont(CHART_LABEL_FONT_SIZE);
@@ -131,7 +135,10 @@ const CustomReportChart: React.FC<CustomReportChartProps> = ({
 
   return (
     <View>
-      <View style={{ height: PLOT_HEIGHT }} testID="custom-report-chart">
+      <View
+        style={{ height: compact ? COMPACT_PLOT_HEIGHT : PLOT_HEIGHT }}
+        testID="custom-report-chart"
+      >
         <CartesianChart
           data={plan.rows}
           xKey="x"
