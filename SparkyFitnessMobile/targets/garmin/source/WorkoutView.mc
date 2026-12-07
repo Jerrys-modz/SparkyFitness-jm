@@ -1,3 +1,4 @@
+import Toybox.Activity;
 import Toybox.Application;
 import Toybox.Graphics;
 import Toybox.Lang;
@@ -21,6 +22,11 @@ class WorkoutView extends WatchUi.View {
         dc.clear();
         var data = Workout.read();
         if (data == null) {
+            // The phone ended the session (finished or discarded there): keep
+            // what was recorded rather than leave a recording running.
+            if (WorkoutRecorder.isRecording()) {
+                WorkoutRecorder.finish(true);
+            }
             WorkoutDraw.centered(dc, w / 2, h * 0.38, Graphics.FONT_MEDIUM, WatchUi.loadResource(Rez.Strings.WorkoutTitle) as String, Graphics.COLOR_WHITE);
             WorkoutDraw.centered(dc, w / 2, h * 0.58, Graphics.FONT_XTINY, WatchUi.loadResource(Rez.Strings.WorkoutNone) as String, Graphics.COLOR_LT_GRAY);
             return;
@@ -30,6 +36,9 @@ class WorkoutView extends WatchUi.View {
         WorkoutDraw.centered(dc, w / 2, h * 0.24, Graphics.FONT_SMALL, data.name.length() > 0 ? data.name : (WatchUi.loadResource(Rez.Strings.WorkoutTitle) as String), Graphics.COLOR_WHITE);
         WorkoutDraw.centered(dc, w / 2, h * 0.46, Graphics.FONT_NUMBER_MEDIUM, done.toString() + "/" + total.toString(), Graphics.COLOR_GREEN);
         WorkoutDraw.centered(dc, w / 2, h * 0.64, Graphics.FONT_XTINY, WatchUi.loadResource(Rez.Strings.WorkoutSetsDone) as String, Graphics.COLOR_LT_GRAY);
+        if (WorkoutRecorder.isRecording()) {
+            WorkoutDraw.centered(dc, w / 2, h * 0.08, Graphics.FONT_XTINY, WatchUi.loadResource(Rez.Strings.WorkoutRecording) as String, Graphics.COLOR_RED);
+        }
         var cursor = Workout.nextCursor(data);
         var hint = cursor != null ? Rez.Strings.WorkoutSelectToLog : Rez.Strings.WorkoutSelectToFinish;
         WorkoutDraw.centered(dc, w / 2, h * 0.82, Graphics.FONT_XTINY, WatchUi.loadResource(hint) as String, Graphics.COLOR_ORANGE);
@@ -49,13 +58,77 @@ class WorkoutDelegate extends WatchUi.BehaviorDelegate {
         return open();
     }
 
+    // Menu: finish and keep the workout, or throw it away.
+    function onMenu() as Boolean {
+        if (Workout.read() == null) {
+            return false;
+        }
+        var menu = new WatchUi.Menu2({:title => WatchUi.loadResource(Rez.Strings.WorkoutTitle) as String});
+        menu.addItem(new WatchUi.MenuItem(WatchUi.loadResource(Rez.Strings.WorkoutFinish) as String, null, :finish, {}));
+        menu.addItem(new WatchUi.MenuItem(WatchUi.loadResource(Rez.Strings.WorkoutDiscard) as String, null, :discard, {}));
+        WatchUi.pushView(menu, new WorkoutMenuDelegate(), WatchUi.SLIDE_UP);
+        return true;
+    }
+
     private function open() as Boolean {
         if (Workout.read() == null) {
             return false;
         }
+        // The recording runs from the moment the set screen opens, so the
+        // first set's lap holds its real time.
+        WorkoutRecorder.start();
         var view = new WorkoutSetView();
         WatchUi.pushView(view, new WorkoutSetDelegate(view), WatchUi.SLIDE_UP);
         return true;
+    }
+}
+
+class WorkoutMenuDelegate extends WatchUi.Menu2InputDelegate {
+    function initialize() {
+        Menu2InputDelegate.initialize();
+    }
+
+    function onSelect(item as WatchUi.MenuItem) as Void {
+        var id = item.getId();
+        if (id == :finish) {
+            WorkoutActions.finish();
+        } else if (id == :discard) {
+            WorkoutActions.discard();
+        }
+        WatchUi.popView(WatchUi.SLIDE_DOWN);
+    }
+}
+
+// What ends a workout from the wrist, shared by the set screen and the menu.
+module WorkoutActions {
+    // Finishes and keeps it: the phone saves its session, the recording
+    // becomes an activity.
+    function finish() as Void {
+        var data = Workout.read();
+        if (data == null) {
+            return;
+        }
+        var link = (Application.getApp() as SparkyFitnessApp).link();
+        if (link != null) {
+            link.sendWorkoutStop(data.sessionId);
+        }
+        WorkoutRecorder.finish(true);
+        Workout.clearProgress();
+    }
+
+    // Leaves without keeping anything: the phone drops its session, the
+    // recording is thrown away.
+    function discard() as Void {
+        var data = Workout.read();
+        if (data == null) {
+            return;
+        }
+        var link = (Application.getApp() as SparkyFitnessApp).link();
+        if (link != null) {
+            link.sendWorkoutDiscard(data.sessionId);
+        }
+        WorkoutRecorder.finish(false);
+        Workout.clearProgress();
     }
 }
 
@@ -78,15 +151,20 @@ enum WorkoutField {
 class WorkoutSetView extends WatchUi.View {
     private var _setId as String?;
     private var _reps as Number;
+    // A timed hold changes seconds where a lifted set changes reps.
+    private var _timed as Boolean;
     private var _weight as Double;
     private var _field as WorkoutField;
     private var _restEndsAt as Number;
     private var _timer as Timer.Timer;
+    // Seconds one press adds to a hold.
+    private const TIMED_STEP = 5;
 
     function initialize() {
         View.initialize();
         _setId = null;
         _reps = 0;
+        _timed = false;
         _weight = 0.0d;
         _field = FIELD_REPS;
         _restEndsAt = 0;
@@ -132,7 +210,7 @@ class WorkoutSetView extends WatchUi.View {
             return;
         }
         if (_field == FIELD_REPS) {
-            _reps = _reps + direction;
+            _reps = _reps + direction * (_timed ? TIMED_STEP : 1);
             if (_reps < 0) {
                 _reps = 0;
             }
@@ -152,7 +230,9 @@ class WorkoutSetView extends WatchUi.View {
             return;
         }
         _setId = set.id;
-        _reps = set.reps != null ? set.reps : 0;
+        _timed = set.isTimed();
+        var planned = _timed ? set.seconds : set.reps;
+        _reps = planned != null ? planned : 0;
         var kg = set.weightKg;
         _weight = kg != null ? Workout.snapWeight(Workout.displayWeight(kg, data.pounds), data.pounds) : 0.0d;
     }
@@ -172,9 +252,13 @@ class WorkoutSetView extends WatchUi.View {
         var app = Application.getApp() as SparkyFitnessApp;
         var link = app.link();
         var kg = _weight > 0.0d ? Workout.toKg(_weight, data.pounds) : null;
+        var repsDone = _timed ? null : _reps;
+        var secondsDone = _timed ? _reps : null;
         if (link != null) {
-            link.sendSetCompleted(data.sessionId, set.id, _reps, kg);
+            link.sendSetCompleted(data.sessionId, set.id, repsDone, kg, secondsDone);
         }
+        WorkoutRecorder.start();
+        WorkoutRecorder.lapSet(data.exercises[cursor.exercise].name, cursor.set + 1, repsDone, kg, secondsDone);
         Workout.setDone(data.sessionId, set.id, true);
         _restEndsAt = set.restSec > 0 ? Time.now().value() + set.restSec : 0;
         _setId = null;
@@ -204,18 +288,6 @@ class WorkoutSetView extends WatchUi.View {
         WatchUi.requestUpdate();
     }
 
-    function finishWorkout() as Void {
-        var data = Workout.read();
-        if (data == null) {
-            return;
-        }
-        var app = Application.getApp() as SparkyFitnessApp;
-        var link = app.link();
-        if (link != null) {
-            link.sendWorkoutStop(data.sessionId);
-        }
-    }
-
     function onUpdate(dc as Dc) as Void {
         var w = dc.getWidth();
         var h = dc.getHeight();
@@ -243,7 +315,13 @@ class WorkoutSetView extends WatchUi.View {
         var repsColor = _field == FIELD_REPS ? Graphics.COLOR_ORANGE : Graphics.COLOR_WHITE;
         var weightColor = _field == FIELD_WEIGHT ? Graphics.COLOR_ORANGE : Graphics.COLOR_WHITE;
         WorkoutDraw.centered(dc, w * 0.30, h * 0.48, Graphics.FONT_NUMBER_MEDIUM, _reps.toString(), repsColor);
-        WorkoutDraw.centered(dc, w * 0.30, h * 0.64, Graphics.FONT_XTINY, WatchUi.loadResource(Rez.Strings.WorkoutReps) as String, Graphics.COLOR_LT_GRAY);
+        if (WorkoutRecorder.isRecording()) {
+            var heartRate = Activity.getActivityInfo().currentHeartRate;
+            var hrText = heartRate != null ? heartRate.toString() : "--";
+            WorkoutDraw.centered(dc, w / 2, h * 0.06, Graphics.FONT_XTINY, hrText + " bpm", Graphics.COLOR_RED);
+        }
+        var repsLabel = _timed ? Rez.Strings.WorkoutSeconds : Rez.Strings.WorkoutReps;
+        WorkoutDraw.centered(dc, w * 0.30, h * 0.64, Graphics.FONT_XTINY, WatchUi.loadResource(repsLabel) as String, Graphics.COLOR_LT_GRAY);
         var unit = data.pounds ? "lb" : "kg";
         WorkoutDraw.centered(dc, w * 0.70, h * 0.48, Graphics.FONT_NUMBER_MEDIUM, Workout.weightText(_weight), weightColor);
         WorkoutDraw.centered(dc, w * 0.70, h * 0.64, Graphics.FONT_XTINY, unit, Graphics.COLOR_LT_GRAY);
@@ -290,7 +368,7 @@ class WorkoutSetDelegate extends WatchUi.BehaviorDelegate {
 
     private function select() as Boolean {
         if (!_view.logSet()) {
-            _view.finishWorkout();
+            WorkoutActions.finish();
             WatchUi.popView(WatchUi.SLIDE_DOWN);
         }
         return true;

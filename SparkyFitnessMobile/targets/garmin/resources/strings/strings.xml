@@ -43,4 +43,8 @@
     <string id="WorkoutDone">Done</string>
     <!-- $1$ is the seconds of rest left. -->
     <string id="WorkoutRest">Rest $1$ s</string>
+    <string id="WorkoutSeconds">seconds</string>
+    <string id="WorkoutRecording">Recording</string>
+    <string id="WorkoutFinish">Finish and save</string>
+    <string id="WorkoutDiscard">Discard workout</string>
 </strings>

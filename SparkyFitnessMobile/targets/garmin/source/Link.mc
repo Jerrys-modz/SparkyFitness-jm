@@ -81,7 +81,7 @@ class Link {
     private const KEY_OUTBOX = "outbox";
     private const MAX_OUTBOX = 60;
 
-    function sendSetCompleted(sessionId as String, setId as String, reps as Number?, weightKg as Double?) as Void {
+    function sendSetCompleted(sessionId as String, setId as String, reps as Number?, weightKg as Double?, seconds as Number?) as Void {
         var message = workoutMessage(Protocol.TYPE_SET_COMPLETED, sessionId);
         message.put("setId", setId);
         if (reps != null) {
@@ -89,6 +89,10 @@ class Link {
         }
         if (weightKg != null) {
             message.put("weightKg", weightKg);
+        }
+        if (seconds != null) {
+            // The phone reads a timed set's length as `duration`.
+            message.put("duration", seconds);
         }
         enqueueWrite(message);
     }

@@ -21,11 +21,15 @@ class WorkoutSet {
         self.kind = kind;
     }
 
-    // A set the wrist can log: reps (with or without weight). Timed holds and
-    // carries are shown by the phone only for now.
+    // A set the wrist can log: reps (with or without weight) or a timed hold.
+    // A weighted carry is logged on the phone only.
     function isLoggable() as Boolean {
         var k = kind;
-        return reps != null && (k == null || !k.equals("carry"));
+        return (reps != null || seconds != null) && (k == null || !k.equals("carry"));
+    }
+
+    function isTimed() as Boolean {
+        return reps == null && seconds != null;
     }
 }
 
@@ -56,10 +60,16 @@ class WorkoutData {
         self.exercises = exercises;
     }
 
+    // Sets the wrist can log.
     function setCount() as Number {
         var total = 0;
         for (var i = 0; i < exercises.size(); i++) {
-            total += exercises[i].sets.size();
+            var sets = exercises[i].sets;
+            for (var j = 0; j < sets.size(); j++) {
+                if (sets[j].isLoggable()) {
+                    total++;
+                }
+            }
         }
         return total;
     }
@@ -232,7 +242,7 @@ module Workout {
         for (var i = 0; i < data.exercises.size(); i++) {
             var sets = data.exercises[i].sets;
             for (var j = 0; j < sets.size(); j++) {
-                if (isDone(data.sessionId, sets[j].id)) {
+                if (sets[j].isLoggable() && isDone(data.sessionId, sets[j].id)) {
                     count++;
                 }
             }
