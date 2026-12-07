@@ -224,7 +224,9 @@ class WaterView extends DayPageView {
         for (var i = 0; i < list.size(); i++) {
             var c = Wire.dictionary(list[i]);
             if (c != null) {
-                menu.addItem(new WatchUi.MenuItem(Wire.string(c.get("name")), DayPageDraw.amount(Wire.number(c.get("ml")), "ml"), i, {}));
+                var name = Wire.string(c.get("name"));
+                var ml = Wire.number(c.get("ml"));
+                menu.addItem(new WatchUi.MenuItem(name != null ? name : "", ml != null ? DayPageDraw.amount(ml, "ml") : null, i, {}));
             }
         }
         WatchUi.pushView(menu, new WaterMenuDelegate(self), WatchUi.SLIDE_LEFT);
@@ -280,7 +282,7 @@ class FastingView extends DayPageView {
 
     private function fast() as Dictionary<String, Object?>? {
         var topic = Wire.dictionary(SnapshotStore.readValue(SnapshotStore.KEY_FASTING));
-        if (topic == null || topic.get("known") != true) {
+        if (topic == null || !Wire.flag(topic.get("known"))) {
             return null;
         }
         return Wire.dictionary(topic.get("fast"));
@@ -288,7 +290,7 @@ class FastingView extends DayPageView {
 
     private function known() as Boolean {
         var topic = Wire.dictionary(SnapshotStore.readValue(SnapshotStore.KEY_FASTING));
-        return topic != null && topic.get("known") == true;
+        return topic != null && Wire.flag(topic.get("known"));
     }
 
     private function hm(seconds as Number) as String {

@@ -86,7 +86,10 @@ module WorkoutRecorder {
                 setField.setData(setNumber);
             }
             if (exerciseField != null) {
-                exerciseField.setData(exercise.length() > EXERCISE_CHARS ? exercise.substring(0, EXERCISE_CHARS) : exercise);
+                var shown = exercise.length() > EXERCISE_CHARS ? exercise.substring(0, EXERCISE_CHARS) : exercise;
+                if (shown != null) {
+                    exerciseField.setData(shown);
+                }
             }
             session.addLap();
         } catch (e instanceof Lang.Exception) {

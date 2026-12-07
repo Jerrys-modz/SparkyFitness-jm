@@ -104,7 +104,7 @@ module Workout {
     // topic is unreadable; unknown keys are ignored.
     function parse(raw as Object?) as WorkoutData? {
         var topic = Wire.dictionary(raw);
-        if (topic == null || topic.get("active") != true) {
+        if (topic == null || !Wire.flag(topic.get("active"))) {
             return null;
         }
         var sessionId = Wire.string(topic.get("sessionId"));
