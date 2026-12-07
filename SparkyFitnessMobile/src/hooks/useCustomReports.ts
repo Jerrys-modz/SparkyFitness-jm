@@ -1,19 +1,26 @@
 import { useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   buildCustomReportRows,
   customReportMetricsUsed,
   toWeekStart,
   type CustomReportResponse,
   type CustomReportRow,
+  type SaveCustomReportBody,
 } from '@workspace/shared';
 import {
+  deleteCustomReport,
   fetchCustomReportData,
   fetchCustomReports,
+  saveCustomReport,
 } from '../services/api/customReportsApi';
 import { ApiError } from '../services/api/errors';
 import { normalizeWeightUnit } from '../utils/workoutSession';
-import { customReportDataQueryKey, customReportsQueryKey } from './queryKeys';
+import {
+  customReportDataQueryKey,
+  customReportDataQueryKeyRoot,
+  customReportsQueryKey,
+} from './queryKeys';
 import { useEnergyUnit } from './useEnergyUnit';
 import { usePreferences } from './usePreferences';
 import { useRefetchOnFocus } from './useRefetchOnFocus';
@@ -100,4 +107,32 @@ export function useCustomReportRows({
     serverTooOld: isNotFound(query.error),
     refetch: query.refetch,
   };
+}
+
+/** A saved or edited report changes both the list and the values it plots. */
+function useInvalidateCustomReports() {
+  const queryClient = useQueryClient();
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: customReportsQueryKey }),
+      queryClient.invalidateQueries({ queryKey: customReportDataQueryKeyRoot }),
+    ]);
+}
+
+/** Creates a report, or replaces the one `id` names with the whole definition. */
+export function useSaveCustomReport() {
+  const invalidate = useInvalidateCustomReports();
+  return useMutation({
+    mutationFn: ({ body, id }: { body: SaveCustomReportBody; id?: string }) =>
+      saveCustomReport(body, id),
+    onSuccess: invalidate,
+  });
+}
+
+export function useDeleteCustomReport() {
+  const invalidate = useInvalidateCustomReports();
+  return useMutation({
+    mutationFn: (id: string) => deleteCustomReport(id),
+    onSuccess: invalidate,
+  });
 }

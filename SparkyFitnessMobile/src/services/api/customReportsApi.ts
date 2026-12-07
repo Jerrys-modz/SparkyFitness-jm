@@ -4,6 +4,7 @@ import {
   type CustomReportDataResponse,
   type CustomReportMetricKey,
   type CustomReportResponse,
+  type SaveCustomReportBody,
 } from '@workspace/shared';
 import { apiFetch } from './apiClient';
 import { addLog } from '../LogService';
@@ -83,3 +84,31 @@ export async function fetchCustomReportData(
   });
   return customReportDataResponseSchema.parse(raw);
 }
+
+/**
+ * Saves a new report, or replaces the one `id` names (POST, or PUT with the whole
+ * definition). Needs a connection: it is not queued in the offline outbox.
+ */
+export async function saveCustomReport(
+  body: SaveCustomReportBody,
+  id?: string
+): Promise<CustomReportResponse> {
+  const raw = await apiFetch<unknown>({
+    endpoint: id
+      ? `/api/v2/custom-reports/${encodeURIComponent(id)}`
+      : '/api/v2/custom-reports',
+    serviceName: SERVICE,
+    operation: id ? 'update custom report' : 'create custom report',
+    method: id ? 'PUT' : 'POST',
+    body,
+  });
+  return customReportResponseSchema.parse(raw);
+}
+
+export const deleteCustomReport = (id: string): Promise<void> =>
+  apiFetch<void>({
+    endpoint: `/api/v2/custom-reports/${encodeURIComponent(id)}`,
+    serviceName: SERVICE,
+    operation: 'delete custom report',
+    method: 'DELETE',
+  });

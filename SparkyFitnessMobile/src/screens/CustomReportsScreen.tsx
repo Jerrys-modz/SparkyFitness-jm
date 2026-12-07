@@ -25,6 +25,7 @@ import { useAppPreferencesStore } from '../stores/appPreferencesStore';
 import { MAX_PINNED_CUSTOM_REPORTS } from '../utils/pinnedCustomReports';
 import { formatLocalizedNumber } from '../localization';
 import { customReportUnitsById } from '../utils/customReportUnits';
+import Button from '../components/ui/Button';
 import ReportScreenLayout from '../components/reports/ReportScreenLayout';
 import ReportSummaryCard, {
   type ReportSummaryRow,
@@ -49,7 +50,9 @@ const Message: React.FC<{ text: string; testID: string }> = ({
   </View>
 );
 
-const CustomReportsScreen: React.FC<CustomReportsScreenProps> = () => {
+const CustomReportsScreen: React.FC<CustomReportsScreenProps> = ({
+  navigation,
+}) => {
   const { t } = useTranslation();
   const accent = useCSSVariable('--color-accent-primary') as string;
   const header = useScreenHeader({
@@ -155,13 +158,22 @@ const CustomReportsScreen: React.FC<CustomReportsScreenProps> = () => {
     );
   } else if (!report) {
     body = (
-      <Message
-        testID="custom-reports-empty"
-        text={t('customReports.empty', {
-          defaultValue:
-            'No custom charts yet. Build one in Reports → Custom on the web and it shows up here.',
-        })}
-      />
+      <>
+        <Message
+          testID="custom-reports-empty"
+          text={t('customReports.empty', {
+            defaultValue:
+              'No custom charts yet. Create one here, or in Reports → Custom on the web, and it shows up on both.',
+          })}
+        />
+        <Button
+          variant="primary"
+          testID="custom-report-new"
+          onPress={() => navigation.navigate('CustomReportEdit')}
+        >
+          {t('customReports.new', { defaultValue: 'New report' })}
+        </Button>
+      </>
     );
   } else {
     body = (
@@ -205,9 +217,20 @@ const CustomReportsScreen: React.FC<CustomReportsScreenProps> = () => {
         ) : null}
 
         <View className="bg-surface rounded-xl p-4 my-2 shadow-sm">
-          <Text className="text-text-primary text-lg font-semibold mb-2">
-            {report.name}
-          </Text>
+          <View className="flex-row items-center mb-2">
+            <Text className="flex-1 text-text-primary text-lg font-semibold">
+              {report.name}
+            </Text>
+            <Button
+              variant="ghost"
+              testID="custom-report-edit"
+              onPress={() =>
+                navigation.navigate('CustomReportEdit', { reportId: report.id })
+              }
+            >
+              {t('customReports.edit.editAction', { defaultValue: 'Edit' })}
+            </Button>
+          </View>
           {data.isLoading ? (
             <View className="h-40 items-center justify-center">
               <ActivityIndicator color={accent} />
@@ -273,6 +296,15 @@ const CustomReportsScreen: React.FC<CustomReportsScreenProps> = () => {
             rows={summaryRows}
           />
         ) : null}
+
+        <Button
+          variant="secondary"
+          testID="custom-report-new"
+          className="mt-2"
+          onPress={() => navigation.navigate('CustomReportEdit')}
+        >
+          {t('customReports.new', { defaultValue: 'New report' })}
+        </Button>
       </>
     );
   }

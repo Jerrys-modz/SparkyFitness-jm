@@ -94,12 +94,14 @@ beforeAll(async () => {
   await initializeI18n('en');
 });
 
+const mockNavigate = jest.fn();
 const props = {
-  navigation: {},
+  navigation: { navigate: mockNavigate },
   route: { key: 'CustomReports', name: 'CustomReports' },
 } as unknown as RootStackScreenProps<'CustomReports'>;
 
 beforeEach(() => {
+  mockNavigate.mockClear();
   __resetAppPreferencesStoreForTests();
   mockUseRows.mockClear();
   mockRows = [
@@ -194,5 +196,29 @@ describe('CustomReportsScreen', () => {
     });
     const { getByTestId } = render(<CustomReportsScreen {...props} />);
     expect(getByTestId('custom-report-pin').props.disabled).toBe(true);
+  });
+
+  it('opens the editor for the shown report', () => {
+    const { getByTestId } = render(<CustomReportsScreen {...props} />);
+    fireEvent.press(getByTestId('custom-report-edit'));
+    expect(mockNavigate).toHaveBeenCalledWith('CustomReportEdit', {
+      reportId: 'a',
+    });
+  });
+
+  it('opens the editor for a new report', () => {
+    const { getByTestId } = render(<CustomReportsScreen {...props} />);
+    fireEvent.press(getByTestId('custom-report-new'));
+    expect(mockNavigate).toHaveBeenCalledWith('CustomReportEdit');
+  });
+
+  it('offers a new report when there are none yet', () => {
+    mockList = { ...mockList, reports: [] };
+    const { getByTestId, queryByTestId } = render(
+      <CustomReportsScreen {...props} />
+    );
+    expect(queryByTestId('custom-report-edit')).toBeNull();
+    fireEvent.press(getByTestId('custom-report-new'));
+    expect(mockNavigate).toHaveBeenCalledWith('CustomReportEdit');
   });
 });
