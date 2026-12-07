@@ -1,3 +1,4 @@
+import Toybox.Activity;
 import Toybox.ActivityRecording;
 import Toybox.FitContributor;
 import Toybox.Lang;
@@ -42,8 +43,8 @@ module WorkoutRecorder {
             Sensor.setEnabledSensors([Sensor.SENSOR_HEARTRATE] as Array<Sensor.SensorType>);
             var session = ActivityRecording.createSession({
                 :name => "Strength",
-                :sport => ActivityRecording.SPORT_TRAINING,
-                :subSport => ActivityRecording.SUB_SPORT_STRENGTH_TRAINING
+                :sport => Activity.SPORT_TRAINING,
+                :subSport => Activity.SUB_SPORT_STRENGTH_TRAINING
             });
             _reps = session.createField("reps", FIELD_REPS, FitContributor.DATA_TYPE_UINT16, {:mesgType => FitContributor.MESG_TYPE_LAP, :units => "reps"});
             _weight = session.createField("weight_kg", FIELD_WEIGHT, FitContributor.DATA_TYPE_FLOAT, {:mesgType => FitContributor.MESG_TYPE_LAP, :units => "kg"});
