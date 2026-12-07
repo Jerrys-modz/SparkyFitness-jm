@@ -28,33 +28,33 @@ class SleepView extends DayPageView {
     function onUpdate(dc as Dc) as Void {
         DayPageDraw.clear(dc);
         var w = dc.getWidth();
-        var h = dc.getHeight();
-        var title = WatchUi.loadResource(Rez.Strings.PageSleep) as String;
+        var title = DayPageDraw.str(Rez.Strings.PageSleep);
         var topic = DayPageDraw.today(SnapshotStore.KEY_SLEEP);
         var total = topic != null ? HealthDraw.count(topic.get("totalMin")) : null;
         if (topic == null || total == null) {
             DayPageDraw.notSynced(dc, title);
             return;
         }
+        var k = DayPageDraw.scale(dc);
+        var cx = w / 2;
+        DayPageDraw.centered(dc, cx, 62 * k, Graphics.FONT_XTINY, title, GoalPalette.SECONDARY_TEXT);
         // The ring fills against eight hours.
-        DayPageDraw.ring(dc, total.toFloat() / 480.0, GoalPalette.EXTRA[1]);
-        DayPageDraw.centered(dc, w / 2, h * 0.26, Graphics.FONT_SMALL, title, GoalPalette.SECONDARY_TEXT);
-        DayPageDraw.centered(dc, w / 2, h * 0.43, Graphics.FONT_NUMBER_MEDIUM, HealthDraw.hm(total), GoalPalette.TEXT);
+        DayPageDraw.ringAt(dc, 208.0, 190.0, 80.0, 16.0, total.toFloat() / 480.0, GoalPalette.EXTRA[1]);
+        DayPageDraw.centered(dc, cx, 180 * k, Graphics.FONT_SMALL, HealthDraw.hm(total), GoalPalette.TEXT);
         var score = HealthDraw.count(topic.get("score"));
         if (score != null) {
-            var line = Lang.format(WatchUi.loadResource(Rez.Strings.SleepScore) as String, [score]);
-            DayPageDraw.centered(dc, w / 2, h * 0.58, Graphics.FONT_XTINY, line, GoalPalette.EXTRA[1]);
+            DayPageDraw.centered(dc, cx, 225 * k, Graphics.FONT_XTINY, Lang.format(DayPageDraw.str(Rez.Strings.SleepScore), [score]), GoalPalette.EXTRA[1]);
         }
         var bed = Wire.string(topic.get("bedtime"));
         var wake = Wire.string(topic.get("wakeTime"));
         if (bed != null && wake != null) {
-            DayPageDraw.centered(dc, w / 2, h * 0.69, Graphics.FONT_XTINY, bed + " – " + wake, GoalPalette.SECONDARY_TEXT);
+            DayPageDraw.centered(dc, cx, 300 * k, Graphics.FONT_XTINY, bed + " – " + wake, GoalPalette.SECONDARY_TEXT);
         }
         var deep = HealthDraw.count(topic.get("deepMin"));
         var rem = HealthDraw.count(topic.get("remMin"));
         if (deep != null && rem != null) {
-            var stages = Lang.format(WatchUi.loadResource(Rez.Strings.SleepDeepRem) as String, [HealthDraw.hm(deep), HealthDraw.hm(rem)]);
-            DayPageDraw.centered(dc, w / 2, h * 0.79, Graphics.FONT_XTINY, stages, GoalPalette.SECONDARY_TEXT);
+            DayPageDraw.centered(dc, cx, 340 * k, Graphics.FONT_XTINY,
+                Lang.format(DayPageDraw.str(Rez.Strings.SleepDeepRem), [HealthDraw.hm(deep), HealthDraw.hm(rem)]), GoalPalette.SECONDARY_TEXT);
         }
     }
 }
@@ -69,8 +69,7 @@ class ExerciseView extends DayPageView {
     function onUpdate(dc as Dc) as Void {
         DayPageDraw.clear(dc);
         var w = dc.getWidth();
-        var h = dc.getHeight();
-        var title = WatchUi.loadResource(Rez.Strings.PageExercise) as String;
+        var title = DayPageDraw.str(Rez.Strings.PageExercise);
         var topic = DayPageDraw.today(SnapshotStore.KEY_EXERCISE);
         var minutes = topic != null ? HealthDraw.count(topic.get("minutes")) : null;
         if (topic == null || minutes == null) {
@@ -79,33 +78,34 @@ class ExerciseView extends DayPageView {
         }
         var goal = HealthDraw.count(topic.get("minutesGoal"));
         var fraction = goal != null && goal > 0 ? minutes.toFloat() / goal.toFloat() : 0.0;
-        DayPageDraw.ring(dc, fraction, GoalPalette.CALORIES);
-        DayPageDraw.centered(dc, w / 2, h * 0.26, Graphics.FONT_SMALL, title, GoalPalette.SECONDARY_TEXT);
-        DayPageDraw.centered(dc, w / 2, h * 0.43, Graphics.FONT_NUMBER_MEDIUM, minutes.format("%d") + " " + (WatchUi.loadResource(Rez.Strings.ExerciseMinutes) as String), GoalPalette.TEXT);
+        var k = DayPageDraw.scale(dc);
+        var cx = w / 2;
+        DayPageDraw.centered(dc, cx, 62 * k, Graphics.FONT_XTINY, title, GoalPalette.SECONDARY_TEXT);
+        DayPageDraw.ringAt(dc, 208.0, 190.0, 80.0, 16.0, fraction, GoalPalette.CALORIES);
+        DayPageDraw.centered(dc, cx, 180 * k, Graphics.FONT_SMALL, minutes.format("%d"), GoalPalette.TEXT);
+        DayPageDraw.centered(dc, cx, 225 * k, Graphics.FONT_XTINY, DayPageDraw.str(Rez.Strings.ExerciseMinutes), GoalPalette.SECONDARY_TEXT);
         var calories = HealthDraw.count(topic.get("calories"));
         var caloriesGoal = HealthDraw.count(topic.get("caloriesGoal"));
         if (calories != null) {
             var text = calories.format("%d") + (caloriesGoal != null && caloriesGoal > 0 ? " / " + caloriesGoal.format("%d") : "") + " kcal";
-            DayPageDraw.centered(dc, w / 2, h * 0.58, Graphics.FONT_XTINY, text, GoalPalette.CALORIES);
+            DayPageDraw.centered(dc, cx, 300 * k, Graphics.FONT_XTINY, text, GoalPalette.CALORIES);
         }
         var sessions = Wire.array(topic.get("sessions"));
         var first = sessions != null && sessions.size() > 0 ? Wire.dictionary(sessions[0]) : null;
         var name = first != null ? Wire.string(first.get("name")) : null;
-        DayPageDraw.centered(dc, w / 2, h * 0.7, Graphics.FONT_XTINY,
-            name != null ? name : WatchUi.loadResource(Rez.Strings.ExerciseNone) as String, GoalPalette.SECONDARY_TEXT);
-        if (sessions != null && sessions.size() > 1) {
-            var second = Wire.dictionary(sessions[1]);
-            var other = second != null ? Wire.string(second.get("name")) : null;
-            if (other != null) {
-                DayPageDraw.centered(dc, w / 2, h * 0.79, Graphics.FONT_XTINY, other, GoalPalette.SECONDARY_TEXT);
-            }
-        }
+        DayPageDraw.centered(dc, cx, 340 * k, Graphics.FONT_XTINY,
+            name != null ? name : DayPageDraw.str(Rez.Strings.ExerciseNone), GoalPalette.SECONDARY_TEXT);
     }
 }
 
 // --- Medications ---------------------------------------------------------
 
 class MedsView extends DayPageView {
+    private const ROWS = 4;
+    private const ROW_TOP = 88.0;
+    private const ROW_H = 54.0;
+    private const ROW_STEP = 62.0;
+    private const MED_COLOR = 0xB36AF2;
     // Ticks made here that the phone's topic does not show yet, by
     // "medicationId:scheduleId" (true taken, false not).
     private var _pending as Dictionary<String, Boolean> = {} as Dictionary<String, Boolean>;
@@ -139,50 +139,82 @@ class MedsView extends DayPageView {
         return actual;
     }
 
+    // The doses shown, as indexes into the topic: still to take first.
+    private var _order as Array<Number> = [] as Array<Number>;
+
     function onUpdate(dc as Dc) as Void {
         DayPageDraw.clear(dc);
         var w = dc.getWidth();
-        var h = dc.getHeight();
-        var title = WatchUi.loadResource(Rez.Strings.PageMeds) as String;
+        var k = DayPageDraw.scale(dc);
+        var title = DayPageDraw.str(Rez.Strings.PageMeds);
         var topic = DayPageDraw.today(SnapshotStore.KEY_MEDS);
         if (topic == null) {
             DayPageDraw.notSynced(dc, title);
             return;
         }
         var list = doses();
-        DayPageDraw.centered(dc, w / 2, h * 0.26, Graphics.FONT_SMALL, title, GoalPalette.SECONDARY_TEXT);
+        DayPageDraw.centered(dc, w / 2, 56 * k, Graphics.FONT_XTINY, title, GoalPalette.SECONDARY_TEXT);
+        _order = [] as Array<Number>;
         if (list.size() == 0) {
-            DayPageDraw.ring(dc, 0.0, GoalPalette.PROTEIN);
-            DayPageDraw.centered(dc, w / 2, h * 0.5, Graphics.FONT_SMALL, WatchUi.loadResource(Rez.Strings.MedsNone) as String, GoalPalette.TEXT);
+            DayPageDraw.centered(dc, w / 2, 200 * k, Graphics.FONT_XTINY, DayPageDraw.str(Rez.Strings.MedsNone), GoalPalette.TEXT);
             return;
         }
-        var taken = 0;
-        var next = null;
+        var pending = [] as Array<Number>;
+        var done = [] as Array<Number>;
         for (var i = 0; i < list.size(); i++) {
             var dose = Wire.dictionary(list[i]);
             if (dose == null) {
                 continue;
             }
             if (takenNow(dose)) {
-                taken++;
-            } else if (next == null) {
-                var status = Wire.string(dose.get("status"));
-                if (status == null || !status.equals("skipped")) {
-                    next = dose;
-                }
+                done.add(i);
+            } else {
+                pending.add(i);
             }
         }
-        DayPageDraw.ring(dc, taken.toFloat() / list.size().toFloat(), GoalPalette.PROTEIN);
-        DayPageDraw.centered(dc, w / 2, h * 0.45, Graphics.FONT_NUMBER_MEDIUM, taken.format("%d") + "/" + list.size().format("%d"), GoalPalette.TEXT);
-        var progress = Lang.format(WatchUi.loadResource(Rez.Strings.MedsProgress) as String, [taken, list.size()]);
-        DayPageDraw.centered(dc, w / 2, h * 0.6, Graphics.FONT_XTINY, progress, GoalPalette.SECONDARY_TEXT);
-        var line = WatchUi.loadResource(Rez.Strings.MedsAllDone) as String;
-        if (next != null) {
-            var name = Wire.string(next.get("name"));
-            line = Lang.format(WatchUi.loadResource(Rez.Strings.MedsNext) as String, [name != null ? name : ""]);
+        _order = pending;
+        for (var i = 0; i < done.size(); i++) {
+            _order.add(done[i]);
         }
-        DayPageDraw.centered(dc, w / 2, h * 0.71, Graphics.FONT_XTINY, line, GoalPalette.PROTEIN);
-        DayPageDraw.centered(dc, w / 2, h * 0.81, Graphics.FONT_XTINY, WatchUi.loadResource(Rez.Strings.MedsSelectToOpen) as String, GoalPalette.SECONDARY_TEXT);
+        var rowW = (260 * k).toNumber();
+        var x = (w - rowW) / 2;
+        for (var r = 0; r < _order.size() && r < ROWS; r++) {
+            var dose = Wire.dictionary(list[_order[r]]);
+            if (dose == null) {
+                continue;
+            }
+            var top = (ROW_TOP + r * ROW_STEP) * k;
+            var taken = takenNow(dose);
+            dc.setColor(0x16262E, Graphics.COLOR_TRANSPARENT);
+            dc.fillRoundedRectangle(x, top.toNumber(), rowW, (ROW_H * k).toNumber(), (ROW_H * k / 2).toNumber());
+            var cy = (top + ROW_H * k / 2).toNumber();
+            var cxIcon = x + (ROW_H * k / 2).toNumber();
+            dc.setColor(MED_COLOR, Graphics.COLOR_TRANSPARENT);
+            if (taken) {
+                dc.fillCircle(cxIcon, cy, (13 * k).toNumber());
+            } else {
+                dc.setPenWidth((3 * k).toNumber() + 1);
+                dc.drawCircle(cxIcon, cy, (13 * k).toNumber());
+                dc.setPenWidth(1);
+            }
+            var name = Wire.string(dose.get("name"));
+            var label = (name != null ? name : "");
+            dc.setClip(cxIcon + (22 * k).toNumber(), top.toNumber(), rowW - (ROW_H * k).toNumber() - (8 * k).toNumber(), (ROW_H * k).toNumber());
+            dc.setColor(taken ? GoalPalette.SECONDARY_TEXT : GoalPalette.TEXT, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cxIcon + (22 * k).toNumber(), cy, Graphics.FONT_XTINY, label, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+            dc.clearClip();
+        }
+    }
+
+    // Tap a row to tick the dose, or take the tick back.
+    function onTapAt(x as Number, y as Number) as Boolean {
+        var d = y / DayPageDraw.scaleOf(System.getDeviceSettings().screenWidth);
+        var r = ((d - ROW_TOP) / ROW_STEP).toNumber();
+        if (d < ROW_TOP || r < 0 || r >= _order.size() || r >= ROWS || d > ROW_TOP + r * ROW_STEP + ROW_H) {
+            return false;
+        }
+        toggle(_order[r]);
+        return true;
     }
 
     function onAction() as Boolean {
@@ -190,7 +222,7 @@ class MedsView extends DayPageView {
         if (list.size() == 0) {
             return true;
         }
-        var menu = new WatchUi.Menu2({:title => WatchUi.loadResource(Rez.Strings.PageMeds) as String});
+        var menu = new WatchUi.Menu2({:title => DayPageDraw.str(Rez.Strings.PageMeds)});
         for (var i = 0; i < list.size(); i++) {
             var dose = Wire.dictionary(list[i]);
             if (dose == null) {
@@ -198,7 +230,7 @@ class MedsView extends DayPageView {
             }
             var name = Wire.string(dose.get("name"));
             var time = Wire.string(dose.get("time"));
-            var status = takenNow(dose) ? WatchUi.loadResource(Rez.Strings.MedsTaken) as String : (time != null ? time : "");
+            var status = takenNow(dose) ? DayPageDraw.str(Rez.Strings.MedsTaken) : (time != null ? time : "");
             menu.addItem(new WatchUi.MenuItem(name != null ? name : "", status, i, {}));
         }
         WatchUi.pushView(menu, new MedsMenuDelegate(self), WatchUi.SLIDE_LEFT);
@@ -249,8 +281,7 @@ class TrendView extends DayPageView {
     function onUpdate(dc as Dc) as Void {
         DayPageDraw.clear(dc);
         var w = dc.getWidth();
-        var h = dc.getHeight();
-        var title = WatchUi.loadResource(Rez.Strings.PageTrend) as String;
+        var title = DayPageDraw.str(Rez.Strings.PageTrend);
         var topic = Wire.dictionary(SnapshotStore.readValue(SnapshotStore.KEY_TREND));
         var points = topic != null ? Wire.array(topic.get("points")) : null;
         if (topic == null || points == null || points.size() < 2) {
@@ -279,13 +310,18 @@ class TrendView extends DayPageView {
             hi = values[i] > hi ? values[i] : hi;
         }
         var span = hi - lo < 0.5d ? 0.5d : hi - lo;
-        DayPageDraw.centered(dc, w / 2, h * 0.2, Graphics.FONT_SMALL, title, GoalPalette.SECONDARY_TEXT);
-        var left = w * 0.2;
-        var right = w * 0.8;
-        var top = h * 0.32;
-        var bottom = h * 0.62;
+        var k = DayPageDraw.scale(dc);
+        var now = values[values.size() - 1];
+        var delta = now - values[0];
+        DayPageDraw.centered(dc, w / 2, 62 * k, Graphics.FONT_XTINY, title, GoalPalette.SECONDARY_TEXT);
+        DayPageDraw.centered(dc, w / 2, 118 * k, Graphics.FONT_SMALL, now.format("%.1f") + " " + unit, GoalPalette.TEXT);
+        DayPageDraw.centered(dc, w / 2, 340 * k, Graphics.FONT_XTINY, (delta >= 0 ? "+" : "") + delta.format("%.1f") + " " + unit, GoalPalette.SECONDARY_TEXT);
+        var left = 90 * k;
+        var right = 326 * k;
+        var top = 170 * k;
+        var bottom = 300 * k;
         dc.setPenWidth(3);
-        dc.setColor(GoalPalette.EXTRA[0], Graphics.COLOR_TRANSPARENT);
+        dc.setColor(GoalPalette.EXTRA[3], Graphics.COLOR_TRANSPARENT);
         var lastX = 0.0;
         var lastY = 0.0;
         for (var i = 0; i < values.size(); i++) {
@@ -297,11 +333,7 @@ class TrendView extends DayPageView {
             lastX = x;
             lastY = y;
         }
-        dc.fillCircle(lastX, lastY, 5);
+        dc.fillCircle(lastX, lastY, 6);
         dc.setPenWidth(1);
-        var now = values[values.size() - 1];
-        var delta = now - values[0];
-        DayPageDraw.centered(dc, w / 2, h * 0.73, Graphics.FONT_SMALL, now.format("%.1f") + " " + unit, GoalPalette.TEXT);
-        DayPageDraw.centered(dc, w / 2, h * 0.84, Graphics.FONT_XTINY, (delta >= 0 ? "+" : "") + delta.format("%.1f") + " " + unit, GoalPalette.SECONDARY_TEXT);
     }
 }

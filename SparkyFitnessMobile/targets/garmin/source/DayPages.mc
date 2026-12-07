@@ -40,6 +40,20 @@ module DayPageDraw {
     const ML_PER_OZ = 29.5735d;
     const LB_PER_KG = 2.2046226d;
 
+    // Resource strings are read once: loadResource on every frame of a swipe
+    // is one of the slow things a page can do.
+    var _strings as Dictionary<Object, String> = {} as Dictionary<Object, String>;
+
+    function str(id as Object) as String {
+        var cached = _strings.get(id);
+        if (cached != null) {
+            return cached;
+        }
+        var text = WatchUi.loadResource(id as Lang.ResourceId) as String;
+        _strings.put(id, text);
+        return text;
+    }
+
     function scale(dc as Dc) as Float {
         return dc.getWidth() / DESIGN_WIDTH;
     }
@@ -110,7 +124,7 @@ module DayPageDraw {
         var h = dc.getHeight();
         centered(dc, w / 2, h * 0.3, Graphics.FONT_SMALL, title, GoalPalette.TEXT);
         dc.setColor(GoalPalette.SECONDARY_TEXT, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(w / 2, h * 0.55, Graphics.FONT_XTINY, WatchUi.loadResource(Rez.Strings.DayNotSynced) as String,
+        dc.drawText(w / 2, h * 0.55, Graphics.FONT_XTINY, DayPageDraw.str(Rez.Strings.DayNotSynced),
             Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 
@@ -239,7 +253,7 @@ class WaterView extends DayPageView {
         var k = DayPageDraw.scale(dc);
         var topic = DayPageDraw.today(SnapshotStore.KEY_WATER);
         if (topic == null) {
-            DayPageDraw.notSynced(dc, WatchUi.loadResource(Rez.Strings.PageWater) as String);
+            DayPageDraw.notSynced(dc, DayPageDraw.str(Rez.Strings.PageWater));
             return;
         }
         var unit = Wire.string(topic.get("unit"));
@@ -257,14 +271,14 @@ class WaterView extends DayPageView {
         dc.setColor(GoalPalette.FAT, Graphics.COLOR_TRANSPARENT);
         dc.drawText(left, 112 * k, Graphics.FONT_MEDIUM, DayPageDraw.amount(total, unit), Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
         if (goal != null && goal > 0.0d) {
-            var line = (fraction * 100.0).toNumber().format("%d") + "% " + Lang.format(WatchUi.loadResource(Rez.Strings.WaterOfGoal) as String, [DayPageDraw.amount(goal, unit)]);
+            var line = (fraction * 100.0).toNumber().format("%d") + "% " + Lang.format(DayPageDraw.str(Rez.Strings.WaterOfGoal), [DayPageDraw.amount(goal, unit)]);
             dc.setColor(GoalPalette.SECONDARY_TEXT, Graphics.COLOR_TRANSPARENT);
             dc.drawText(left, 158 * k, Graphics.FONT_XTINY, line, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
         }
 
         var list = containers();
         if (list.size() == 0) {
-            DayPageDraw.centered(dc, w / 2, h * 0.78, Graphics.FONT_XTINY, WatchUi.loadResource(Rez.Strings.WaterNoDrinks) as String, GoalPalette.SECONDARY_TEXT);
+            DayPageDraw.centered(dc, w / 2, h * 0.78, Graphics.FONT_XTINY, DayPageDraw.str(Rez.Strings.WaterNoDrinks), GoalPalette.SECONDARY_TEXT);
             return;
         }
         for (var i = 0; i < list.size() && i < ROW_COUNT; i++) {
@@ -385,7 +399,7 @@ class WaterView extends DayPageView {
         if (list.size() == 0) {
             return true;
         }
-        var menu = new WatchUi.Menu2({:title => WatchUi.loadResource(Rez.Strings.WaterMenuTitle) as String});
+        var menu = new WatchUi.Menu2({:title => DayPageDraw.str(Rez.Strings.WaterMenuTitle)});
         for (var i = 0; i < list.size(); i++) {
             var c = Wire.dictionary(list[i]);
             if (c != null) {
@@ -480,14 +494,14 @@ class FastingView extends DayPageView {
         DayPageDraw.clear(dc);
         var k = DayPageDraw.scale(dc);
         var cx = dc.getWidth() / 2;
-        var title = WatchUi.loadResource(Rez.Strings.PageFasting) as String;
+        var title = DayPageDraw.str(Rez.Strings.PageFasting);
         if (!known()) {
             DayPageDraw.notSynced(dc, title);
             return;
         }
         var running = fast();
         if (running == null) {
-            DayPageDraw.centered(dc, cx, 70 * k, Graphics.FONT_XTINY, WatchUi.loadResource(Rez.Strings.FastNone) as String, GoalPalette.SECONDARY_TEXT);
+            DayPageDraw.centered(dc, cx, 70 * k, Graphics.FONT_XTINY, DayPageDraw.str(Rez.Strings.FastNone), GoalPalette.SECONDARY_TEXT);
             for (var i = 0; i < PRESETS.size(); i++) {
                 DayPageDraw.button(dc, ROW_TOP + i * 66.0, 56.0, 0x1E7A3C, "Start " + PRESETS[i][1], GoalPalette.TEXT);
             }
@@ -505,15 +519,15 @@ class FastingView extends DayPageView {
         var label = Wire.string(running.get("label"));
         var head = label != null ? title + " · " + label : title;
         DayPageDraw.centered(dc, cx, 62 * k, Graphics.FONT_XTINY, head, GoalPalette.SECONDARY_TEXT);
-        DayPageDraw.ringAt(dc, 208.0, 190.0, 80.0, 16.0, fraction, reached ? 0x30D158 : 0xFF9F0A);
-        DayPageDraw.centered(dc, cx, 190 * k, Graphics.FONT_SMALL, clock(elapsed), GoalPalette.TEXT);
+        DayPageDraw.ringAt(dc, 208.0, 190.0, 88.0, 14.0, fraction, reached ? 0x30D158 : 0xFF9F0A);
+        DayPageDraw.centered(dc, cx, 190 * k, Graphics.FONT_TINY, clock(elapsed), GoalPalette.TEXT);
         if (target != null) {
             var sub = reached
-                ? WatchUi.loadResource(Rez.Strings.FastGoalReached) as String
-                : Lang.format(WatchUi.loadResource(Rez.Strings.FastLeft) as String, [clock(target.toNumber() - now)]);
+                ? DayPageDraw.str(Rez.Strings.FastGoalReached)
+                : Lang.format(DayPageDraw.str(Rez.Strings.FastLeft), [clock(target.toNumber() - now)]);
             DayPageDraw.centered(dc, cx, 300 * k, Graphics.FONT_XTINY, sub, reached ? 0x30D158 : GoalPalette.SECONDARY_TEXT);
         }
-        DayPageDraw.button(dc, 328.0, 50.0, 0x7A1E1E, WatchUi.loadResource(Rez.Strings.FastEnd) as String, GoalPalette.TEXT);
+        DayPageDraw.button(dc, 328.0, 50.0, 0x7A1E1E, DayPageDraw.str(Rez.Strings.FastEnd), GoalPalette.TEXT);
     }
 
     // Idle: tap a preset to start. Running: tap End fast (below the ring).
@@ -552,9 +566,9 @@ class FastingView extends DayPageView {
             return true;
         }
         var running = fast() != null;
-        var menu = new WatchUi.Menu2({:title => WatchUi.loadResource(Rez.Strings.PageFasting) as String});
+        var menu = new WatchUi.Menu2({:title => DayPageDraw.str(Rez.Strings.PageFasting)});
         if (running) {
-            menu.addItem(new WatchUi.MenuItem(WatchUi.loadResource(Rez.Strings.FastEnd) as String, null, :end, {}));
+            menu.addItem(new WatchUi.MenuItem(DayPageDraw.str(Rez.Strings.FastEnd), null, :end, {}));
         } else {
             menu.addItem(new WatchUi.MenuItem("16:8", null, "16-8", {}));
             menu.addItem(new WatchUi.MenuItem("18:6", null, "18-6", {}));
@@ -594,7 +608,7 @@ class StepsView extends DayPageView {
     function onUpdate(dc as Dc) as Void {
         DayPageDraw.clear(dc);
         var w = dc.getWidth();
-        var title = WatchUi.loadResource(Rez.Strings.PageSteps) as String;
+        var title = DayPageDraw.str(Rez.Strings.PageSteps);
         var topic = DayPageDraw.today(SnapshotStore.KEY_STEPS);
         if (topic == null) {
             DayPageDraw.notSynced(dc, title);
@@ -612,7 +626,7 @@ class StepsView extends DayPageView {
         DayPageDraw.centered(dc, cx, 196 * k, Graphics.FONT_SMALL, Format.whole(count), GoalPalette.TEXT);
         if (goal != null) {
             DayPageDraw.centered(dc, cx, 328 * k, Graphics.FONT_XTINY,
-                Lang.format(WatchUi.loadResource(Rez.Strings.StepsOfGoal) as String, [Format.whole(goal)]), GoalPalette.SECONDARY_TEXT);
+                Lang.format(DayPageDraw.str(Rez.Strings.StepsOfGoal), [Format.whole(goal)]), GoalPalette.SECONDARY_TEXT);
         }
     }
 }
@@ -631,8 +645,7 @@ class WeightView extends DayPageView {
     function onUpdate(dc as Dc) as Void {
         DayPageDraw.clear(dc);
         var w = dc.getWidth();
-        var h = dc.getHeight();
-        var title = WatchUi.loadResource(Rez.Strings.PageWeight) as String;
+        var title = DayPageDraw.str(Rez.Strings.PageWeight);
         var data = topic();
         if (data == null) {
             DayPageDraw.notSynced(dc, title);
@@ -643,15 +656,20 @@ class WeightView extends DayPageView {
         var today = Wire.number(data.get("todayKg"));
         var last = Wire.number(data.get("lastKg"));
         var shown = today != null ? today : last;
-        DayPageDraw.centered(dc, w / 2, h * 0.28, Graphics.FONT_SMALL, title, GoalPalette.SECONDARY_TEXT);
+        var k = DayPageDraw.scale(dc);
+        DayPageDraw.centered(dc, w / 2, 62 * k, Graphics.FONT_XTINY, title, GoalPalette.SECONDARY_TEXT);
         if (shown == null) {
-            DayPageDraw.centered(dc, w / 2, h * 0.5, Graphics.FONT_SMALL, WatchUi.loadResource(Rez.Strings.WeightNone) as String, GoalPalette.TEXT);
+            DayPageDraw.centered(dc, w / 2, 190 * k, Graphics.FONT_SMALL, DayPageDraw.str(Rez.Strings.WeightNone), GoalPalette.TEXT);
         } else {
-            DayPageDraw.centered(dc, w / 2, h * 0.46, Graphics.FONT_NUMBER_MEDIUM, DayPageDraw.weightText(shown, unit), GoalPalette.TEXT);
+            DayPageDraw.centered(dc, w / 2, 170 * k, Graphics.FONT_MEDIUM, DayPageDraw.weightText(shown, unit), GoalPalette.TEXT);
             var which = today != null ? Rez.Strings.WeightToday : Rez.Strings.WeightLast;
-            DayPageDraw.centered(dc, w / 2, h * 0.62, Graphics.FONT_XTINY, WatchUi.loadResource(which) as String, GoalPalette.SECONDARY_TEXT);
+            DayPageDraw.centered(dc, w / 2, 235 * k, Graphics.FONT_XTINY, DayPageDraw.str(which), GoalPalette.SECONDARY_TEXT);
         }
-        DayPageDraw.centered(dc, w / 2, h * 0.76, Graphics.FONT_XTINY, WatchUi.loadResource(Rez.Strings.WeightSelectToLog) as String, GoalPalette.EXTRA[0]);
+        DayPageDraw.button(dc, 300.0, 56.0, 0x1E5A7A, DayPageDraw.str(Rez.Strings.WeightEntryTitle), GoalPalette.TEXT);
+    }
+
+    function onTapAt(x as Number, y as Number) as Boolean {
+        return y / DayPageDraw.scaleOf(System.getDeviceSettings().screenWidth) >= 290.0 ? onAction() : false;
     }
 
     function onAction() as Boolean {
@@ -705,11 +723,14 @@ class WeightEntryView extends WatchUi.View {
     function onUpdate(dc as Dc) as Void {
         DayPageDraw.clear(dc);
         var w = dc.getWidth();
-        var h = dc.getHeight();
-        DayPageDraw.centered(dc, w / 2, h * 0.26, Graphics.FONT_SMALL, WatchUi.loadResource(Rez.Strings.WeightEntryTitle) as String, GoalPalette.SECONDARY_TEXT);
-        DayPageDraw.centered(dc, w / 2, h * 0.48, Graphics.FONT_NUMBER_HOT, _kg.format("%.1f"), GoalPalette.TEXT);
-        DayPageDraw.centered(dc, w / 2, h * 0.64, Graphics.FONT_XTINY, _unit + (_big ? "  ±1" : "  ±0.1"), GoalPalette.SECONDARY_TEXT);
-        DayPageDraw.centered(dc, w / 2, h * 0.78, Graphics.FONT_XTINY, WatchUi.loadResource(Rez.Strings.WeightSave) as String, GoalPalette.EXTRA[0]);
+        var k = DayPageDraw.scale(dc);
+        DayPageDraw.centered(dc, w / 2, 62 * k, Graphics.FONT_XTINY, DayPageDraw.str(Rez.Strings.WeightEntryTitle), GoalPalette.SECONDARY_TEXT);
+        DayPageDraw.centered(dc, w / 2, 170 * k, Graphics.FONT_NUMBER_HOT, _kg.format("%.1f"), GoalPalette.TEXT);
+        DayPageDraw.centered(dc, w / 2, 245 * k, Graphics.FONT_XTINY, _unit + (_big ? "  ±1" : "  ±0.1"), GoalPalette.SECONDARY_TEXT);
+        // Minus and plus, for touch; the Up and Down buttons do the same.
+        DayPageDraw.centered(dc, 70 * k, 170 * k, Graphics.FONT_MEDIUM, "-", GoalPalette.EXTRA[3]);
+        DayPageDraw.centered(dc, 346 * k, 170 * k, Graphics.FONT_MEDIUM, "+", GoalPalette.EXTRA[3]);
+        DayPageDraw.button(dc, 296.0, 56.0, 0x1E7A3C, DayPageDraw.str(Rez.Strings.WeightSave), GoalPalette.TEXT);
     }
 }
 
@@ -743,5 +764,26 @@ class WeightEntryDelegate extends WatchUi.BehaviorDelegate {
         }
         WatchUi.popView(WatchUi.SLIDE_RIGHT);
         return true;
+    }
+
+    function onTap(clickEvent as WatchUi.ClickEvent) as Boolean {
+        var at = clickEvent.getCoordinates();
+        var k = DayPageDraw.scaleOf(System.getDeviceSettings().screenWidth);
+        var x = at[0] / k;
+        var y = at[1] / k;
+        if (y >= 290.0) {
+            return onSelect();
+        }
+        if (y >= 110.0 && y <= 230.0) {
+            if (x < 140.0) {
+                _view.step(-1);
+                return true;
+            }
+            if (x > 276.0) {
+                _view.step(1);
+                return true;
+            }
+        }
+        return false;
     }
 }
