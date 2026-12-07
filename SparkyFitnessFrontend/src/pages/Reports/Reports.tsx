@@ -291,7 +291,7 @@ const Reports = () => {
   });
 
   const combinedMeasurementWidgets = useMemo(() => {
-    if (isActingOnBehalf) return measurementChartWidgets;
+    if (isActingOnBehalf) return measurementWidgets;
     const pinned = customReports
       .filter((r) => r.config.placements?.includes('measurements'))
       .map((report) => ({
@@ -307,15 +307,9 @@ const Reports = () => {
         ),
       }));
     return pinned.length > 0
-      ? [...measurementChartWidgets, ...pinned]
-      : measurementChartWidgets;
-  }, [
-    isActingOnBehalf,
-    customReports,
-    measurementChartWidgets,
-    startDate,
-    endDate,
-  ]);
+      ? [...measurementWidgets, ...pinned]
+      : measurementWidgets;
+  }, [isActingOnBehalf, customReports, measurementWidgets, startDate, endDate]);
 
   const combinedNutritionWidgets = useMemo(() => {
     if (isActingOnBehalf) return nutritionReportWidgets;
