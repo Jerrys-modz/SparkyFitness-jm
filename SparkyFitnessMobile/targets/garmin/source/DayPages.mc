@@ -121,11 +121,10 @@ module DayPageDraw {
 
     function notSynced(dc as Dc, title as String) as Void {
         var w = dc.getWidth();
-        var h = dc.getHeight();
-        centered(dc, w / 2, h * 0.3, Graphics.FONT_SMALL, title, GoalPalette.TEXT);
-        dc.setColor(GoalPalette.SECONDARY_TEXT, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(w / 2, h * 0.55, Graphics.FONT_XTINY, DayPageDraw.str(Rez.Strings.DayNotSynced),
-            Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        var k = scale(dc);
+        centered(dc, w / 2, 62 * k, Graphics.FONT_XTINY, title, GoalPalette.SECONDARY_TEXT);
+        centered(dc, w / 2, 190 * k, Graphics.FONT_XTINY, str(Rez.Strings.DayNotSynced), GoalPalette.TEXT);
+        centered(dc, w / 2, 230 * k, Graphics.FONT_XTINY, str(Rez.Strings.DayNotSyncedLine2), GoalPalette.TEXT);
     }
 
     // The topic when it is for today, else null.
