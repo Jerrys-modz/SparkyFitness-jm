@@ -23,6 +23,7 @@ import { dailyProgressKeys } from '@/api/keys/diary';
 import { goalKeys } from '@/api/keys/goals';
 import { challengeKeys } from '@/api/keys/challenges';
 import { bikeKeys } from '@/api/keys/bikes';
+import { reportKeys } from '@/api/keys/reports';
 import { shoeKeys } from '@/api/keys/shoes';
 import {
   SetCalorieLinkRequest,
@@ -161,6 +162,7 @@ export const useLogWorkoutPresetMutation = () => {
       });
       queryClient.invalidateQueries({ queryKey: goalKeys.all });
       queryClient.invalidateQueries({ queryKey: challengeKeys.allStandings() });
+      queryClient.invalidateQueries({ queryKey: reportKeys.all });
       queryClient.invalidateQueries({
         queryKey: ['workoutPlanTemplates'],
       });
@@ -189,6 +191,7 @@ export const useCreatePresetSessionMutation = () => {
       queryClient.invalidateQueries({ queryKey: dailyProgressKeys.all });
       queryClient.invalidateQueries({ queryKey: goalKeys.all });
       queryClient.invalidateQueries({ queryKey: challengeKeys.allStandings() });
+      queryClient.invalidateQueries({ queryKey: reportKeys.all });
       queryClient.invalidateQueries({ queryKey: ['workoutPlanTemplates'] });
     },
     meta: {
@@ -226,6 +229,7 @@ export const useUpdatePresetSessionMutation = () => {
       queryClient.invalidateQueries({ queryKey: dailyProgressKeys.all });
       queryClient.invalidateQueries({ queryKey: goalKeys.all });
       queryClient.invalidateQueries({ queryKey: challengeKeys.allStandings() });
+      queryClient.invalidateQueries({ queryKey: reportKeys.all });
     },
   });
 };
@@ -243,6 +247,7 @@ export const useDeleteExercisePresetEntryMutation = () => {
       });
       queryClient.invalidateQueries({ queryKey: goalKeys.all });
       queryClient.invalidateQueries({ queryKey: challengeKeys.allStandings() });
+      queryClient.invalidateQueries({ queryKey: reportKeys.all });
       queryClient.invalidateQueries({ queryKey: ['workoutPlanTemplates'] });
     },
     meta: {

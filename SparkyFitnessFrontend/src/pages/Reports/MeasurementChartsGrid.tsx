@@ -101,12 +101,14 @@ const METRIC_WIDGET_KEYS = [
 export function generateReportsMeasurementsDefaultLayouts(
   widgetKeys: string[]
 ): DashboardLayouts {
+  const isCustomReportKey = (key: string) => key.startsWith('custom-report:');
   const isSpecialKey = (key: string) =>
     key === STEPS_WIDGET_KEY ||
     key === GLUCOSE_WIDGET_KEY ||
     key === EXPENDITURE_WIDGET_KEY ||
     isSummaryWidgetKey(key) ||
-    isCustomCategoryWidgetKey(key);
+    isCustomCategoryWidgetKey(key) ||
+    isCustomReportKey(key);
 
   const metricKeys = widgetKeys.filter((key) => !isSpecialKey(key));
   const hasExpenditure = widgetKeys.includes(EXPENDITURE_WIDGET_KEY);
@@ -115,6 +117,7 @@ export function generateReportsMeasurementsDefaultLayouts(
   const customCategoryKeys = widgetKeys.filter(isCustomCategoryWidgetKey);
   const hasProgress = widgetKeys.includes(WEIGHT_PROGRESS_WIDGET_KEY);
   const hasWaistToHeight = widgetKeys.includes(WAIST_TO_HEIGHT_WIDGET_KEY);
+  const customReportKeys = widgetKeys.filter(isCustomReportKey);
   const CARD_H = 10;
   const EXPENDITURE_H = 14;
   const GLUCOSE_H = 12;
@@ -204,7 +207,7 @@ export function generateReportsMeasurementsDefaultLayouts(
       });
       curY += STEPS_H;
     }
-    for (const key of customCategoryKeys) {
+    for (const key of [...customCategoryKeys, ...customReportKeys]) {
       items.push({
         i: key,
         x: 0,
