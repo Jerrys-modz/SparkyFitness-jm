@@ -8,10 +8,12 @@ import ConnectIQ
 // beside Android's `GarminLink.kt`. It only moves bytes and reports watches;
 // what each watch gets is decided in TypeScript (`services/garminSync.ts`).
 //
-// UNVERIFIED: this was written without the Connect IQ iOS SDK to hand (it is
-// not vendored and could not be built where it was written). The SDK calls
-// below follow Garmin's published iOS API as recalled; compile it against the
-// real `ConnectIQ.xcframework` and run it on a device before relying on it.
+// Built against Garmin's Connect IQ iOS SDK (`ConnectIQ.xcframework`, not
+// vendored here: see `README-garmin.md`) and run on a real watch. Swift imports
+// some of the SDK's Objective-C names differently from the headers (for
+// example `showDeviceSelection()` and `IQApp(uuid:store:device:)` are right as
+// written), and the shared instance is an optional, so check the compiler's
+// "renamed" notes rather than the headers when a call fails to build.
 // Without the framework (`canImport(ConnectIQ)` false) every call reports the
 // link as unavailable, so the app still builds.
 
@@ -160,7 +162,7 @@ final class GarminLink: NSObject {
             guard let device = devices[deviceId] else { completion("noDevice"); return }
             guard connected[deviceId] == true else { completion("failed"); return }
             let app = appFor(device)
-            ConnectIQ.sharedInstance().openApp(app) { result in
+            ConnectIQ.sharedInstance().openAppRequest(app) { result in
                 completion(result == .success ? "promptShown" : "failed")
             }
             #else
@@ -239,11 +241,11 @@ final class GarminLink: NSObject {
 
     private func stopSdk() {
         guard started else { return }
-        let sdk = ConnectIQ.sharedInstance()
+        let sdk = ConnectIQ.sharedInstance()!
         for device in devices.values {
             sdk.unregister(forDeviceEvents: device, delegate: self)
         }
-        sdk.unregisterForAllAppMessages(self)
+        sdk.unregister(forAllAppMessages: self)
         devices = [:]
         connected = [:]
         appState = [:]
@@ -260,7 +262,7 @@ final class GarminLink: NSObject {
     }
 
     private func registerDevices(_ list: [IQDevice]) {
-        let sdk = ConnectIQ.sharedInstance()
+        let sdk = ConnectIQ.sharedInstance()!
         for device in list {
             let id = device.uuid.uuidString
             if devices[id] != nil { continue }

@@ -21,6 +21,14 @@ const withGarminIos: ConfigPlugin = (config) =>
     queries.add(GARMIN_QUERY_SCHEME);
     mod.modResults.LSApplicationQueriesSchemes = [...queries];
 
+    // The Connect IQ SDK starts a CoreBluetooth manager to reach the watch. iOS
+    // ends an app that does so without these strings (the SDK's setup guide
+    // asks for the peripheral key; iOS 13 and later read the always key).
+    const reason =
+      'SparkyFitness uses Bluetooth to send your goals to your Garmin watch through Garmin Connect.';
+    mod.modResults.NSBluetoothAlwaysUsageDescription ??= reason;
+    mod.modResults.NSBluetoothPeripheralUsageDescription ??= reason;
+
     const types = mod.modResults.CFBundleURLTypes ?? [];
     const has = types.some((type) =>
       type.CFBundleURLSchemes?.includes(GARMIN_RETURN_SCHEME)
