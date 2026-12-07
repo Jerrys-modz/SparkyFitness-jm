@@ -8,10 +8,12 @@ import ConnectIQ
 // beside Android's `GarminLink.kt`. It only moves bytes and reports watches;
 // what each watch gets is decided in TypeScript (`services/garminSync.ts`).
 //
-// UNVERIFIED: this was written without the Connect IQ iOS SDK to hand (it is
-// not vendored and could not be built where it was written). The SDK calls
-// below follow Garmin's published iOS API as recalled; compile it against the
-// real `ConnectIQ.xcframework` and run it on a device before relying on it.
+// Built against Garmin's Connect IQ iOS SDK (`ConnectIQ.xcframework`, not
+// vendored here: see `README-garmin.md`) and run on a real watch. Swift imports
+// some of the SDK's Objective-C names differently from the headers (for
+// example `showDeviceSelection()` and `IQApp(uuid:store:device:)` are right as
+// written), and the shared instance is an optional, so check the compiler's
+// "renamed" notes rather than the headers when a call fails to build.
 // Without the framework (`canImport(ConnectIQ)` false) every call reports the
 // link as unavailable, so the app still builds.
 
