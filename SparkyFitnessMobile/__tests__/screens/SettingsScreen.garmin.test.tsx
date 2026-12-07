@@ -34,6 +34,9 @@ jest.mock('@react-navigation/native', () => {
   return { ...actual, useFocusEffect: (callback: () => void) => callback() };
 });
 
+jest.mock('../../src/hooks/useMobileFeatures', () => ({
+  useMobileFeatures: () => ({ isEnabled: () => true }),
+}));
 jest.mock('../../src/hooks/useCoaches', () => ({
   useCoachesAvailable: () => false,
 }));
@@ -138,9 +141,12 @@ describe('SettingsScreen Garmin row', () => {
     expect(renderScreen().queryByText('settings.rows.garmin')).toBeNull();
   });
 
-  test('is hidden on iOS, whatever the module says', () => {
+  test('shows on iOS when the module reports Garmin, and hides when it does not', () => {
     Platform.OS = 'ios';
 
+    expect(renderScreen().queryByText('settings.rows.garmin')).not.toBeNull();
+
+    isGarminAvailable.mockReturnValue(false);
     expect(renderScreen().queryByText('settings.rows.garmin')).toBeNull();
   });
 
