@@ -1416,6 +1416,17 @@ export interface GarminTrendTopic {
   points: { day: string; kg: number }[];
 }
 
+/**
+ * The pages the wearer arranged in Settings (the Apple Watch / Wear OS page
+ * list): the order of the pages the watch shows first and the ones it hides,
+ * as the Garmin page names (`goals`, `water`, `fasting`, `steps`, `weight`,
+ * `meds`, `trend`, `workout`). A page not named in `order` follows the others.
+ */
+export interface GarminPagesTopic {
+  order: string[];
+  hidden: string[];
+}
+
 /** Every topic a Garmin snapshot carries, by topic name. */
 export interface GarminSnapshotTopics {
   goals: GarminGoalsTopic;
@@ -1428,6 +1439,7 @@ export interface GarminSnapshotTopics {
   exercise?: GarminExerciseTopic;
   meds?: GarminMedicationsTopic;
   trend?: GarminTrendTopic;
+  pages?: GarminPagesTopic;
 }
 
 /**

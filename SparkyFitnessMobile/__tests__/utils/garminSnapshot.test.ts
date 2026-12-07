@@ -531,3 +531,16 @@ describe('buildGarminSnapshot health topics', () => {
     ).toBeUndefined();
   });
 });
+
+describe('buildGarminSnapshot pages topic', () => {
+  it('leaves the topic out until the page choices are passed', () => {
+    expect(buildGarminSnapshot(context()).topics.pages).toBeUndefined();
+  });
+
+  it('carries the page choices it is given', () => {
+    const pages = { order: ['water', 'goals'], hidden: ['meds'] };
+    expect(
+      buildGarminSnapshot(context(), undefined, pages).topics.pages
+    ).toEqual(pages);
+  });
+});

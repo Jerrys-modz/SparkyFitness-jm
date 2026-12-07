@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useActiveWorkoutStore } from '../stores/activeWorkoutStore';
+import { useAppPreferencesStore } from '../stores/appPreferencesStore';
+import { currentGarminPages } from '../services/garminPages';
 import { getGarminSync } from '../services/garminSync';
 import {
   lastGarminPush,
@@ -69,22 +71,45 @@ export function useGarminWorkoutFeed(enabled: boolean): void {
       const push = lastGarminPush();
       if (!garmin || !push) return;
       garmin
-        .publish(buildGarminSnapshot(push.context, topic), push.epoch)
+        .publish(
+          buildGarminSnapshot(
+            push.context,
+            topic,
+            currentGarminPages(push.context.offFeatures)
+          ),
+          push.epoch
+        )
         .catch((error: unknown) =>
           addLog(`Garmin workout publish failed: ${String(error)}`, 'WARNING')
         );
     };
 
     sync(useActiveWorkoutStore.getState());
-    return useActiveWorkoutStore.subscribe((state, prev) => {
+    // A page turned on or off, or moved, in Settings → Garmin goes to the
+    // watch without waiting for the next push.
+    const unsubscribePages = useAppPreferencesStore.subscribe((state, prev) => {
       if (
-        state.session === prev.session &&
-        state.steps === prev.steps &&
-        state.watchArmedAt === prev.watchArmedAt
+        state.garminPageOrder !== prev.garminPageOrder ||
+        state.hiddenGarminPages !== prev.hiddenGarminPages
       ) {
-        return;
+        sync(useActiveWorkoutStore.getState());
       }
-      sync(state);
     });
+    const unsubscribeWorkout = useActiveWorkoutStore.subscribe(
+      (state, prev) => {
+        if (
+          state.session === prev.session &&
+          state.steps === prev.steps &&
+          state.watchArmedAt === prev.watchArmedAt
+        ) {
+          return;
+        }
+        sync(state);
+      }
+    );
+    return () => {
+      unsubscribePages();
+      unsubscribeWorkout();
+    };
   }, [enabled, t, unit]);
 }

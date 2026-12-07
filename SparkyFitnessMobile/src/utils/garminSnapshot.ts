@@ -8,6 +8,7 @@ import type {
   GarminSnapshotPayload,
   GarminExerciseTopic,
   GarminMedicationsTopic,
+  GarminPagesTopic,
   GarminTrendTopic,
   GarminStepsTopic,
   GarminWaterTopic,
@@ -27,7 +28,8 @@ import type {
  */
 export function buildGarminSnapshot(
   context: WatchContextPayload,
-  workout?: GarminWorkoutTopic
+  workout?: GarminWorkoutTopic,
+  pages?: GarminPagesTopic
 ): GarminSnapshotPayload {
   return {
     pushedAt: context.pushedAt,
@@ -47,6 +49,7 @@ export function buildGarminSnapshot(
       ...optional('exercise', exerciseTopic(context)),
       ...optional('meds', medicationsTopic(context)),
       ...optional('trend', trendTopic(context)),
+      ...(pages ? { pages } : {}),
     },
   };
 }
