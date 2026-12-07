@@ -1,14 +1,15 @@
 import Toybox.Lang;
 import Toybox.WatchUi;
 
-// The app's pages in swipe order, served to the ViewLoop. Goals is the only
-// page so far; a new page adds itself to PAGES and to getView.
+// The app's pages in swipe order, served to the ViewLoop. Goals and Workout
+// are the pages so far; a new page adds itself to PAGES and to getView.
 class PageFactory extends WatchUi.ViewLoopFactory {
     enum Page {
-        PAGE_GOALS
+        PAGE_GOALS,
+        PAGE_WORKOUT
     }
 
-    private const PAGES = [PAGE_GOALS] as Array<Page>;
+    private const PAGES = [PAGE_GOALS, PAGE_WORKOUT] as Array<Page>;
 
     function initialize() {
         ViewLoopFactory.initialize();
@@ -20,6 +21,8 @@ class PageFactory extends WatchUi.ViewLoopFactory {
 
     function getView(page as Number) as [ViewLoopFactory.Views] or [ViewLoopFactory.Views, ViewLoopFactory.Delegates] {
         switch (PAGES[page]) {
+            case PAGE_WORKOUT:
+                return [new WorkoutView(), new WorkoutDelegate()];
             case PAGE_GOALS:
             default:
                 return [new GoalsView(), new GoalsDelegate()];

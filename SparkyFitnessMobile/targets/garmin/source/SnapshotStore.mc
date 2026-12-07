@@ -14,10 +14,11 @@ import Toybox.Time.Gregorian;
 module SnapshotStore {
     const KEY_META = "meta";
     const KEY_GOALS = "goals";
+    const KEY_WORKOUT = "workout";
 
     // Every topic the watch knows, each stored under the key of the same
     // name. A topic the phone sends that is not listed here is ignored.
-    const TOPICS = [KEY_GOALS] as Array<String>;
+    const TOPICS = [KEY_GOALS, KEY_WORKOUT] as Array<String>;
 
     // Keys of a `snapshot` message; `meta` keeps the first three.
     const META_PUSHED_AT = "pushedAt";
@@ -166,6 +167,8 @@ module SnapshotStore {
     }
 
     function deleteTopics() as Void {
+        // The sets logged on the wrist belong to the account's session.
+        Storage.deleteValue("wprog");
         for (var i = 0; i < TOPICS.size(); i++) {
             Storage.deleteValue(TOPICS[i]);
         }
