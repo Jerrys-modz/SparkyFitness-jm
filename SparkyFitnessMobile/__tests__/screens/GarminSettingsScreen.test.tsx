@@ -34,6 +34,13 @@ jest.mock('../../src/components/ActiveWorkoutBar', () => ({
   useActiveWorkoutBarPadding: () => 0,
 }));
 
+jest.mock('@react-navigation/native', () => ({
+  ...jest.requireActual('@react-navigation/native'),
+  useNavigation: () => ({ navigate: jest.fn() }),
+}));
+jest.mock('../../src/hooks/useMobileFeatures', () => ({
+  useMobileFeatures: () => ({ isEnabled: () => true }),
+}));
 jest.mock('../../src/hooks/useServerConnection', () => ({
   useServerConnection: () => ({ isConnected: true }),
 }));
@@ -442,7 +449,7 @@ describe('GarminSettingsScreen', () => {
 
     expect(
       screen.getByText(
-        "The SparkyFitness app on your Garmin watch shows the Goals page: today's calories and the nutrients chosen below. More pages are coming."
+        'The SparkyFitness app on your Garmin watch shows pages for your goals, water, fasting, steps, weight, sleep, exercise, medications and workouts. Choose which ones below.'
       )
     ).toBeTruthy();
     expect(
