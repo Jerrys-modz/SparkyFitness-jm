@@ -61,4 +61,32 @@
     <string id="WorkoutEffortTitle">How hard was it?</string>
     <string id="WorkoutEffortScale">1 easy · 10 max</string>
     <string id="WorkoutEffortSave">Save</string>
+    <string id="DayNotSynced">Open SparkyFitness on your phone, nearby, to sync.</string>
+    <string id="PageWater">Water</string>
+    <string id="PageFasting">Fasting</string>
+    <string id="PageSteps">Steps</string>
+    <string id="PageWeight">Weight</string>
+    <!-- $1$ is the goal, with its unit. -->
+    <string id="WaterOfGoal">of $1$</string>
+    <!-- $1$ is the drink's name. -->
+    <string id="WaterSelectToLog">Select: +$1$</string>
+    <string id="WaterNoDrinks">Add a drink on your phone</string>
+    <string id="WaterMenuTitle">Log a drink</string>
+    <string id="FastNone">No fast running</string>
+    <string id="FastSelectToStart">Select to start</string>
+    <string id="FastSelectToEnd">Select for options</string>
+    <!-- $1$ is the time left to the goal, H:MM. -->
+    <string id="FastLeft">$1$ left</string>
+    <string id="FastGoalReached">Goal reached</string>
+    <string id="FastEnd">End fast</string>
+    <string id="FastStartTitle">Start a fast</string>
+    <string id="StepsUnit">steps</string>
+    <!-- $1$ is the daily goal. -->
+    <string id="StepsOfGoal">of $1$</string>
+    <string id="WeightToday">Today</string>
+    <string id="WeightLast">Last entry</string>
+    <string id="WeightNone">No weight yet</string>
+    <string id="WeightSelectToLog">Select to log</string>
+    <string id="WeightEntryTitle">Log weight</string>
+    <string id="WeightSave">Save</string>
 </strings>

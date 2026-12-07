@@ -276,3 +276,138 @@ describe('buildGarminSnapshot', () => {
     expect(buildGarminSnapshot(input)).toEqual(buildGarminSnapshot(input));
   });
 });
+
+describe('buildGarminSnapshot day topics', () => {
+  test('has none of them until the context has the figures', () => {
+    expect(Object.keys(buildGarminSnapshot(context()).topics)).toEqual([
+      'goals',
+    ]);
+  });
+
+  test('water: today, the goal, the unit and up to four containers, primary first', () => {
+    const containers = [
+      { id: 1, name: 'Glass', servingVolumeMl: 250, unit: 'ml' },
+      {
+        id: 2,
+        name: 'Bottle',
+        servingVolumeMl: 500.4,
+        unit: 'ml',
+        isPrimary: true,
+      },
+      {
+        id: 3,
+        name: 'Coffee',
+        servingVolumeMl: 180,
+        unit: 'ml',
+        isQuickAdd: true,
+      },
+      { id: 4, name: 'Mug', servingVolumeMl: 300, unit: 'ml' },
+      { id: 5, name: 'Jug', servingVolumeMl: 1000, unit: 'ml' },
+      { id: 6, name: 'Broken', servingVolumeMl: 0, unit: 'ml' },
+    ];
+    const topic = buildGarminSnapshot(
+      context({
+        waterConsumedMl: 1234.6,
+        waterGoalMl: 2500,
+        waterDisplayUnit: 'oz',
+        containers,
+      })
+    ).topics.water;
+    expect(topic).toEqual({
+      day: '2026-11-19',
+      consumedMl: 1235,
+      goalMl: 2500,
+      unit: 'oz',
+      containers: [
+        { id: 2, name: 'Bottle', ml: 500 },
+        { id: 3, name: 'Coffee', ml: 180 },
+        { id: 1, name: 'Glass', ml: 250 },
+        { id: 4, name: 'Mug', ml: 300 },
+      ],
+    });
+  });
+
+  test('water is left out when the phone blanked the total', () => {
+    expect(
+      buildGarminSnapshot(context({ waterConsumedMl: null })).topics.water
+    ).toBeUndefined();
+  });
+
+  test('fasting: unknown sends nothing, none running is known, a fast goes in seconds', () => {
+    expect(buildGarminSnapshot(context()).topics.fasting).toBeUndefined();
+    expect(
+      buildGarminSnapshot(context({ fastKnown: true, fast: null })).topics
+        .fasting
+    ).toEqual({ known: true });
+    expect(
+      buildGarminSnapshot(
+        context({
+          fastKnown: true,
+          fast: {
+            startedAt: 1_763_500_123_456,
+            targetEndAt: 1_763_557_723_456,
+            label: '16:8',
+          },
+        })
+      ).topics.fasting
+    ).toEqual({
+      known: true,
+      fast: {
+        startedAt: 1_763_500_123,
+        targetEndAt: 1_763_557_723,
+        label: '16:8',
+      },
+    });
+  });
+
+  test('steps: only today, with the goal', () => {
+    expect(
+      buildGarminSnapshot(
+        context({
+          steps: { day: '2026-11-19', count: 4321.4 },
+          stepGoal: 10000,
+        })
+      ).topics.steps
+    ).toEqual({ day: '2026-11-19', count: 4321, goal: 10000 });
+    expect(
+      buildGarminSnapshot(
+        context({ steps: { day: '2026-11-18', count: 4321 }, stepGoal: 10000 })
+      ).topics.steps
+    ).toBeUndefined();
+  });
+
+  test('weight: today and the last entry in kg, with the display unit', () => {
+    expect(
+      buildGarminSnapshot(
+        context({ todayWeightKg: 80.126, lastWeightKg: 81, weightUnit: 'lbs' })
+      ).topics.weight
+    ).toEqual({
+      day: '2026-11-19',
+      todayKg: 80.13,
+      lastKg: 81,
+      unit: 'lb',
+    });
+    expect(
+      buildGarminSnapshot(context({ todayWeightKg: null, lastWeightKg: 0 }))
+        .topics.weight
+    ).toBeUndefined();
+  });
+
+  test('never carries null or undefined', () => {
+    const snapshot = buildGarminSnapshot(
+      context({
+        waterConsumedMl: 100,
+        containers: [
+          { id: 1, name: 'Glass', servingVolumeMl: 250, unit: 'ml' },
+        ],
+        fastKnown: true,
+        fast: { startedAt: 1_763_500_000_000, targetEndAt: null, label: null },
+        steps: { day: '2026-11-19', count: 10 },
+        todayWeightKg: 80,
+      })
+    );
+    expect(
+      leafValues(snapshot).some((v) => v === null || v === undefined)
+    ).toBe(false);
+  });
+});

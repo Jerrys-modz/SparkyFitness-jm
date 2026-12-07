@@ -307,7 +307,8 @@ class GarminProtocolTest {
   @Test
   fun onlyTheContextRequestAndTheWorkoutWritesAreAcceptedFromTheWatch() {
     assertEquals(
-      setOf("requestContext", "setCompleted", "setUncompleted", "workoutStop", "workoutDiscard", "workoutEffort"),
+      setOf("requestContext", "setCompleted", "setUncompleted", "workoutStop", "workoutDiscard", "workoutEffort",
+        "waterIntake", "checkIn", "fastStart", "fastEnd"),
       GARMIN_INBOUND_TYPES
     )
   }

@@ -1309,10 +1309,66 @@ export interface GarminWorkoutTopic {
   truncated?: boolean;
 }
 
+/** One drink the Water page can log, the phone's own container id. */
+export interface GarminWaterContainer {
+  id: number;
+  name: string;
+  /** Per-tap amount in ml. */
+  ml: number;
+}
+
+/**
+ * Today's water. Left out when the phone has no figure for today. At most
+ * `GARMIN_WATER_MAX_CONTAINERS` containers, primary and quick-add ones first.
+ */
+export interface GarminWaterTopic {
+  day: string;
+  consumedMl: number;
+  goalMl?: number;
+  /** Display unit, as the phone's setting. */
+  unit: 'ml' | 'oz' | 'liter';
+  containers: GarminWaterContainer[];
+}
+
+/**
+ * The fast running now, with times in epoch SECONDS (a Connect IQ number is
+ * 32 bits). `known` is false until the phone has heard from the server, and
+ * then nothing else is sent. No `fast` key means no fast is running.
+ */
+export interface GarminFastingTopic {
+  known: boolean;
+  fast?: {
+    startedAt: number;
+    targetEndAt?: number;
+    label?: string;
+  };
+}
+
+/** Today's steps against the goal. */
+export interface GarminStepsTopic {
+  day: string;
+  count: number;
+  goal: number;
+}
+
+/** The weight the Weight page starts from, always kg; `unit` is for display. */
+export interface GarminWeightTopic {
+  day: string;
+  /** Today's entry, when there is one. */
+  todayKg?: number;
+  /** The latest earlier entry. */
+  lastKg?: number;
+  unit: 'kg' | 'lb';
+}
+
 /** Every topic a Garmin snapshot carries, by topic name. */
 export interface GarminSnapshotTopics {
   goals: GarminGoalsTopic;
   workout?: GarminWorkoutTopic;
+  water?: GarminWaterTopic;
+  fasting?: GarminFastingTopic;
+  steps?: GarminStepsTopic;
+  weight?: GarminWeightTopic;
 }
 
 /**
