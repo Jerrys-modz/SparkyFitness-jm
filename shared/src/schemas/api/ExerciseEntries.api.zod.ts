@@ -6,13 +6,17 @@ import {
 } from './Exercises.api.zod.ts';
 import { workoutFormatSchema } from './WorkoutPresets.api.zod.ts';
 import { gpsTrackPointSchema } from '../database/ExerciseEntryGpsPoints.zod.ts';
-import { CALORIE_LINK_RESOLUTIONS } from '../../utils/exerciseCalorieLink.ts';
+import {
+  CALORIE_LINK_RESOLUTIONS,
+  CALORIE_LINK_ROLES,
+} from '../../utils/exerciseCalorieLink.ts';
 import { WORKOUT_SESSION_STATUSES } from '../../constants/exercise.ts';
 import { PROGRESSION_HISTORY_SESSIONS } from '../../types/progression.ts';
 import { ACTIVITY_SPORTS } from '../../utils/activitySport.ts';
 import { heartRateSourceSchema } from '../../constants/heartRateSource.ts';
 
 export const calorieLinkResolutionSchema = z.enum(CALORIE_LINK_RESOLUTIONS);
+export const calorieLinkRoleSchema = z.enum(CALORIE_LINK_ROLES);
 
 /**
  * Derived lifecycle status of a grouped workout session (#1995 phase 1).
@@ -659,6 +663,8 @@ export const exerciseEntryResponseSchema = z.object({
   /** Shared by the two sides of a calorie link; null when not linked. */
   calorie_link_id: z.string().nullable().optional(),
   calorie_link_resolution: calorieLinkResolutionSchema.nullable().optional(),
+  /** Set only on the sides of a link between two synced workouts. */
+  calorie_link_role: calorieLinkRoleSchema.nullable().optional(),
   water_estimated: z.number().nullable().optional(),
   moving_time_seconds: z.number().nullable().optional(),
   elapsed_time_seconds: z.number().nullable().optional(),
@@ -1016,7 +1022,13 @@ export const calorieLinkCandidateSchema = z.object({
 });
 
 export const calorieLinkSuggestionsResponseSchema = z.object({
-  /** Sum of the SparkyFitness workout's own estimates. */
+  /**
+   * True when the entry asked about is itself a synced workout, so its
+   * candidates are other synced workouts from another source and the two
+   * sides are "this workout" and "the other one".
+   */
+  anchor_synced: z.boolean().optional(),
+  /** Sum of this workout's own estimates. */
   manual_total_calories: z.number(),
   link: z
     .object({
