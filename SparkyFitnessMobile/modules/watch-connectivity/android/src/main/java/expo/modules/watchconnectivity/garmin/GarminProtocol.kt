@@ -8,6 +8,10 @@ internal const val GARMIN_PROTOCOL_VERSION = 1
 
 internal const val GARMIN_TYPE_ACCOUNT_CLEARED = "accountCleared"
 internal const val GARMIN_TYPE_REQUEST_CONTEXT = "requestContext"
+internal const val GARMIN_TYPE_SET_COMPLETED = "setCompleted"
+internal const val GARMIN_TYPE_SET_UNCOMPLETED = "setUncompleted"
+internal const val GARMIN_TYPE_WORKOUT_STOP = "workoutStop"
+internal const val GARMIN_TYPE_WORKOUT_DISCARD = "workoutDiscard"
 
 /**
  * The watch -> phone types the Garmin app sends; anything else is ignored.
@@ -18,7 +22,13 @@ internal const val GARMIN_TYPE_REQUEST_CONTEXT = "requestContext"
  * same list, since the link can be in either mode. A new write type is added
  * here together with its watch side.
  */
-internal val GARMIN_INBOUND_TYPES = setOf(GARMIN_TYPE_REQUEST_CONTEXT)
+internal val GARMIN_INBOUND_TYPES = setOf(
+  GARMIN_TYPE_REQUEST_CONTEXT,
+  GARMIN_TYPE_SET_COMPLETED,
+  GARMIN_TYPE_SET_UNCOMPLETED,
+  GARMIN_TYPE_WORKOUT_STOP,
+  GARMIN_TYPE_WORKOUT_DISCARD
+)
 
 /**
  * SharedPreferences key of the latest full `snapshot` message JS handed over

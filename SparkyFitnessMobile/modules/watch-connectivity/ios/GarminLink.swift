@@ -31,6 +31,9 @@ final class GarminLink: NSObject {
     var onStatusChange: (([String: Any]) -> Void)?
     var onResync: ((String, GarminResyncReason) -> Void)?
     var onInboundRequest: (() -> Void)?
+    /// A workout write from the watch (a set done or undone, the workout ended
+    /// or discarded), handed to the same router the Apple Watch uses.
+    var onInboundWorkoutMessage: (([String: Any]) -> Void)?
 
     private let defaults = UserDefaults.standard
     private let enabledKey = "sparky.garmin.enabled"
@@ -428,6 +431,8 @@ extension GarminLink: IQDeviceEventDelegate, IQAppMessageDelegate {
             if type == garminTypeRequestContext {
                 onInboundRequest?()
                 resync(deviceId: id, reason: .requested)
+            } else {
+                onInboundWorkoutMessage?(map)
             }
         }
     }
