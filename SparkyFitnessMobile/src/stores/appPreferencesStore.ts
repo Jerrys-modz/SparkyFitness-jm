@@ -56,6 +56,7 @@ import {
   type WatchWorkoutCountdown,
   type WatchWorkoutTopLine,
 } from '../constants/watchPages';
+import { GARMIN_PAGE_KEYS, type GarminPageKey } from '../constants/garminPages';
 import type {
   WatchBuiltInStyles,
   WatchComplicationDefinition,
@@ -212,6 +213,8 @@ export const PREFERENCE_DEFAULTS = {
   addMenuRowStyles: {} as AddMenuRowStyleOverrides,
   watchPageOrder: [...WATCH_PAGE_KEYS] as WatchPageKey[],
   hiddenWatchPages: [] as WatchPageKey[],
+  garminPageOrder: [...GARMIN_PAGE_KEYS] as GarminPageKey[],
+  hiddenGarminPages: [] as GarminPageKey[],
   watchComplications: null as WatchComplicationDefinition[] | null,
   watchBuiltInStyles: {} as WatchBuiltInStyles,
   watchDoubleTapEnabled: true,
@@ -391,6 +394,8 @@ export type AppPreferencesData = {
   watchPageOrder: WatchPageKey[];
   /** Watch pages turned off in Settings → Apple Watch. */
   hiddenWatchPages: WatchPageKey[];
+  garminPageOrder: GarminPageKey[];
+  hiddenGarminPages: GarminPageKey[];
   /** The wearer's custom watch complications; null until they make or import one (the starter set is sent meanwhile). */
   watchComplications: WatchComplicationDefinition[] | null;
   /** The colour and icon the wearer chose for the built-in watch complications; only what differs from the built-in's own. */
@@ -562,6 +567,8 @@ export interface AppPreferencesState extends AppPreferencesData {
   setWatchComplications: (list: WatchComplicationDefinition[] | null) => void;
   setWatchBuiltInStyles: (styles: WatchBuiltInStyles) => void;
   setWatchPageHidden: (key: WatchPageKey, isHidden: boolean) => void;
+  setGarminPageOrder: (order: GarminPageKey[]) => void;
+  setGarminPageHidden: (key: GarminPageKey, isHidden: boolean) => void;
   setReportOrder: (order: ReportKey[]) => void;
   setReportHidden: (key: ReportKey, isHidden: boolean) => void;
   setReportDefaultRange: (value: TrendRange) => void;
@@ -869,6 +876,15 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
           addMenuRowStyles: {},
         }),
       setWatchPageOrder: (order) => set({ watchPageOrder: order }),
+      setGarminPageOrder: (order) => set({ garminPageOrder: order }),
+      setGarminPageHidden: (key, isHidden) =>
+        set((state) => ({
+          hiddenGarminPages: withMembership(
+            state.hiddenGarminPages,
+            key,
+            isHidden
+          ),
+        })),
       setWatchComplications: (list) => set({ watchComplications: list }),
       setWatchBuiltInStyles: (styles) => set({ watchBuiltInStyles: styles }),
       setReportOrder: (order) => set({ reportOrder: order }),
@@ -1068,6 +1084,8 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
         addMenuRowStyles: state.addMenuRowStyles,
         watchPageOrder: state.watchPageOrder,
         hiddenWatchPages: state.hiddenWatchPages,
+        garminPageOrder: state.garminPageOrder,
+        hiddenGarminPages: state.hiddenGarminPages,
         watchComplications: state.watchComplications,
         watchBuiltInStyles: state.watchBuiltInStyles,
         watchDoubleTapEnabled: state.watchDoubleTapEnabled,

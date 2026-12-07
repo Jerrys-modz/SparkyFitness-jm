@@ -104,7 +104,7 @@ module Workout {
     // topic is unreadable; unknown keys are ignored.
     function parse(raw as Object?) as WorkoutData? {
         var topic = Wire.dictionary(raw);
-        if (topic == null || topic.get("active") != true) {
+        if (topic == null || !Wire.flag(topic.get("active"))) {
             return null;
         }
         var sessionId = Wire.string(topic.get("sessionId"));
@@ -183,6 +183,61 @@ module Workout {
     // `order` when it sent one (a set it does not name keeps its natural
     // place at the end), else the exercises one after another.
     function sequence(data as WorkoutData) as Array<WorkoutCursor> {
+        var cached = _sequence;
+        if (cached != null && _sequenceOf == data) {
+            return cached;
+        }
+        var built = buildSequence(data);
+        _sequenceOf = data;
+        _sequence = built;
+        return built;
+    }
+
+    // A superset is done round by round (A1, B1, A2, B2): when the phone did
+    // not send its own order, the members of a run take turns here. Anything
+    // not in a superset keeps its place.
+    function interleaveSupersets(data as WorkoutData, all as Array<WorkoutCursor>) as Array<WorkoutCursor> {
+        var result = [] as Array<WorkoutCursor>;
+        var i = 0;
+        while (i < data.exercises.size()) {
+            var run = data.exercises[i].superset;
+            var j = i;
+            while (run != null && j + 1 < data.exercises.size() && data.exercises[j + 1].superset == run) {
+                j++;
+            }
+            if (j == i) {
+                for (var a = 0; a < all.size(); a++) {
+                    if (all[a].exercise == i) {
+                        result.add(all[a]);
+                    }
+                }
+            } else {
+                var round = 0;
+                var added = true;
+                while (added) {
+                    added = false;
+                    for (var e = i; e <= j; e++) {
+                        var seen = 0;
+                        for (var a = 0; a < all.size(); a++) {
+                            if (all[a].exercise == e) {
+                                if (seen == round) {
+                                    result.add(all[a]);
+                                    added = true;
+                                    break;
+                                }
+                                seen++;
+                            }
+                        }
+                    }
+                    round++;
+                }
+            }
+            i = j + 1;
+        }
+        return result;
+    }
+
+    function buildSequence(data as WorkoutData) as Array<WorkoutCursor> {
         var all = [] as Array<WorkoutCursor>;
         for (var i = 0; i < data.exercises.size(); i++) {
             var sets = data.exercises[i].sets;
@@ -194,7 +249,7 @@ module Workout {
         }
         var order = data.order;
         if (order == null) {
-            return all;
+            return interleaveSupersets(data, all);
         }
         var ordered = [] as Array<WorkoutCursor>;
         var used = [] as Array<Boolean>;
@@ -218,8 +273,26 @@ module Workout {
         return ordered;
     }
 
+    // The parsed topic, kept while Storage hands back the same object (it does
+    // until the phone sends a new one): parsing the plan on every draw, and
+    // working out the set order on every cursor lookup, were the rest of the lag.
+    var _parsedFrom as Object? = null;
+    var _parsed as WorkoutData? = null;
+    var _sequenceOf as WorkoutData? = null;
+    var _sequence as Array<WorkoutCursor>? = null;
+
     function read() as WorkoutData? {
-        return parse(SnapshotStore.readValue(SnapshotStore.KEY_WORKOUT));
+        var raw = SnapshotStore.readValue(SnapshotStore.KEY_WORKOUT);
+        if (raw == null) {
+            _parsedFrom = null;
+            _parsed = null;
+            return null;
+        }
+        if (_parsedFrom != raw) {
+            _parsedFrom = raw;
+            _parsed = parse(raw);
+        }
+        return _parsed;
     }
 
     // ---- Progress: which sets the wearer logged here, per session. ----
@@ -271,7 +344,7 @@ module Workout {
     }
 
     function clearProgress() as Void {
-        Storage.deleteValue(KEY_PROGRESS);
+        SnapshotStore.deleteValue(KEY_PROGRESS);
         Storage.deleteValue(KEY_FOCUS);
     }
 

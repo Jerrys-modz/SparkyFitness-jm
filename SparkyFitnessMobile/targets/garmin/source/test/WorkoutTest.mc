@@ -146,3 +146,27 @@ function workoutWeightsConvertAndSnap(logger as Logger) as Boolean {
     Test.assertEqual("60", Workout.weightText(60.0d));
     return true;
 }
+
+// With no `order` from the phone, a superset's members still take turns, and
+// a plain exercise after it keeps its place.
+(:test)
+function workoutSupersetInterleavesWithoutAnOrder(logger as Logger) as Boolean {
+    var plan = supersetPlan();
+    plan.remove("order");
+    var data = Workout.parse(plan);
+    Test.assert(data != null);
+    if (data == null) {
+        return false;
+    }
+    var all = Workout.sequence(data);
+    Test.assertEqual(6, all.size());
+    Test.assertEqual(0, all[0].exercise);
+    Test.assertEqual(1, all[1].exercise);
+    Test.assertEqual(0, all[2].exercise);
+    Test.assertEqual(1, all[3].exercise);
+    Test.assertEqual(2, all[4].exercise);
+    // No rest between the members of a round, one after the last.
+    Test.assertEqual(0, Workout.restAfter(data, all[0]));
+    Test.assertEqual(60, Workout.restAfter(data, all[1]));
+    return true;
+}

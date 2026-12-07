@@ -28,6 +28,11 @@ module Wire {
         return null;
     }
 
+    // True only for a real boolean true.
+    function flag(value as Object?) as Boolean {
+        return value instanceof Lang.Boolean && value;
+    }
+
     function number(value as Object?) as Double? {
         if (value instanceof Lang.Number || value instanceof Lang.Long || value instanceof Lang.Float || value instanceof Lang.Double) {
             return value.toDouble();

@@ -21,7 +21,11 @@ module WorkoutRecorder {
     const FIELD_SECONDS = 2;
     const FIELD_SET = 3;
     const FIELD_EXERCISE = 4;
-    const EXERCISE_CHARS = 24;
+    // The exercise field's room in BYTES, which holds the string's end marker
+    // too: a name with accents or non-Latin letters takes more than one byte
+    // a character, and a string over the room is a fatal "setData string too
+    // long" that no try can catch.
+    const EXERCISE_BYTES = 32;
 
     var _session as ActivityRecording.Session? = null;
     var _reps as FitContributor.Field? = null;
@@ -50,7 +54,7 @@ module WorkoutRecorder {
             _weight = session.createField("weight_kg", FIELD_WEIGHT, FitContributor.DATA_TYPE_FLOAT, {:mesgType => FitContributor.MESG_TYPE_LAP, :units => "kg"});
             _seconds = session.createField("seconds", FIELD_SECONDS, FitContributor.DATA_TYPE_UINT16, {:mesgType => FitContributor.MESG_TYPE_LAP, :units => "s"});
             _set = session.createField("set_number", FIELD_SET, FitContributor.DATA_TYPE_UINT8, {:mesgType => FitContributor.MESG_TYPE_LAP});
-            _exercise = session.createField("exercise", FIELD_EXERCISE, FitContributor.DATA_TYPE_STRING, {:mesgType => FitContributor.MESG_TYPE_LAP, :count => EXERCISE_CHARS});
+            _exercise = session.createField("exercise", FIELD_EXERCISE, FitContributor.DATA_TYPE_STRING, {:mesgType => FitContributor.MESG_TYPE_LAP, :count => EXERCISE_BYTES});
             session.start();
             _session = session;
             return true;
@@ -62,6 +66,20 @@ module WorkoutRecorder {
     }
 
     // Closes the lap of the set just logged and starts the next one.
+    // The longest start of `text` that fits the exercise field, cut by
+    // characters until its UTF-8 bytes (and the end marker) are within it.
+    function fitBytes(text as String) as String {
+        var shown = text;
+        while (shown.length() > 0 && shown.toUtf8Array().size() > EXERCISE_BYTES - 1) {
+            var cut = shown.substring(0, shown.length() - 1);
+            if (cut == null) {
+                return "";
+            }
+            shown = cut;
+        }
+        return shown;
+    }
+
     function lapSet(exercise as String, setNumber as Number, reps as Number?, weightKg as Double?, seconds as Number?) as Void {
         var session = _session;
         if (session == null) {
@@ -86,7 +104,7 @@ module WorkoutRecorder {
                 setField.setData(setNumber);
             }
             if (exerciseField != null) {
-                exerciseField.setData(exercise.length() > EXERCISE_CHARS ? exercise.substring(0, EXERCISE_CHARS) : exercise);
+                exerciseField.setData(fitBytes(exercise));
             }
             session.addLap();
         } catch (e instanceof Lang.Exception) {

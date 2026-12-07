@@ -411,3 +411,136 @@ describe('buildGarminSnapshot day topics', () => {
     ).toBe(false);
   });
 });
+
+describe('buildGarminSnapshot health topics', () => {
+  const base = {
+    pushedAt: 1,
+    today: '2026-12-05',
+    history: [],
+    ackedClientIds: [],
+    failedClientIds: [],
+    energyUnit: 'kcal' as const,
+  };
+
+  test('sleep: minutes, only figures the phone has, only today', () => {
+    const sleep = {
+      day: '2026-12-05',
+      totalSeconds: 7 * 3600 + 10,
+      timeInBedSeconds: 8 * 3600,
+      sleepScore: 82,
+      bedtime: '10:40 PM',
+      wakeTime: '',
+      deepSeconds: 5400,
+      remSeconds: null,
+      lightSeconds: 12000,
+      awakeSeconds: 600,
+      restingHeartRate: 52,
+      hrvMs: null,
+      spo2: 96.4,
+      napCount: 0,
+      napSeconds: 0,
+    };
+    expect(buildGarminSnapshot({ ...base, sleep }).topics.sleep).toEqual({
+      day: '2026-12-05',
+      totalMin: 420,
+      inBedMin: 480,
+      score: 82,
+      bedtime: '10:40 PM',
+      deepMin: 90,
+      lightMin: 200,
+      awakeMin: 10,
+      restingHr: 52,
+      spo2: 96,
+    });
+    expect(
+      buildGarminSnapshot({ ...base, sleep: { ...sleep, day: '2026-12-04' } })
+        .topics.sleep
+    ).toBeUndefined();
+    expect(
+      buildGarminSnapshot({ ...base, sleep: { ...sleep, totalSeconds: 0 } })
+        .topics.sleep
+    ).toBeUndefined();
+  });
+
+  test('exercise: figures against goals and at most four sessions', () => {
+    const sessions = Array.from({ length: 6 }, (_, i) => ({
+      name: `Run ${i}`,
+      durationMinutes: 30,
+      calories: 250.4,
+    }));
+    const topic = buildGarminSnapshot({
+      ...base,
+      exerciseSummary: {
+        day: '2026-12-05',
+        minutes: 60,
+        minutesGoal: 30,
+        calories: 500,
+        caloriesGoal: 400,
+        sessionCount: 6,
+        sessions,
+      },
+    }).topics.exercise;
+    expect(topic?.sessions).toHaveLength(4);
+    expect(topic?.sessions[0]).toEqual({ name: 'Run 0', min: 30, kcal: 250 });
+    expect(topic?.minutesGoal).toBe(30);
+  });
+
+  test('medications: ids, status and the skip flag, capped at eight', () => {
+    const medications = Array.from({ length: 10 }, (_, i) => ({
+      id: `m${i}:s`,
+      medicationId: `m${i}`,
+      scheduleId: 's',
+      name: `Med ${i}`,
+      detail: '',
+      time: '8:00 AM',
+      status: 'pending' as const,
+    }));
+    const topic = buildGarminSnapshot({
+      ...base,
+      medications,
+      medicationSkip: true,
+    }).topics.meds;
+    expect(topic?.doses).toHaveLength(8);
+    expect(topic?.skip).toBe(true);
+    expect(topic?.doses[0]).toEqual({
+      medicationId: 'm0',
+      scheduleId: 's',
+      name: 'Med 0',
+      time: '8:00 AM',
+      status: 'pending',
+    });
+    expect(buildGarminSnapshot(base).topics.meds).toBeUndefined();
+  });
+
+  test('trend: the last 14 weights, oldest first, kg', () => {
+    const history = Array.from({ length: 20 }, (_, i) => ({
+      day: `2026-11-${String(i + 1).padStart(2, '0')}`,
+      weightKg: 80 + i / 10,
+    }));
+    const topic = buildGarminSnapshot({
+      ...base,
+      history,
+      weightUnit: 'lbs',
+    }).topics.trend;
+    expect(topic?.unit).toBe('lb');
+    expect(topic?.points).toHaveLength(14);
+    expect(topic?.points[0].day).toBe('2026-11-07');
+    expect(
+      buildGarminSnapshot({ ...base, history: history.slice(0, 1) }).topics
+        .trend
+    ).toBeUndefined();
+  });
+});
+
+describe('buildGarminSnapshot pages topic', () => {
+  it('leaves the topic out until the page choices are passed', () => {
+    expect(buildGarminSnapshot(context()).topics.pages).toBeUndefined();
+  });
+
+  it('carries the page choices it is given', () => {
+    const pages = { order: ['water', 'goals'], hidden: ['meds'] };
+    expect(
+      buildGarminSnapshot(context(), undefined, pages).topics.pages
+    ).toEqual(pages);
+  });
+});

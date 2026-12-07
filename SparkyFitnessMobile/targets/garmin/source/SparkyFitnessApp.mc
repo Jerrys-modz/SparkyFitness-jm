@@ -16,12 +16,20 @@ class SparkyFitnessApp extends Application.AppBase {
     private var _fullApp as Boolean;
     // The phone link of the full app; null in the glance and the background.
     private var _link as Link?;
+    // The page loop of the full app, so a swipe can move it.
+    private var _loop as WatchUi.ViewLoop?;
 
     function initialize() {
         AppBase.initialize();
         _showing = false;
         _fullApp = false;
         _link = null;
+        _loop = null;
+    }
+
+    (:typecheck([disableBackgroundCheck, disableGlanceCheck]))
+    function loop() as WatchUi.ViewLoop? {
+        return _loop;
     }
 
     // The workout page writes through it (sets done or undone).
@@ -64,6 +72,7 @@ class SparkyFitnessApp extends Application.AppBase {
         link.start();
 
         var loop = new WatchUi.ViewLoop(new PageFactory(), {:page => 0, :wrap => false});
+        _loop = loop;
         return [loop, new WatchUi.ViewLoopDelegate(loop)];
     }
 

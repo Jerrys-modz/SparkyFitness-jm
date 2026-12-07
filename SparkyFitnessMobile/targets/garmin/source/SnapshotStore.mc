@@ -19,10 +19,15 @@ module SnapshotStore {
     const KEY_FASTING = "fasting";
     const KEY_STEPS = "steps";
     const KEY_WEIGHT = "weight";
+    const KEY_SLEEP = "sleep";
+    const KEY_EXERCISE = "exercise";
+    const KEY_MEDS = "meds";
+    const KEY_TREND = "trend";
+    const KEY_PAGES = "pages";
 
     // Every topic the watch knows, each stored under the key of the same
     // name. A topic the phone sends that is not listed here is ignored.
-    const TOPICS = [KEY_GOALS, KEY_WORKOUT, KEY_WATER, KEY_FASTING, KEY_STEPS, KEY_WEIGHT] as Array<String>;
+    const TOPICS = [KEY_GOALS, KEY_WORKOUT, KEY_WATER, KEY_FASTING, KEY_STEPS, KEY_WEIGHT, KEY_SLEEP, KEY_EXERCISE, KEY_MEDS, KEY_TREND, KEY_PAGES] as Array<String>;
 
     // Keys of a `snapshot` message; `meta` keeps the first three.
     const META_PUSHED_AT = "pushedAt";
@@ -112,7 +117,7 @@ module SnapshotStore {
                 var name = TOPICS[i];
                 var topic = Wire.dictionary(topics.get(name));
                 if (topic != null && !writeValue(name, topic as Dictionary<Storage.KeyType, Storage.ValueType>)) {
-                    Storage.deleteValue(name);
+                    deleteValue(name);
                     failed = true;
                 }
             }
@@ -144,7 +149,7 @@ module SnapshotStore {
         var newMeta = {} as Dictionary<Storage.KeyType, Storage.ValueType>;
         putSeq(newMeta, message);
         if (newMeta.isEmpty()) {
-            Storage.deleteValue(KEY_META);
+            deleteValue(KEY_META);
         } else {
             writeValue(KEY_META, newMeta);
         }
@@ -172,9 +177,9 @@ module SnapshotStore {
 
     function deleteTopics() as Void {
         // The sets logged on the wrist belong to the account's session.
-        Storage.deleteValue("wprog");
+        deleteValue("wprog");
         for (var i = 0; i < TOPICS.size(); i++) {
-            Storage.deleteValue(TOPICS[i]);
+            deleteValue(TOPICS[i]);
         }
     }
 
@@ -198,6 +203,15 @@ module SnapshotStore {
         return owner != null ? owner : "";
     }
 
+    // Whether the phone has pushed for today. A page whose topic is missing
+    // then has nothing logged yet (the phone leaves out an empty topic),
+    // rather than being waiting for the phone.
+    function syncedToday() as Boolean {
+        var meta = Wire.dictionary(readValue(KEY_META));
+        var day = meta != null ? Wire.string(meta.get(META_TODAY)) : null;
+        return day != null && day.equals(today());
+    }
+
     // The watch's own local date as YYYY-MM-DD, the form the phone sends.
     function today() as String {
         var info = Gregorian.info(Time.now(), Time.FORMAT_SHORT);
@@ -214,13 +228,32 @@ module SnapshotStore {
         return year.format("%04d") + "-" + month.format("%02d") + "-" + day.format("%02d");
     }
 
+    // Reads come from memory after the first: a page redraws every frame of a
+    // swipe, and each Storage read decodes the whole topic from flash, which
+    // is what made the pages lag. Every write and delete here clears the
+    // entry, so the copy is never older than Storage. (Only this process
+    // writes while it runs: the background service only runs while the app
+    // is closed.)
+    var _cache as Dictionary<String, Object?> = {} as Dictionary<String, Object?>;
+
     function readValue(key as String) as Object? {
-        return Storage.getValue(key) as Object?;
+        if (_cache.hasKey(key)) {
+            return _cache.get(key);
+        }
+        var value = Storage.getValue(key) as Object?;
+        _cache.put(key, value);
+        return value;
+    }
+
+    function deleteValue(key as String) as Void {
+        _cache.remove(key);
+        Storage.deleteValue(key);
     }
 
     // A full object store must not crash the app; the caller decides what a
     // failed write means. Returns whether it was stored.
     function writeValue(key as String, value as Storage.ValueType) as Boolean {
+        _cache.remove(key);
         try {
             Storage.setValue(key, value);
             return true;

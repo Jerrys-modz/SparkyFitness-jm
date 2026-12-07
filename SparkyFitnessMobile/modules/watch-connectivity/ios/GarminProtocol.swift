@@ -18,6 +18,7 @@ let garminTypeWaterIntake = "waterIntake"
 let garminTypeCheckIn = "checkIn"
 let garminTypeFastStart = "fastStart"
 let garminTypeFastEnd = "fastEnd"
+let garminTypeMedicationTaken = "medicationTaken"
 
 /// Types the phone accepts from a watch. The SDK delivers any message from any
 /// app that holds the watch app's id, so anything not listed is dropped.
@@ -32,6 +33,7 @@ let garminInboundTypes: Set<String> = [
     garminTypeCheckIn,
     garminTypeFastStart,
     garminTypeFastEnd,
+    garminTypeMedicationTaken,
 ]
 
 /// The watch app's mailbox holds 8 KB from the phone (Connect IQ SDK 2.2.0).
