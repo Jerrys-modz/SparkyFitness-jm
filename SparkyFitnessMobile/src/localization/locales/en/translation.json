@@ -13337,6 +13337,7 @@
     },
     "styles": {
       "ring": "Ring",
+      "rings": "Rings",
       "bars": "Bars",
       "list": "List",
       "grid": "Grid",
@@ -13395,6 +13396,8 @@
     "templates": {
       "caloriesLeft": "Calories ring",
       "macros": "Macros",
+      "macroRings": "Macro rings",
+      "fitnessRings": "Fitness rings",
       "dailySummary": "Daily summary",
       "hydration": "Hydration",
       "fasting": "Fasting clock",

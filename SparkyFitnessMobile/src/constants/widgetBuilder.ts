@@ -71,6 +71,8 @@ export const WIDGET_PREVIEW_SAMPLES: Record<WidgetMetric, WidgetPreviewSample> =
 export type WidgetTemplateKey =
   | 'caloriesLeft'
   | 'macros'
+  | 'macroRings'
+  | 'fitnessRings'
   | 'dailySummary'
   | 'hydration'
   | 'fasting'
@@ -105,6 +107,20 @@ export const WIDGET_TEMPLATES: readonly WidgetTemplate[] = [
     style: 'bars',
     metrics: ['protein', 'carbs', 'fat'],
     accent: 'blue',
+  },
+  {
+    key: 'macroRings',
+    family: 'small',
+    style: 'rings',
+    metrics: ['protein', 'carbs', 'fat'],
+    accent: 'blue',
+  },
+  {
+    key: 'fitnessRings',
+    family: 'small',
+    style: 'rings',
+    metrics: ['exercise_minutes', 'steps', 'water'],
+    accent: 'red',
   },
   {
     key: 'dailySummary',

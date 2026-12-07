@@ -118,6 +118,8 @@ export function previewBodyHeight(
         RING_LABEL_HEIGHT +
         (count > 1 ? RING_SECOND_HEIGHT : 0)
       );
+    case 'rings':
+      return layout.bodyHeight;
     case 'value':
       return (
         (draft.standByFriendly ? 52 : 36) +

@@ -196,6 +196,14 @@ describe('widget templates', () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
+  it('offers ring starters that fit a small widget', () => {
+    for (const key of ['macroRings', 'fitnessRings']) {
+      const template = WIDGET_TEMPLATES.find((t) => t.key === key)!;
+      expect(template.style).toBe('rings');
+      expect(template.metrics).toHaveLength(3);
+    }
+  });
+
   it('applies a template and names a blank widget after it', () => {
     const macros = WIDGET_TEMPLATES.find((t) => t.key === 'macros')!;
     const next = applyWidgetTemplate(
