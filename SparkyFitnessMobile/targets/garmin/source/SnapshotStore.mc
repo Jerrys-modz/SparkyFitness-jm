@@ -15,10 +15,14 @@ module SnapshotStore {
     const KEY_META = "meta";
     const KEY_GOALS = "goals";
     const KEY_WORKOUT = "workout";
+    const KEY_WATER = "water";
+    const KEY_FASTING = "fasting";
+    const KEY_STEPS = "steps";
+    const KEY_WEIGHT = "weight";
 
     // Every topic the watch knows, each stored under the key of the same
     // name. A topic the phone sends that is not listed here is ignored.
-    const TOPICS = [KEY_GOALS, KEY_WORKOUT] as Array<String>;
+    const TOPICS = [KEY_GOALS, KEY_WORKOUT, KEY_WATER, KEY_FASTING, KEY_STEPS, KEY_WEIGHT] as Array<String>;
 
     // Keys of a `snapshot` message; `meta` keeps the first three.
     const META_PUSHED_AT = "pushedAt";
@@ -184,6 +188,14 @@ module SnapshotStore {
             return false;
         }
         return !stored.equals(incoming);
+    }
+
+    // The account the stored topics belong to ("" when unknown). A write to
+    // the phone names it, so the phone can tell it is for the account it has.
+    function owner() as String {
+        var meta = Wire.dictionary(readValue(KEY_META));
+        var owner = meta != null ? Wire.string(meta.get(META_OWNER)) : null;
+        return owner != null ? owner : "";
     }
 
     // The watch's own local date as YYYY-MM-DD, the form the phone sends.
