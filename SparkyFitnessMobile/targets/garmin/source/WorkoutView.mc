@@ -472,7 +472,7 @@ class WorkoutSetView extends WatchUi.View {
             dc.setPenWidth(1);
         }
         WorkoutDraw.centered(dc, x + tw / 2, y + (20 * k).toNumber(), Graphics.FONT_XTINY, label, 0x8FB8E8);
-        WorkoutDraw.centered(dc, x + tw / 2, y + (62 * k).toNumber(), value.length() > 3 ? Graphics.FONT_SMALL : Graphics.FONT_MEDIUM, value, Graphics.COLOR_WHITE);
+        WorkoutDraw.centered(dc, x + tw / 2, y + (62 * k).toNumber(), value.length() > 4 ? Graphics.FONT_TINY : (value.length() > 3 ? Graphics.FONT_SMALL : Graphics.FONT_MEDIUM), value, Graphics.COLOR_WHITE);
         WorkoutDraw.centered(dc, x + (22 * k).toNumber(), y + (62 * k).toNumber(), Graphics.FONT_SMALL, "-", 0x8FB8E8);
         WorkoutDraw.centered(dc, x + tw - (22 * k).toNumber(), y + (62 * k).toNumber(), Graphics.FONT_SMALL, "+", 0x8FB8E8);
     }
