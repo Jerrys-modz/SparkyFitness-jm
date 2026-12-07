@@ -109,6 +109,14 @@ module DayPageDraw {
         dc.setPenWidth(1);
     }
 
+    // A rounded chip at a place in design pixels.
+    function chip(dc as Dc, x as Float, y as Float, width as Float, height as Float, fill as Number, label as String, color as Number) as Void {
+        var k = scale(dc);
+        dc.setColor(fill, Graphics.COLOR_TRANSPARENT);
+        dc.fillRoundedRectangle((x * k).toNumber(), (y * k).toNumber(), (width * k).toNumber(), (height * k).toNumber(), (height * k / 2).toNumber());
+        centered(dc, (x + width / 2) * k, (y + height / 2) * k, Graphics.FONT_XTINY, label, color);
+    }
+
     // A full-width rounded button, label centred.
     function button(dc as Dc, top as Float, height as Float, fill as Number, label as String, color as Number) as Void {
         var k = scale(dc);

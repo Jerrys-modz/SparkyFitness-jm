@@ -66,6 +66,11 @@
     <string id="DayNothingYet2">today yet</string>
     <string id="DayNotSyncedLine2">on your phone to sync</string>
     <string id="PageWater">Water</string>
+    <string id="WorkoutLogSet">Log set</string>
+    <string id="WorkoutMore">More</string>
+    <string id="WorkoutNext">Next:</string>
+    <string id="WorkoutRestTitle">Rest</string>
+    <string id="WorkoutUndoLast">Undo last set</string>
     <string id="PageFasting">Fasting</string>
     <string id="PageSteps">Steps</string>
     <string id="PageWeight">Weight</string>

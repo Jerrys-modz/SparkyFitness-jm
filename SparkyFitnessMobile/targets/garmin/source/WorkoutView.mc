@@ -196,6 +196,7 @@ class WorkoutSetView extends WatchUi.View {
     private var _weight as Double;
     private var _field as WorkoutField;
     private var _restEndsAt as Number;
+    private var _restTotal as Number = 0;
     private var _timer as Timer.Timer;
     // Seconds one press adds to a hold.
     private const TIMED_STEP = 5;
@@ -240,6 +241,9 @@ class WorkoutSetView extends WatchUi.View {
     function addRest(seconds as Number) as Void {
         var now = Time.now().value();
         _restEndsAt = (_restEndsAt > now ? _restEndsAt : now) + seconds;
+        if (_restEndsAt - now > _restTotal) {
+            _restTotal = _restEndsAt - now;
+        }
         WatchUi.requestUpdate();
     }
 
@@ -321,6 +325,7 @@ class WorkoutSetView extends WatchUi.View {
         Workout.setDone(data.sessionId, set.id, true);
         var rest = Workout.restAfter(data, cursor);
         _restEndsAt = rest > 0 ? Time.now().value() + rest : 0;
+        _restTotal = rest;
         _setId = null;
         WatchUi.requestUpdate();
         return true;
@@ -368,37 +373,127 @@ class WorkoutSetView extends WatchUi.View {
         var set = exercise.sets[cursor.set];
         sync(data, exercise, set);
 
-        WorkoutDraw.exerciseTitle(dc, w, h * 0.14, data, cursor.exercise, exercise.name);
-        var kind = set.kind;
-        var setText = Lang.format(WatchUi.loadResource(Rez.Strings.WorkoutSetOf) as String, [cursor.set + 1, exercise.sets.size()]);
-        if (kind != null && kind.equals("warmup")) {
-            setText = WatchUi.loadResource(Rez.Strings.WorkoutWarmup) as String;
-        } else if (kind != null && kind.equals("drop")) {
-            setText = WatchUi.loadResource(Rez.Strings.WorkoutDropSet) as String;
+        var k = DayPageDraw.scale(dc);
+        if (isResting()) {
+            drawRest(dc, data, cursor, k);
+            return;
         }
-        WorkoutDraw.centered(dc, w / 2, h * 0.26, Graphics.FONT_SMALL, setText, Graphics.COLOR_WHITE);
-
-        var repsColor = _field == FIELD_REPS ? Graphics.COLOR_ORANGE : Graphics.COLOR_WHITE;
-        var weightColor = _field == FIELD_WEIGHT ? Graphics.COLOR_ORANGE : Graphics.COLOR_WHITE;
-        WorkoutDraw.centered(dc, w * 0.30, h * 0.48, Graphics.FONT_NUMBER_MEDIUM, _reps.toString(), repsColor);
         if (WorkoutRecorder.isRecording()) {
             var heartRate = Activity.getActivityInfo().currentHeartRate;
             var hrText = heartRate != null ? heartRate.toString() : "--";
-            WorkoutDraw.centered(dc, w / 2, h * 0.06, Graphics.FONT_XTINY, hrText + " bpm", Graphics.COLOR_RED);
+            WorkoutDraw.centered(dc, w / 2, 40 * k, Graphics.FONT_XTINY, hrText + " bpm", Graphics.COLOR_RED);
         }
-        var repsLabel = _timed ? Rez.Strings.WorkoutSeconds : Rez.Strings.WorkoutReps;
-        WorkoutDraw.centered(dc, w * 0.30, h * 0.64, Graphics.FONT_XTINY, WatchUi.loadResource(repsLabel) as String, Graphics.COLOR_LT_GRAY);
-        var unit = data.pounds ? "lb" : "kg";
-        WorkoutDraw.centered(dc, w * 0.70, h * 0.48, Graphics.FONT_NUMBER_MEDIUM, Workout.weightText(_weight), weightColor);
-        WorkoutDraw.centered(dc, w * 0.70, h * 0.64, Graphics.FONT_XTINY, unit, Graphics.COLOR_LT_GRAY);
+        WorkoutDraw.exerciseTitle(dc, w, 78 * k, data, cursor.exercise, exercise.name);
+        var kind = set.kind;
+        var setText = Lang.format(DayPageDraw.str(Rez.Strings.WorkoutSetOf), [cursor.set + 1, exercise.sets.size()]);
+        if (kind != null && kind.equals("warmup")) {
+            setText = DayPageDraw.str(Rez.Strings.WorkoutWarmup);
+        } else if (kind != null && kind.equals("drop")) {
+            setText = DayPageDraw.str(Rez.Strings.WorkoutDropSet);
+        }
+        WorkoutDraw.centered(dc, w / 2, 112 * k, Graphics.FONT_XTINY, setText, Graphics.COLOR_WHITE);
 
-        var remaining = _restEndsAt - Time.now().value();
-        if (_restEndsAt > 0 && remaining > 0) {
-            var rest = Lang.format(WatchUi.loadResource(Rez.Strings.WorkoutRest) as String, [remaining]);
-            WorkoutDraw.centered(dc, w / 2, h * 0.80, Graphics.FONT_SMALL, rest, Graphics.COLOR_BLUE);
-        } else {
-            WorkoutDraw.centered(dc, w / 2, h * 0.80, Graphics.FONT_SMALL, WatchUi.loadResource(Rez.Strings.WorkoutDone) as String, Graphics.COLOR_GREEN);
+        // Two tiles, as on the Apple Watch: the label, the number, and a
+        // minus and plus at the edges to tap. The outlined one is what the
+        // Up and Down buttons change.
+        var repsLabel = DayPageDraw.str(_timed ? Rez.Strings.WorkoutSeconds : Rez.Strings.WorkoutReps);
+        var unit = data.pounds ? "lb" : "kg";
+        drawTile(dc, TILE_LEFT, repsLabel, _reps.toString(), _field == FIELD_REPS, k);
+        drawTile(dc, TILE_RIGHT, unit, Workout.weightText(_weight), _field == FIELD_WEIGHT, k);
+
+        // The Log set button, with the rest that follows.
+        var rest = Workout.restAfter(data, cursor);
+        var label = DayPageDraw.str(Rez.Strings.WorkoutLogSet);
+        if (rest > 0) {
+            label = label + "  " + (rest / 60).format("%d") + ":" + (rest % 60).format("%02d");
         }
+        DayPageDraw.button(dc, LOG_TOP, 60.0, 0x30D158, label, Graphics.COLOR_BLACK);
+        WorkoutDraw.centered(dc, w / 2, 352 * k, Graphics.FONT_XTINY, DayPageDraw.str(Rez.Strings.WorkoutMore), Graphics.COLOR_DK_GRAY);
+    }
+
+    private const TILE_LEFT = 40.0;
+    private const TILE_RIGHT = 212.0;
+    private const TILE_TOP = 138.0;
+    private const TILE_W = 164.0;
+    private const TILE_H = 98.0;
+    private const LOG_TOP = 256.0;
+
+    private function drawTile(dc as Dc, left as Float, label as String, value as String, selected as Boolean, k as Float) as Void {
+        var x = (left * k).toNumber();
+        var y = (TILE_TOP * k).toNumber();
+        var tw = (TILE_W * k).toNumber();
+        var th = (TILE_H * k).toNumber();
+        var radius = (20 * k).toNumber();
+        dc.setColor(0x14263A, Graphics.COLOR_TRANSPARENT);
+        dc.fillRoundedRectangle(x, y, tw, th, radius);
+        if (selected) {
+            dc.setPenWidth((3 * k).toNumber() + 1);
+            dc.setColor(0x6FB1FF, Graphics.COLOR_TRANSPARENT);
+            dc.drawRoundedRectangle(x, y, tw, th, radius);
+            dc.setPenWidth(1);
+        }
+        WorkoutDraw.centered(dc, x + tw / 2, y + (20 * k).toNumber(), Graphics.FONT_XTINY, label, 0x8FB8E8);
+        WorkoutDraw.centered(dc, x + tw / 2, y + (62 * k).toNumber(), value.length() > 3 ? Graphics.FONT_SMALL : Graphics.FONT_MEDIUM, value, Graphics.COLOR_WHITE);
+        WorkoutDraw.centered(dc, x + (22 * k).toNumber(), y + (62 * k).toNumber(), Graphics.FONT_SMALL, "-", 0x8FB8E8);
+        WorkoutDraw.centered(dc, x + tw - (22 * k).toNumber(), y + (62 * k).toNumber(), Graphics.FONT_SMALL, "+", 0x8FB8E8);
+    }
+
+    // The rest after a set: a ring counting down, -15 / Skip / +15, and
+    // what is next.
+    private function drawRest(dc as Dc, data as WorkoutData, cursor as WorkoutCursor, k as Float) as Void {
+        var w = dc.getWidth();
+        var remaining = _restEndsAt - Time.now().value();
+        remaining = remaining < 0 ? 0 : remaining;
+        var fraction = _restTotal > 0 ? remaining.toFloat() / _restTotal.toFloat() : 0.0;
+        DayPageDraw.centered(dc, w / 2, 40 * k, Graphics.FONT_XTINY, DayPageDraw.str(Rez.Strings.WorkoutRestTitle), Graphics.COLOR_LT_GRAY);
+        DayPageDraw.ringAt(dc, 208.0, 140.0, 66.0, 14.0, fraction, 0x6FB1FF);
+        WorkoutDraw.centered(dc, w / 2, 140 * k, Graphics.FONT_SMALL, (remaining / 60).format("%d") + ":" + (remaining % 60).format("%02d"), Graphics.COLOR_WHITE);
+        var rowTop = 236.0;
+        DayPageDraw.chip(dc, 40.0, rowTop, 82.0, 54.0, 0x2A2A2A, "-15", Graphics.COLOR_WHITE);
+        DayPageDraw.chip(dc, 132.0, rowTop, 152.0, 54.0, Graphics.COLOR_WHITE, "Skip", Graphics.COLOR_BLACK);
+        DayPageDraw.chip(dc, 294.0, rowTop, 82.0, 54.0, 0x2A2A2A, "+15", Graphics.COLOR_WHITE);
+        var exercise = data.exercises[cursor.exercise];
+        WorkoutDraw.centered(dc, w / 2, 328 * k, Graphics.FONT_XTINY,
+            DayPageDraw.str(Rez.Strings.WorkoutNext) + " " + exercise.name, Graphics.COLOR_LT_GRAY);
+        WorkoutDraw.centered(dc, w / 2, 360 * k, Graphics.FONT_XTINY, DayPageDraw.str(Rez.Strings.WorkoutMore), Graphics.COLOR_DK_GRAY);
+    }
+
+    // A tap in design pixels. Returns 1 for "log the set", 0 for handled,
+    // -1 for a tap on More (the caller opens the menu).
+    function tapAt(x as Float, y as Float) as Number {
+        if (isResting()) {
+            if (y >= 230.0 && y <= 296.0) {
+                if (x < 128.0) {
+                    addRest(-15);
+                } else if (x > 288.0) {
+                    addRest(15);
+                } else {
+                    skipRest();
+                }
+            } else if (y >= 340.0) {
+                return -1;
+            }
+            return 0;
+        }
+        if (y >= 338.0) {
+            return -1;
+        }
+        if (y >= LOG_TOP - 6.0 && y <= LOG_TOP + 66.0) {
+            return 1;
+        }
+        if (y >= TILE_TOP - 8.0 && y <= TILE_TOP + TILE_H + 8.0) {
+            var left = x < 208.0 ? TILE_LEFT : TILE_RIGHT;
+            var field = x < 208.0 ? FIELD_REPS : FIELD_WEIGHT;
+            _field = field;
+            if (x < left + 52.0) {
+                adjust(-1);
+            } else if (x > left + TILE_W - 52.0) {
+                adjust(1);
+            } else {
+                WatchUi.requestUpdate();
+            }
+        }
+        return 0;
     }
 }
 
@@ -433,6 +528,7 @@ class WorkoutSetDelegate extends WatchUi.BehaviorDelegate {
             menu.addItem(new WatchUi.MenuItem(WatchUi.loadResource(Rez.Strings.WorkoutSkipRest) as String, null, :skipRest, {}));
             menu.addItem(new WatchUi.MenuItem(WatchUi.loadResource(Rez.Strings.WorkoutMoreRest) as String, null, :moreRest, {}));
         }
+        menu.addItem(new WatchUi.MenuItem(WatchUi.loadResource(Rez.Strings.WorkoutUndoLast) as String, null, :undo, {}));
         menu.addItem(new WatchUi.MenuItem(WatchUi.loadResource(Rez.Strings.WorkoutSwitchField) as String, null, :field, {}));
         menu.addItem(new WatchUi.MenuItem(WatchUi.loadResource(Rez.Strings.WorkoutExercises) as String, null, :exercises, {}));
         if (Workout.platesPerSide(_view.shownWeight(), data.pounds) != null) {
@@ -457,21 +553,20 @@ class WorkoutSetDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onTap(clickEvent as WatchUi.ClickEvent) as Boolean {
-        var y = clickEvent.getCoordinates()[1];
-        var h = System.getDeviceSettings().screenHeight;
-        if (y > h * 0.72) {
+        var at = clickEvent.getCoordinates();
+        var k = DayPageDraw.scaleOf(System.getDeviceSettings().screenWidth);
+        var result = _view.tapAt(at[0] / k, at[1] / k);
+        if (result == 1) {
             return select();
         }
-        if (y < h * 0.2) {
-            _view.undoLast();
-            return true;
+        if (result == -1) {
+            return onMenu();
         }
-        var x = clickEvent.getCoordinates()[0];
-        var w = System.getDeviceSettings().screenWidth;
-        // The two numbers: a tap on the one not highlighted selects it, on
-        // the highlighted one adds one step.
-        _view.tapNumber(x < w / 2 ? FIELD_REPS : FIELD_WEIGHT);
         return true;
+    }
+
+    function onSwipe(event as WatchUi.SwipeEvent) as Boolean {
+        return false;
     }
 }
 
@@ -491,6 +586,8 @@ class WorkoutSetMenuDelegate extends WatchUi.Menu2InputDelegate {
             _view.skipRest();
         } else if (id == :moreRest) {
             _view.addRest(30);
+        } else if (id == :undo) {
+            _view.undoLast();
         } else if (id == :field) {
             _view.toggleField();
         } else if (id == :exercises) {
