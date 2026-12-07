@@ -30,6 +30,7 @@ module Protocol {
     const TYPE_CHECK_IN = "checkIn";
     const TYPE_FAST_START = "fastStart";
     const TYPE_FAST_END = "fastEnd";
+    const TYPE_MEDICATION_TAKEN = "medicationTaken";
 }
 
 typedef OutboundMessage as Dictionary<Communications.TransmitKeyType, Communications.TransmitType>;
@@ -144,6 +145,16 @@ class Link {
     function sendFastStart(presetId as String) as Void {
         var message = dayMessage(Protocol.TYPE_FAST_START);
         message.put("presetId", presetId);
+        enqueueWrite(message);
+    }
+
+    // Ticks a dose, or takes the tick back.
+    function sendMedication(medicationId as String, scheduleId as String, taken as Boolean) as Void {
+        var message = dayMessage(Protocol.TYPE_MEDICATION_TAKEN);
+        message.put("medicationId", medicationId);
+        message.put("scheduleId", scheduleId);
+        message.put("taken", taken);
+        message.put("entryDate", SnapshotStore.today());
         enqueueWrite(message);
     }
 

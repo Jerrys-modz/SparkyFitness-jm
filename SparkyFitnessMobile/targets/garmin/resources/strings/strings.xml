@@ -89,4 +89,23 @@
     <string id="WeightSelectToLog">Select to log</string>
     <string id="WeightEntryTitle">Log weight</string>
     <string id="WeightSave">Save</string>
+    <string id="PageSleep">Sleep</string>
+    <string id="PageExercise">Exercise</string>
+    <string id="PageMeds">Medications</string>
+    <string id="PageTrend">Weight trend</string>
+    <!-- $1$ is the sleep score. -->
+    <string id="SleepScore">Score $1$</string>
+    <string id="SleepDeepRem">Deep $1$ · REM $2$</string>
+    <string id="SleepNone">No sleep recorded</string>
+    <string id="ExerciseMinutes">min</string>
+    <string id="ExerciseNone">No workouts yet</string>
+    <!-- $1$ taken, $2$ total. -->
+    <string id="MedsProgress">$1$ of $2$ taken</string>
+    <string id="MedsNext">Next: $1$</string>
+    <string id="MedsAllDone">All taken</string>
+    <string id="MedsNone">No doses today</string>
+    <string id="MedsSelectToOpen">Select to tick</string>
+    <string id="MedsTaken">Taken</string>
+    <string id="MedsSkipped">Skipped</string>
+    <string id="TrendNeedsData">Not enough weigh-ins</string>
 </strings>

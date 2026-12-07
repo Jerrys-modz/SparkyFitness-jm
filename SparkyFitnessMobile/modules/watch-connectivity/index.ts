@@ -1361,6 +1361,61 @@ export interface GarminWeightTopic {
   unit: 'kg' | 'lb';
 }
 
+/** Last night's sleep, in whole minutes; a figure the phone lacks is left out. */
+export interface GarminSleepTopic {
+  day: string;
+  totalMin: number;
+  inBedMin?: number;
+  score?: number;
+  /** Pre-formatted in the account's clock style. */
+  bedtime?: string;
+  wakeTime?: string;
+  deepMin?: number;
+  remMin?: number;
+  lightMin?: number;
+  awakeMin?: number;
+  restingHr?: number;
+  hrvMs?: number;
+  spo2?: number;
+  napMin?: number;
+}
+
+/** Today's exercise: minutes and calories against their goals, and the sessions. */
+export interface GarminExerciseTopic {
+  day: string;
+  minutes: number;
+  minutesGoal: number;
+  calories: number;
+  caloriesGoal: number;
+  sessions: { name: string; min: number; kcal: number }[];
+}
+
+/** One dose slot on the Medications page. */
+export interface GarminMedicationDose {
+  medicationId: string;
+  scheduleId: string;
+  name: string;
+  /** Pre-formatted dose ("10 mg"). */
+  detail?: string;
+  /** Pre-formatted time of day. */
+  time?: string;
+  status: 'pending' | 'taken' | 'skipped';
+  supplement?: boolean;
+}
+
+export interface GarminMedicationsTopic {
+  day: string;
+  /** This phone understands a skipped dose from the watch. */
+  skip: boolean;
+  doses: GarminMedicationDose[];
+}
+
+/** The weight trend: up to 14 days, oldest first, always kg. */
+export interface GarminTrendTopic {
+  unit: 'kg' | 'lb';
+  points: { day: string; kg: number }[];
+}
+
 /** Every topic a Garmin snapshot carries, by topic name. */
 export interface GarminSnapshotTopics {
   goals: GarminGoalsTopic;
@@ -1369,6 +1424,10 @@ export interface GarminSnapshotTopics {
   fasting?: GarminFastingTopic;
   steps?: GarminStepsTopic;
   weight?: GarminWeightTopic;
+  sleep?: GarminSleepTopic;
+  exercise?: GarminExerciseTopic;
+  meds?: GarminMedicationsTopic;
+  trend?: GarminTrendTopic;
 }
 
 /**

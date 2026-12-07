@@ -19,10 +19,14 @@ module SnapshotStore {
     const KEY_FASTING = "fasting";
     const KEY_STEPS = "steps";
     const KEY_WEIGHT = "weight";
+    const KEY_SLEEP = "sleep";
+    const KEY_EXERCISE = "exercise";
+    const KEY_MEDS = "meds";
+    const KEY_TREND = "trend";
 
     // Every topic the watch knows, each stored under the key of the same
     // name. A topic the phone sends that is not listed here is ignored.
-    const TOPICS = [KEY_GOALS, KEY_WORKOUT, KEY_WATER, KEY_FASTING, KEY_STEPS, KEY_WEIGHT] as Array<String>;
+    const TOPICS = [KEY_GOALS, KEY_WORKOUT, KEY_WATER, KEY_FASTING, KEY_STEPS, KEY_WEIGHT, KEY_SLEEP, KEY_EXERCISE, KEY_MEDS, KEY_TREND] as Array<String>;
 
     // Keys of a `snapshot` message; `meta` keeps the first three.
     const META_PUSHED_AT = "pushedAt";

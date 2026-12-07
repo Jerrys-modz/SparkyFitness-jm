@@ -10,10 +10,14 @@ class PageFactory extends WatchUi.ViewLoopFactory {
         PAGE_FASTING,
         PAGE_STEPS,
         PAGE_WEIGHT,
+        PAGE_SLEEP,
+        PAGE_EXERCISE,
+        PAGE_MEDS,
+        PAGE_TREND,
         PAGE_WORKOUT
     }
 
-    private const PAGES = [PAGE_GOALS, PAGE_WATER, PAGE_FASTING, PAGE_STEPS, PAGE_WEIGHT, PAGE_WORKOUT] as Array<Page>;
+    private const PAGES = [PAGE_GOALS, PAGE_WATER, PAGE_FASTING, PAGE_STEPS, PAGE_WEIGHT, PAGE_SLEEP, PAGE_EXERCISE, PAGE_MEDS, PAGE_TREND, PAGE_WORKOUT] as Array<Page>;
 
     function initialize() {
         ViewLoopFactory.initialize();
@@ -37,6 +41,18 @@ class PageFactory extends WatchUi.ViewLoopFactory {
             case PAGE_WEIGHT:
                 var weight = new WeightView();
                 return [weight, new DayPageDelegate(weight)];
+            case PAGE_SLEEP:
+                var sleep = new SleepView();
+                return [sleep, new DayPageDelegate(sleep)];
+            case PAGE_EXERCISE:
+                var exercise = new ExerciseView();
+                return [exercise, new DayPageDelegate(exercise)];
+            case PAGE_MEDS:
+                var meds = new MedsView();
+                return [meds, new DayPageDelegate(meds)];
+            case PAGE_TREND:
+                var trend = new TrendView();
+                return [trend, new DayPageDelegate(trend)];
             case PAGE_WORKOUT:
                 return [new WorkoutView(), new WorkoutDelegate()];
             case PAGE_GOALS:
