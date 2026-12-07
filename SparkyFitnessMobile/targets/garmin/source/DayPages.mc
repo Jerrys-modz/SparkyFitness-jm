@@ -75,6 +75,36 @@ module DayPageDraw {
         dc.setPenWidth(1);
     }
 
+    // A ring centred at (x, y) in design pixels, as Apple's pages draw them.
+    function ringAt(dc as Dc, x as Float, y as Float, radius as Float, pen as Float, fraction as Float, color as Number) as Void {
+        var k = scale(dc);
+        var cx = (x * k).toNumber();
+        var cy = (y * k).toNumber();
+        var r = (radius * k).toNumber();
+        dc.setPenWidth((pen * k).toNumber());
+        dc.setColor(GoalPalette.TRACK, Graphics.COLOR_TRANSPARENT);
+        dc.drawCircle(cx, cy, r);
+        if (fraction > 0.0) {
+            dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+            if (fraction >= 1.0) {
+                dc.drawCircle(cx, cy, r);
+            } else {
+                dc.drawArc(cx, cy, r, Graphics.ARC_CLOCKWISE, 90, 90 - (fraction * 360.0).toNumber());
+            }
+        }
+        dc.setPenWidth(1);
+    }
+
+    // A full-width rounded button, label centred.
+    function button(dc as Dc, top as Float, height as Float, fill as Number, label as String, color as Number) as Void {
+        var k = scale(dc);
+        var w = (236 * k).toNumber();
+        var x = (dc.getWidth() - w) / 2;
+        dc.setColor(fill, Graphics.COLOR_TRANSPARENT);
+        dc.fillRoundedRectangle(x, (top * k).toNumber(), w, (height * k).toNumber(), (height * k / 2).toNumber());
+        centered(dc, dc.getWidth() / 2, (top + height / 2) * k, Graphics.FONT_XTINY, label, color);
+    }
+
     function notSynced(dc as Dc, title as String) as Void {
         var w = dc.getWidth();
         var h = dc.getHeight();
@@ -105,6 +135,10 @@ module DayPageDraw {
             return (ml / 1000.0d).format("%.1f") + " L";
         }
         return Format.whole(ml) + " ml";
+    }
+
+    function scaleOf(px as Number) as Float {
+        return px / DESIGN_WIDTH;
     }
 
     function weightText(kg as Double, unit as String) as String {
@@ -392,6 +426,8 @@ class WaterMenuDelegate extends WatchUi.Menu2InputDelegate {
 // --- Fasting -------------------------------------------------------------
 
 class FastingView extends DayPageView {
+    private const ROW_TOP = 110.0;
+    private const PRESETS = [["16-8", "16:8"], ["18-6", "18:6"], ["20-4", "20:4"]];
     private var _timer as Timer.Timer;
 
     function initialize() {
@@ -430,10 +466,20 @@ class FastingView extends DayPageView {
         return (minutes / 60).format("%d") + ":" + (minutes % 60).format("%02d");
     }
 
+    private function clock(seconds as Number) as String {
+        var s = seconds < 0 ? 0 : seconds;
+        var hours = s / 3600;
+        var minutes = (s % 3600) / 60;
+        if (hours > 0) {
+            return hours.format("%d") + "h " + minutes.format("%02d") + "m";
+        }
+        return minutes.format("%d") + ":" + (s % 60).format("%02d");
+    }
+
     function onUpdate(dc as Dc) as Void {
         DayPageDraw.clear(dc);
-        var w = dc.getWidth();
-        var h = dc.getHeight();
+        var k = DayPageDraw.scale(dc);
+        var cx = dc.getWidth() / 2;
         var title = WatchUi.loadResource(Rez.Strings.PageFasting) as String;
         if (!known()) {
             DayPageDraw.notSynced(dc, title);
@@ -441,10 +487,10 @@ class FastingView extends DayPageView {
         }
         var running = fast();
         if (running == null) {
-            DayPageDraw.ring(dc, 0.0, GoalPalette.CARBS);
-            DayPageDraw.centered(dc, w / 2, h * 0.3, Graphics.FONT_SMALL, title, GoalPalette.SECONDARY_TEXT);
-            DayPageDraw.centered(dc, w / 2, h * 0.5, Graphics.FONT_SMALL, WatchUi.loadResource(Rez.Strings.FastNone) as String, GoalPalette.TEXT);
-            DayPageDraw.centered(dc, w / 2, h * 0.68, Graphics.FONT_XTINY, WatchUi.loadResource(Rez.Strings.FastSelectToStart) as String, GoalPalette.CARBS);
+            DayPageDraw.centered(dc, cx, 70 * k, Graphics.FONT_XTINY, WatchUi.loadResource(Rez.Strings.FastNone) as String, GoalPalette.SECONDARY_TEXT);
+            for (var i = 0; i < PRESETS.size(); i++) {
+                DayPageDraw.button(dc, ROW_TOP + i * 66.0, 56.0, 0x1E7A3C, "Start " + PRESETS[i][1], GoalPalette.TEXT);
+            }
             return;
         }
         var started = Wire.number(running.get("startedAt"));
@@ -453,22 +499,48 @@ class FastingView extends DayPageView {
         var elapsed = started != null ? now - started.toNumber() : 0;
         var fraction = 0.0;
         if (started != null && target != null && target > started) {
-            fraction = (elapsed.toFloat() / (target - started).toFloat());
+            fraction = elapsed.toFloat() / (target - started).toFloat();
         }
-        DayPageDraw.ring(dc, fraction, GoalPalette.CARBS);
+        var reached = fraction >= 1.0;
         var label = Wire.string(running.get("label"));
-        DayPageDraw.centered(dc, w / 2, h * 0.28, Graphics.FONT_SMALL, label != null ? label : title, GoalPalette.SECONDARY_TEXT);
-        DayPageDraw.centered(dc, w / 2, h * 0.46, Graphics.FONT_NUMBER_MEDIUM, hm(elapsed), GoalPalette.TEXT);
-        var sub;
-        if (target == null) {
-            sub = "";
-        } else if (now >= target.toNumber()) {
-            sub = WatchUi.loadResource(Rez.Strings.FastGoalReached) as String;
-        } else {
-            sub = Lang.format(WatchUi.loadResource(Rez.Strings.FastLeft) as String, [hm(target.toNumber() - now)]);
+        var head = label != null ? title + " · " + label : title;
+        DayPageDraw.centered(dc, cx, 62 * k, Graphics.FONT_XTINY, head, GoalPalette.SECONDARY_TEXT);
+        DayPageDraw.ringAt(dc, 208.0, 190.0, 80.0, 16.0, fraction, reached ? 0x30D158 : 0xFF9F0A);
+        DayPageDraw.centered(dc, cx, 190 * k, Graphics.FONT_SMALL, clock(elapsed), GoalPalette.TEXT);
+        if (target != null) {
+            var sub = reached
+                ? WatchUi.loadResource(Rez.Strings.FastGoalReached) as String
+                : Lang.format(WatchUi.loadResource(Rez.Strings.FastLeft) as String, [clock(target.toNumber() - now)]);
+            DayPageDraw.centered(dc, cx, 300 * k, Graphics.FONT_XTINY, sub, reached ? 0x30D158 : GoalPalette.SECONDARY_TEXT);
         }
-        DayPageDraw.centered(dc, w / 2, h * 0.62, Graphics.FONT_XTINY, sub, GoalPalette.SECONDARY_TEXT);
-        DayPageDraw.centered(dc, w / 2, h * 0.76, Graphics.FONT_XTINY, WatchUi.loadResource(Rez.Strings.FastSelectToEnd) as String, GoalPalette.CARBS);
+        DayPageDraw.button(dc, 328.0, 50.0, 0x7A1E1E, WatchUi.loadResource(Rez.Strings.FastEnd) as String, GoalPalette.TEXT);
+    }
+
+    // Idle: tap a preset to start. Running: tap End fast (below the ring).
+    function onTapAt(x as Number, y as Number) as Boolean {
+        if (!known()) {
+            return false;
+        }
+        var d = y / DayPageDraw.scaleOf(System.getDeviceSettings().screenWidth);
+        var link = (Application.getApp() as SparkyFitnessApp).link();
+        if (link == null) {
+            return false;
+        }
+        if (fast() != null) {
+            if (d >= 320.0) {
+                // Ending asks first, like the Apple Watch's confirmation.
+                return onOptions();
+            }
+            return false;
+        }
+        for (var i = 0; i < PRESETS.size(); i++) {
+            var top = ROW_TOP + i * 66.0;
+            if (d >= top && d <= top + 56.0) {
+                link.sendFastStart(PRESETS[i][0]);
+                return true;
+            }
+        }
+        return false;
     }
 
     function onAction() as Boolean {
@@ -522,7 +594,6 @@ class StepsView extends DayPageView {
     function onUpdate(dc as Dc) as Void {
         DayPageDraw.clear(dc);
         var w = dc.getWidth();
-        var h = dc.getHeight();
         var title = WatchUi.loadResource(Rez.Strings.PageSteps) as String;
         var topic = DayPageDraw.today(SnapshotStore.KEY_STEPS);
         if (topic == null) {
@@ -533,12 +604,15 @@ class StepsView extends DayPageView {
         var goal = Wire.number(topic.get("goal"));
         count = count != null ? count : 0.0d;
         var fraction = goal != null && goal > 0.0d ? (count / goal).toFloat() : 0.0;
-        DayPageDraw.ring(dc, fraction, GoalPalette.PROTEIN);
-        DayPageDraw.centered(dc, w / 2, h * 0.28, Graphics.FONT_SMALL, title, GoalPalette.SECONDARY_TEXT);
-        DayPageDraw.centered(dc, w / 2, h * 0.46, Graphics.FONT_NUMBER_MEDIUM, Format.whole(count), GoalPalette.TEXT);
+        var k = DayPageDraw.scale(dc);
+        var cx = w / 2;
+        var done = fraction >= 1.0;
+        DayPageDraw.centered(dc, cx, 62 * k, Graphics.FONT_XTINY, title, GoalPalette.SECONDARY_TEXT);
+        DayPageDraw.ringAt(dc, 208.0, 196.0, 90.0, 16.0, fraction, done ? 0x30D158 : 0x66D4CF);
+        DayPageDraw.centered(dc, cx, 196 * k, Graphics.FONT_SMALL, Format.whole(count), GoalPalette.TEXT);
         if (goal != null) {
-            var line = Lang.format(WatchUi.loadResource(Rez.Strings.StepsOfGoal) as String, [Format.whole(goal)]);
-            DayPageDraw.centered(dc, w / 2, h * 0.62, Graphics.FONT_XTINY, line, GoalPalette.SECONDARY_TEXT);
+            DayPageDraw.centered(dc, cx, 328 * k, Graphics.FONT_XTINY,
+                Lang.format(WatchUi.loadResource(Rez.Strings.StepsOfGoal) as String, [Format.whole(goal)]), GoalPalette.SECONDARY_TEXT);
         }
     }
 }
