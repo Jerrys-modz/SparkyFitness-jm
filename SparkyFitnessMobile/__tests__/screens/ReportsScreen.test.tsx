@@ -68,6 +68,7 @@ describe('ReportsScreen', () => {
     ['heartRate', 'HeartRateReport'],
     ['oralCare', 'OralCareReport'],
     ['compare', 'CompareReport'],
+    ['custom', 'CustomReports'],
   ])('opens the %s report', (key, route) => {
     const { getByTestId } = render(<ReportsScreen {...props} />);
     fireEvent.press(getByTestId(`reports-link-${key}`));
@@ -99,6 +100,7 @@ describe('ReportsScreen', () => {
       'oralCare',
       'compare',
       'milestones',
+      'custom',
     ]);
     expect(queryByTestId('reports-link-sleep')).toBeNull();
   });
@@ -142,6 +144,7 @@ describe('ReportsScreen', () => {
         'heartRate',
         'compare',
         'milestones',
+        'custom',
       ],
     });
     mockFeaturesOff = new Set(['oralCare']);
