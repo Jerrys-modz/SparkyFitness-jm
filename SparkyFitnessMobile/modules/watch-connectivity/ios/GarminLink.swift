@@ -94,7 +94,7 @@ final class GarminLink: NSObject {
         #if canImport(ConnectIQ)
         runOnMain { [self] in
             startSdk()
-            ConnectIQ.sharedInstance().showDeviceSelection()
+            ConnectIQ.sharedInstance().showConnectIQDeviceSelection()
         }
         #endif
     }
@@ -163,7 +163,7 @@ final class GarminLink: NSObject {
             guard let device = devices[deviceId] else { completion("noDevice"); return }
             guard connected[deviceId] == true else { completion("failed"); return }
             let app = appFor(device)
-            ConnectIQ.sharedInstance().openApp(app) { result in
+            ConnectIQ.sharedInstance().openAppRequest(app) { result in
                 completion(result == .success ? "promptShown" : "failed")
             }
             #else
@@ -259,7 +259,7 @@ final class GarminLink: NSObject {
     private var appUuid: UUID { UUID(uuidString: garminAppUuidString)! }
 
     private func appFor(_ device: IQDevice) -> IQApp {
-        IQApp(uuid: appUuid, store: nil, device: device)
+        IQApp(uuid: appUuid, storeUuid: nil, device: device)
     }
 
     private func registerDevices(_ list: [IQDevice]) {
