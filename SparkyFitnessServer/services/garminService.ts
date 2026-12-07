@@ -5,6 +5,7 @@ import { parseGarminHealthMeasurements } from '../integrations/garminconnect/gar
 import { loadUserTimezone } from '../utils/timezoneLoader.js';
 import { todayInZone, addDays } from '@workspace/shared';
 import measurementService from './measurementService.js';
+import exerciseCalorieLinkService from './exerciseCalorieLinkService.js';
 import type { GarminSyncResult } from './garminSyncResult.js';
 
 import {
@@ -204,6 +205,22 @@ async function syncGarminData(
       );
       totalProcessedActivities += actResult.processedEntries;
       totalFailedDefinitions += actResult.failedDefinitions;
+      // A workout logged here and recorded by the watch is one session: link
+      // them so its calories count once (only a sure match is linked).
+      try {
+        await exerciseCalorieLinkService.autoLinkSyncedWorkouts(
+          userId,
+          chunk.start,
+          chunk.end,
+          'garmin'
+        );
+      } catch (linkError: unknown) {
+        log(
+          'warn',
+          '[garminService] Could not link synced workouts:',
+          linkError instanceof Error ? linkError.message : String(linkError)
+        );
+      }
     } catch (activitiesError: unknown) {
       const errMsg =
         activitiesError instanceof Error

@@ -1,6 +1,8 @@
+import Toybox.Application.Storage;
 import Toybox.Communications;
 import Toybox.Lang;
 import Toybox.System;
+import Toybox.Time;
 import Toybox.WatchUi;
 
 // The protocol's message types and version (agent-docs/garmin.md). A receiver
@@ -19,6 +21,10 @@ module Protocol {
 
     // Watch to phone.
     const TYPE_REQUEST_CONTEXT = "requestContext";
+    const TYPE_SET_COMPLETED = "setCompleted";
+    const TYPE_SET_UNCOMPLETED = "setUncompleted";
+    const TYPE_WORKOUT_STOP = "workoutStop";
+    const TYPE_WORKOUT_DISCARD = "workoutDiscard";
 }
 
 typedef OutboundMessage as Dictionary<Communications.TransmitKeyType, Communications.TransmitType>;
@@ -30,7 +36,7 @@ typedef OutboundMessage as Dictionary<Communications.TransmitKeyType, Communicat
 class Link {
     // Nothing the watch sends today is worth holding a long line for: the
     // phone resends everything when the watch connects or asks.
-    private const MAX_QUEUED = 4;
+    private const MAX_QUEUED = 8;
 
     private var _queue as Array<OutboundMessage>;
     private var _sending as Boolean;
@@ -47,6 +53,7 @@ class Link {
         Communications.registerForPhoneAppMessages(method(:onPhoneMessage));
         BackgroundRegistration.register();
         requestContext();
+        flushOutbox();
     }
 
     // One request waiting in the line is enough: the phone answers each one
@@ -63,6 +70,120 @@ class Link {
             Protocol.KEY_TYPE => Protocol.TYPE_REQUEST_CONTEXT,
             Protocol.KEY_VERSION => Protocol.VERSION
         } as OutboundMessage);
+    }
+
+    // ---- Workout writes. A set logged on the wrist must reach the phone, so
+    // these are kept in an outbox (Storage) until a transmit succeeds, and
+    // sent again when the app opens or the next one goes out. The phone
+    // applies each `clientId` once, so a resend after a lost confirmation is
+    // harmless. ----
+
+    private const KEY_OUTBOX = "outbox";
+    private const MAX_OUTBOX = 60;
+
+    function sendSetCompleted(sessionId as String, setId as String, reps as Number?, weightKg as Double?, seconds as Number?) as Void {
+        var message = workoutMessage(Protocol.TYPE_SET_COMPLETED, sessionId);
+        message.put("setId", setId);
+        if (reps != null) {
+            message.put("reps", reps);
+        }
+        if (weightKg != null) {
+            message.put("weightKg", weightKg);
+        }
+        if (seconds != null) {
+            // The phone reads a timed set's length as `duration`.
+            message.put("duration", seconds);
+        }
+        enqueueWrite(message);
+    }
+
+    function sendSetUncompleted(sessionId as String, setId as String) as Void {
+        var message = workoutMessage(Protocol.TYPE_SET_UNCOMPLETED, sessionId);
+        message.put("setId", setId);
+        enqueueWrite(message);
+    }
+
+    function sendWorkoutStop(sessionId as String) as Void {
+        enqueueWrite(workoutMessage(Protocol.TYPE_WORKOUT_STOP, sessionId));
+    }
+
+    function sendWorkoutDiscard(sessionId as String) as Void {
+        enqueueWrite(workoutMessage(Protocol.TYPE_WORKOUT_DISCARD, sessionId));
+    }
+
+    private function workoutMessage(type as String, sessionId as String) as Dictionary<String, Object> {
+        var now = Time.now().value();
+        return {
+            Protocol.KEY_TYPE => type,
+            Protocol.KEY_VERSION => Protocol.VERSION,
+            "sessionId" => sessionId,
+            // Unique per send, so the phone can drop a repeat.
+            "clientId" => "garmin-" + now.toString() + "-" + System.getTimer().toString()
+        } as Dictionary<String, Object>;
+    }
+
+    private function enqueueWrite(message as Dictionary<String, Object>) as Void {
+        var box = readOutbox();
+        if (box.size() >= MAX_OUTBOX) {
+            box = box.slice(1, null) as Array<Dictionary<String, Object>>;
+        }
+        box.add(message);
+        SnapshotStore.writeValue(KEY_OUTBOX, box as Storage.ValueType);
+        flushOutbox();
+    }
+
+    // Starts sending what waits (an entry already in the line is not queued
+    // twice); each success removes its entry and sends the next.
+    function flushOutbox() as Void {
+        var box = readOutbox();
+        for (var i = 0; i < box.size(); i++) {
+            var id = Wire.string(box[i].get("clientId"));
+            if (id != null && !isQueued(id)) {
+                send(box[i] as OutboundMessage);
+            }
+        }
+    }
+
+    private function isQueued(clientId as String) as Boolean {
+        for (var i = 0; i < _queue.size(); i++) {
+            var id = _queue[i].get("clientId");
+            if (id instanceof Lang.String && id.equals(clientId)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private function readOutbox() as Array<Dictionary<String, Object>> {
+        var stored = SnapshotStore.readValue(KEY_OUTBOX);
+        var list = Wire.array(stored);
+        var box = [] as Array<Dictionary<String, Object>>;
+        if (list == null) {
+            return box;
+        }
+        for (var i = 0; i < list.size(); i++) {
+            var entry = Wire.dictionary(list[i]);
+            if (entry != null) {
+                box.add(entry as Dictionary<String, Object>);
+            }
+        }
+        return box;
+    }
+
+    private function removeFromOutbox(clientId as String) as Void {
+        var box = readOutbox();
+        var next = [] as Array<Dictionary<String, Object>>;
+        for (var i = 0; i < box.size(); i++) {
+            var id = Wire.string(box[i].get("clientId"));
+            if (id == null || !id.equals(clientId)) {
+                next.add(box[i]);
+            }
+        }
+        if (next.size() == 0) {
+            Storage.deleteValue(KEY_OUTBOX);
+        } else {
+            SnapshotStore.writeValue(KEY_OUTBOX, next as Storage.ValueType);
+        }
     }
 
     // Messages arrive in order here; one the background service already
@@ -95,8 +216,9 @@ class Link {
         Communications.transmit(_queue[0], null, new LinkListener(method(:onTransmitDone)));
     }
 
-    // A failed message is dropped, not retried: there is no outbox yet, and
-    // the phone resends the snapshot when the watch reconnects anyway.
+    // A failed request is dropped: the phone resends the snapshot when the
+    // watch reconnects anyway. A workout write stays in the outbox and is sent
+    // again (flushOutbox) when the app opens or the next one gets through.
     function onTransmitDone(delivered as Boolean) as Void {
         if (!delivered) {
             System.println("Link: transmit failed");
@@ -108,8 +230,14 @@ class Link {
                 WatchUi.requestUpdate();
             }
         }
+        var sentId = _queue[0].get("clientId");
         _queue = _queue.slice(1, null) as Array<OutboundMessage>;
         _sending = false;
+        if (delivered && sentId instanceof Lang.String) {
+            removeFromOutbox(sentId);
+            // Whatever waited behind a lost connection follows now.
+            flushOutbox();
+        }
         transmitNext();
     }
 }

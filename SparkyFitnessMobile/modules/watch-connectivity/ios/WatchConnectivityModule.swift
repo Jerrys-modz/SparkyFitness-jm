@@ -138,6 +138,10 @@ private class WatchSessionDelegateHandler: NSObject, WCSessionDelegate {
         session.activate()
     }
 
+    func routeGarminWorkoutMessage(_ payload: [String: Any]) {
+        route(payload)
+    }
+
     private func route(_ payload: [String: Any]) {
         switch payload["type"] as? String {
         case "checkIn":
@@ -671,6 +675,11 @@ public class WatchConnectivityModule: Module {
             // A Garmin watch's request only asks JS for a fresh context push.
             GarminLink.shared.onInboundRequest = { [weak self] in
                 self?.sendEvent("onContextRequest", ["source": "garmin"])
+            }
+            // Sets and the end of a workout from a Garmin watch take the Apple
+            // Watch's path, so the phone's session records them once.
+            GarminLink.shared.onInboundWorkoutMessage = { [weak self] payload in
+                self?.delegateHandler.routeGarminWorkoutMessage(payload)
             }
         }
 
