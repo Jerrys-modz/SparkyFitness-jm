@@ -10229,6 +10229,7 @@
     },
     "styles": {
       "ring": "Ring",
+      "rings": "Rings",
       "bars": "Bars",
       "list": "List",
       "grid": "Grid",

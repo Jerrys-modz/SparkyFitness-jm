@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Text, View } from 'react-native';
+import { widgetRingAccents } from '@workspace/shared';
 import Svg, { Circle } from 'react-native-svg';
 
 import { useWidgetAccentColors } from '../../hooks/useWidgetAccentColors';
@@ -68,6 +69,53 @@ function Ring({
   );
 }
 
+/** Concentric rings, outermost first, one per number. */
+function ConcentricRings({
+  rings,
+  size,
+}: {
+  rings: { progress: number; color: string | undefined }[];
+  size: number;
+}) {
+  const stroke = Math.min(12, size / (rings.length * 2 + 3));
+  const gap = stroke * 0.35;
+  const center = size / 2;
+  return (
+    <Svg width={size} height={size}>
+      {rings.map((ring, i) => {
+        const radius = (size - stroke) / 2 - i * (stroke + gap);
+        const circumference = 2 * Math.PI * radius;
+        const progress = Math.max(0, Math.min(1, ring.progress));
+        return (
+          <React.Fragment key={i}>
+            <Circle
+              cx={center}
+              cy={center}
+              r={radius}
+              stroke={ring.color}
+              strokeOpacity={0.2}
+              strokeWidth={stroke}
+              fill="none"
+            />
+            <Circle
+              cx={center}
+              cy={center}
+              r={radius}
+              stroke={ring.color}
+              strokeWidth={stroke}
+              strokeLinecap="round"
+              strokeDasharray={`${circumference * progress} ${circumference}`}
+              rotation={-90}
+              origin={`${center}, ${center}`}
+              fill="none"
+            />
+          </React.Fragment>
+        );
+      })}
+    </Svg>
+  );
+}
+
 function Bar({
   progress,
   color,
@@ -105,7 +153,8 @@ function Bar({
 const WidgetPreview: React.FC<{ draft: WidgetDraft }> = ({ draft }) => {
   const { t } = useTranslation();
   const labels = widgetMetricLabels(t);
-  const color = useWidgetAccentColors()[draft.accent];
+  const accentColors = useWidgetAccentColors();
+  const color = accentColors[draft.accent];
   const { width, height } = WIDGET_PREVIEW_SIZES[draft.family];
   const isLock = draft.family.startsWith('lock');
   const layout = previewLayout(draft);
@@ -147,6 +196,66 @@ const WidgetPreview: React.FC<{ draft: WidgetDraft }> = ({ draft }) => {
           >
             {first.sample.number}
           </Text>
+        </View>
+      );
+    }
+
+    if (draft.style === 'rings') {
+      const accents = widgetRingAccents(draft.accent, items.length);
+      const colors = accents.map((a) => accentColors[a]);
+      // Wide families put the legend beside the rings; small keeps it below.
+      const side = draft.family !== 'small';
+      const legendHeight = items.length * 14 + (items.length - 1) * 4;
+      const ringSize = side
+        ? Math.min(layout.bodyHeight, 110)
+        : Math.min(layout.bodyHeight - legendHeight - 6, 80);
+      const legend = (
+        <View style={{ rowGap: 4 }}>
+          {items.map((item, i) => (
+            <View
+              key={item.key}
+              className="flex-row items-center"
+              style={{ columnGap: 6, height: 14 }}
+            >
+              <View
+                style={{
+                  width: 8,
+                  height: 8,
+                  borderRadius: 4,
+                  backgroundColor: colors[i],
+                }}
+              />
+              <Text
+                className="text-[11px] text-text-secondary flex-1"
+                numberOfLines={1}
+              >
+                {item.label}
+              </Text>
+              <Text
+                className="text-[11px] font-semibold text-text-primary"
+                numberOfLines={1}
+              >
+                {figure(item.sample)}
+              </Text>
+            </View>
+          ))}
+        </View>
+      );
+      return (
+        <View
+          className={side ? 'flex-row items-center' : 'items-center'}
+          style={{ columnGap: 16, rowGap: 6 }}
+        >
+          <ConcentricRings
+            size={ringSize}
+            rings={items.map((item, i) => ({
+              progress: item.sample.progress ?? 0,
+              color: colors[i],
+            }))}
+          />
+          <View style={side ? { flex: 1 } : { alignSelf: 'stretch' }}>
+            {legend}
+          </View>
         </View>
       );
     }
@@ -329,7 +438,10 @@ const WidgetPreview: React.FC<{ draft: WidgetDraft }> = ({ draft }) => {
           style={{
             flex: 1,
             justifyContent:
-              isLock || draft.style === 'ring' || draft.style === 'value'
+              isLock ||
+              draft.style === 'ring' ||
+              draft.style === 'rings' ||
+              draft.style === 'value'
                 ? 'center'
                 : 'flex-start',
           }}

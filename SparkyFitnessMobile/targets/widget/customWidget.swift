@@ -138,10 +138,16 @@ private let customFamilyMaxMetrics: [String: Int] = [
     "lockCircular": 1, "lockRectangular": 3, "lockInline": 1,
 ]
 
+// Mirrors WIDGET_RINGS_MAX_METRICS: the "rings" style shows fewer numbers.
+private let customRingsMaxMetrics: [String: Int] = ["small": 3, "medium": 4, "large": 4]
+
+// Mirrors WIDGET_ACCENTS: ring colors rotate through it from the layout's accent.
+private let customAccentOrder = ["blue", "green", "orange", "red", "purple", "teal", "pink", "gray"]
+
 private let customFamilyStyles: [String: [String]] = [
-    "small": ["ring", "value", "bars"],
-    "medium": ["grid", "bars", "ring", "list"],
-    "large": ["list", "grid", "bars"],
+    "small": ["ring", "value", "bars", "rings"],
+    "medium": ["grid", "bars", "ring", "list", "rings"],
+    "large": ["list", "grid", "bars", "rings"],
     "lockCircular": ["ring", "value"],
     "lockRectangular": ["bars", "list"],
     "lockInline": ["value"],
@@ -322,6 +328,8 @@ struct CustomMetricItem: Identifiable {
 struct CustomRenderPlan {
     let style: String
     let accent: Color
+    /// One color per ring (outermost first) for the "rings" style.
+    let ringColors: [Color]
     let title: String?
     let standBy: Bool
     let items: [CustomMetricItem]
@@ -333,7 +341,9 @@ struct CustomRenderPlan {
     init?(layout: CustomWidgetLayout, data: CustomWidgetData, family: WidgetFamily) {
         guard let familyKey = customFamilyKey(family) else { return nil }
         let allowed = customFamilyStyles[familyKey] ?? ["value"]
-        let limit = customFamilyMaxMetrics[familyKey] ?? 1
+        let style = allowed.contains(layout.style) ? layout.style : allowed[0]
+        var limit = customFamilyMaxMetrics[familyKey] ?? 1
+        if style == "rings", let ringsLimit = customRingsMaxMetrics[familyKey] { limit = ringsLimit }
 
         var seen = Set<String>()
         var built: [CustomMetricItem] = []
@@ -354,8 +364,12 @@ struct CustomRenderPlan {
         }
         guard !built.isEmpty else { return nil }
 
-        style = allowed.contains(layout.style) ? layout.style : allowed[0]
+        self.style = style
         accent = customAccentColor(layout.accent)
+        let start = customAccentOrder.firstIndex(of: layout.accent) ?? 0
+        ringColors = (0..<built.count).map {
+            customAccentColor(customAccentOrder[(start + $0) % customAccentOrder.count])
+        }
         standBy = layout.standByFriendly
         title = layout.showTitle && !layout.standByFriendly ? layout.name : nil
         items = built
@@ -573,6 +587,7 @@ struct CustomHomeView: View {
     var body: some View {
         switch plan.style {
         case "ring": CustomRingStyleView(plan: plan)
+        case "rings": CustomRingsStyleView(plan: plan)
         case "bars": CustomBarsStyleView(plan: plan)
         case "list": CustomListStyleView(plan: plan)
         case "grid": CustomGridStyleView(plan: plan)
@@ -695,6 +710,85 @@ struct CustomRingStyleView: View {
                 }
             }
         }
+    }
+}
+
+/// One concentric ring per number, outermost first, with a legend of figures.
+/// A number with no goal draws an empty track.
+struct CustomConcentricRingsView: View {
+    let plan: CustomRenderPlan
+
+    var body: some View {
+        GeometryReader { geometry in
+            let size = min(geometry.size.width, geometry.size.height)
+            let count = max(plan.items.count, 1)
+            let stroke = size / CGFloat(count * 2 + 3)
+            let gap = stroke * 0.35
+            ZStack {
+                ForEach(Array(plan.items.enumerated()), id: \.element.id) { index, item in
+                    let inset = CGFloat(index) * (stroke + gap) + stroke / 2
+                    let color = plan.ringColors[index]
+                    ZStack {
+                        Circle().stroke(color.opacity(0.2), lineWidth: stroke)
+                        Circle()
+                            .trim(from: 0, to: CGFloat(min(1, max(0, item.value?.progress ?? 0))))
+                            .stroke(color, style: StrokeStyle(lineWidth: stroke, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                    }
+                    .padding(inset)
+                }
+            }
+            .widgetAccentable()
+            .frame(width: size, height: size)
+            .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
+        }
+    }
+}
+
+struct CustomRingsLegendView: View {
+    let plan: CustomRenderPlan
+    let size: CGFloat
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(Array(plan.items.enumerated()), id: \.element.id) { index, item in
+                CustomItemLink(plan: plan, item: item) {
+                    HStack(spacing: 6) {
+                        Circle().fill(plan.ringColors[index]).frame(width: 8, height: 8)
+                        Text(verbatim: item.label)
+                            .font(.system(size: size))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        Spacer(minLength: 2)
+                        CustomFigureView(item: item, energy: plan.energy, size: size)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+    }
+}
+
+struct CustomRingsStyleView: View {
+    let plan: CustomRenderPlan
+    @Environment(\.widgetFamily) private var family
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            CustomTitleView(plan: plan)
+            if family == .systemSmall {
+                // Rings above a compact legend.
+                CustomConcentricRingsView(plan: plan)
+                CustomRingsLegendView(plan: plan, size: 10)
+            } else {
+                HStack(spacing: 16) {
+                    CustomConcentricRingsView(plan: plan)
+                        .frame(maxWidth: family == .systemLarge ? 160 : 110)
+                    CustomRingsLegendView(plan: plan, size: family == .systemLarge ? 15 : 13)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

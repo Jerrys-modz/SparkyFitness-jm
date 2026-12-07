@@ -4,6 +4,8 @@ import {
   defaultStyleForFamily,
   normalizeWidgetLayout,
   parseStoredWidgetLayouts,
+  widgetMaxMetrics,
+  widgetRingAccents,
   type WidgetLayoutInput,
 } from '@workspace/shared';
 
@@ -94,5 +96,53 @@ describe('parseStoredWidgetLayouts', () => {
       id: `id-${i}`,
     }));
     expect(parseStoredWidgetLayouts(many)).toHaveLength(MAX_WIDGET_LAYOUTS);
+  });
+});
+
+describe('rings style', () => {
+  it('is offered on the home screen sizes only', () => {
+    for (const family of ['small', 'medium', 'large'] as const) {
+      expect(
+        normalizeWidgetLayout({ ...base, family, style: 'rings' }).style
+      ).toBe('rings');
+    }
+    expect(
+      normalizeWidgetLayout({
+        ...base,
+        family: 'lockCircular',
+        style: 'rings',
+      }).style
+    ).toBe('ring');
+  });
+
+  it('shows more numbers on a small widget than the other styles', () => {
+    expect(widgetMaxMetrics('small', 'rings')).toBe(3);
+    expect(widgetMaxMetrics('small', 'ring')).toBe(2);
+    const layout = normalizeWidgetLayout({
+      ...base,
+      family: 'small',
+      style: 'rings',
+      metrics: [
+        { metric: 'protein' },
+        { metric: 'carbs' },
+        { metric: 'fat' },
+        { metric: 'water' },
+      ],
+    });
+    expect(layout.metrics.map((m) => m.metric)).toEqual([
+      'protein',
+      'carbs',
+      'fat',
+    ]);
+  });
+
+  it('caps a large widget at four rings', () => {
+    expect(widgetMaxMetrics('large', 'rings')).toBe(4);
+    expect(widgetMaxMetrics('large', 'list')).toBe(8);
+  });
+
+  it('gives each ring its own color, starting at the accent', () => {
+    expect(widgetRingAccents('red', 3)).toEqual(['red', 'purple', 'teal']);
+    expect(widgetRingAccents('gray', 2)).toEqual(['gray', 'blue']);
   });
 });

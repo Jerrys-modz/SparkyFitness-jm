@@ -4,7 +4,7 @@ import type {
   WidgetTemplateKey,
 } from '../constants/widgetBuilder';
 import {
-  WIDGET_FAMILY_MAX_METRICS,
+  widgetMaxMetrics,
   WIDGET_NAME_MAX_LENGTH,
   normalizeWidgetLayout,
   type WidgetAccent,
@@ -89,7 +89,7 @@ export function toggleDraftMetric(
       metrics: draft.metrics.filter((m) => m.metric !== metric),
     };
   }
-  if (draft.metrics.length >= WIDGET_FAMILY_MAX_METRICS[draft.family]) {
+  if (draft.metrics.length >= widgetMaxMetrics(draft.family, draft.style)) {
     return draft;
   }
   return { ...draft, metrics: [...draft.metrics, { metric }] };
@@ -199,6 +199,7 @@ export function widgetFamilyLabels(t: TFunction): Record<WidgetFamily, string> {
 export function widgetStyleLabels(t: TFunction): Record<WidgetStyle, string> {
   return {
     ring: t('widgets.styles.ring', { defaultValue: 'Ring' }),
+    rings: t('widgets.styles.rings', { defaultValue: 'Rings' }),
     bars: t('widgets.styles.bars', { defaultValue: 'Bars' }),
     list: t('widgets.styles.list', { defaultValue: 'List' }),
     grid: t('widgets.styles.grid', { defaultValue: 'Grid' }),

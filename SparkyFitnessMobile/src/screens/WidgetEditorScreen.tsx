@@ -10,7 +10,7 @@ import {
   WIDGET_LABEL_MAX_LENGTH,
   WIDGET_NAME_MAX_LENGTH,
   WIDGET_FAMILIES,
-  WIDGET_FAMILY_MAX_METRICS,
+  widgetMaxMetrics,
   WIDGET_FAMILY_STYLES,
   WIDGET_METRICS,
 } from '@workspace/shared';
@@ -126,7 +126,7 @@ const WidgetEditorScreen: React.FC<WidgetEditorScreenProps> = ({
   const accentLabels = widgetAccentLabels(t);
   const templateLabels = widgetTemplateLabels(t);
 
-  const maxMetrics = WIDGET_FAMILY_MAX_METRICS[draft.family];
+  const maxMetrics = widgetMaxMetrics(draft.family, draft.style);
   const isLock = draft.family.startsWith('lock');
   const metricsFull = draft.metrics.length >= maxMetrics;
 

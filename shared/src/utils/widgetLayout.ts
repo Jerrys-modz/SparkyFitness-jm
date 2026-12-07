@@ -57,7 +57,14 @@ export const WIDGET_FAMILIES = [
 ] as const;
 export type WidgetFamily = (typeof WIDGET_FAMILIES)[number];
 
-export const WIDGET_STYLES = ['ring', 'bars', 'list', 'grid', 'value'] as const;
+export const WIDGET_STYLES = [
+  'ring',
+  'rings',
+  'bars',
+  'list',
+  'grid',
+  'value',
+] as const;
 export type WidgetStyle = (typeof WIDGET_STYLES)[number];
 
 /** Accent colors are named, not hex, so each theme and tint mode can map them. */
@@ -84,6 +91,44 @@ export const WIDGET_FAMILY_MAX_METRICS: Record<WidgetFamily, number> = {
 };
 
 /**
+ * The `rings` style draws one concentric ring per number, so it fits fewer
+ * numbers than the family would otherwise hold: more rings than this stop
+ * being told apart.
+ */
+export const WIDGET_RINGS_MAX_METRICS: Partial<Record<WidgetFamily, number>> = {
+  small: 3,
+  medium: 4,
+  large: 4,
+};
+
+/** How many numbers a family shows in a style. */
+export function widgetMaxMetrics(
+  family: WidgetFamily,
+  style: WidgetStyle
+): number {
+  const max = WIDGET_FAMILY_MAX_METRICS[family];
+  if (style !== 'rings') return max;
+  return WIDGET_RINGS_MAX_METRICS[family] ?? max;
+}
+
+/**
+ * The accent of each ring, outermost first. The first ring takes the
+ * layout's accent and the rest follow the accent list in order, so every ring
+ * has its own color and the same layout always draws the same one.
+ */
+export function widgetRingAccents(
+  accent: WidgetAccent,
+  count: number
+): WidgetAccent[] {
+  const start = WIDGET_ACCENTS.indexOf(accent);
+  return Array.from(
+    { length: count },
+    (_, i) =>
+      WIDGET_ACCENTS[(start + i) % WIDGET_ACCENTS.length] as WidgetAccent
+  );
+}
+
+/**
  * Styles that make sense for a family. The first entry is the default, so
  * every family lists at least one (the type says so, which keeps `[0]` defined
  * under `noUncheckedIndexedAccess`, as the web app compiles it).
@@ -92,9 +137,9 @@ export const WIDGET_FAMILY_STYLES: Record<
   WidgetFamily,
   readonly [WidgetStyle, ...WidgetStyle[]]
 > = {
-  small: ['ring', 'value', 'bars'],
-  medium: ['grid', 'bars', 'ring', 'list'],
-  large: ['list', 'grid', 'bars'],
+  small: ['ring', 'value', 'bars', 'rings'],
+  medium: ['grid', 'bars', 'ring', 'list', 'rings'],
+  large: ['list', 'grid', 'bars', 'rings'],
   lockCircular: ['ring', 'value'],
   lockRectangular: ['bars', 'list'],
   lockInline: ['value'],
@@ -213,7 +258,7 @@ export function normalizeWidgetLayout(layout: WidgetLayoutInput): WidgetLayout {
       seen.add(metric);
       return true;
     })
-    .slice(0, WIDGET_FAMILY_MAX_METRICS[parsed.family]);
+    .slice(0, widgetMaxMetrics(parsed.family, style));
 
   return { ...parsed, style, metrics };
 }
