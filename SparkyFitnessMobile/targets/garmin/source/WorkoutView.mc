@@ -58,6 +58,10 @@ class WorkoutDelegate extends WatchUi.BehaviorDelegate {
         return open();
     }
 
+    function onSwipe(event as WatchUi.SwipeEvent) as Boolean {
+        return PageSwipe.handle(event);
+    }
+
     // Menu: finish and keep the workout, or throw it away.
     function onMenu() as Boolean {
         if (Workout.read() == null) {

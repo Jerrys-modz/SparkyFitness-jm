@@ -239,7 +239,7 @@ class Link {
             }
         }
         if (next.size() == 0) {
-            Storage.deleteValue(KEY_OUTBOX);
+            SnapshotStore.deleteValue(KEY_OUTBOX);
         } else {
             SnapshotStore.writeValue(KEY_OUTBOX, next as Storage.ValueType);
         }

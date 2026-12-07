@@ -116,7 +116,7 @@ module SnapshotStore {
                 var name = TOPICS[i];
                 var topic = Wire.dictionary(topics.get(name));
                 if (topic != null && !writeValue(name, topic as Dictionary<Storage.KeyType, Storage.ValueType>)) {
-                    Storage.deleteValue(name);
+                    deleteValue(name);
                     failed = true;
                 }
             }
@@ -148,7 +148,7 @@ module SnapshotStore {
         var newMeta = {} as Dictionary<Storage.KeyType, Storage.ValueType>;
         putSeq(newMeta, message);
         if (newMeta.isEmpty()) {
-            Storage.deleteValue(KEY_META);
+            deleteValue(KEY_META);
         } else {
             writeValue(KEY_META, newMeta);
         }
@@ -176,9 +176,9 @@ module SnapshotStore {
 
     function deleteTopics() as Void {
         // The sets logged on the wrist belong to the account's session.
-        Storage.deleteValue("wprog");
+        deleteValue("wprog");
         for (var i = 0; i < TOPICS.size(); i++) {
-            Storage.deleteValue(TOPICS[i]);
+            deleteValue(TOPICS[i]);
         }
     }
 
@@ -218,13 +218,32 @@ module SnapshotStore {
         return year.format("%04d") + "-" + month.format("%02d") + "-" + day.format("%02d");
     }
 
+    // Reads come from memory after the first: a page redraws every frame of a
+    // swipe, and each Storage read decodes the whole topic from flash, which
+    // is what made the pages lag. Every write and delete here clears the
+    // entry, so the copy is never older than Storage. (Only this process
+    // writes while it runs: the background service only runs while the app
+    // is closed.)
+    var _cache as Dictionary<String, Object?> = {} as Dictionary<String, Object?>;
+
     function readValue(key as String) as Object? {
-        return Storage.getValue(key) as Object?;
+        if (_cache.hasKey(key)) {
+            return _cache.get(key);
+        }
+        var value = Storage.getValue(key) as Object?;
+        _cache.put(key, value);
+        return value;
+    }
+
+    function deleteValue(key as String) as Void {
+        _cache.remove(key);
+        Storage.deleteValue(key);
     }
 
     // A full object store must not crash the app; the caller decides what a
     // failed write means. Returns whether it was stored.
     function writeValue(key as String, value as Storage.ValueType) as Boolean {
+        _cache.remove(key);
         try {
             Storage.setValue(key, value);
             return true;

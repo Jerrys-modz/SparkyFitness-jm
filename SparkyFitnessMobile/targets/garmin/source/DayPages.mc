@@ -2,6 +2,7 @@ import Toybox.Application;
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Math;
+import Toybox.System;
 import Toybox.Time;
 import Toybox.Timer;
 import Toybox.WatchUi;
@@ -13,6 +14,26 @@ import Toybox.WatchUi;
 //
 // Select does the page's main action, Menu its other choices. Up and down
 // belong to the ViewLoop, which moves between pages.
+
+// A swipe up or down moves the page loop. The pages' delegates take it
+// themselves, so it does not depend on how a device turns a swipe into a
+// next or previous page.
+module PageSwipe {
+    function handle(event as WatchUi.SwipeEvent) as Boolean {
+        var loop = (Application.getApp() as SparkyFitnessApp).loop();
+        if (loop == null) {
+            return false;
+        }
+        var direction = event.getDirection();
+        if (direction == WatchUi.SWIPE_UP) {
+            return loop.changeView(WatchUi.ViewLoop.DIRECTION_NEXT);
+        }
+        if (direction == WatchUi.SWIPE_DOWN) {
+            return loop.changeView(WatchUi.ViewLoop.DIRECTION_PREVIOUS);
+        }
+        return false;
+    }
+}
 
 module DayPageDraw {
     const DESIGN_WIDTH = 416.0;
@@ -103,6 +124,11 @@ class DayPageView extends WatchUi.View {
         return false;
     }
 
+    // A touch at this screen position; by default the same as Select.
+    function onTapAt(x as Number, y as Number) as Boolean {
+        return onAction();
+    }
+
     // Menu (long press of Up on most watches).
     function onOptions() as Boolean {
         return false;
@@ -125,8 +151,13 @@ class DayPageDelegate extends WatchUi.BehaviorDelegate {
         return _view.onOptions();
     }
 
+    function onSwipe(event as WatchUi.SwipeEvent) as Boolean {
+        return PageSwipe.handle(event);
+    }
+
     function onTap(clickEvent as WatchUi.ClickEvent) as Boolean {
-        return _view.onAction();
+        var at = clickEvent.getCoordinates();
+        return _view.onTapAt(at[0], at[1]);
     }
 }
 
@@ -151,10 +182,27 @@ class WaterView extends DayPageView {
         return base + _pendingMl;
     }
 
+    // Rows under the bottle, as on the Apple Watch: one per container, a
+    // touch on it logs that container. Two fit the round screen.
+    private const ROW_COUNT = 2;
+    private const ROW_TOP = 262.0;
+    private const ROW_HEIGHT = 50.0;
+    private const ROW_GAP = 6.0;
+    private const ROW_WIDTH = 236.0;
+    private const ROW_FILL = 0x16262E;
+
+    // The bottle's outline in the Apple Watch's 70 x 130 drawing space.
+    private const BOTTLE = [
+        [26, 6], [26, 23], [23, 23], [23, 28], [20, 33], [14, 38], [12, 42], [12, 112],
+        [13, 119], [20, 124], [35, 124], [50, 124], [57, 119], [58, 112], [58, 42],
+        [56, 38], [50, 33], [47, 28], [47, 23], [44, 23], [44, 6]
+    ] as Array<Array<Number> >;
+
     function onUpdate(dc as Dc) as Void {
         DayPageDraw.clear(dc);
         var w = dc.getWidth();
         var h = dc.getHeight();
+        var k = DayPageDraw.scale(dc);
         var topic = DayPageDraw.today(SnapshotStore.KEY_WATER);
         if (topic == null) {
             DayPageDraw.notSynced(dc, WatchUi.loadResource(Rez.Strings.PageWater) as String);
@@ -165,18 +213,101 @@ class WaterView extends DayPageView {
         var total = consumed(topic);
         var goal = Wire.number(topic.get("goalMl"));
         var fraction = goal != null && goal > 0.0d ? (total / goal).toFloat() : 0.0;
-        DayPageDraw.ring(dc, fraction, GoalPalette.FAT);
-        DayPageDraw.centered(dc, w / 2, h * 0.28, Graphics.FONT_SMALL, WatchUi.loadResource(Rez.Strings.PageWater) as String, GoalPalette.SECONDARY_TEXT);
-        DayPageDraw.centered(dc, w / 2, h * 0.46, Graphics.FONT_NUMBER_MEDIUM, DayPageDraw.amount(total, unit), GoalPalette.TEXT);
-        if (goal != null && goal > 0.0d) {
-            var line = Lang.format(WatchUi.loadResource(Rez.Strings.WaterOfGoal) as String, [DayPageDraw.amount(goal, unit)]);
-            DayPageDraw.centered(dc, w / 2, h * 0.62, Graphics.FONT_XTINY, line, GoalPalette.SECONDARY_TEXT);
+        if (fraction > 1.0) {
+            fraction = 1.0;
         }
-        var primary = firstContainer(topic);
-        var hint = primary != null
-            ? Lang.format(WatchUi.loadResource(Rez.Strings.WaterSelectToLog) as String, [Wire.string(primary.get("name"))])
-            : WatchUi.loadResource(Rez.Strings.WaterNoDrinks) as String;
-        DayPageDraw.centered(dc, w / 2, h * 0.76, Graphics.FONT_XTINY, hint, GoalPalette.FAT);
+        drawBottle(dc, 84 * k, 58 * k, 1.18 * k, fraction);
+
+        // The total beside the bottle, then the share of the goal.
+        var left = 184 * k;
+        dc.setColor(GoalPalette.FAT, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(left, 112 * k, Graphics.FONT_MEDIUM, DayPageDraw.amount(total, unit), Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+        if (goal != null && goal > 0.0d) {
+            var line = (fraction * 100.0).toNumber().format("%d") + "% " + Lang.format(WatchUi.loadResource(Rez.Strings.WaterOfGoal) as String, [DayPageDraw.amount(goal, unit)]);
+            dc.setColor(GoalPalette.SECONDARY_TEXT, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(left, 158 * k, Graphics.FONT_XTINY, line, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+        }
+
+        var list = containers();
+        if (list.size() == 0) {
+            DayPageDraw.centered(dc, w / 2, h * 0.78, Graphics.FONT_XTINY, WatchUi.loadResource(Rez.Strings.WaterNoDrinks) as String, GoalPalette.SECONDARY_TEXT);
+            return;
+        }
+        for (var i = 0; i < list.size() && i < ROW_COUNT; i++) {
+            var c = Wire.dictionary(list[i]);
+            if (c != null) {
+                drawRow(dc, i, c, unit, k);
+            }
+        }
+    }
+
+    private function rowTop(index as Number, k as Float) as Float {
+        return (ROW_TOP + index * (ROW_HEIGHT + ROW_GAP)) * k;
+    }
+
+    private function drawRow(dc as Dc, index as Number, container as Dictionary<String, Object?>, unit as String, k as Float) as Void {
+        var w = dc.getWidth();
+        var rowWidth = ROW_WIDTH * k;
+        var x = (w - rowWidth) / 2;
+        var y = rowTop(index, k);
+        var rowHeight = ROW_HEIGHT * k;
+        dc.setColor(ROW_FILL, Graphics.COLOR_TRANSPARENT);
+        dc.fillRoundedRectangle(x, y, rowWidth, rowHeight, rowHeight / 2);
+        var mid = y + rowHeight / 2;
+        // A drop: a disc with a point on it.
+        dc.setColor(GoalPalette.FAT, Graphics.COLOR_TRANSPARENT);
+        var dropX = x + 24 * k;
+        dc.fillCircle(dropX, mid + 3 * k, 7 * k);
+        dc.fillPolygon([[dropX - 6 * k, mid + 1 * k], [dropX, mid - 12 * k], [dropX + 6 * k, mid + 1 * k]]);
+        var name = Wire.string(container.get("name"));
+        dc.setColor(GoalPalette.TEXT, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x + 44 * k, mid, Graphics.FONT_XTINY, name != null ? name : "", Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+        var ml = Wire.number(container.get("ml"));
+        if (ml != null) {
+            dc.setColor(GoalPalette.SECONDARY_TEXT, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(x + rowWidth - 16 * k, mid, Graphics.FONT_XTINY, DayPageDraw.amount(ml, unit), Graphics.TEXT_JUSTIFY_RIGHT | Graphics.TEXT_JUSTIFY_VCENTER);
+        }
+    }
+
+    // The bottle of the Apple Watch page: an outline, filled from the bottom
+    // to the share of the goal.
+    private function drawBottle(dc as Dc, x as Float, y as Float, scale as Float, fraction as Float) as Void {
+        var points = [] as Array<Graphics.Point2D>;
+        for (var i = 0; i < BOTTLE.size(); i++) {
+            points.add([x + BOTTLE[i][0] * scale, y + BOTTLE[i][1] * scale]);
+        }
+        dc.setColor(GoalPalette.TRACK, Graphics.COLOR_TRANSPARENT);
+        dc.fillPolygon(points as Array<Graphics.Point2D>);
+        if (fraction > 0.0) {
+            var top = y + 6 * scale;
+            var height = 118 * scale;
+            var fillTop = top + height * (1.0 - fraction);
+            dc.setClip(x, fillTop, 70 * scale, y + 130 * scale - fillTop);
+            dc.setColor(GoalPalette.FAT, Graphics.COLOR_TRANSPARENT);
+            dc.fillPolygon(points as Array<Graphics.Point2D>);
+            dc.clearClip();
+        }
+        dc.setPenWidth(2);
+        dc.setColor(GoalPalette.SECONDARY_TEXT, Graphics.COLOR_TRANSPARENT);
+        for (var i = 0; i < points.size(); i++) {
+            var next = points[(i + 1) % points.size()];
+            dc.drawLine(points[i][0], points[i][1], next[0], next[1]);
+        }
+        dc.setPenWidth(1);
+    }
+
+    // A touch on a row logs that container; anywhere else logs the first.
+    function onTapAt(x as Number, y as Number) as Boolean {
+        var list = containers();
+        var k = DayPageDraw.DESIGN_WIDTH > 0.0 ? System.getDeviceSettings().screenWidth / DayPageDraw.DESIGN_WIDTH : 1.0;
+        for (var i = 0; i < list.size() && i < ROW_COUNT; i++) {
+            var top = rowTop(i, k);
+            if (y >= top && y < top + ROW_HEIGHT * k) {
+                drinkAt(i);
+                return true;
+            }
+        }
+        return onAction();
     }
 
     private function containers() as Array<Object?> {

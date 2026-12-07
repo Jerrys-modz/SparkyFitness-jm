@@ -183,6 +183,17 @@ module Workout {
     // `order` when it sent one (a set it does not name keeps its natural
     // place at the end), else the exercises one after another.
     function sequence(data as WorkoutData) as Array<WorkoutCursor> {
+        var cached = _sequence;
+        if (cached != null && _sequenceOf == data) {
+            return cached;
+        }
+        var built = buildSequence(data);
+        _sequenceOf = data;
+        _sequence = built;
+        return built;
+    }
+
+    function buildSequence(data as WorkoutData) as Array<WorkoutCursor> {
         var all = [] as Array<WorkoutCursor>;
         for (var i = 0; i < data.exercises.size(); i++) {
             var sets = data.exercises[i].sets;
@@ -218,8 +229,26 @@ module Workout {
         return ordered;
     }
 
+    // The parsed topic, kept while Storage hands back the same object (it does
+    // until the phone sends a new one): parsing the plan on every draw, and
+    // working out the set order on every cursor lookup, were the rest of the lag.
+    var _parsedFrom as Object? = null;
+    var _parsed as WorkoutData? = null;
+    var _sequenceOf as WorkoutData? = null;
+    var _sequence as Array<WorkoutCursor>? = null;
+
     function read() as WorkoutData? {
-        return parse(SnapshotStore.readValue(SnapshotStore.KEY_WORKOUT));
+        var raw = SnapshotStore.readValue(SnapshotStore.KEY_WORKOUT);
+        if (raw == null) {
+            _parsedFrom = null;
+            _parsed = null;
+            return null;
+        }
+        if (_parsedFrom != raw) {
+            _parsedFrom = raw;
+            _parsed = parse(raw);
+        }
+        return _parsed;
     }
 
     // ---- Progress: which sets the wearer logged here, per session. ----
@@ -271,7 +300,7 @@ module Workout {
     }
 
     function clearProgress() as Void {
-        Storage.deleteValue(KEY_PROGRESS);
+        SnapshotStore.deleteValue(KEY_PROGRESS);
         Storage.deleteValue(KEY_FOCUS);
     }
 
