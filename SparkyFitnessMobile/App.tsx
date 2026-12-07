@@ -155,6 +155,8 @@ import {
   SafeBikeForm,
   SafeBikeDetail,
   SafeBikeComponentForm,
+  SafeMachines,
+  SafeMachineForm,
   SafeAiSettings,
   SafeAiServiceForm,
   SafeFoodSettings,
@@ -1526,6 +1528,16 @@ function AppContent() {
             name="BikeComponentForm"
             component={SafeBikeComponentForm}
             options={createStackScreenOptions(t('bikes.components', { defaultValue: 'Components' }), { headerBackTitle: t('bikes.title', { defaultValue: 'Bikes' }) })}
+          />
+          <Stack.Screen
+            name="Machines"
+            component={SafeMachines}
+            options={createStackScreenOptions(t('machines.title', { defaultValue: 'Machines' }), { headerBackTitle: t('equipmentHub.title', { defaultValue: 'Equipment' }) })}
+          />
+          <Stack.Screen
+            name="MachineForm"
+            component={SafeMachineForm}
+            options={createStackScreenOptions(t('machines.title', { defaultValue: 'Machines' }), { headerBackTitle: t('machines.title', { defaultValue: 'Machines' }) })}
           />
           <Stack.Screen
             name="DashboardSettings"

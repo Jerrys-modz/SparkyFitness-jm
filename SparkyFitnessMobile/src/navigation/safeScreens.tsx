@@ -97,6 +97,8 @@ import BikesScreen from '../screens/BikesScreen';
 import BikeFormScreen from '../screens/BikeFormScreen';
 import BikeDetailScreen from '../screens/BikeDetailScreen';
 import BikeComponentFormScreen from '../screens/BikeComponentFormScreen';
+import MachinesScreen from '../screens/MachinesScreen';
+import MachineFormScreen from '../screens/MachineFormScreen';
 import AiSettingsScreen from '../screens/AiSettingsScreen';
 import AiServiceFormScreen from '../screens/AiServiceFormScreen';
 import FoodSettingsScreen from '../screens/FoodSettingsScreen';
@@ -303,6 +305,8 @@ export const SafeBikes = withErrorBoundary(BikesScreen, 'Bikes', { canGoBack: tr
 export const SafeBikeForm = withErrorBoundary(BikeFormScreen, 'BikeForm', { canGoBack: true });
 export const SafeBikeDetail = withErrorBoundary(BikeDetailScreen, 'BikeDetail', { canGoBack: true });
 export const SafeBikeComponentForm = withErrorBoundary(BikeComponentFormScreen, 'BikeComponentForm', { canGoBack: true });
+export const SafeMachines = withErrorBoundary(MachinesScreen, 'Machines', { canGoBack: true });
+export const SafeMachineForm = withErrorBoundary(MachineFormScreen, 'MachineForm', { canGoBack: true });
 export const SafeAiSettings = withErrorBoundary(AiSettingsScreen, 'AiSettings', { canGoBack: true });
 export const SafeAiServiceForm = withErrorBoundary(AiServiceFormScreen, 'AiServiceForm', { canGoBack: true });
 export const SafeFoodSettings = withErrorBoundary(FoodSettingsScreen, 'FoodSettings', { canGoBack: true });

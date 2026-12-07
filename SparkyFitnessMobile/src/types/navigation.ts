@@ -594,6 +594,8 @@ export type RootStackParamList = {
   BikeForm: { bikeId?: string };
   BikeDetail: { bikeId: string };
   BikeComponentForm: { bikeId: string; componentId?: string };
+  Machines: undefined;
+  MachineForm: { machineId?: string };
   FoodSettings: undefined;
   CustomNutrients: undefined;
   CustomNutrientForm: { nutrientId?: string } | undefined;

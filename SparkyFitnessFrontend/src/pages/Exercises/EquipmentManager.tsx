@@ -5,6 +5,7 @@ import { Dumbbell, Footprints, Pencil, Plus, Star, Trash2 } from 'lucide-react';
 import {
   inventoryConfigFrom,
   type CreateShoeBody,
+  type GymMachineResponse,
   type ShoeResponse,
 } from '@workspace/shared';
 import { Badge } from '@/components/ui/badge';
@@ -39,6 +40,7 @@ import {
 import BikeEquipment from './BikeEquipment';
 import { ShoeFormDialog } from './ShoeFormDialog';
 import { PlateInventoryDialog } from './PlateInventoryDialog';
+import { MachinesSection } from './MachinesSection';
 
 const ShoeCard: React.FC<{
   shoe: ShoeResponse;
@@ -265,8 +267,8 @@ const PlateInventorySection: React.FC<{ canWrite: boolean }> = ({
 };
 
 /**
- * The Equipment section of the Exercises page: running shoes and the plates
- * and bars used by the plate calculator.
+ * The Equipment section of the Exercises page: running shoes, the plates
+ * and bars used by the plate calculator, and gym machines.
  */
 const EquipmentManager: React.FC = () => {
   const { t } = useTranslation();
@@ -282,6 +284,14 @@ const EquipmentManager: React.FC = () => {
   const { data: garminGear } = useGarminGear(dialogOpen && !isActingOnBehalf);
   const [editing, setEditing] = useState<ShoeResponse | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ShoeResponse | null>(null);
+  // Machines (#3990) are added from this header too, so the dialog state lives here.
+  const [machineDialogOpen, setMachineDialogOpen] = useState(false);
+  const [editingMachine, setEditingMachine] =
+    useState<GymMachineResponse | null>(null);
+  const openMachineDialog = (machine: GymMachineResponse | null) => {
+    setEditingMachine(machine);
+    setMachineDialogOpen(true);
+  };
 
   const openAdd = () => {
     setEditing(null);
@@ -323,23 +333,29 @@ const EquipmentManager: React.FC = () => {
 
   return (
     <Card>
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-4">
         <div className="min-w-0">
           <CardTitle className="text-xl sm:text-2xl font-bold tracking-tight">
             {t('equipment.title', 'Equipment')}
           </CardTitle>
           <CardDescription>
             {t(
-              'shoes.subtitle',
-              'Keep track of the mileage on your running shoes and the distance on your bikes.'
+              'equipment.subtitle',
+              'Your running shoes, bikes, plates and bars, and gym machines.'
             )}
           </CardDescription>
         </div>
         {canWrite && (
-          <Button onClick={openAdd} className="shrink-0">
-            <Plus className="mr-1 h-4 w-4" />
-            {t('shoes.addShoe', 'Add shoe')}
-          </Button>
+          <div className="flex shrink-0 flex-wrap gap-2">
+            <Button onClick={openAdd}>
+              <Plus className="mr-1 h-4 w-4" />
+              {t('shoes.addShoe', 'Add shoe')}
+            </Button>
+            <Button onClick={() => openMachineDialog(null)}>
+              <Plus className="mr-1 h-4 w-4" />
+              {t('machines.addMachine', 'Add machine')}
+            </Button>
+          </div>
         )}
       </CardHeader>
       <CardContent className="space-y-4">
@@ -372,6 +388,14 @@ const EquipmentManager: React.FC = () => {
             )}
           </>
         )}
+
+        <MachinesSection
+          canWrite={canWrite}
+          dialogOpen={machineDialogOpen}
+          onDialogOpenChange={setMachineDialogOpen}
+          editing={editingMachine}
+          onEdit={openMachineDialog}
+        />
 
         {!isActingOnBehalf && <PlateInventorySection canWrite={canWrite} />}
 
