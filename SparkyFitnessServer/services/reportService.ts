@@ -3,8 +3,10 @@ import measurementRepository from '../models/measurementRepository.js';
 import userRepository from '../models/userRepository.js';
 import goalService from './goalService.js';
 import preferenceRepository from '../models/preferenceRepository.js';
-import calorieRuleHistoryRepository from '../models/calorieRuleHistoryRepository.js';
-import { preferencesOnDay } from './calorieRuleHistoryService.js';
+import {
+  loadCalorieRuleTimeline,
+  preferencesOnTimelineDay,
+} from './calorieRuleHistoryService.js';
 import bmrService from './bmrService.js';
 import sleepAnalyticsService from './sleepAnalyticsService.js';
 import customNutrientService from './customNutrientService.js';
@@ -27,6 +29,7 @@ import {
   primaryMusclesOf,
   bodyWeightOnDay,
   effectiveLoadKg,
+  volumeMultiplier,
   epleyOneRepMaxKg,
   resolveExerciseModality,
   buildTrainingConsistency,
@@ -130,9 +133,11 @@ interface WorkoutEntry {
   exercise_force?: string;
   exercise_mechanic?: string;
   exercise_modality?: string | null;
+  exercise_load_convention?: string | null;
   sets?: Array<{
     weight?: string | number;
     reps?: string | number;
+    side?: 'left' | 'right' | null;
   }>;
   exercises?: {
     primary_muscles?: string;
@@ -181,7 +186,7 @@ async function getReportsData(
       customCategoriesResult,
       userProfile,
       userPreferences,
-      calorieRuleHistory,
+      calorieRuleTimeline,
       sleepAnalyticsData,
       medications,
       medicationEntries,
@@ -206,11 +211,7 @@ async function getReportsData(
       measurementRepository.getCustomCategories(targetUserId),
       userRepository.getUserProfile(targetUserId),
       preferenceRepository.getUserPreferences(targetUserId),
-      calorieRuleHistoryRepository.getCalorieRuleHistory(
-        targetUserId,
-        startDate,
-        endDate
-      ),
+      loadCalorieRuleTimeline(targetUserId, startDate, endDate),
       sleepAnalyticsService.getSleepAnalytics(targetUserId, startDate, endDate),
       medicationRepository.listMedications(targetUserId),
       medicationEntryRepository.listEntries(targetUserId, {
@@ -333,9 +334,9 @@ async function getReportsData(
       const gender = userProfile.gender;
       nutritionData.forEach((day: Record<string, unknown>) => {
         // The settings in force on that day, not today's (#1795).
-        const dayPreferences = preferencesOnDay(
+        const dayPreferences = preferencesOnTimelineDay(
           userPreferences,
-          calorieRuleHistory,
+          calorieRuleTimeline,
           String(day.date).slice(0, 10)
         );
         const bmrAlgorithm = dayPreferences.bmr_algorithm;
@@ -438,6 +439,7 @@ async function getReportsData(
           entry.exercise_modality,
           entry.exercise_category
         ),
+        load_convention: entry.exercise_load_convention ?? 'total',
       },
     }));
 
@@ -879,8 +881,14 @@ async function getExerciseDashboardData(
         entry.sets.forEach((set: any) => {
           const weight = setLoad(entry, set);
           const reps = parseInt(set.reps) || 0;
+          // The exercise's load convention counts per-hand weights and
+          // per-side reps in volume; 1RM and PRs below keep the logged weight.
+          const volumeFactor = volumeMultiplier(
+            entry.exercise_load_convention,
+            set.side
+          );
           // Calculate total volume and reps
-          totalVolume += weight * reps;
+          totalVolume += weight * reps * volumeFactor;
           totalReps += reps;
 
           if (isStrengthFormat) {
@@ -917,7 +925,7 @@ async function getExerciseDashboardData(
           }
           for (const muscle of primaryMuscles) {
             muscleGroupVolume[muscle] =
-              (muscleGroupVolume[muscle] || 0) + weight * reps;
+              (muscleGroupVolume[muscle] || 0) + weight * reps * volumeFactor;
           }
         });
       }
@@ -983,8 +991,6 @@ async function getTrainingConsistency(
       startDate,
       today
     );
-    // Synced calorie summaries are logged as exercise entries but are not
-    // workouts, the same exclusion the exercise dashboard makes.
     return buildTrainingConsistency(
       filterEntriesByModality(
         entries.filter(

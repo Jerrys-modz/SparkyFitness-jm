@@ -8,6 +8,7 @@ import { useRefetchOnFocus } from './useRefetchOnFocus';
  * Training days, weekly streak and this-vs-last-week sets per muscle. A fixed
  * window on the server, so it does not follow the screen's range control.
  * Refreshed on focus because a workout logged elsewhere changes it.
+ * `modality` limits the training days to the screen's selected view.
  */
 export function useTrainingConsistency(
   modality: TrainingConsistencyModality = 'all'
