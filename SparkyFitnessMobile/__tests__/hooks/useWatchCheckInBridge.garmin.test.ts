@@ -113,6 +113,7 @@ import {
   type GarminSync,
 } from '../../src/services/garminSync';
 import { syncWatchServerCredentials } from '../../src/services/watchServerCredentials';
+import { GARMIN_PAGE_KEYS } from '../../src/constants/garminPages';
 import { buildGarminSnapshot } from '../../src/utils/garminSnapshot';
 import { addLog } from '../../src/services/LogService';
 import { isGarminWatchEnabled } from '../../src/constants/garmin';
@@ -185,8 +186,12 @@ describe('sendContextToWatches', () => {
     await expect(sendContextToWatches(context, 2)).resolves.toBe(true);
 
     expect(watch.updateContext).toHaveBeenCalledWith(context);
+    // The snapshot carries the Garmin page order and hidden pages too.
     expect(garmin.publish).toHaveBeenCalledWith(
-      buildGarminSnapshot(context),
+      buildGarminSnapshot(context, undefined, {
+        order: [...GARMIN_PAGE_KEYS],
+        hidden: [],
+      }),
       2
     );
   });
