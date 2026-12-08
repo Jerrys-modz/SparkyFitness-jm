@@ -20,7 +20,11 @@ import LabStatusBadge from '../components/labs/LabStatusBadge';
 import LabFastingPicker from '../components/labs/LabFastingPicker';
 import { useNativeIOSHeadersActive } from '../services/nativeTabBarPreference';
 import { useScreenHeader } from '../hooks/useScreenHeader';
-import { useLabMarkerAliases, useLabMarkers } from '../hooks/useLabResults';
+import {
+  useLabMarkerAliases,
+  useLabMarkerNames,
+  useLabMarkers,
+} from '../hooks/useLabResults';
 import { useProfile } from '../hooks/useProfile';
 import {
   useImportLabReport,
@@ -40,6 +44,7 @@ import {
 import { useLabMarkerLabels } from '../utils/labMarkerLabels';
 import {
   labImportBody,
+  labMarkerAliasLookups,
   planLabImport,
   type LabImportBlock,
   type LabImportRow,
@@ -84,9 +89,11 @@ const LabReportImportScreen: React.FC<Props> = ({ navigation }) => {
   const dateLocale = i18n.language.startsWith('pl') ? 'pl-PL' : 'en-US';
   const calendarRef = useRef<CalendarSheetRef>(null);
 
-  const { markers } = useLabMarkers();
+  const { markers, labels: namedLabels } = useLabMarkers();
   const aliases = useLabMarkerAliases();
-  const labels = useLabMarkerLabels();
+  const names = useLabMarkerNames();
+  const catalogLabels = useLabMarkerLabels();
+  const labels = namedLabels ?? catalogLabels;
   const { profile } = useProfile();
   const sex = labSexFromGender(profile?.gender);
   const scan = useScanLabReport();
@@ -161,7 +168,7 @@ const LabReportImportScreen: React.FC<Props> = ({ navigation }) => {
         markers,
         labels,
         sex,
-        aliases.data ?? []
+        labMarkerAliasLookups(aliases.data ?? [], names.data ?? [])
       );
       setExcluded(new Set(rows.filter((r) => r.blocked).map((r) => r.key)));
       setValueEdits({});
@@ -170,7 +177,7 @@ const LabReportImportScreen: React.FC<Props> = ({ navigation }) => {
         rows,
         date: todayOrEarlier(response.report.collected_on),
         requestId: newUuid(),
-        fasting: null,
+        fasting: response.report.fasting ?? null,
         locked: false,
       });
     } catch {
@@ -353,6 +360,15 @@ const LabReportImportScreen: React.FC<Props> = ({ navigation }) => {
                 setReport((prev) => (prev ? { ...prev, fasting } : prev))
               }
             />
+            {report.fasting === null &&
+              report.rows.some((row) => row.fasting !== null) && (
+                <Text className="text-text-muted text-xs">
+                  {t('labs.fasting.rowHint', {
+                    defaultValue:
+                      'The report marks some results as fasting or not; they are saved that way. A choice above applies to every result.',
+                  })}
+                </Text>
+              )}
 
             <View className="gap-1.5">
               <Text className="text-text-secondary text-sm font-medium">
@@ -414,6 +430,15 @@ const LabReportImportScreen: React.FC<Props> = ({ navigation }) => {
                       <Text className="text-base font-semibold text-text-primary">
                         {row.title}
                       </Text>
+                      {report.fasting === null && row.fasting !== null && (
+                        <Text className="text-xs text-text-secondary mt-0.5">
+                          {row.fasting
+                            ? t('labs.fasting.yes', { defaultValue: 'Fasting' })
+                            : t('labs.fasting.no', {
+                                defaultValue: 'Not fasting',
+                              })}
+                        </Text>
+                      )}
                       <Text className="text-xs text-text-muted mt-0.5">
                         {isNewMarker
                           ? t('labs.import.newMarker', {

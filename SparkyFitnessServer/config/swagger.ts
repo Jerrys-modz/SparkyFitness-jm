@@ -14,6 +14,8 @@ import {
   mergeLabMarkersBodySchema,
   mergeLabMarkersResponseSchema,
   labMarkerAliasResponseSchema,
+  labMarkerNameResponseSchema,
+  setLabMarkerNameBodySchema,
   recipeImportSyncPreviewSchema,
   recipeImportSyncRequestSchema,
   recipeImportSavedMappingsResponseSchema,
@@ -393,6 +395,13 @@ const options = {
         LabMarkerAlias: z.toJSONSchema(labMarkerAliasResponseSchema, {
           target: 'openapi-3.0',
         }),
+        LabMarkerName: z.toJSONSchema(labMarkerNameResponseSchema, {
+          target: 'openapi-3.0',
+        }),
+        SetLabMarkerNameInput: z.toJSONSchema(setLabMarkerNameBodySchema, {
+          target: 'openapi-3.0',
+          io: 'input',
+        }),
         ImportLabReportResponse: {
           type: 'object',
           additionalProperties: false,
@@ -435,7 +444,11 @@ const options = {
         LabResultUpdate: {
           type: 'object',
           additionalProperties: false,
+          description:
+            'Send marker_key or custom_marker_id (not both) to move the result to another marker.',
           properties: {
+            marker_key: { type: 'string' },
+            custom_marker_id: { type: 'string', format: 'uuid' },
             entry_date: { type: 'string', format: 'date' },
             value_numeric: { type: 'number', nullable: true },
             value_text: {

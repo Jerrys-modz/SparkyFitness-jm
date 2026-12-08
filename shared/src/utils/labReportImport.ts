@@ -1,19 +1,18 @@
 import {
   LAB_MARKER_PRESETS,
+  labNameSuggestsFasting,
   labPresetRange,
   type LabMarkerPreset,
   type LabSex,
 } from '../constants/labMarkers.ts';
-import type {
-  ImportLabReportBody,
-  LabMarkerAliasResponse,
-} from '../schemas/api/LabResults.api.zod.ts';
+import type { ImportLabReportBody } from '../schemas/api/LabResults.api.zod.ts';
 import type { LabReportScanResult } from '../schemas/api/LabReportScan.api.zod.ts';
 import {
   labPresetName,
   resolveLabMarkerAlias,
   sameLabUnit,
   type LabMarker,
+  type LabMarkerAliasLookup,
   type LabMarkerLabels,
 } from './labResults.ts';
 
@@ -48,7 +47,15 @@ export interface LabImportRow {
   reportRange: RangeBounds | null;
   blocked: LabImportBlock | null;
   warning: LabImportWarning | null;
+  /**
+   * True when the report marks this result as fasting (the AI read it, or the
+   * printed name says so); null when it does not say.
+   */
+  fasting: boolean | null;
 }
+
+/** Built-in markers that are fasting by definition. */
+const FASTING_PRESET_KEYS = new Set(['fasting_glucose', 'fasting_insulin']);
 
 const presetByKey = (key: string | null): LabMarkerPreset | undefined =>
   key ? LAB_MARKER_PRESETS.find((p) => p.key === key) : undefined;
@@ -61,14 +68,15 @@ const presetByKey = (key: string | null): LabMarkerPreset | undefined =>
  * A second result for a marker already in the report is blocked, and a unit
  * that differs from the marker's earlier results is flagged, not converted.
  * A name or built-in marker the user merged into another marker (`aliases`)
- * goes to that marker instead.
+ * goes to that marker instead; pass `labMarkerAliasLookups` to include the
+ * names the user gave built-in markers.
  */
 export function planLabImport(
   results: LabReportScanResult[],
   markers: LabMarker[],
   labels: LabMarkerLabels,
   sex: LabSex | null,
-  aliases: readonly LabMarkerAliasResponse[] = []
+  aliases: readonly LabMarkerAliasLookup[] = []
 ): LabImportRow[] {
   const seen = new Set<string>();
 
@@ -148,6 +156,12 @@ export function planLabImport(
       range: reportRange ?? fallbackRange,
       reportRange,
       blocked: duplicate ? 'duplicate' : null,
+      fasting:
+        result.fasting ??
+        (labNameSuggestsFasting(name) ||
+        (preset !== undefined && FASTING_PRESET_KEYS.has(preset.key))
+          ? true
+          : null),
       warning:
         earlierUnit !== null &&
         unit !== '' &&
@@ -165,7 +179,11 @@ export function labImportBody(
     labName: string | null;
     date: string;
     values: Record<string, number>;
-    /** Whether the report's samples were taken fasting; null when not recorded. */
+    /**
+     * Whether the report's samples were taken fasting; null when not recorded.
+     * A choice made here applies to every row; when it is null or left out,
+     * a row the report marks as fasting is saved as fasting.
+     */
     fasting?: boolean | null;
     /**
      * Made once per reviewed report and sent with every try to save it, so a
@@ -189,6 +207,9 @@ export function labImportBody(
       unit: row.unit,
       ref_range_low: row.range.low,
       ref_range_high: row.range.high,
+      ...(options.fasting == null && row.fasting !== null
+        ? { fasting: row.fasting }
+        : {}),
     })),
   };
 }

@@ -43,6 +43,7 @@ jest.mock('../../src/components/FormScreenChrome', () => {
 jest.mock('../../src/hooks/useLabResults', () => ({
   useLabMarkers: () => ({ markers: [] }),
   useLabMarkerAliases: () => ({ data: [] }),
+  useLabMarkerNames: () => ({ data: [] }),
 }));
 jest.mock('../../src/hooks/useProfile', () => ({
   useProfile: () => ({ profile: { gender: 'male' } }),
@@ -259,5 +260,22 @@ describe('LabReportImportScreen', () => {
     expect(getByLabelText('Result for LDL Cholesterol').props.editable).toBe(
       true
     );
+  });
+
+  it('starts from the fasting answer the report gives and saves it', async () => {
+    jest.mocked(useScanLabReport).mockReturnValue({
+      mutateAsync: jest
+        .fn()
+        .mockResolvedValue({ report: { ...scanned.report, fasting: true } }),
+      isPending: false,
+      isError: false,
+      reset: jest.fn(),
+    } as never);
+    const { getByText } = await openReview();
+
+    fireEvent.press(getByText('save-bar'));
+
+    await waitFor(() => expect(importAsync).toHaveBeenCalledTimes(1));
+    expect(importAsync.mock.calls[0][0].fasting).toBe(true);
   });
 });
