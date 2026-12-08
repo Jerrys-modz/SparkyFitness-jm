@@ -17,9 +17,10 @@ import CalendarSheet, {
 import { FooterSaveBar } from '../components/FormScreenChrome';
 import Button from '../components/ui/Button';
 import LabStatusBadge from '../components/labs/LabStatusBadge';
+import LabFastingPicker from '../components/labs/LabFastingPicker';
 import { useNativeIOSHeadersActive } from '../services/nativeTabBarPreference';
 import { useScreenHeader } from '../hooks/useScreenHeader';
-import { useLabMarkers } from '../hooks/useLabResults';
+import { useLabMarkerAliases, useLabMarkers } from '../hooks/useLabResults';
 import { useProfile } from '../hooks/useProfile';
 import {
   useImportLabReport,
@@ -64,6 +65,8 @@ interface ScannedReport {
    * retry after a lost answer gets the saved report back, not a second copy.
    */
   requestId: string;
+  /** Whether the report's samples were taken fasting; null when not recorded. */
+  fasting: boolean | null;
   /**
    * Set after a save that may have been stored (no answer, or a server
    * error): the review is locked so a retry sends exactly the same report
@@ -82,6 +85,7 @@ const LabReportImportScreen: React.FC<Props> = ({ navigation }) => {
   const calendarRef = useRef<CalendarSheetRef>(null);
 
   const { markers } = useLabMarkers();
+  const aliases = useLabMarkerAliases();
   const labels = useLabMarkerLabels();
   const { profile } = useProfile();
   const sex = labSexFromGender(profile?.gender);
@@ -152,7 +156,13 @@ const LabReportImportScreen: React.FC<Props> = ({ navigation }) => {
         document: picked.document,
         mimeType: picked.mimeType,
       });
-      const rows = planLabImport(response.report.results, markers, labels, sex);
+      const rows = planLabImport(
+        response.report.results,
+        markers,
+        labels,
+        sex,
+        aliases.data ?? []
+      );
       setExcluded(new Set(rows.filter((r) => r.blocked).map((r) => r.key)));
       setValueEdits({});
       setReport({
@@ -160,6 +170,7 @@ const LabReportImportScreen: React.FC<Props> = ({ navigation }) => {
         rows,
         date: todayOrEarlier(response.report.collected_on),
         requestId: newUuid(),
+        fasting: null,
         locked: false,
       });
     } catch {
@@ -197,6 +208,8 @@ const LabReportImportScreen: React.FC<Props> = ({ navigation }) => {
           labName: report.labName,
           date: report.date,
           values,
+          // Left out when not recorded, so an older server sees the same body.
+          ...(report.fasting !== null ? { fasting: report.fasting } : {}),
           clientRequestId: report.requestId,
         })
       );
@@ -329,6 +342,17 @@ const LabReportImportScreen: React.FC<Props> = ({ navigation }) => {
             {report.labName && (
               <Text className="text-text-muted text-xs">{report.labName}</Text>
             )}
+
+            <LabFastingPicker
+              label={t('labs.fasting.reportLabel', {
+                defaultValue: 'Were these samples taken fasting?',
+              })}
+              value={report.fasting}
+              disabled={report.locked}
+              onChange={(fasting) =>
+                setReport((prev) => (prev ? { ...prev, fasting } : prev))
+              }
+            />
 
             <View className="gap-1.5">
               <Text className="text-text-secondary text-sm font-medium">
