@@ -261,6 +261,9 @@ class WorkoutSetView extends WatchUi.View {
     private var _restEndsAt as Number;
     private var _restTotal as Number = 0;
     private var _lastLogAt as Number = -10000;
+    private var _lastAdjustAt as Number = -10000;
+    private var _lastDirection as Number = 0;
+    private var _streak as Number = 0;
     private var _timer as Timer.Timer;
     // Seconds one press adds to a hold.
     private const TIMED_STEP = 5;
@@ -359,18 +362,32 @@ class WorkoutSetView extends WatchUi.View {
         }
     }
 
+    // One step on the highlighted number. Steps in quick succession in the
+    // same direction speed up, as the crown does on the Apple Watch: weight
+    // goes by 1, then 2, then 4 steps, reps by 1, then 2, then 5.
     function adjust(direction as Number) as Void {
         var data = Workout.read();
         if (data == null) {
             return;
         }
+        var now = System.getTimer();
+        if (direction == _lastDirection && now - _lastAdjustAt < 700) {
+            _streak = _streak + 1;
+        } else {
+            _streak = 0;
+        }
+        _lastDirection = direction;
+        _lastAdjustAt = now;
         if (_field == FIELD_REPS) {
-            _reps = _reps + direction * (_timed ? TIMED_STEP : 1);
+            var base = _timed ? TIMED_STEP : 1;
+            var factor = _streak >= 10 ? 5 : (_streak >= 5 ? 2 : 1);
+            _reps = _reps + direction * base * factor;
             if (_reps < 0) {
                 _reps = 0;
             }
         } else {
-            _weight = _weight + direction * Workout.weightStep(data.pounds);
+            var factor = _streak >= 10 ? 4 : (_streak >= 5 ? 2 : 1);
+            _weight = Workout.snapWeight(_weight + direction * factor * Workout.weightStep(data.pounds), data.pounds);
             if (_weight < 0.0d) {
                 _weight = 0.0d;
             }
@@ -711,7 +728,21 @@ class WorkoutSetDelegate extends WatchUi.BehaviorDelegate {
         return true;
     }
 
+    // Swiping up or down changes the highlighted number, like turning the
+    // crown; sideways swipes are left alone.
     function onSwipe(event as WatchUi.SwipeEvent) as Boolean {
+        if (_view.isResting()) {
+            return false;
+        }
+        var direction = event.getDirection();
+        if (direction == WatchUi.SWIPE_UP) {
+            _view.adjust(1);
+            return true;
+        }
+        if (direction == WatchUi.SWIPE_DOWN) {
+            _view.adjust(-1);
+            return true;
+        }
         return false;
     }
 }
