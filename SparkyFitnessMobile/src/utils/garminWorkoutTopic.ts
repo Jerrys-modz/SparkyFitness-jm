@@ -31,6 +31,7 @@ export function buildGarminWorkoutTopic(
 ): GarminWorkoutTopic {
   if (!plan || !plan.sessionId) return GARMIN_NO_WORKOUT;
 
+  const restAfter = restAfterBySetId(plan);
   let remaining = GARMIN_WORKOUT_MAX_SETS;
   let truncated = false;
   const exercises: GarminWorkoutExercise[] = [];
@@ -41,7 +42,7 @@ export function buildGarminWorkoutTopic(
         truncated = true;
         break;
       }
-      sets.push(garminSet(set));
+      sets.push(garminSet(set, restAfter.get(set.setId)));
       remaining -= 1;
     }
     if (sets.length > 0) {
@@ -76,10 +77,61 @@ export function buildGarminWorkoutTopic(
   };
 }
 
-function garminSet(set: WatchPlannedSetPayload): GarminWorkoutSet {
+/**
+ * The rest to run after each set, worked out the way the phone's own screen
+ * does it (`restSecBeforeNextSet` in the active workout store) so the watch
+ * never has to guess: none before a drop set, none before the next member of
+ * the same superset in the same round, otherwise the set's own rest.
+ */
+function restAfterBySetId(plan: WatchWorkoutStartPayload): Map<string, number> {
+  const where = new Map<
+    string,
+    { run: number | null; index: number; entry: string; own: number }
+  >();
+  const dropSets = new Set<string>();
+  for (const exercise of plan.exercises) {
+    exercise.sets.forEach((set, index) => {
+      where.set(set.setId, {
+        run:
+          typeof exercise.supersetRun === 'number'
+            ? exercise.supersetRun
+            : null,
+        index,
+        entry: exercise.exerciseEntryId,
+        own: wholeSeconds(set.restAfterSeconds ?? set.restSeconds),
+      });
+      if (set.setType === 'drop') dropSets.add(set.setId);
+    });
+  }
+  const rest = new Map<string, number>();
+  plan.setOrder.forEach((id, position) => {
+    const from = where.get(id);
+    if (!from) return;
+    const nextId = plan.setOrder[position + 1];
+    const to = nextId !== undefined ? where.get(nextId) : undefined;
+    if (to && nextId !== undefined) {
+      const partner =
+        from.run !== null &&
+        from.run === to.run &&
+        from.entry !== to.entry &&
+        from.index === to.index;
+      if (dropSets.has(nextId) || partner) {
+        rest.set(id, 0);
+        return;
+      }
+    }
+    rest.set(id, from.own);
+  });
+  return rest;
+}
+
+function garminSet(
+  set: WatchPlannedSetPayload,
+  restAfter?: number
+): GarminWorkoutSet {
   const out: GarminWorkoutSet = {
     id: set.setId,
-    restSec: wholeSeconds(set.restAfterSeconds ?? set.restSeconds),
+    restSec: restAfter ?? wholeSeconds(set.restAfterSeconds ?? set.restSeconds),
   };
   if (isNumber(set.targetReps)) out.reps = Math.round(set.targetReps);
   if (isNumber(set.targetWeightKg)) {

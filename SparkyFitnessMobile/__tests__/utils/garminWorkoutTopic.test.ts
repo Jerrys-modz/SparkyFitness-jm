@@ -129,6 +129,44 @@ describe('buildGarminWorkoutTopic', () => {
     ).toBe(true);
   });
 
+  test('sends no rest between partners of a round, and the rest after the round', () => {
+    const set = (setId: string, rest: number) => ({
+      setId,
+      targetReps: 8,
+      targetWeightKg: 50,
+      restSeconds: rest,
+      restAfterSeconds: 90,
+    });
+    const topic = buildGarminWorkoutTopic(
+      plan({
+        exercises: [
+          {
+            exerciseEntryId: 'a',
+            name: 'Bench',
+            supersetRun: 0,
+            sets: [set('a1', 90), set('a2', 0)],
+          },
+          {
+            exerciseEntryId: 'b',
+            name: 'Row',
+            supersetRun: 0,
+            sets: [set('b1', 0), set('b2', 0)],
+          },
+        ],
+        setOrder: ['a1', 'b1', 'a2', 'b2'],
+      })
+    );
+    const rests = topic.exercises?.flatMap((e) =>
+      e.sets.map((s) => [s.id, s.restSec])
+    );
+    expect(rests).toEqual([
+      ['a1', 0],
+      ['a2', 0],
+      ['b1', 90],
+      ['b2', 90],
+    ]);
+  });
+
   test('cuts long names', () => {
     const topic = buildGarminWorkoutTopic(
       plan({ workoutName: 'A very long workout name that will not fit' })
