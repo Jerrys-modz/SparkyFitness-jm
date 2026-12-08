@@ -728,20 +728,16 @@ class WorkoutSetDelegate extends WatchUi.BehaviorDelegate {
         return true;
     }
 
-    // Swiping up or down changes the highlighted number, like turning the
-    // crown; sideways swipes are left alone.
+    // A vertical swipe is the same as the Up and Down buttons (the system maps
+    // it to the previous and next page), so it changes the highlighted number;
+    // sideways swipes are left alone.
     function onSwipe(event as WatchUi.SwipeEvent) as Boolean {
         if (_view.isResting()) {
             return false;
         }
         var direction = event.getDirection();
-        if (direction == WatchUi.SWIPE_UP) {
-            _view.adjust(1);
-            return true;
-        }
-        if (direction == WatchUi.SWIPE_DOWN) {
-            _view.adjust(-1);
-            return true;
+        if (direction == WatchUi.SWIPE_UP || direction == WatchUi.SWIPE_DOWN) {
+            return BehaviorDelegate.onSwipe(event);
         }
         return false;
     }
