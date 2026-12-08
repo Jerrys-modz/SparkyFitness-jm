@@ -254,6 +254,7 @@ class Link {
             // stops saying it is waiting.
             SyncRequest.clear();
             NutrientList.refresh();
+            WorkoutActions.reconcileWithPhone();
             WatchUi.requestUpdate();
         }
     }

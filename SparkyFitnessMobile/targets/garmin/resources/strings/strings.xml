@@ -83,6 +83,8 @@
     <string id="WorkoutDoneButton">Done</string>
     <string id="WorkoutLogSet">Log set</string>
     <string id="WorkoutMore">More</string>
+    <string id="WorkoutWeight">Weight</string>
+    <string id="WorkoutSetTitle">Set</string>
     <string id="WorkoutNext">Next:</string>
     <string id="WorkoutRestTitle">Rest</string>
     <string id="WorkoutUndoLast">Undo last set</string>

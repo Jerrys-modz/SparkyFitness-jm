@@ -1324,6 +1324,12 @@ export interface GarminWorkoutExercise {
    * not in a superset.
    */
   ss?: number;
+  /**
+   * True for a bodyweight exercise, whose weight is a signed change to body
+   * weight (negative is assistance), so the watch keeps a negative weight
+   * instead of stopping at zero. Left out otherwise.
+   */
+  bw?: true;
   sets: GarminWorkoutSet[];
 }
 
@@ -1333,6 +1339,12 @@ export interface GarminWorkoutExercise {
  */
 export interface GarminWorkoutTopic {
   active: boolean;
+  /**
+   * With `active: false`: the session was thrown away on the phone, so the
+   * watch throws its activity recording away too. Without it, a recording
+   * still running is saved.
+   */
+  discarded?: boolean;
   sessionId?: string;
   name?: string;
   /** Weight display unit; the figures stay kg. */

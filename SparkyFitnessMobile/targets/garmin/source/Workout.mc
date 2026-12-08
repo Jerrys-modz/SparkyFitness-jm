@@ -40,12 +40,15 @@ class WorkoutExercise {
     // null when it is not in a superset.
     public var superset as Number?;
     public var sets as Array<WorkoutSet>;
+    // A bodyweight exercise: its weight is signed (negative is assistance).
+    public var bodyweight as Boolean;
 
-    function initialize(id as String, name as String, superset as Number?, sets as Array<WorkoutSet>) {
+    function initialize(id as String, name as String, superset as Number?, sets as Array<WorkoutSet>, bodyweight as Boolean) {
         self.id = id;
         self.name = name;
         self.superset = superset;
         self.sets = sets;
+        self.bodyweight = bodyweight;
     }
 }
 
@@ -148,7 +151,7 @@ module Workout {
             }
             if (sets.size() > 0) {
                 var run = Wire.number(item.get("ss"));
-                exercises.add(new WorkoutExercise(id, exerciseName != null ? exerciseName : "", run != null ? run.toNumber() : null, sets));
+                exercises.add(new WorkoutExercise(id, exerciseName != null ? exerciseName : "", run != null ? run.toNumber() : null, sets, Wire.flag(item.get("bw"))));
             }
         }
         if (exercises.size() == 0) {
@@ -483,7 +486,9 @@ module Workout {
         var all = sequence(data);
         for (var i = 0; i < all.size(); i++) {
             if (all[i].exercise == cursor.exercise && all[i].set == cursor.set) {
-                if (i + 1 < all.size() && all[i + 1].exercise != cursor.exercise) {
+                // Only a later member of the same round is a partner: the step back
+                // to the first member starts the next round, which gets its rest.
+                if (i + 1 < all.size() && all[i + 1].exercise > cursor.exercise) {
                     var next = data.exercises[all[i + 1].exercise];
                     var nextRun = next.superset;
                     if (nextRun != null && nextRun == run) {
@@ -535,7 +540,7 @@ module Workout {
     function snapWeight(value as Double, pounds as Boolean) as Double {
         var unit = pounds ? 2.5d : 0.5d;
         var snapped = Format.roundHalfAway(value / unit).toDouble() * unit;
-        return snapped < 0.0d ? 0.0d : snapped;
+        return snapped;
     }
 
     function toKg(display as Double, pounds as Boolean) as Double {

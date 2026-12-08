@@ -55,6 +55,13 @@ class WorkoutDelegate extends WatchUi.BehaviorDelegate {
         BehaviorDelegate.initialize();
     }
 
+    function onKey(keyEvent as WatchUi.KeyEvent) as Boolean {
+        if (keyEvent.getKey() == WatchUi.KEY_ENTER) {
+            TapGuard.keyed();
+        }
+        return BehaviorDelegate.onKey(keyEvent);
+    }
+
     function onSelect() as Boolean {
         return open();
     }
@@ -126,7 +133,38 @@ class WorkoutMenuDelegate extends WatchUi.Menu2InputDelegate {
 }
 
 // What ends a workout from the wrist, shared by the set screen and the menu.
+// A touch must never act as the select button. Some watches also report a
+// touch as a select press (before or after the tap), which logged a set and
+// pressed the next button. The select press counts only when the physical
+// button's key event came just before it; a touch is handled by onTap alone.
+module TapGuard {
+    var _keyAt as Number = -10000;
+
+    function keyed() as Void {
+        _keyAt = System.getTimer();
+    }
+
+    function fromKey() as Boolean {
+        return System.getTimer() - _keyAt < 400;
+    }
+}
+
 module WorkoutActions {
+    // The phone ended the session while this watch was still recording it:
+    // thrown away when the phone discarded it, kept when it finished it. Run
+    // after a phone message and when storage changes, in the open app only.
+    function reconcileWithPhone() as Void {
+        if (!WorkoutRecorder.isRecording()) {
+            return;
+        }
+        var topic = Wire.dictionary(SnapshotStore.readValue(SnapshotStore.KEY_WORKOUT));
+        if (topic == null || Wire.flag(topic.get("active"))) {
+            return;
+        }
+        WorkoutRecorder.finish(!Wire.flag(topic.get("discarded")));
+        Workout.clearProgress();
+    }
+
     // Finishes and keeps it: the phone saves its session, the recording
     // becomes an activity.
     function finish() as Void {
@@ -218,10 +256,16 @@ class WorkoutSetView extends WatchUi.View {
     private var _reps as Number;
     // A timed hold changes seconds where a lifted set changes reps.
     private var _timed as Boolean;
+    // A bodyweight exercise keeps a negative (assisted) weight.
+    private var _bodyweight as Boolean = false;
     private var _weight as Double;
     private var _field as WorkoutField;
     private var _restEndsAt as Number;
     private var _restTotal as Number = 0;
+    private var _lastLogAt as Number = -10000;
+    private var _lastAdjustAt as Number = -10000;
+    private var _lastDirection as Number = 0;
+    private var _streak as Number = 0;
     private var _timer as Timer.Timer;
     // Seconds one press adds to a hold.
     private const TIMED_STEP = 5;
@@ -290,6 +334,35 @@ class WorkoutSetView extends WatchUi.View {
         return _weight;
     }
 
+    function repsValue() as Number {
+        return _reps;
+    }
+
+    function setRepsValue(value as Number) as Void {
+        _reps = value;
+        WatchUi.requestUpdate();
+    }
+
+    function setWeightValue(value as Double) as Void {
+        _weight = value;
+        WatchUi.requestUpdate();
+    }
+
+    function isBodyweight() as Boolean {
+        return _bodyweight;
+    }
+
+    function weightSelected() as Boolean {
+        return _field == FIELD_WEIGHT;
+    }
+
+    function fieldLabel(data as WorkoutData) as String {
+        if (_field == FIELD_WEIGHT) {
+            return data.pounds ? "lb" : "kg";
+        }
+        return DayPageDraw.str(_timed ? Rez.Strings.WorkoutSeconds : Rez.Strings.WorkoutReps);
+    }
+
     function toggleField() as Void {
         _field = _field == FIELD_REPS ? FIELD_WEIGHT : FIELD_REPS;
         WatchUi.requestUpdate();
@@ -306,19 +379,33 @@ class WorkoutSetView extends WatchUi.View {
         }
     }
 
+    // One step on the highlighted number. Steps in quick succession in the
+    // same direction speed up, as the crown does on the Apple Watch: weight
+    // goes by 1, then 2, then 4 steps, reps by 1, then 2, then 5.
     function adjust(direction as Number) as Void {
         var data = Workout.read();
         if (data == null) {
             return;
         }
+        var now = System.getTimer();
+        if (direction == _lastDirection && now - _lastAdjustAt < 700) {
+            _streak = _streak + 1;
+        } else {
+            _streak = 0;
+        }
+        _lastDirection = direction;
+        _lastAdjustAt = now;
         if (_field == FIELD_REPS) {
-            _reps = _reps + direction * (_timed ? TIMED_STEP : 1);
+            var base = _timed ? TIMED_STEP : 1;
+            var factor = _streak >= 10 ? 5 : (_streak >= 5 ? 2 : 1);
+            _reps = _reps + direction * base * factor;
             if (_reps < 0) {
                 _reps = 0;
             }
         } else {
-            _weight = _weight + direction * Workout.weightStep(data.pounds);
-            if (_weight < 0.0d) {
+            var factor = _streak >= 10 ? 4 : (_streak >= 5 ? 2 : 1);
+            _weight = Workout.snapWeight(_weight + direction * factor * Workout.weightStep(data.pounds), data.pounds);
+            if (_weight < 0.0d && !_bodyweight) {
                 _weight = 0.0d;
             }
         }
@@ -333,10 +420,14 @@ class WorkoutSetView extends WatchUi.View {
         }
         _setId = set.id;
         _timed = set.isTimed();
+        _bodyweight = exercise.bodyweight;
         var planned = _timed ? set.seconds : set.reps;
         _reps = planned != null ? planned : 0;
         var kg = set.weightKg;
         _weight = kg != null ? Workout.snapWeight(Workout.displayWeight(kg, data.pounds), data.pounds) : 0.0d;
+        if (_weight < 0.0d && !_bodyweight) {
+            _weight = 0.0d;
+        }
     }
 
     // Logs the shown set and moves to the next. Returns false when nothing is
@@ -346,6 +437,13 @@ class WorkoutSetView extends WatchUi.View {
         if (data == null) {
             return false;
         }
+        // One press logs one set: a repeat inside this window is the same
+        // touch arriving again.
+        var now = System.getTimer();
+        if (now - _lastLogAt < 800) {
+            return true;
+        }
+        _lastLogAt = now;
         var cursor = Workout.nextCursor(data);
         if (cursor == null) {
             return false;
@@ -353,7 +451,7 @@ class WorkoutSetView extends WatchUi.View {
         var set = data.exercises[cursor.exercise].sets[cursor.set];
         var app = Application.getApp() as SparkyFitnessApp;
         var link = app.link();
-        var kg = _weight > 0.0d ? Workout.toKg(_weight, data.pounds) : null;
+        var kg = _weight != 0.0d ? Workout.toKg(_weight, data.pounds) : null;
         var repsDone = _timed ? null : _reps;
         var secondsDone = _timed ? _reps : null;
         if (link != null) {
@@ -498,7 +596,7 @@ class WorkoutSetView extends WatchUi.View {
     }
 
     // A tap in design pixels. Returns 1 for "log the set", 0 for handled,
-    // -1 for a tap on More (the caller opens the menu).
+    // -1 for a tap on More (the caller opens the menu), 2 for the keypad.
     function tapAt(x as Float, y as Float) as Number {
         if (isResting()) {
             if (y >= 230.0 && y <= 296.0) {
@@ -523,11 +621,15 @@ class WorkoutSetView extends WatchUi.View {
         if (y >= TILE_TOP - 8.0 && y <= TILE_TOP + TILE_H + 8.0) {
             var left = x < 208.0 ? TILE_LEFT : TILE_RIGHT;
             var field = x < 208.0 ? FIELD_REPS : FIELD_WEIGHT;
+            var wasField = _field;
             _field = field;
             if (x < left + 52.0) {
                 adjust(-1);
             } else if (x > left + TILE_W - 52.0) {
                 adjust(1);
+            } else if (wasField == field) {
+                // A second tap on the number that is already picked: type it.
+                return 2;
             } else {
                 WatchUi.requestUpdate();
             }
@@ -541,10 +643,29 @@ class WorkoutSetView extends WatchUi.View {
 // logs the set; a tap at the top takes the last one back. Back leaves.
 class WorkoutSetDelegate extends WatchUi.BehaviorDelegate {
     private var _view as WorkoutSetView;
+    // The button's select waits a moment for a second press: one logs the
+    // set, two open the keypad for the picked number.
+    private var _pendingLog as Boolean = false;
+    private var _pendingTimer as Timer.Timer;
 
     function initialize(view as WorkoutSetView) {
         BehaviorDelegate.initialize();
         _view = view;
+        _pendingTimer = new Timer.Timer();
+    }
+
+    function onPendingLog() as Void {
+        if (!_pendingLog) {
+            return;
+        }
+        _pendingLog = false;
+        select();
+    }
+
+    function openKeypad() as Boolean {
+        var keypad = new WorkoutKeypadView(_view);
+        WatchUi.pushView(keypad, new WorkoutKeypadDelegate(keypad), WatchUi.SLIDE_UP);
+        return true;
     }
 
     function onPreviousPage() as Boolean {
@@ -579,11 +700,63 @@ class WorkoutSetDelegate extends WatchUi.BehaviorDelegate {
         return true;
     }
 
-    function onSelect() as Boolean {
-        return select();
+    function onKey(keyEvent as WatchUi.KeyEvent) as Boolean {
+        if (keyEvent.getKey() == WatchUi.KEY_ENTER) {
+            TapGuard.keyed();
+        }
+        return BehaviorDelegate.onKey(keyEvent);
     }
 
-    private function select() as Boolean {
+    // The physical select button logs the set. A touch reaches this watch as
+    // a select press without a position, so it opens the set menu (log the
+    // set, change reps or weight, more) instead of logging anything.
+    function onSelect() as Boolean {
+        if (_view.isResting()) {
+            _view.skipRest();
+            return true;
+        }
+        if (TapGuard.fromKey()) {
+            if (Workout.nextCursor(Workout.read() as WorkoutData) == null) {
+                return select();
+            }
+            if (_pendingLog) {
+                _pendingTimer.stop();
+                _pendingLog = false;
+                return openKeypad();
+            }
+            _pendingLog = true;
+            _pendingTimer.start(method(:onPendingLog), 350, false);
+            return true;
+        }
+        return openSetMenu();
+    }
+
+    function openSetMenu() as Boolean {
+        var data = Workout.read();
+        if (data == null) {
+            return false;
+        }
+        if (Workout.nextCursor(data) == null) {
+            // Nothing left to log: select goes on to the rating screen.
+            WorkoutActions.askEffort(0);
+            return true;
+        }
+        var menu = new WatchUi.Menu2({:title => DayPageDraw.str(Rez.Strings.WorkoutSetTitle)});
+        menu.addItem(new WatchUi.MenuItem(DayPageDraw.str(_view.isTimed() ? Rez.Strings.WorkoutStartHold : Rez.Strings.WorkoutLogSet), null, :log, {}));
+        menu.addItem(new WatchUi.MenuItem(DayPageDraw.str(_view.isTimed() ? Rez.Strings.WorkoutSeconds : Rez.Strings.WorkoutReps), _view.repsValue().toString(), :reps, {}));
+        menu.addItem(new WatchUi.MenuItem(DayPageDraw.str(Rez.Strings.WorkoutWeight) + (data.pounds ? " (lb)" : " (kg)"), Workout.weightText(_view.shownWeight()), :weight, {}));
+        menu.addItem(new WatchUi.MenuItem(DayPageDraw.str(Rez.Strings.WorkoutMore), null, :more, {}));
+        WatchUi.pushView(menu, new WorkoutSetEditMenuDelegate(_view, self), WatchUi.SLIDE_UP);
+        return true;
+    }
+
+    function select() as Boolean {
+        // During a rest the button skips it; the next set is logged by a
+        // press after the rest, never by the one that ends it.
+        if (_view.isResting()) {
+            _view.skipRest();
+            return true;
+        }
         if (_view.isTimed() && Workout.nextCursor(Workout.read() as WorkoutData) != null) {
             var hold = new WorkoutHoldView(_view);
             WatchUi.pushView(hold, new WorkoutHoldDelegate(hold), WatchUi.SLIDE_UP);
@@ -606,10 +779,23 @@ class WorkoutSetDelegate extends WatchUi.BehaviorDelegate {
         if (result == -1) {
             return onMenu();
         }
+        if (result == 2) {
+            return openKeypad();
+        }
         return true;
     }
 
+    // A vertical swipe is the same as the Up and Down buttons (the system maps
+    // it to the previous and next page), so it changes the highlighted number;
+    // sideways swipes are left alone.
     function onSwipe(event as WatchUi.SwipeEvent) as Boolean {
+        if (_view.isResting()) {
+            return false;
+        }
+        var direction = event.getDirection();
+        if (direction == WatchUi.SWIPE_UP || direction == WatchUi.SWIPE_DOWN) {
+            return BehaviorDelegate.onSwipe(event);
+        }
         return false;
     }
 }
@@ -828,6 +1014,13 @@ class WorkoutHoldDelegate extends WatchUi.BehaviorDelegate {
         _view = view;
     }
 
+    function onKey(keyEvent as WatchUi.KeyEvent) as Boolean {
+        if (keyEvent.getKey() == WatchUi.KEY_ENTER) {
+            TapGuard.keyed();
+        }
+        return BehaviorDelegate.onKey(keyEvent);
+    }
+
     function onSelect() as Boolean {
         _view.press();
         return true;
@@ -929,6 +1122,13 @@ class WorkoutEffortDelegate extends WatchUi.BehaviorDelegate {
         return true;
     }
 
+    function onKey(keyEvent as WatchUi.KeyEvent) as Boolean {
+        if (keyEvent.getKey() == WatchUi.KEY_ENTER) {
+            TapGuard.keyed();
+        }
+        return BehaviorDelegate.onKey(keyEvent);
+    }
+
     function onSelect() as Boolean {
         _view.confirm();
         return true;
@@ -1007,6 +1207,13 @@ class WorkoutSummaryDelegate extends WatchUi.BehaviorDelegate {
         _view = view;
     }
 
+    function onKey(keyEvent as WatchUi.KeyEvent) as Boolean {
+        if (keyEvent.getKey() == WatchUi.KEY_ENTER) {
+            TapGuard.keyed();
+        }
+        return BehaviorDelegate.onKey(keyEvent);
+    }
+
     function onSelect() as Boolean {
         _view.done();
         return true;
@@ -1022,5 +1229,271 @@ class WorkoutSummaryDelegate extends WatchUi.BehaviorDelegate {
             _view.done();
         }
         return true;
+    }
+}
+
+
+// The set menu a touch opens: Log set, reps, weight, more. Menus and pickers
+// are the watch's own, so they take touch and buttons alike.
+class WorkoutSetEditMenuDelegate extends WatchUi.Menu2InputDelegate {
+    private var _view as WorkoutSetView;
+    private var _delegate as WorkoutSetDelegate;
+
+    function initialize(view as WorkoutSetView, delegate as WorkoutSetDelegate) {
+        Menu2InputDelegate.initialize();
+        _view = view;
+        _delegate = delegate;
+    }
+
+    function onSelect(item as WatchUi.MenuItem) as Void {
+        var id = item.getId();
+        if (id == :log) {
+            WatchUi.popView(WatchUi.SLIDE_DOWN);
+            _delegate.select();
+        } else if (id == :reps) {
+            pushStepper(item, false);
+        } else if (id == :weight) {
+            pushStepper(item, true);
+        } else if (id == :more) {
+            _delegate.onMenu();
+        }
+    }
+
+    // Reps or weight as a short menu: each tap changes the number at once
+    // and shows it, so no separate confirm is needed on a touch screen.
+    private function pushStepper(parent as WatchUi.MenuItem, weight as Boolean) as Void {
+        var data = Workout.read();
+        if (data == null) {
+            return;
+        }
+        var small = weight ? Workout.weightStep(data.pounds) : (_view.isTimed() ? 5.0d : 1.0d);
+        var big = weight ? small * 4.0d : (_view.isTimed() ? 30.0d : 5.0d);
+        var menu = new WatchUi.Menu2({:title => DayPageDraw.str(weight ? Rez.Strings.WorkoutWeight : (_view.isTimed() ? Rez.Strings.WorkoutSeconds : Rez.Strings.WorkoutReps))});
+        var shown = weight ? Workout.weightText(_view.shownWeight()) : _view.repsValue().toString();
+        menu.addItem(new WatchUi.MenuItem(shown, "", :value, {}));
+        menu.addItem(new WatchUi.MenuItem("+ " + Workout.weightText(small), null, :up, {}));
+        menu.addItem(new WatchUi.MenuItem("- " + Workout.weightText(small), null, :down, {}));
+        menu.addItem(new WatchUi.MenuItem("+ " + Workout.weightText(big), null, :bigUp, {}));
+        menu.addItem(new WatchUi.MenuItem("- " + Workout.weightText(big), null, :bigDown, {}));
+        WatchUi.pushView(menu, new WorkoutStepperDelegate(_view, menu, parent, weight, small, big), WatchUi.SLIDE_LEFT);
+    }
+
+    function onBack() as Void {
+        WatchUi.popView(WatchUi.SLIDE_DOWN);
+    }
+}
+
+class WorkoutStepperDelegate extends WatchUi.Menu2InputDelegate {
+    private var _view as WorkoutSetView;
+    private var _menu as WatchUi.Menu2;
+    private var _parent as WatchUi.MenuItem;
+    private var _weight as Boolean;
+    private var _small as Double;
+    private var _big as Double;
+
+    function initialize(view as WorkoutSetView, menu as WatchUi.Menu2, parent as WatchUi.MenuItem, weight as Boolean, small as Double, big as Double) {
+        Menu2InputDelegate.initialize();
+        _view = view;
+        _menu = menu;
+        _parent = parent;
+        _weight = weight;
+        _small = small;
+        _big = big;
+    }
+
+    function onSelect(item as WatchUi.MenuItem) as Void {
+        var id = item.getId();
+        var delta = 0.0d;
+        if (id == :up) {
+            delta = _small;
+        } else if (id == :down) {
+            delta = -_small;
+        } else if (id == :bigUp) {
+            delta = _big;
+        } else if (id == :bigDown) {
+            delta = -_big;
+        } else {
+            WatchUi.popView(WatchUi.SLIDE_RIGHT);
+            return;
+        }
+        var text;
+        if (_weight) {
+            var next = _view.shownWeight() + delta;
+            _view.setWeightValue(next < 0.0d && !_view.isBodyweight() ? 0.0d : next);
+            text = Workout.weightText(_view.shownWeight());
+        } else {
+            var next = _view.repsValue() + delta.toNumber();
+            _view.setRepsValue(next < 0 ? 0 : next);
+            text = _view.repsValue().toString();
+        }
+        _menu.updateItem(new WatchUi.MenuItem(text, "", :value, {}), 0);
+        _parent.setSubLabel(text);
+        WatchUi.requestUpdate();
+    }
+
+    function onBack() as Void {
+        WatchUi.popView(WatchUi.SLIDE_RIGHT);
+    }
+}
+
+// The number pad for reps, seconds or weight, as the Apple Watch's keypad
+// opened from the crown. Up and Down move along the keys and Select presses
+// one; a touch presses the key under it. The first digit replaces the value;
+// OK keeps what was typed, Back keeps the old value.
+class WorkoutKeypadView extends WatchUi.View {
+    private var _set as WorkoutSetView;
+    private var _weight as Boolean;
+    private var _buffer as String = "";
+    private var _selected as Number = 0;
+    private const KEY_COUNT = 13;
+    private const KEY_OK = 12;
+
+    function initialize(setView as WorkoutSetView) {
+        View.initialize();
+        _set = setView;
+        _weight = setView.weightSelected();
+    }
+
+    function keyLabel(i as Number) as String {
+        if (i < 9) {
+            return (i + 1).toString();
+        }
+        if (i == 9) {
+            return _weight ? "." : "";
+        }
+        if (i == 10) {
+            return "0";
+        }
+        return i == 11 ? "<" : "OK";
+    }
+
+    // Left, top, width and height of a key in design pixels.
+    function keyBox(i as Number) as Array<Float> {
+        if (i == KEY_OK) {
+            return [148.0, 322.0, 120.0, 46.0] as Array<Float>;
+        }
+        return [92.0 + (i % 3) * 80.0, 112.0 + (i / 3) * 52.0, 72.0, 44.0] as Array<Float>;
+    }
+
+    function move(step as Number) as Void {
+        _selected = (_selected + step + KEY_COUNT) % KEY_COUNT;
+        WatchUi.requestUpdate();
+    }
+
+    function pressSelected() as Void {
+        press(_selected);
+    }
+
+    function press(i as Number) as Void {
+        _selected = i;
+        if (i == KEY_OK) {
+            confirm();
+            return;
+        }
+        if (i == 11) {
+            if (_buffer.length() > 0) {
+                _buffer = _buffer.substring(0, _buffer.length() - 1) as String;
+            }
+        } else if (i == 9) {
+            if (_weight && _buffer.find(".") == null && _buffer.length() < 5) {
+                _buffer = (_buffer.length() == 0 ? "0" : _buffer) + ".";
+            }
+        } else if (_buffer.length() < (_weight ? 6 : 3)) {
+            var digit = i == 10 ? "0" : (i + 1).toString();
+            _buffer = _buffer.equals("0") ? digit : _buffer + digit;
+        }
+        WatchUi.requestUpdate();
+    }
+
+    private function confirm() as Void {
+        if (_buffer.length() > 0) {
+            if (_weight) {
+                var typed = _buffer.toDouble();
+                if (typed != null) {
+                    _set.setWeightValue(typed);
+                }
+            } else {
+                var typed = _buffer.toNumber();
+                if (typed != null) {
+                    _set.setRepsValue(typed);
+                }
+            }
+        }
+        WatchUi.popView(WatchUi.SLIDE_DOWN);
+    }
+
+    // A touch in design pixels; returns true when it landed on a key.
+    function tapAt(x as Float, y as Float) as Boolean {
+        for (var i = 0; i < KEY_COUNT; i += 1) {
+            var box = keyBox(i);
+            if (x >= box[0] - 4.0 && x <= box[0] + box[2] + 4.0 && y >= box[1] - 4.0 && y <= box[1] + box[3] + 4.0) {
+                press(i);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function onUpdate(dc as Dc) as Void {
+        var w = dc.getWidth();
+        var k = DayPageDraw.scale(dc);
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
+        dc.clear();
+        var data = Workout.read();
+        var label = data != null ? _set.fieldLabel(data) : "";
+        WorkoutDraw.centered(dc, w / 2, 40 * k, Graphics.FONT_XTINY, label, 0x8FB8E8);
+        var typed = _buffer.length() > 0;
+        var shown = typed ? _buffer : (_weight ? Workout.weightText(_set.shownWeight()) : _set.repsValue().toString());
+        WorkoutDraw.centered(dc, w / 2, 76 * k, Graphics.FONT_MEDIUM, shown, typed ? Graphics.COLOR_WHITE : Graphics.COLOR_DK_GRAY);
+        for (var i = 0; i < KEY_COUNT; i += 1) {
+            var text = keyLabel(i);
+            if (text.length() == 0) {
+                continue;
+            }
+            var box = keyBox(i);
+            var ok = i == KEY_OK;
+            DayPageDraw.chip(dc, box[0], box[1], box[2], box[3], ok ? 0x30D158 : 0x14263A, text, ok ? Graphics.COLOR_BLACK : Graphics.COLOR_WHITE);
+            if (i == _selected) {
+                dc.setPenWidth((3 * k).toNumber() + 1);
+                dc.setColor(0x6FB1FF, Graphics.COLOR_TRANSPARENT);
+                dc.drawRoundedRectangle((box[0] * k).toNumber(), (box[1] * k).toNumber(), (box[2] * k).toNumber(), (box[3] * k).toNumber(), (box[3] * k / 2).toNumber());
+                dc.setPenWidth(1);
+            }
+        }
+    }
+}
+
+class WorkoutKeypadDelegate extends WatchUi.BehaviorDelegate {
+    private var _view as WorkoutKeypadView;
+
+    function initialize(view as WorkoutKeypadView) {
+        BehaviorDelegate.initialize();
+        _view = view;
+    }
+
+    function onPreviousPage() as Boolean {
+        _view.move(-1);
+        return true;
+    }
+
+    function onNextPage() as Boolean {
+        _view.move(1);
+        return true;
+    }
+
+    function onSelect() as Boolean {
+        _view.pressSelected();
+        return true;
+    }
+
+    function onTap(clickEvent as WatchUi.ClickEvent) as Boolean {
+        var at = clickEvent.getCoordinates();
+        var k = DayPageDraw.scaleOf(System.getDeviceSettings().screenWidth);
+        _view.tapAt(at[0] / k, at[1] / k);
+        return true;
+    }
+
+    function onSwipe(event as WatchUi.SwipeEvent) as Boolean {
+        return false;
     }
 }
