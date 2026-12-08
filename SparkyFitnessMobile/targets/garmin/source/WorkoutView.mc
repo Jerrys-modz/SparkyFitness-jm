@@ -139,19 +139,6 @@ class WorkoutMenuDelegate extends WatchUi.Menu2InputDelegate {
 // button's key event came just before it; a touch is handled by onTap alone.
 module TapGuard {
     var _keyAt as Number = -10000;
-    // Last input events the set screen saw, shown on it while we find out
-    // what this watch really sends for a touch.
-    var last as String = "";
-
-    var older as String = "";
-    var oldest as String = "";
-
-    function note(text as String) as Void {
-        oldest = older;
-        older = last;
-        last = text;
-        WatchUi.requestUpdate();
-    }
 
     function keyed() as Void {
         _keyAt = System.getTimer();
@@ -327,6 +314,20 @@ class WorkoutSetView extends WatchUi.View {
         return _weight;
     }
 
+    function repsValue() as Number {
+        return _reps;
+    }
+
+    function setRepsValue(value as Number) as Void {
+        _reps = value;
+        WatchUi.requestUpdate();
+    }
+
+    function setWeightValue(value as Double) as Void {
+        _weight = value;
+        WatchUi.requestUpdate();
+    }
+
     function toggleField() as Void {
         _field = _field == FIELD_REPS ? FIELD_WEIGHT : FIELD_REPS;
         WatchUi.requestUpdate();
@@ -491,9 +492,6 @@ class WorkoutSetView extends WatchUi.View {
             label = label + "  " + (rest / 60).format("%d") + ":" + (rest % 60).format("%02d");
         }
         DayPageDraw.button(dc, LOG_TOP, 60.0, 0x30D158, label, Graphics.COLOR_BLACK);
-        WorkoutDraw.centered(dc, w / 2, 150 * k, Graphics.FONT_XTINY, "1 " + TapGuard.last, Graphics.COLOR_YELLOW);
-        WorkoutDraw.centered(dc, w / 2, 185 * k, Graphics.FONT_XTINY, "2 " + TapGuard.older, Graphics.COLOR_YELLOW);
-        WorkoutDraw.centered(dc, w / 2, 220 * k, Graphics.FONT_XTINY, "3 " + TapGuard.oldest, Graphics.COLOR_YELLOW);
         WorkoutDraw.centered(dc, w / 2, 352 * k, Graphics.FONT_XTINY, DayPageDraw.str(Rez.Strings.WorkoutMore), Graphics.COLOR_DK_GRAY);
     }
 
@@ -594,18 +592,6 @@ class WorkoutSetDelegate extends WatchUi.BehaviorDelegate {
         _view = view;
     }
 
-    function onRelease(clickEvent as WatchUi.ClickEvent) as Boolean {
-        var at = clickEvent.getCoordinates();
-        TapGuard.note("release " + at[0] + "," + at[1]);
-        return false;
-    }
-
-    function onHold(clickEvent as WatchUi.ClickEvent) as Boolean {
-        var at = clickEvent.getCoordinates();
-        TapGuard.note("hold " + at[0] + "," + at[1]);
-        return false;
-    }
-
     function onPreviousPage() as Boolean {
         _view.adjust(1);
         return true;
@@ -645,15 +631,35 @@ class WorkoutSetDelegate extends WatchUi.BehaviorDelegate {
         return BehaviorDelegate.onKey(keyEvent);
     }
 
+    // The physical select button logs the set. A touch reaches this watch as
+    // a select press without a position, so it opens the set menu (log the
+    // set, change reps or weight, more) instead of logging anything.
     function onSelect() as Boolean {
-        TapGuard.note("select key=" + (TapGuard.fromKey() ? "y" : "n"));
-        if (!TapGuard.fromKey()) {
+        if (_view.isResting()) {
+            _view.skipRest();
             return true;
         }
-        return select();
+        if (TapGuard.fromKey()) {
+            return select();
+        }
+        return openSetMenu();
     }
 
-    private function select() as Boolean {
+    function openSetMenu() as Boolean {
+        var data = Workout.read();
+        if (data == null) {
+            return false;
+        }
+        var menu = new WatchUi.Menu2({:title => DayPageDraw.str(Rez.Strings.WorkoutSetTitle)});
+        menu.addItem(new WatchUi.MenuItem(DayPageDraw.str(_view.isTimed() ? Rez.Strings.WorkoutStartHold : Rez.Strings.WorkoutLogSet), null, :log, {}));
+        menu.addItem(new WatchUi.MenuItem(DayPageDraw.str(_view.isTimed() ? Rez.Strings.WorkoutSeconds : Rez.Strings.WorkoutReps), _view.repsValue().toString(), :reps, {}));
+        menu.addItem(new WatchUi.MenuItem(DayPageDraw.str(Rez.Strings.WorkoutWeight) + (data.pounds ? " (lb)" : " (kg)"), Workout.weightText(_view.shownWeight()), :weight, {}));
+        menu.addItem(new WatchUi.MenuItem(DayPageDraw.str(Rez.Strings.WorkoutMore), null, :more, {}));
+        WatchUi.pushView(menu, new WorkoutSetEditMenuDelegate(_view, self), WatchUi.SLIDE_UP);
+        return true;
+    }
+
+    function select() as Boolean {
         // During a rest the button skips it; the next set is logged by a
         // press after the rest, never by the one that ends it.
         if (_view.isResting()) {
@@ -674,7 +680,6 @@ class WorkoutSetDelegate extends WatchUi.BehaviorDelegate {
 
     function onTap(clickEvent as WatchUi.ClickEvent) as Boolean {
         var at = clickEvent.getCoordinates();
-        TapGuard.note("tap " + at[0] + "," + at[1] + " w" + System.getDeviceSettings().screenWidth);
         var k = DayPageDraw.scaleOf(System.getDeviceSettings().screenWidth);
         var result = _view.tapAt(at[0] / k, at[1] / k);
         if (result == 1) {
@@ -1119,6 +1124,127 @@ class WorkoutSummaryDelegate extends WatchUi.BehaviorDelegate {
         if (y >= 280.0) {
             _view.done();
         }
+        return true;
+    }
+}
+
+
+// The set menu a touch opens: Log set, reps, weight, more. Menus and pickers
+// are the watch's own, so they take touch and buttons alike.
+class WorkoutSetEditMenuDelegate extends WatchUi.Menu2InputDelegate {
+    private var _view as WorkoutSetView;
+    private var _delegate as WorkoutSetDelegate;
+
+    function initialize(view as WorkoutSetView, delegate as WorkoutSetDelegate) {
+        Menu2InputDelegate.initialize();
+        _view = view;
+        _delegate = delegate;
+    }
+
+    function onSelect(item as WatchUi.MenuItem) as Void {
+        var id = item.getId();
+        if (id == :log) {
+            WatchUi.popView(WatchUi.SLIDE_DOWN);
+            _delegate.select();
+        } else if (id == :reps) {
+            var step = _view.isTimed() ? 5 : 1;
+            var count = _view.isTimed() ? 121 : 101;
+            var index = _view.repsValue() / step;
+            index = index > count - 1 ? count - 1 : index;
+            var factory = new WorkoutNumberFactory(0.0d, step.toDouble(), count, false);
+            pushPicker(DayPageDraw.str(_view.isTimed() ? Rez.Strings.WorkoutSeconds : Rez.Strings.WorkoutReps), factory, index, item, false);
+        } else if (id == :weight) {
+            var data = Workout.read();
+            if (data == null) {
+                return;
+            }
+            var step = Workout.weightStep(data.pounds);
+            var count = data.pounds ? 121 : 161;
+            var index = (_view.shownWeight() / step + 0.5d).toNumber();
+            index = index > count - 1 ? count - 1 : index;
+            var factory = new WorkoutNumberFactory(0.0d, step, count, true);
+            pushPicker(DayPageDraw.str(Rez.Strings.WorkoutWeight), factory, index, item, true);
+        } else if (id == :more) {
+            _delegate.onMenu();
+        }
+    }
+
+    private function pushPicker(title as String, factory as WorkoutNumberFactory, index as Number, item as WatchUi.MenuItem, weight as Boolean) as Void {
+        var picker = new WatchUi.Picker({
+            :title => new WatchUi.Text({:text => title, :locX => WatchUi.LAYOUT_HALIGN_CENTER, :locY => WatchUi.LAYOUT_VALIGN_BOTTOM, :color => Graphics.COLOR_WHITE}),
+            :pattern => [factory],
+            :defaults => [index]
+        });
+        WatchUi.pushView(picker, new WorkoutNumberPickerDelegate(_view, item, weight), WatchUi.SLIDE_UP);
+    }
+
+    function onBack() as Void {
+        WatchUi.popView(WatchUi.SLIDE_DOWN);
+    }
+}
+
+class WorkoutNumberFactory extends WatchUi.PickerFactory {
+    private var _min as Double;
+    private var _step as Double;
+    private var _count as Number;
+    private var _fraction as Boolean;
+
+    function initialize(min as Double, step as Double, count as Number, fraction as Boolean) {
+        PickerFactory.initialize();
+        _min = min;
+        _step = step;
+        _count = count;
+        _fraction = fraction;
+    }
+
+    function getSize() as Number {
+        return _count;
+    }
+
+    function getValue(index as Number) as Object? {
+        return _min + _step * index;
+    }
+
+    function getDrawable(index as Number, selected as Boolean) as WatchUi.Drawable? {
+        var value = _min + _step * index;
+        var text = _fraction ? Workout.weightText(value) : value.toNumber().toString();
+        return new WatchUi.Text({
+            :text => text,
+            :color => Graphics.COLOR_WHITE,
+            :font => Graphics.FONT_MEDIUM,
+            :locX => WatchUi.LAYOUT_HALIGN_CENTER,
+            :locY => WatchUi.LAYOUT_VALIGN_CENTER
+        });
+    }
+}
+
+class WorkoutNumberPickerDelegate extends WatchUi.PickerDelegate {
+    private var _view as WorkoutSetView;
+    private var _item as WatchUi.MenuItem;
+    private var _weight as Boolean;
+
+    function initialize(view as WorkoutSetView, item as WatchUi.MenuItem, weight as Boolean) {
+        PickerDelegate.initialize();
+        _view = view;
+        _item = item;
+        _weight = weight;
+    }
+
+    function onAccept(values as Array) as Boolean {
+        var value = values[0] as Double;
+        if (_weight) {
+            _view.setWeightValue(value);
+            _item.setSubLabel(Workout.weightText(value));
+        } else {
+            _view.setRepsValue(value.toNumber());
+            _item.setSubLabel(value.toNumber().toString());
+        }
+        WatchUi.popView(WatchUi.SLIDE_DOWN);
+        return true;
+    }
+
+    function onCancel() as Boolean {
+        WatchUi.popView(WatchUi.SLIDE_DOWN);
         return true;
     }
 }
