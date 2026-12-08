@@ -491,8 +491,9 @@ class WorkoutSetView extends WatchUi.View {
             label = label + "  " + (rest / 60).format("%d") + ":" + (rest % 60).format("%02d");
         }
         DayPageDraw.button(dc, LOG_TOP, 60.0, 0x30D158, label, Graphics.COLOR_BLACK);
-        WorkoutDraw.centered(dc, w / 2, 20 * k, Graphics.FONT_XTINY, TapGuard.last, Graphics.COLOR_YELLOW);
-        WorkoutDraw.centered(dc, w / 2, 42 * k, Graphics.FONT_XTINY, TapGuard.older + " | " + TapGuard.oldest, Graphics.COLOR_ORANGE);
+        WorkoutDraw.centered(dc, w / 2, 150 * k, Graphics.FONT_XTINY, "1 " + TapGuard.last, Graphics.COLOR_YELLOW);
+        WorkoutDraw.centered(dc, w / 2, 185 * k, Graphics.FONT_XTINY, "2 " + TapGuard.older, Graphics.COLOR_YELLOW);
+        WorkoutDraw.centered(dc, w / 2, 220 * k, Graphics.FONT_XTINY, "3 " + TapGuard.oldest, Graphics.COLOR_YELLOW);
         WorkoutDraw.centered(dc, w / 2, 352 * k, Graphics.FONT_XTINY, DayPageDraw.str(Rez.Strings.WorkoutMore), Graphics.COLOR_DK_GRAY);
     }
 
