@@ -495,4 +495,8 @@ class GoalsDelegate extends WatchUi.BehaviorDelegate {
     function onTap(clickEvent as WatchUi.ClickEvent) as Boolean {
         return NutrientList.open();
     }
+
+    function onSwipe(event as WatchUi.SwipeEvent) as Boolean {
+        return PageSwipe.handle(event);
+    }
 }

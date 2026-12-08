@@ -25,6 +25,12 @@ module Protocol {
     const TYPE_SET_UNCOMPLETED = "setUncompleted";
     const TYPE_WORKOUT_STOP = "workoutStop";
     const TYPE_WORKOUT_DISCARD = "workoutDiscard";
+    const TYPE_WORKOUT_EFFORT = "workoutEffort";
+    const TYPE_WATER_INTAKE = "waterIntake";
+    const TYPE_CHECK_IN = "checkIn";
+    const TYPE_FAST_START = "fastStart";
+    const TYPE_FAST_END = "fastEnd";
+    const TYPE_MEDICATION_TAKEN = "medicationTaken";
 }
 
 typedef OutboundMessage as Dictionary<Communications.TransmitKeyType, Communications.TransmitType>;
@@ -107,8 +113,61 @@ class Link {
         enqueueWrite(workoutMessage(Protocol.TYPE_WORKOUT_STOP, sessionId));
     }
 
+    // How hard the wearer found the workout, 1 to 10.
+    function sendWorkoutEffort(sessionId as String, rating as Number) as Void {
+        var message = workoutMessage(Protocol.TYPE_WORKOUT_EFFORT, sessionId);
+        message.put("rating", rating);
+        enqueueWrite(message);
+    }
+
     function sendWorkoutDiscard(sessionId as String) as Void {
         enqueueWrite(workoutMessage(Protocol.TYPE_WORKOUT_DISCARD, sessionId));
+    }
+
+    // One drink of the phone's container, for today.
+    function sendWaterIntake(containerId as Number) as Void {
+        var message = dayMessage(Protocol.TYPE_WATER_INTAKE);
+        message.put("containerId", containerId);
+        message.put("entryDate", SnapshotStore.today());
+        enqueueWrite(message);
+    }
+
+    // Today's weight in kg. Body fat is left out, so the phone keeps the
+    // day's own.
+    function sendCheckIn(weightKg as Double) as Void {
+        var message = dayMessage(Protocol.TYPE_CHECK_IN);
+        message.put("weightKg", weightKg);
+        message.put("entryDate", SnapshotStore.today());
+        enqueueWrite(message);
+    }
+
+    // `presetId` is one of the phone's fasting presets ("16-8").
+    function sendFastStart(presetId as String) as Void {
+        var message = dayMessage(Protocol.TYPE_FAST_START);
+        message.put("presetId", presetId);
+        enqueueWrite(message);
+    }
+
+    // Ticks a dose, or takes the tick back.
+    function sendMedication(medicationId as String, scheduleId as String, taken as Boolean) as Void {
+        var message = dayMessage(Protocol.TYPE_MEDICATION_TAKEN);
+        message.put("medicationId", medicationId);
+        message.put("scheduleId", scheduleId);
+        message.put("taken", taken);
+        message.put("entryDate", SnapshotStore.today());
+        enqueueWrite(message);
+    }
+
+    function sendFastEnd() as Void {
+        enqueueWrite(dayMessage(Protocol.TYPE_FAST_END));
+    }
+
+    // A write for the account the watch holds, with no workout session.
+    private function dayMessage(type as String) as Dictionary<String, Object> {
+        var message = workoutMessage(type, "");
+        message.remove("sessionId");
+        message.put("ownerId", SnapshotStore.owner());
+        return message;
     }
 
     private function workoutMessage(type as String, sessionId as String) as Dictionary<String, Object> {
@@ -180,7 +239,7 @@ class Link {
             }
         }
         if (next.size() == 0) {
-            Storage.deleteValue(KEY_OUTBOX);
+            SnapshotStore.deleteValue(KEY_OUTBOX);
         } else {
             SnapshotStore.writeValue(KEY_OUTBOX, next as Storage.ValueType);
         }
@@ -195,6 +254,7 @@ class Link {
             // stops saying it is waiting.
             SyncRequest.clear();
             NutrientList.refresh();
+            WorkoutActions.reconcileWithPhone();
             WatchUi.requestUpdate();
         }
     }

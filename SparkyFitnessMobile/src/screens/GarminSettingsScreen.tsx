@@ -13,6 +13,7 @@ import { useActiveWorkoutBarPadding } from '../components/ActiveWorkoutBar';
 import SettingsRow from '../components/SettingsRow';
 import Button from '../components/ui/Button';
 import Switch from '../components/ui/Switch';
+import { GarminPagesSection } from '../components/GarminPagesSection';
 import { WatchGoalNutrientsSection } from '../components/WatchGoalNutrientsSection';
 import { canUseGarminSimulator } from '../constants/garmin';
 import { relinkGarminSync } from '../hooks/useWatchCheckInBridge';
@@ -532,7 +533,7 @@ const GarminSettingsScreen: React.FC<GarminSettingsScreenProps> = () => {
         <Text className="text-text-secondary text-sm mb-2">
           {t('garminSettings.aboutGoals', {
             defaultValue:
-              "The SparkyFitness app on your Garmin watch shows the Goals page: today's calories and the nutrients chosen below. More pages are coming.",
+              'The SparkyFitness app on your Garmin watch shows pages for your goals, water, fasting, steps, weight, sleep, exercise, medications and workouts. Choose which ones below.',
           })}
         </Text>
         <Text className="text-text-secondary text-sm">
@@ -541,6 +542,8 @@ const GarminSettingsScreen: React.FC<GarminSettingsScreenProps> = () => {
               'Your phone sends the numbers through Garmin Connect, so keep Garmin Connect allowed to run in the background.',
           })}
         </Text>
+
+        <GarminPagesSection />
 
         <WatchGoalNutrientsSection />
 

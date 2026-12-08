@@ -7559,8 +7559,24 @@
     "openNoDevice": "This watch is not connected.",
     "openFailed": "Could not reach this watch. Try again.",
     "aboutTitle": "On your watch",
-    "aboutGoals": "The SparkyFitness app on your Garmin watch shows the Goals page: today's calories and the nutrients chosen below. More pages are coming.",
-    "aboutBackground": "Your phone sends the numbers through Garmin Connect, so keep Garmin Connect allowed to run in the background."
+    "aboutGoals": "The SparkyFitness app on your Garmin watch shows pages for your goals, water, fasting, steps, weight, sleep, exercise, medications and workouts. Choose which ones below.",
+    "aboutBackground": "Your phone sends the numbers through Garmin Connect, so keep Garmin Connect allowed to run in the background.",
+    "pagesTitle": "Pages",
+    "pagesDescription": "Drag a page by its handle to change the order you swipe through them on your watch. Toggle a page off to hide it. Changes reach the watch the next time you open the app there. The Workout page still appears while a workout is running.",
+    "pagesReorder": "Reorder {{name}}",
+    "pagesReorderHint": "Changes where this page sits on your watch",
+    "pages": {
+      "goals": "Goals",
+      "water": "Water",
+      "fasting": "Fasting",
+      "steps": "Steps",
+      "weight": "Weight",
+      "sleep": "Sleep",
+      "exercise": "Exercise",
+      "meds": "Medications",
+      "trend": "Weight trend",
+      "workout": "Workout"
+    }
   },
   "progressPhotos": {
     "card": {

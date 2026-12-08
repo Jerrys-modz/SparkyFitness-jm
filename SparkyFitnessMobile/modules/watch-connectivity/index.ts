@@ -1278,6 +1278,18 @@ export interface GarminWorkoutExercise {
   id: string;
   /** Cut to `GARMIN_WORKOUT_NAME_MAX` characters. */
   name: string;
+  /**
+   * The superset run this exercise belongs to (the plan's `supersetRun`, 0
+   * based, shared by the members of a run). Left out for an exercise that is
+   * not in a superset.
+   */
+  ss?: number;
+  /**
+   * True for a bodyweight exercise, whose weight is a signed change to body
+   * weight (negative is assistance), so the watch keeps a negative weight
+   * instead of stopping at zero. Left out otherwise.
+   */
+  bw?: true;
   sets: GarminWorkoutSet[];
 }
 
@@ -1287,6 +1299,12 @@ export interface GarminWorkoutExercise {
  */
 export interface GarminWorkoutTopic {
   active: boolean;
+  /**
+   * With `active: false`: the session was thrown away on the phone, so the
+   * watch throws its activity recording away too. Without it, a recording
+   * still running is saved.
+   */
+  discarded?: boolean;
   sessionId?: string;
   name?: string;
   /** Weight display unit; the figures stay kg. */
@@ -1295,18 +1313,145 @@ export interface GarminWorkoutTopic {
   startedAt?: number;
   exercises?: GarminWorkoutExercise[];
   /**
-   * Set ids in the phone's cursor order. Left out when it is just the
-   * exercises' sets one after another.
+   * Set ids in the phone's cursor order (interleaved for a superset). Left
+   * out when it is just the exercises' sets one after another.
    */
   order?: string[];
   /** True when sets were left out to keep the message under the size cap. */
   truncated?: boolean;
 }
 
+/** One drink the Water page can log, the phone's own container id. */
+export interface GarminWaterContainer {
+  id: number;
+  name: string;
+  /** Per-tap amount in ml. */
+  ml: number;
+}
+
+/**
+ * Today's water. Left out when the phone has no figure for today. At most
+ * `GARMIN_WATER_MAX_CONTAINERS` containers, primary and quick-add ones first.
+ */
+export interface GarminWaterTopic {
+  day: string;
+  consumedMl: number;
+  goalMl?: number;
+  /** Display unit, as the phone's setting. */
+  unit: 'ml' | 'oz' | 'liter';
+  containers: GarminWaterContainer[];
+}
+
+/**
+ * The fast running now, with times in epoch SECONDS (a Connect IQ number is
+ * 32 bits). `known` is false until the phone has heard from the server, and
+ * then nothing else is sent. No `fast` key means no fast is running.
+ */
+export interface GarminFastingTopic {
+  known: boolean;
+  fast?: {
+    startedAt: number;
+    targetEndAt?: number;
+    label?: string;
+  };
+}
+
+/** Today's steps against the goal. */
+export interface GarminStepsTopic {
+  day: string;
+  count: number;
+  goal: number;
+}
+
+/** The weight the Weight page starts from, always kg; `unit` is for display. */
+export interface GarminWeightTopic {
+  day: string;
+  /** Today's entry, when there is one. */
+  todayKg?: number;
+  /** The latest earlier entry. */
+  lastKg?: number;
+  unit: 'kg' | 'lb';
+}
+
+/** Last night's sleep, in whole minutes; a figure the phone lacks is left out. */
+export interface GarminSleepTopic {
+  day: string;
+  totalMin: number;
+  inBedMin?: number;
+  score?: number;
+  /** Pre-formatted in the account's clock style. */
+  bedtime?: string;
+  wakeTime?: string;
+  deepMin?: number;
+  remMin?: number;
+  lightMin?: number;
+  awakeMin?: number;
+  restingHr?: number;
+  hrvMs?: number;
+  spo2?: number;
+  napMin?: number;
+}
+
+/** Today's exercise: minutes and calories against their goals, and the sessions. */
+export interface GarminExerciseTopic {
+  day: string;
+  minutes: number;
+  minutesGoal: number;
+  calories: number;
+  caloriesGoal: number;
+  sessions: { name: string; min: number; kcal: number }[];
+}
+
+/** One dose slot on the Medications page. */
+export interface GarminMedicationDose {
+  medicationId: string;
+  scheduleId: string;
+  name: string;
+  /** Pre-formatted dose ("10 mg"). */
+  detail?: string;
+  /** Pre-formatted time of day. */
+  time?: string;
+  status: 'pending' | 'taken' | 'skipped';
+  supplement?: boolean;
+}
+
+export interface GarminMedicationsTopic {
+  day: string;
+  /** This phone understands a skipped dose from the watch. */
+  skip: boolean;
+  doses: GarminMedicationDose[];
+}
+
+/** The weight trend: up to 14 days, oldest first, always kg. */
+export interface GarminTrendTopic {
+  unit: 'kg' | 'lb';
+  points: { day: string; kg: number }[];
+}
+
+/**
+ * The pages the wearer arranged in Settings (the Apple Watch / Wear OS page
+ * list): the order of the pages the watch shows first and the ones it hides,
+ * as the Garmin page names (`goals`, `water`, `fasting`, `steps`, `weight`,
+ * `meds`, `trend`, `workout`). A page not named in `order` follows the others.
+ */
+export interface GarminPagesTopic {
+  order: string[];
+  hidden: string[];
+}
+
 /** Every topic a Garmin snapshot carries, by topic name. */
 export interface GarminSnapshotTopics {
   goals: GarminGoalsTopic;
   workout?: GarminWorkoutTopic;
+  water?: GarminWaterTopic;
+  fasting?: GarminFastingTopic;
+  steps?: GarminStepsTopic;
+  weight?: GarminWeightTopic;
+  sleep?: GarminSleepTopic;
+  exercise?: GarminExerciseTopic;
+  meds?: GarminMedicationsTopic;
+  trend?: GarminTrendTopic;
+  pages?: GarminPagesTopic;
 }
 
 /**

@@ -38,6 +38,8 @@
     <string id="WorkoutSelectToFinish">Select to finish</string>
     <string id="WorkoutAllDone">All sets done</string>
     <!-- $1$ is the set's number, $2$ how many the exercise has. -->
+    <string id="WorkoutWarmup">Warm-up</string>
+    <string id="WorkoutDropSet">Drop set</string>
     <string id="WorkoutSetOf">Set $1$ of $2$</string>
     <string id="WorkoutReps">reps</string>
     <string id="WorkoutDone">Done</string>
@@ -47,4 +49,88 @@
     <string id="WorkoutRecording">Recording</string>
     <string id="WorkoutFinish">Finish and save</string>
     <string id="WorkoutDiscard">Discard workout</string>
+    <string id="WorkoutSkipRest">Skip rest</string>
+    <string id="WorkoutMoreRest">Rest +30 s</string>
+    <string id="WorkoutSwitchField">Switch reps / weight</string>
+    <string id="WorkoutExercises">Exercises</string>
+    <string id="WorkoutPlates">Plates</string>
+    <string id="WorkoutPlatesPerSide">Plates per side</string>
+    <string id="WorkoutPlatesNone">No plate load</string>
+    <!-- $1$ is the sets done, $2$ the sets planned. -->
+    <string id="WorkoutSummary">$1$ of $2$ sets done</string>
+    <string id="WorkoutEffortTitle">How hard was it?</string>
+    <string id="WorkoutEffortScale">1 easy · 10 max</string>
+    <string id="WorkoutEffortSave">Save</string>
+    <string id="DayNotSynced">Open SparkyFitness</string>
+    <string id="DayNothingYet">Nothing logged</string>
+    <string id="DayNothingYet2">today yet</string>
+    <string id="DayNotSyncedLine2">on your phone to sync</string>
+    <string id="PageWater">Water</string>
+    <string id="WorkoutNone1">Start a workout in</string>
+    <string id="WorkoutNone2">on your phone</string>
+    <string id="WorkoutFinishShort">Finish</string>
+    <string id="WorkoutStart">Start</string>
+    <string id="WorkoutResume">Resume</string>
+    <string id="WorkoutStartHold">Start hold</string>
+    <string id="WorkoutGetReady">Get ready</string>
+    <string id="WorkoutHold">Hold</string>
+    <string id="WorkoutTapToEnd">Tap to end early</string>
+    <string id="WorkoutSkipRating">Skip</string>
+    <string id="WorkoutDoneTitle">Workout done</string>
+    <string id="WorkoutSummarySets">Sets</string>
+    <string id="WorkoutSummaryTime">Time</string>
+    <string id="WorkoutSummaryHr">Avg / Max HR</string>
+    <string id="WorkoutDoneButton">Done</string>
+    <string id="WorkoutLogSet">Log set</string>
+    <string id="WorkoutMore">More</string>
+    <string id="WorkoutWeight">Weight</string>
+    <string id="WorkoutSetTitle">Set</string>
+    <string id="WorkoutNext">Next:</string>
+    <string id="WorkoutRestTitle">Rest</string>
+    <string id="WorkoutUndoLast">Undo last set</string>
+    <string id="PageFasting">Fasting</string>
+    <string id="PageSteps">Steps</string>
+    <string id="PageWeight">Weight</string>
+    <!-- $1$ is the goal, with its unit. -->
+    <string id="WaterOfGoal">of $1$</string>
+    <!-- $1$ is the drink's name. -->
+    <string id="WaterSelectToLog">Select: +$1$</string>
+    <string id="WaterNoDrinks">Add a drink on your phone</string>
+    <string id="WaterMenuTitle">Log a drink</string>
+    <string id="FastNone">No fast running</string>
+    <string id="FastSelectToStart">Select to start</string>
+    <string id="FastSelectToEnd">Select for options</string>
+    <!-- $1$ is the time left to the goal, H:MM. -->
+    <string id="FastLeft">$1$ left</string>
+    <string id="FastGoalReached">Goal reached</string>
+    <string id="FastEnd">End fast</string>
+    <string id="FastStartTitle">Start a fast</string>
+    <string id="StepsUnit">steps</string>
+    <!-- $1$ is the daily goal. -->
+    <string id="StepsOfGoal">of $1$</string>
+    <string id="WeightToday">Today</string>
+    <string id="WeightLast">Last entry</string>
+    <string id="WeightNone">No weight yet</string>
+    <string id="WeightSelectToLog">Select to log</string>
+    <string id="WeightEntryTitle">Log weight</string>
+    <string id="WeightSave">Save</string>
+    <string id="PageSleep">Sleep</string>
+    <string id="PageExercise">Exercise</string>
+    <string id="PageMeds">Medications</string>
+    <string id="PageTrend">Weight trend</string>
+    <!-- $1$ is the sleep score. -->
+    <string id="SleepScore">Score $1$</string>
+    <string id="SleepDeepRem">Deep $1$ · REM $2$</string>
+    <string id="SleepNone">No sleep recorded</string>
+    <string id="ExerciseMinutes">min</string>
+    <string id="ExerciseNone">No workouts yet</string>
+    <!-- $1$ taken, $2$ total. -->
+    <string id="MedsProgress">$1$ of $2$ taken</string>
+    <string id="MedsNext">Next: $1$</string>
+    <string id="MedsAllDone">All taken</string>
+    <string id="MedsNone">No doses today</string>
+    <string id="MedsSelectToOpen">Select to tick</string>
+    <string id="MedsTaken">Taken</string>
+    <string id="MedsSkipped">Skipped</string>
+    <string id="TrendNeedsData">Not enough weigh-ins</string>
 </strings>

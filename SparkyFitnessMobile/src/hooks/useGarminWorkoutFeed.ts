@@ -1,6 +1,11 @@
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useActiveWorkoutStore } from '../stores/activeWorkoutStore';
+import {
+  consumeGarminWorkoutDiscarded,
+  useActiveWorkoutStore,
+} from '../stores/activeWorkoutStore';
+import { useAppPreferencesStore } from '../stores/appPreferencesStore';
+import { currentGarminPages } from '../services/garminPages';
 import { getGarminSync } from '../services/garminSync';
 import {
   lastGarminPush,
@@ -11,6 +16,7 @@ import { buildGarminSnapshot } from '../utils/garminSnapshot';
 import {
   buildGarminWorkoutTopic,
   GARMIN_NO_WORKOUT,
+  GARMIN_WORKOUT_DISCARDED,
 } from '../utils/garminWorkoutTopic';
 import { isTempSetId } from '../utils/workoutSession';
 import { buildWatchWorkoutStartPayload } from './useStartLiveWorkout';
@@ -62,29 +68,68 @@ export function useGarminWorkoutFeed(enabled: boolean): void {
       );
     };
 
-    const sync = (state: ActiveWorkoutState): void => {
-      const topic = topicFor(state);
+    const sync = (
+      state: ActiveWorkoutState,
+      ended?: { discarded: boolean }
+    ): void => {
+      const topic = ended?.discarded
+        ? GARMIN_WORKOUT_DISCARDED
+        : topicFor(state);
       if (topic === null || !setGarminWorkoutTopic(topic)) return;
       const garmin = getGarminSync();
       const push = lastGarminPush();
       if (!garmin || !push) return;
       garmin
-        .publish(buildGarminSnapshot(push.context, topic), push.epoch)
+        .publish(
+          buildGarminSnapshot(
+            push.context,
+            topic,
+            currentGarminPages(push.context.offFeatures)
+          ),
+          push.epoch
+        )
         .catch((error: unknown) =>
           addLog(`Garmin workout publish failed: ${String(error)}`, 'WARNING')
         );
     };
 
     sync(useActiveWorkoutStore.getState());
-    return useActiveWorkoutStore.subscribe((state, prev) => {
+    // A page turned on or off, or moved, in Settings → Garmin goes to the
+    // watch without waiting for the next push.
+    const unsubscribePages = useAppPreferencesStore.subscribe((state, prev) => {
       if (
-        state.session === prev.session &&
-        state.steps === prev.steps &&
-        state.watchArmedAt === prev.watchArmedAt
+        state.garminPageOrder !== prev.garminPageOrder ||
+        state.hiddenGarminPages !== prev.hiddenGarminPages
       ) {
-        return;
+        sync(useActiveWorkoutStore.getState());
       }
-      sync(state);
     });
+    const unsubscribeWorkout = useActiveWorkoutStore.subscribe(
+      (state, prev) => {
+        if (
+          state.session === prev.session &&
+          state.steps === prev.steps &&
+          state.watchArmedAt === prev.watchArmedAt
+        ) {
+          return;
+        }
+        // A session that just ended: a discard tells the watch to drop its
+        // recording, a finish lets it keep the activity.
+        const endedId =
+          prev.sessionId != null && state.sessionId == null
+            ? prev.sessionId
+            : null;
+        sync(
+          state,
+          endedId != null
+            ? { discarded: consumeGarminWorkoutDiscarded(endedId) }
+            : undefined
+        );
+      }
+    );
+    return () => {
+      unsubscribePages();
+      unsubscribeWorkout();
+    };
   }, [enabled, t, unit]);
 }
