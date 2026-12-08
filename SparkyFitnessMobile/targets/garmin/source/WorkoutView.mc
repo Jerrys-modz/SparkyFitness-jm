@@ -56,10 +56,14 @@ class WorkoutDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onSelect() as Boolean {
+        if (TapGuard.recent()) {
+            return true;
+        }
         return open();
     }
 
     function onTap(clickEvent as WatchUi.ClickEvent) as Boolean {
+        TapGuard.touched();
         var at = clickEvent.getCoordinates();
         var k = DayPageDraw.scaleOf(System.getDeviceSettings().screenWidth);
         var y = at[1] / k;
@@ -126,6 +130,21 @@ class WorkoutMenuDelegate extends WatchUi.Menu2InputDelegate {
 }
 
 // What ends a workout from the wrist, shared by the set screen and the menu.
+// Some watches report one touch twice: as a tap, then as a select press. A
+// select that follows a tap within this window is that same touch, so it
+// must not log a second set or press the next button.
+module TapGuard {
+    var _at as Number = -10000;
+
+    function touched() as Void {
+        _at = System.getTimer();
+    }
+
+    function recent() as Boolean {
+        return System.getTimer() - _at < 700;
+    }
+}
+
 module WorkoutActions {
     // Finishes and keeps it: the phone saves its session, the recording
     // becomes an activity.
@@ -222,6 +241,7 @@ class WorkoutSetView extends WatchUi.View {
     private var _field as WorkoutField;
     private var _restEndsAt as Number;
     private var _restTotal as Number = 0;
+    private var _lastLogAt as Number = -10000;
     private var _timer as Timer.Timer;
     // Seconds one press adds to a hold.
     private const TIMED_STEP = 5;
@@ -346,6 +366,13 @@ class WorkoutSetView extends WatchUi.View {
         if (data == null) {
             return false;
         }
+        // One press logs one set: a repeat inside this window is the same
+        // touch arriving again.
+        var now = System.getTimer();
+        if (now - _lastLogAt < 800) {
+            return true;
+        }
+        _lastLogAt = now;
         var cursor = Workout.nextCursor(data);
         if (cursor == null) {
             return false;
@@ -580,10 +607,19 @@ class WorkoutSetDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onSelect() as Boolean {
+        if (TapGuard.recent()) {
+            return true;
+        }
         return select();
     }
 
     private function select() as Boolean {
+        // During a rest the button skips it; the next set is logged by a
+        // press after the rest, never by the one that ends it.
+        if (_view.isResting()) {
+            _view.skipRest();
+            return true;
+        }
         if (_view.isTimed() && Workout.nextCursor(Workout.read() as WorkoutData) != null) {
             var hold = new WorkoutHoldView(_view);
             WatchUi.pushView(hold, new WorkoutHoldDelegate(hold), WatchUi.SLIDE_UP);
@@ -597,6 +633,7 @@ class WorkoutSetDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onTap(clickEvent as WatchUi.ClickEvent) as Boolean {
+        TapGuard.touched();
         var at = clickEvent.getCoordinates();
         var k = DayPageDraw.scaleOf(System.getDeviceSettings().screenWidth);
         var result = _view.tapAt(at[0] / k, at[1] / k);
@@ -829,11 +866,15 @@ class WorkoutHoldDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onSelect() as Boolean {
+        if (TapGuard.recent()) {
+            return true;
+        }
         _view.press();
         return true;
     }
 
     function onTap(clickEvent as WatchUi.ClickEvent) as Boolean {
+        TapGuard.touched();
         _view.press();
         return true;
     }
@@ -930,6 +971,9 @@ class WorkoutEffortDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onSelect() as Boolean {
+        if (TapGuard.recent()) {
+            return true;
+        }
         _view.confirm();
         return true;
     }
@@ -939,6 +983,7 @@ class WorkoutEffortDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onTap(clickEvent as WatchUi.ClickEvent) as Boolean {
+        TapGuard.touched();
         var at = clickEvent.getCoordinates();
         var k = DayPageDraw.scaleOf(System.getDeviceSettings().screenWidth);
         _view.tapAt(at[0] / k, at[1] / k);
@@ -1008,6 +1053,9 @@ class WorkoutSummaryDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onSelect() as Boolean {
+        if (TapGuard.recent()) {
+            return true;
+        }
         _view.done();
         return true;
     }
@@ -1017,6 +1065,7 @@ class WorkoutSummaryDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onTap(clickEvent as WatchUi.ClickEvent) as Boolean {
+        TapGuard.touched();
         var y = clickEvent.getCoordinates()[1] / DayPageDraw.scaleOf(System.getDeviceSettings().screenWidth);
         if (y >= 280.0) {
             _view.done();
