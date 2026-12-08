@@ -483,7 +483,9 @@ module Workout {
         var all = sequence(data);
         for (var i = 0; i < all.size(); i++) {
             if (all[i].exercise == cursor.exercise && all[i].set == cursor.set) {
-                if (i + 1 < all.size() && all[i + 1].exercise != cursor.exercise) {
+                // Only a later member of the same round is a partner: the step back
+                // to the first member starts the next round, which gets its rest.
+                if (i + 1 < all.size() && all[i + 1].exercise > cursor.exercise) {
                     var next = data.exercises[all[i + 1].exercise];
                     var nextRun = next.superset;
                     if (nextRun != null && nextRun == run) {

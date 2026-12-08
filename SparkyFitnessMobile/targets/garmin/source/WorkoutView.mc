@@ -650,6 +650,11 @@ class WorkoutSetDelegate extends WatchUi.BehaviorDelegate {
         if (data == null) {
             return false;
         }
+        if (Workout.nextCursor(data) == null) {
+            // Nothing left to log: select goes on to the rating screen.
+            WorkoutActions.askEffort(0);
+            return true;
+        }
         var menu = new WatchUi.Menu2({:title => DayPageDraw.str(Rez.Strings.WorkoutSetTitle)});
         menu.addItem(new WatchUi.MenuItem(DayPageDraw.str(_view.isTimed() ? Rez.Strings.WorkoutStartHold : Rez.Strings.WorkoutLogSet), null, :log, {}));
         menu.addItem(new WatchUi.MenuItem(DayPageDraw.str(_view.isTimed() ? Rez.Strings.WorkoutSeconds : Rez.Strings.WorkoutReps), _view.repsValue().toString(), :reps, {}));
