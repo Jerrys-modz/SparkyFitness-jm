@@ -1147,35 +1147,31 @@ class WorkoutSetEditMenuDelegate extends WatchUi.Menu2InputDelegate {
             WatchUi.popView(WatchUi.SLIDE_DOWN);
             _delegate.select();
         } else if (id == :reps) {
-            var step = _view.isTimed() ? 5 : 1;
-            var count = _view.isTimed() ? 121 : 101;
-            var index = _view.repsValue() / step;
-            index = index > count - 1 ? count - 1 : index;
-            var factory = new WorkoutNumberFactory(0.0d, step.toDouble(), count, false);
-            pushPicker(DayPageDraw.str(_view.isTimed() ? Rez.Strings.WorkoutSeconds : Rez.Strings.WorkoutReps), factory, index, item, false);
+            pushStepper(item, false);
         } else if (id == :weight) {
-            var data = Workout.read();
-            if (data == null) {
-                return;
-            }
-            var step = Workout.weightStep(data.pounds);
-            var count = data.pounds ? 121 : 161;
-            var index = (_view.shownWeight() / step + 0.5d).toNumber();
-            index = index > count - 1 ? count - 1 : index;
-            var factory = new WorkoutNumberFactory(0.0d, step, count, true);
-            pushPicker(DayPageDraw.str(Rez.Strings.WorkoutWeight), factory, index, item, true);
+            pushStepper(item, true);
         } else if (id == :more) {
             _delegate.onMenu();
         }
     }
 
-    private function pushPicker(title as String, factory as WorkoutNumberFactory, index as Number, item as WatchUi.MenuItem, weight as Boolean) as Void {
-        var picker = new WatchUi.Picker({
-            :title => new WatchUi.Text({:text => title, :locX => WatchUi.LAYOUT_HALIGN_CENTER, :locY => WatchUi.LAYOUT_VALIGN_BOTTOM, :color => Graphics.COLOR_WHITE}),
-            :pattern => [factory],
-            :defaults => [index]
-        });
-        WatchUi.pushView(picker, new WorkoutNumberPickerDelegate(_view, item, weight), WatchUi.SLIDE_UP);
+    // Reps or weight as a short menu: each tap changes the number at once
+    // and shows it, so no separate confirm is needed on a touch screen.
+    private function pushStepper(parent as WatchUi.MenuItem, weight as Boolean) as Void {
+        var data = Workout.read();
+        if (data == null) {
+            return;
+        }
+        var small = weight ? Workout.weightStep(data.pounds) : (_view.isTimed() ? 5.0d : 1.0d);
+        var big = weight ? small * 4.0d : (_view.isTimed() ? 30.0d : 5.0d);
+        var menu = new WatchUi.Menu2({:title => DayPageDraw.str(weight ? Rez.Strings.WorkoutWeight : (_view.isTimed() ? Rez.Strings.WorkoutSeconds : Rez.Strings.WorkoutReps))});
+        var shown = weight ? Workout.weightText(_view.shownWeight()) : _view.repsValue().toString();
+        menu.addItem(new WatchUi.MenuItem(shown, "", :value, {}));
+        menu.addItem(new WatchUi.MenuItem("+ " + Workout.weightText(small), null, :up, {}));
+        menu.addItem(new WatchUi.MenuItem("- " + Workout.weightText(small), null, :down, {}));
+        menu.addItem(new WatchUi.MenuItem("+ " + Workout.weightText(big), null, :bigUp, {}));
+        menu.addItem(new WatchUi.MenuItem("- " + Workout.weightText(big), null, :bigDown, {}));
+        WatchUi.pushView(menu, new WorkoutStepperDelegate(_view, menu, parent, weight, small, big), WatchUi.SLIDE_LEFT);
     }
 
     function onBack() as Void {
@@ -1183,68 +1179,55 @@ class WorkoutSetEditMenuDelegate extends WatchUi.Menu2InputDelegate {
     }
 }
 
-class WorkoutNumberFactory extends WatchUi.PickerFactory {
-    private var _min as Double;
-    private var _step as Double;
-    private var _count as Number;
-    private var _fraction as Boolean;
-
-    function initialize(min as Double, step as Double, count as Number, fraction as Boolean) {
-        PickerFactory.initialize();
-        _min = min;
-        _step = step;
-        _count = count;
-        _fraction = fraction;
-    }
-
-    function getSize() as Number {
-        return _count;
-    }
-
-    function getValue(index as Number) as Object? {
-        return _min + _step * index;
-    }
-
-    function getDrawable(index as Number, selected as Boolean) as WatchUi.Drawable? {
-        var value = _min + _step * index;
-        var text = _fraction ? Workout.weightText(value) : value.toNumber().toString();
-        return new WatchUi.Text({
-            :text => text,
-            :color => Graphics.COLOR_WHITE,
-            :font => Graphics.FONT_MEDIUM,
-            :locX => WatchUi.LAYOUT_HALIGN_CENTER,
-            :locY => WatchUi.LAYOUT_VALIGN_CENTER
-        });
-    }
-}
-
-class WorkoutNumberPickerDelegate extends WatchUi.PickerDelegate {
+class WorkoutStepperDelegate extends WatchUi.Menu2InputDelegate {
     private var _view as WorkoutSetView;
-    private var _item as WatchUi.MenuItem;
+    private var _menu as WatchUi.Menu2;
+    private var _parent as WatchUi.MenuItem;
     private var _weight as Boolean;
+    private var _small as Double;
+    private var _big as Double;
 
-    function initialize(view as WorkoutSetView, item as WatchUi.MenuItem, weight as Boolean) {
-        PickerDelegate.initialize();
+    function initialize(view as WorkoutSetView, menu as WatchUi.Menu2, parent as WatchUi.MenuItem, weight as Boolean, small as Double, big as Double) {
+        Menu2InputDelegate.initialize();
         _view = view;
-        _item = item;
+        _menu = menu;
+        _parent = parent;
         _weight = weight;
+        _small = small;
+        _big = big;
     }
 
-    function onAccept(values as Array) as Boolean {
-        var value = values[0] as Double;
-        if (_weight) {
-            _view.setWeightValue(value);
-            _item.setSubLabel(Workout.weightText(value));
+    function onSelect(item as WatchUi.MenuItem) as Void {
+        var id = item.getId();
+        var delta = 0.0d;
+        if (id == :up) {
+            delta = _small;
+        } else if (id == :down) {
+            delta = -_small;
+        } else if (id == :bigUp) {
+            delta = _big;
+        } else if (id == :bigDown) {
+            delta = -_big;
         } else {
-            _view.setRepsValue(value.toNumber());
-            _item.setSubLabel(value.toNumber().toString());
+            WatchUi.popView(WatchUi.SLIDE_RIGHT);
+            return;
         }
-        WatchUi.popView(WatchUi.SLIDE_DOWN);
-        return true;
+        var text;
+        if (_weight) {
+            var next = _view.shownWeight() + delta;
+            _view.setWeightValue(next < 0.0d ? 0.0d : next);
+            text = Workout.weightText(_view.shownWeight());
+        } else {
+            var next = _view.repsValue() + delta.toNumber();
+            _view.setRepsValue(next < 0 ? 0 : next);
+            text = _view.repsValue().toString();
+        }
+        _menu.updateItem(new WatchUi.MenuItem(text, "", :value, {}), 0);
+        _parent.setSubLabel(text);
+        WatchUi.requestUpdate();
     }
 
-    function onCancel() as Boolean {
-        WatchUi.popView(WatchUi.SLIDE_DOWN);
-        return true;
+    function onBack() as Void {
+        WatchUi.popView(WatchUi.SLIDE_RIGHT);
     }
 }
