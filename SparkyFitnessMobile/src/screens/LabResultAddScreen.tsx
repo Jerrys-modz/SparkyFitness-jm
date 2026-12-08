@@ -18,6 +18,7 @@ import CalendarSheet, {
   type CalendarSheetRef,
 } from '../components/CalendarSheet';
 import { FooterSaveBar } from '../components/FormScreenChrome';
+import LabFastingPicker from '../components/labs/LabFastingPicker';
 import { useNativeIOSHeadersActive } from '../services/nativeTabBarPreference';
 import { useScreenHeader } from '../hooks/useScreenHeader';
 import { useLabMarkers, useSaveLabResult } from '../hooks/useLabResults';
@@ -98,6 +99,7 @@ const LabResultAddScreen: React.FC<Props> = ({ navigation, route }) => {
   const [valueText, setValueText] = useState('');
   const [date, setDate] = useState(getTodayDate());
   const [notes, setNotes] = useState('');
+  const [fasting, setFasting] = useState<boolean | null>(null);
 
   const preset: LabMarkerPreset | undefined =
     selection?.kind === 'builtin'
@@ -329,6 +331,7 @@ const LabResultAddScreen: React.FC<Props> = ({ navigation, route }) => {
         ref_range_high: high.ok ? high.value : null,
         date,
         notes,
+        fasting,
       });
       navigation.goBack();
     } catch {
@@ -605,6 +608,8 @@ const LabResultAddScreen: React.FC<Props> = ({ navigation, route }) => {
                 </Text>
               )}
             </View>
+
+            <LabFastingPicker value={fasting} onChange={setFasting} />
 
             <TextInput
               value={notes}

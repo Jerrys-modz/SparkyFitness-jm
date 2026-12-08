@@ -4,10 +4,14 @@ import {
   type LabMarkerPreset,
   type LabSex,
 } from '../constants/labMarkers.ts';
-import type { ImportLabReportBody } from '../schemas/api/LabResults.api.zod.ts';
+import type {
+  ImportLabReportBody,
+  LabMarkerAliasResponse,
+} from '../schemas/api/LabResults.api.zod.ts';
 import type { LabReportScanResult } from '../schemas/api/LabReportScan.api.zod.ts';
 import {
   labPresetName,
+  resolveLabMarkerAlias,
   sameLabUnit,
   type LabMarker,
   type LabMarkerLabels,
@@ -56,12 +60,15 @@ const presetByKey = (key: string | null): LabMarkerPreset | undefined =>
  * range the report printed; with no printed range it takes the marker's own.
  * A second result for a marker already in the report is blocked, and a unit
  * that differs from the marker's earlier results is flagged, not converted.
+ * A name or built-in marker the user merged into another marker (`aliases`)
+ * goes to that marker instead.
  */
 export function planLabImport(
   results: LabReportScanResult[],
   markers: LabMarker[],
   labels: LabMarkerLabels,
-  sex: LabSex | null
+  sex: LabSex | null,
+  aliases: readonly LabMarkerAliasResponse[] = []
 ): LabImportRow[] {
   const seen = new Set<string>();
 
@@ -72,14 +79,21 @@ export function planLabImport(
         : null;
     const printedUnit = result.unit?.trim() ?? '';
 
-    const preset = presetByKey(result.marker_key);
     const name = result.name.trim();
+    const alias = resolveLabMarkerAlias(aliases, name, result.marker_key);
+    const aliasCustom = alias?.custom_marker_id
+      ? markers.find((m) => m.markerId === alias.custom_marker_id)
+      : undefined;
+    const preset = alias
+      ? presetByKey(alias.marker_key ?? null)
+      : presetByKey(result.marker_key);
     const custom = preset
       ? undefined
-      : markers.find(
+      : (aliasCustom ??
+        markers.find(
           (m) =>
             m.markerId !== null && m.name.toLowerCase() === name.toLowerCase()
-        );
+        ));
 
     let title: string;
     let target: LabImportRow['target'];
@@ -151,6 +165,8 @@ export function labImportBody(
     labName: string | null;
     date: string;
     values: Record<string, number>;
+    /** Whether the report's samples were taken fasting; null when not recorded. */
+    fasting?: boolean | null;
     /**
      * Made once per reviewed report and sent with every try to save it, so a
      * retry after a lost answer gets the saved report back, not a second copy.
@@ -164,6 +180,7 @@ export function labImportBody(
       : {}),
     lab_name: options.labName,
     entry_date: options.date,
+    ...(options.fasting !== undefined ? { fasting: options.fasting } : {}),
     results: rows.map((row) => ({
       ...(row.target.kind === 'builtin'
         ? { marker_key: row.target.preset.key }

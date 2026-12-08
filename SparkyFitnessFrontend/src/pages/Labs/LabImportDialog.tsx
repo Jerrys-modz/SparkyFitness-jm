@@ -29,9 +29,11 @@ import { toast } from '@/hooks/use-toast';
 import {
   saveMayHaveLanded,
   useImportLabReport,
+  useLabMarkerAliases,
   useScanLabReport,
 } from '@/hooks/Labs/useLabResults';
 import { exactLabValue, formatLabRange, labNumber } from './labFormat';
+import { LabFastingControl } from './LabFastingControl';
 import {
   DOCUMENT_ACCEPT,
   DOCUMENT_MAX_FILE_BYTES,
@@ -71,7 +73,9 @@ const LabImportDialog = ({
   const [included, setIncluded] = useState<Record<string, boolean>>({});
   const [values, setValues] = useState<Record<string, string>>({});
   const [labName, setLabName] = useState('');
+  const [fasting, setFasting] = useState<boolean | null>(null);
   const [date, setDate] = useState(todayInZone(timezone));
+  const aliases = useLabMarkerAliases();
   const [fileError, setFileError] = useState<string | null>(null);
 
   // One key per reviewed report, sent with every try to save it.
@@ -88,6 +92,7 @@ const LabImportDialog = ({
     setIncluded({});
     setValues({});
     setLabName('');
+    setFasting(null);
     setFileError(null);
     setLocked(false);
     scan.reset();
@@ -142,7 +147,8 @@ const LabImportDialog = ({
         response.report.results,
         markers,
         labels,
-        sex
+        sex,
+        aliases.data ?? []
       );
       setRows(planned);
       // randomUUID needs HTTPS; generateClientId falls back to
@@ -195,6 +201,7 @@ const LabImportDialog = ({
       labName: labName.trim() || null,
       date,
       values: parsed as Record<string, number>,
+      fasting,
       clientRequestId: requestId ?? undefined,
     });
     const id = selection.current;
@@ -299,6 +306,16 @@ const LabImportDialog = ({
                 )}
               </div>
             </div>
+            <LabFastingControl
+              id="import-fasting"
+              label={t(
+                'labs.fasting.reportLabel',
+                'Were these samples taken fasting?'
+              )}
+              value={fasting}
+              onChange={setFasting}
+              disabled={locked}
+            />
 
             {locked && requestId && (
               <p role="status" className="text-sm text-muted-foreground">
