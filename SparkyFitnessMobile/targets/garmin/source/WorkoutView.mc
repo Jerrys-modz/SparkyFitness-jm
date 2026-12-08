@@ -143,7 +143,12 @@ module TapGuard {
     // what this watch really sends for a touch.
     var last as String = "";
 
+    var older as String = "";
+    var oldest as String = "";
+
     function note(text as String) as Void {
+        oldest = older;
+        older = last;
         last = text;
         WatchUi.requestUpdate();
     }
@@ -487,6 +492,7 @@ class WorkoutSetView extends WatchUi.View {
         }
         DayPageDraw.button(dc, LOG_TOP, 60.0, 0x30D158, label, Graphics.COLOR_BLACK);
         WorkoutDraw.centered(dc, w / 2, 20 * k, Graphics.FONT_XTINY, TapGuard.last, Graphics.COLOR_YELLOW);
+        WorkoutDraw.centered(dc, w / 2, 42 * k, Graphics.FONT_XTINY, TapGuard.older + " | " + TapGuard.oldest, Graphics.COLOR_ORANGE);
         WorkoutDraw.centered(dc, w / 2, 352 * k, Graphics.FONT_XTINY, DayPageDraw.str(Rez.Strings.WorkoutMore), Graphics.COLOR_DK_GRAY);
     }
 
@@ -667,7 +673,7 @@ class WorkoutSetDelegate extends WatchUi.BehaviorDelegate {
 
     function onTap(clickEvent as WatchUi.ClickEvent) as Boolean {
         var at = clickEvent.getCoordinates();
-        TapGuard.note("tap " + at[0] + "," + at[1]);
+        TapGuard.note("tap " + at[0] + "," + at[1] + " w" + System.getDeviceSettings().screenWidth);
         var k = DayPageDraw.scaleOf(System.getDeviceSettings().screenWidth);
         var result = _view.tapAt(at[0] / k, at[1] / k);
         if (result == 1) {
