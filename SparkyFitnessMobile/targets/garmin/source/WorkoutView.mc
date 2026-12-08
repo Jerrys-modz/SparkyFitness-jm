@@ -256,6 +256,8 @@ class WorkoutSetView extends WatchUi.View {
     private var _reps as Number;
     // A timed hold changes seconds where a lifted set changes reps.
     private var _timed as Boolean;
+    // A bodyweight exercise keeps a negative (assisted) weight.
+    private var _bodyweight as Boolean = false;
     private var _weight as Double;
     private var _field as WorkoutField;
     private var _restEndsAt as Number;
@@ -346,6 +348,10 @@ class WorkoutSetView extends WatchUi.View {
         WatchUi.requestUpdate();
     }
 
+    function isBodyweight() as Boolean {
+        return _bodyweight;
+    }
+
     function weightSelected() as Boolean {
         return _field == FIELD_WEIGHT;
     }
@@ -399,7 +405,7 @@ class WorkoutSetView extends WatchUi.View {
         } else {
             var factor = _streak >= 10 ? 4 : (_streak >= 5 ? 2 : 1);
             _weight = Workout.snapWeight(_weight + direction * factor * Workout.weightStep(data.pounds), data.pounds);
-            if (_weight < 0.0d) {
+            if (_weight < 0.0d && !_bodyweight) {
                 _weight = 0.0d;
             }
         }
@@ -414,10 +420,14 @@ class WorkoutSetView extends WatchUi.View {
         }
         _setId = set.id;
         _timed = set.isTimed();
+        _bodyweight = exercise.bodyweight;
         var planned = _timed ? set.seconds : set.reps;
         _reps = planned != null ? planned : 0;
         var kg = set.weightKg;
         _weight = kg != null ? Workout.snapWeight(Workout.displayWeight(kg, data.pounds), data.pounds) : 0.0d;
+        if (_weight < 0.0d && !_bodyweight) {
+            _weight = 0.0d;
+        }
     }
 
     // Logs the shown set and moves to the next. Returns false when nothing is
@@ -441,7 +451,7 @@ class WorkoutSetView extends WatchUi.View {
         var set = data.exercises[cursor.exercise].sets[cursor.set];
         var app = Application.getApp() as SparkyFitnessApp;
         var link = app.link();
-        var kg = _weight > 0.0d ? Workout.toKg(_weight, data.pounds) : null;
+        var kg = _weight != 0.0d ? Workout.toKg(_weight, data.pounds) : null;
         var repsDone = _timed ? null : _reps;
         var secondsDone = _timed ? _reps : null;
         if (link != null) {
@@ -1309,7 +1319,7 @@ class WorkoutStepperDelegate extends WatchUi.Menu2InputDelegate {
         var text;
         if (_weight) {
             var next = _view.shownWeight() + delta;
-            _view.setWeightValue(next < 0.0d ? 0.0d : next);
+            _view.setWeightValue(next < 0.0d && !_view.isBodyweight() ? 0.0d : next);
             text = Workout.weightText(_view.shownWeight());
         } else {
             var next = _view.repsValue() + delta.toNumber();

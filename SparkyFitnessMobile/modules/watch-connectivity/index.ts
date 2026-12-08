@@ -1284,6 +1284,12 @@ export interface GarminWorkoutExercise {
    * not in a superset.
    */
   ss?: number;
+  /**
+   * True for a bodyweight exercise, whose weight is a signed change to body
+   * weight (negative is assistance), so the watch keeps a negative weight
+   * instead of stopping at zero. Left out otherwise.
+   */
+  bw?: true;
   sets: GarminWorkoutSet[];
 }
 

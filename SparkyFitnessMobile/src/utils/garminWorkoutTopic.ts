@@ -58,6 +58,7 @@ export function buildGarminWorkoutTopic(
         ...(typeof exercise.supersetRun === 'number'
           ? { ss: exercise.supersetRun }
           : {}),
+        ...(exercise.bodyweight ? { bw: true as const } : {}),
         sets,
       });
     }

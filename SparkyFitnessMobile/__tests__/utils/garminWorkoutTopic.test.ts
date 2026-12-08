@@ -167,6 +167,36 @@ describe('buildGarminWorkoutTopic', () => {
     ]);
   });
 
+  test('marks a bodyweight exercise and keeps its signed weight', () => {
+    const topic = buildGarminWorkoutTopic(
+      plan({
+        exercises: [
+          {
+            exerciseEntryId: 'pu',
+            name: 'Assisted pull-up',
+            supersetRun: null,
+            bodyweight: true,
+            sets: [
+              {
+                setId: 'pu1',
+                targetReps: 6,
+                targetWeightKg: -40.8,
+                restSeconds: 90,
+              },
+            ],
+          },
+          { exerciseEntryId: 'e', name: 'Row', supersetRun: null, sets: [] },
+        ],
+        setOrder: ['pu1'],
+      })
+    );
+    expect(topic.exercises?.[0].bw).toBe(true);
+    expect(topic.exercises?.[0].sets[0].weightKg).toBe(-40.8);
+    expect(
+      buildGarminWorkoutTopic(plan()).exercises?.every((e) => !('bw' in e))
+    ).toBe(true);
+  });
+
   test('cuts long names', () => {
     const topic = buildGarminWorkoutTopic(
       plan({ workoutName: 'A very long workout name that will not fit' })
