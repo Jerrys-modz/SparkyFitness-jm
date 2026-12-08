@@ -19,6 +19,12 @@ export const GARMIN_WORKOUT_MAX_SETS = 60;
 /** The topic that clears the watch's copy: no session is live. */
 export const GARMIN_NO_WORKOUT: GarminWorkoutTopic = { active: false };
 
+/** The session was discarded on the phone: the watch drops its recording. */
+export const GARMIN_WORKOUT_DISCARDED: GarminWorkoutTopic = {
+  active: false,
+  discarded: true,
+};
+
 /**
  * The Garmin Workout topic, projected from the plan the Apple Watch and
  * Wear OS get (`buildWatchWorkoutStartPayload`), so every watch shows the

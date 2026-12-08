@@ -150,6 +150,21 @@ module TapGuard {
 }
 
 module WorkoutActions {
+    // The phone ended the session while this watch was still recording it:
+    // thrown away when the phone discarded it, kept when it finished it. Run
+    // after a phone message and when storage changes, in the open app only.
+    function reconcileWithPhone() as Void {
+        if (!WorkoutRecorder.isRecording()) {
+            return;
+        }
+        var topic = Wire.dictionary(SnapshotStore.readValue(SnapshotStore.KEY_WORKOUT));
+        if (topic == null || Wire.flag(topic.get("active"))) {
+            return;
+        }
+        WorkoutRecorder.finish(!Wire.flag(topic.get("discarded")));
+        Workout.clearProgress();
+    }
+
     // Finishes and keeps it: the phone saves its session, the recording
     // becomes an activity.
     function finish() as Void {

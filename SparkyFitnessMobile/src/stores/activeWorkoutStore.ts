@@ -129,6 +129,14 @@ export function consumeWorkoutDiscarded(sessionId: string): boolean {
   return discardedWorkoutIds.delete(sessionId);
 }
 
+/** The same fact for the Garmin feed, which has its own copy so the order the
+ * two listeners run in does not matter. */
+const discardedForGarmin = new Set<string>();
+
+export function consumeGarminWorkoutDiscarded(sessionId: string): boolean {
+  return discardedForGarmin.delete(sessionId);
+}
+
 export interface WorkoutStep {
   exerciseId: string;
   setId: string;
@@ -1900,6 +1908,7 @@ export const useActiveWorkoutStore = create<ActiveWorkoutState>()(
         const endingSessionId = get().sessionId;
         if (options?.discarded && endingSessionId != null) {
           discardedWorkoutIds.add(endingSessionId);
+          discardedForGarmin.add(endingSessionId);
         }
         cancelCurrentRestNotification(get().rest);
         // The unit is a preference, not workout state; keep it across clears.

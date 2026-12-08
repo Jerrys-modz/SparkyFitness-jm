@@ -113,6 +113,7 @@ class SparkyFitnessApp extends Application.AppBase {
     function onStorageChanged() as Void {
         if (_fullApp) {
             NutrientList.refresh();
+            WorkoutActions.reconcileWithPhone();
         }
         if (_showing) {
             WatchUi.requestUpdate();

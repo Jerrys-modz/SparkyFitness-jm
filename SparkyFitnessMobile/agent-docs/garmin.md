@@ -175,3 +175,7 @@ Differences from Android: the SDK cannot list watches, so Settings → Garmin ha
 ## Page settings (`pages` topic)
 
 Settings → Garmin lists the watch's pages (`src/constants/garminPages.ts`) with a switch and a drag handle each; the choice lives in `garminPageOrder` / `hiddenGarminPages` (separate from the Apple Watch and Wear OS page settings). `buildGarminPages` turns it, plus the features that are off, into the `pages` topic (`order`, `hidden`); the watch's `PageFactory.visiblePages()` applies it when the app opens, and always keeps the Workout page while a workout runs and at least one page.
+
+## Ending a workout on the phone
+
+When the phone ends the session, the `workout` topic becomes `{active: false}`; a discard adds `discarded: true` (`consumeGarminWorkoutDiscarded`, a copy of the store's discard record so the Garmin feed and the Apple/Wear bridge do not depend on listener order). The watch's `WorkoutActions.reconcileWithPhone` (run after a phone message and on a storage change, open app only) then ends a recording it is still holding: thrown away on a discard, saved on a finish.
