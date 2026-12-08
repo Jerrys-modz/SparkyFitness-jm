@@ -67,6 +67,7 @@ class SparkyFitnessApp extends Application.AppBase {
     function getInitialView() as [Views] or [Views, InputDelegates] {
         _showing = true;
         _fullApp = true;
+        enableTouch();
         var link = new Link();
         _link = link;
         link.start();
@@ -74,6 +75,22 @@ class SparkyFitnessApp extends Application.AppBase {
         var loop = new WatchUi.ViewLoop(new PageFactory(), {:page => 0, :wrap => false});
         _loop = loop;
         return [loop, new WatchUi.ViewLoopDelegate(loop)];
+    }
+
+    // On a watch with buttons and a touch screen the firmware can keep touch
+    // events from an app (it follows the watch's own Touch setting), so a tap
+    // arrived as a bare select press and a swipe never arrived at all. Ask for
+    // them: foreground only, API 5.2.0 and up.
+    (:typecheck([disableBackgroundCheck, disableGlanceCheck]))
+    private function enableTouch() as Void {
+        if (!(WatchUi has :configureTouchEvents)) {
+            return;
+        }
+        try {
+            WatchUi.configureTouchEvents({:enabled => true});
+        } catch (e) {
+            // The buttons still run everything.
+        }
     }
 
     (:typecheck(disableBackgroundCheck))
