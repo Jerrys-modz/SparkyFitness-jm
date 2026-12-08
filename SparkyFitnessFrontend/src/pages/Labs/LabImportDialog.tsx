@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   labImportBody,
+  labMarkerAliasLookups,
   planLabImport,
   isDayString,
   todayInZone,
@@ -29,9 +30,12 @@ import { toast } from '@/hooks/use-toast';
 import {
   saveMayHaveLanded,
   useImportLabReport,
+  useLabMarkerAliases,
+  useLabMarkerNames,
   useScanLabReport,
 } from '@/hooks/Labs/useLabResults';
 import { exactLabValue, formatLabRange, labNumber } from './labFormat';
+import { LabFastingBadge, LabFastingControl } from './LabFastingControl';
 import {
   DOCUMENT_ACCEPT,
   DOCUMENT_MAX_FILE_BYTES,
@@ -71,7 +75,10 @@ const LabImportDialog = ({
   const [included, setIncluded] = useState<Record<string, boolean>>({});
   const [values, setValues] = useState<Record<string, string>>({});
   const [labName, setLabName] = useState('');
+  const [fasting, setFasting] = useState<boolean | null>(null);
   const [date, setDate] = useState(todayInZone(timezone));
+  const aliases = useLabMarkerAliases();
+  const markerNames = useLabMarkerNames();
   const [fileError, setFileError] = useState<string | null>(null);
 
   // One key per reviewed report, sent with every try to save it.
@@ -88,6 +95,7 @@ const LabImportDialog = ({
     setIncluded({});
     setValues({});
     setLabName('');
+    setFasting(null);
     setFileError(null);
     setLocked(false);
     scan.reset();
@@ -142,7 +150,8 @@ const LabImportDialog = ({
         response.report.results,
         markers,
         labels,
-        sex
+        sex,
+        labMarkerAliasLookups(aliases.data ?? [], markerNames.data ?? [])
       );
       setRows(planned);
       // randomUUID needs HTTPS; generateClientId falls back to
@@ -160,6 +169,7 @@ const LabImportDialog = ({
       );
       setLabName(response.report.lab_name ?? '');
       setDate(response.report.collected_on ?? todayInZone(timezone));
+      setFasting(response.report.fasting ?? null);
     } catch (err) {
       // Reported here, not by a toast, so a scan the person has moved on from
       // (a newer pick, or the dialog closed) says nothing.
@@ -195,6 +205,7 @@ const LabImportDialog = ({
       labName: labName.trim() || null,
       date,
       values: parsed as Record<string, number>,
+      fasting,
       clientRequestId: requestId ?? undefined,
     });
     const id = selection.current;
@@ -299,6 +310,24 @@ const LabImportDialog = ({
                 )}
               </div>
             </div>
+            <LabFastingControl
+              id="import-fasting"
+              label={t(
+                'labs.fasting.reportLabel',
+                'Were these samples taken fasting?'
+              )}
+              value={fasting}
+              onChange={setFasting}
+              disabled={locked}
+            />
+            {fasting === null && rows?.some((row) => row.fasting !== null) && (
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  'labs.fasting.rowHint',
+                  'The report marks some results as fasting or not; they are saved that way. A choice above applies to every result.'
+                )}
+              </p>
+            )}
 
             {locked && requestId && (
               <p role="status" className="text-sm text-muted-foreground">
@@ -340,7 +369,12 @@ const LabImportDialog = ({
                     )}
                   />
                   <div className="min-w-0 flex-1">
-                    <div className="font-medium truncate">{row.title}</div>
+                    <div className="flex items-center gap-1">
+                      <span className="font-medium truncate">{row.title}</span>
+                      {fasting === null && (
+                        <LabFastingBadge fasting={row.fasting} />
+                      )}
+                    </div>
                     <div className="text-xs text-muted-foreground">
                       {row.target.kind === 'custom' && !row.target.existing && (
                         <span>

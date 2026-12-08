@@ -28,6 +28,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { usePreferences } from '@/contexts/PreferencesContext';
 import { useSaveLabResult } from '@/hooks/Labs/useLabResults';
 import { exactLabValue, exactRangeBound, labNumber } from './labFormat';
+import { LabFastingControl } from './LabFastingControl';
 
 interface LabResultDialogProps {
   open: boolean;
@@ -144,6 +145,9 @@ const LabResultDialog = ({
   );
   const [labName, setLabName] = useState(result?.lab_name ?? '');
   const [notes, setNotes] = useState(result?.notes ?? '');
+  const [fasting, setFasting] = useState<boolean | null>(
+    result?.fasting ?? null
+  );
   // What the unit and range were filled in with. Editing a saved result starts
   // from its own values, so changing only the unit drops a range that belonged
   // to the old one.
@@ -255,6 +259,7 @@ const LabResultDialog = ({
       ref_range_high: rangeHigh.ok ? rangeHigh.value : null,
       lab_name: labName.trim() || null,
       notes: notes.trim() || null,
+      fasting,
     };
 
     try {
@@ -469,6 +474,11 @@ const LabResultDialog = ({
                   )}
                 </p>
               </div>
+              <LabFastingControl
+                id="lab-fasting"
+                value={fasting}
+                onChange={setFasting}
+              />
               <Textarea
                 aria-label={t('labs.notes', 'Notes')}
                 placeholder={t(

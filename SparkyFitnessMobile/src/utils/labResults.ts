@@ -19,6 +19,11 @@ export {
   buildLabMarkers,
   buildLabPickerOptions,
   labPresetDefaults,
+  labMarkerRef,
+  labResultMarkerId,
+  labResultsByDate,
+  matchesLabFastingFilter,
+  withLabMarkerNames,
 } from '@workspace/shared';
 export type {
   LabMarkerLabels,
@@ -26,6 +31,7 @@ export type {
   LabFormPrefill,
   LabHistoryPoint,
   LabPickerOption,
+  LabFastingFilter,
 } from '@workspace/shared';
 
 /** Decimal places in a number's shortest round-trip form ("5.6" is 1, "4e-7" is 7). */

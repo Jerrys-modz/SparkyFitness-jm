@@ -11,6 +11,11 @@ import {
   MIN_CALORIE_SAFETY_FLOOR,
   recipeImportSaveRequestSchema,
   recipeImportSuggestionRequestSchema,
+  mergeLabMarkersBodySchema,
+  mergeLabMarkersResponseSchema,
+  labMarkerAliasResponseSchema,
+  labMarkerNameResponseSchema,
+  setLabMarkerNameBodySchema,
   recipeImportSyncPreviewSchema,
   recipeImportSyncRequestSchema,
   recipeImportSavedMappingsResponseSchema,
@@ -238,6 +243,12 @@ const options = {
             ref_range_high: { type: 'number', nullable: true },
             lab_name: { type: 'string', nullable: true },
             notes: { type: 'string', nullable: true },
+            fasting: {
+              type: 'boolean',
+              nullable: true,
+              description:
+                'Whether the sample was taken fasting. Null when not recorded.',
+            },
             source: { type: 'string', enum: ['manual', 'report', 'fhir'] },
             created_at: { type: 'string', format: 'date-time' },
             updated_at: { type: 'string', format: 'date-time' },
@@ -310,6 +321,12 @@ const options = {
             ref_range_high: { type: 'number', nullable: true },
             lab_name: { type: 'string', nullable: true },
             notes: { type: 'string', nullable: true },
+            fasting: {
+              type: 'boolean',
+              nullable: true,
+              description:
+                'Whether the sample was taken fasting. Null when not recorded.',
+            },
             source: { type: 'string', enum: ['manual', 'report', 'fhir'] },
           },
         },
@@ -327,6 +344,12 @@ const options = {
             },
             lab_name: { type: 'string', nullable: true },
             entry_date: { type: 'string', format: 'date' },
+            fasting: {
+              type: 'boolean',
+              nullable: true,
+              description:
+                "Whether the report's samples were taken fasting. A result's own fasting overrides it.",
+            },
             results: {
               type: 'array',
               minItems: 1,
@@ -356,11 +379,29 @@ const options = {
                   unit: { type: 'string' },
                   ref_range_low: { type: 'number', nullable: true },
                   ref_range_high: { type: 'number', nullable: true },
+                  fasting: { type: 'boolean', nullable: true },
                 },
               },
             },
           },
         },
+        MergeLabMarkersInput: z.toJSONSchema(mergeLabMarkersBodySchema, {
+          target: 'openapi-3.0',
+          io: 'input',
+        }),
+        MergeLabMarkersResponse: z.toJSONSchema(mergeLabMarkersResponseSchema, {
+          target: 'openapi-3.0',
+        }),
+        LabMarkerAlias: z.toJSONSchema(labMarkerAliasResponseSchema, {
+          target: 'openapi-3.0',
+        }),
+        LabMarkerName: z.toJSONSchema(labMarkerNameResponseSchema, {
+          target: 'openapi-3.0',
+        }),
+        SetLabMarkerNameInput: z.toJSONSchema(setLabMarkerNameBodySchema, {
+          target: 'openapi-3.0',
+          io: 'input',
+        }),
         ImportLabReportResponse: {
           type: 'object',
           additionalProperties: false,
@@ -403,7 +444,11 @@ const options = {
         LabResultUpdate: {
           type: 'object',
           additionalProperties: false,
+          description:
+            'Send marker_key or custom_marker_id (not both) to move the result to another marker.',
           properties: {
+            marker_key: { type: 'string' },
+            custom_marker_id: { type: 'string', format: 'uuid' },
             entry_date: { type: 'string', format: 'date' },
             value_numeric: { type: 'number', nullable: true },
             value_text: {
@@ -1145,6 +1190,44 @@ const options = {
               type: 'string',
               enum: ['ACTIVE', 'COMPLETED'],
               description: 'The status of the fasting log.',
+            },
+            outcome: {
+              type: 'string',
+              nullable: true,
+              enum: [
+                'completed',
+                'ended_early',
+                'extended',
+                'interrupted',
+                'manual',
+                null,
+              ],
+              description: 'How the fast ended (optional).',
+            },
+            end_reason: {
+              type: 'string',
+              nullable: true,
+              description:
+                'Main reason the fast ended (optional), for example hunger or social.',
+            },
+            secondary_reasons: {
+              type: 'array',
+              nullable: true,
+              items: { type: 'string' },
+              description: 'Other reasons that contributed (optional).',
+            },
+            difficulty: {
+              type: 'integer',
+              nullable: true,
+              minimum: 0,
+              maximum: 10,
+              description: 'How hard the fast was, 0 to 10 (optional).',
+            },
+            notes: {
+              type: 'string',
+              nullable: true,
+              description:
+                'Free-text note about how the fast ended (optional).',
             },
             created_at: {
               type: 'string',

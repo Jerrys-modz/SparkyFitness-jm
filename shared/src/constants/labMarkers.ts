@@ -38,7 +38,31 @@ export const LAB_MARKER_PRESETS: readonly LabMarkerPreset[] = [
     unit: 'mg/dL',
     refRangeLow: 70,
     refRangeHigh: 99,
-    aliases: ['glucose', 'glucose, fasting', 'fasting blood sugar', 'fbs'],
+    aliases: [
+      'glucose, fasting',
+      'fasting glucose',
+      'fasting blood glucose',
+      'fasting blood sugar',
+      'fbs',
+    ],
+  },
+  {
+    // Glucose without a fasting state of its own: the result's fasting flag
+    // says whether it was taken fasting.
+    key: 'glucose',
+    displayName: 'Glucose',
+    unit: 'mg/dL',
+    refRangeLow: 70,
+    refRangeHigh: 99,
+    aliases: [
+      'glucose, serum',
+      'glucose, plasma',
+      'serum glucose',
+      'plasma glucose',
+      'blood glucose',
+      'blood sugar',
+      'glu',
+    ],
   },
   {
     key: 'total_cholesterol',
@@ -833,4 +857,14 @@ export function findLabMarkerPreset(name: string): LabMarkerPreset | undefined {
       p.displayName.toLowerCase() === needle ||
       p.aliases.includes(needle)
   );
+}
+
+/**
+ * Whether a printed marker name says the sample was taken fasting, such as
+ * "Glucose, Fasting", "Fasting Insulin" or a leading "F " flag as some labs
+ * print ("F CHOLESTEROL, TOTAL").
+ */
+export function labNameSuggestsFasting(name: string): boolean {
+  const text = name.trim().toLowerCase();
+  return /\bfasting\b/.test(text) || /^f\s+\S/.test(text);
 }
