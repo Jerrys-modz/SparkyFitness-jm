@@ -8,6 +8,12 @@ export const labResultSourceSchema = z.enum(['manual', 'report', 'fhir']);
 export type LabResultSource = z.infer<typeof labResultSourceSchema>;
 
 export const dateStringSchema = calendarDaySchema;
+
+/**
+ * Whether the sample was taken fasting. Null is "not recorded", which is not
+ * the same as "not fasting": results saved before the flag existed have none.
+ */
+export const labFastingSchema = z.boolean().nullable();
 export const unitSchema = z.string().trim().max(40);
 export const rangeBoundSchema = z.number().finite().nullable().optional();
 
@@ -80,6 +86,7 @@ export const createLabResultBodySchema = z
     ref_range_high: rangeBoundSchema,
     lab_name: z.string().trim().max(200).nullable().optional(),
     notes: z.string().trim().max(2000).nullable().optional(),
+    fasting: labFastingSchema.optional(),
     source: labResultSourceSchema.default('manual'),
   })
   .refine(
@@ -100,9 +107,18 @@ export const createLabResultBodySchema = z
   .refine(refRangeOrdered, refRangeOrderedIssue);
 export type CreateLabResultBody = z.infer<typeof createLabResultBodySchema>;
 
-/** The marker of a saved result cannot change; only its values can. */
+/**
+ * A result's values, and optionally the marker it belongs to: send
+ * `marker_key` or `custom_marker_id` (not both) to move one misfiled result to
+ * another marker. The result keeps its own unit and range.
+ */
 export const updateLabResultBodySchema = z
   .object({
+    marker_key: z
+      .string()
+      .refine((key) => BUILT_IN_MARKER_KEYS.has(key), 'unknown marker_key')
+      .optional(),
+    custom_marker_id: z.string().uuid().optional(),
     entry_date: dateStringSchema.optional(),
     value_numeric: z.number().finite().nullable().optional(),
     value_text: z.string().trim().min(1).max(200).nullable().optional(),
@@ -111,7 +127,16 @@ export const updateLabResultBodySchema = z
     ref_range_high: rangeBoundSchema,
     lab_name: z.string().trim().max(200).nullable().optional(),
     notes: z.string().trim().max(2000).nullable().optional(),
+    fasting: labFastingSchema.optional(),
   })
+  .refine(
+    (body) =>
+      body.marker_key === undefined || body.custom_marker_id === undefined,
+    {
+      message: 'Provide at most one of marker_key or custom_marker_id',
+      path: ['marker_key'],
+    }
+  )
   .refine(refRangeOrdered, refRangeOrderedIssue);
 export type UpdateLabResultBody = z.infer<typeof updateLabResultBodySchema>;
 
@@ -128,6 +153,8 @@ export const labResultResponseSchema = z.object({
   ref_range_high: z.number().nullable(),
   lab_name: z.string().nullable(),
   notes: z.string().nullable(),
+  /** Missing from servers older than the flag; read it as not recorded. */
+  fasting: labFastingSchema.optional(),
   source: labResultSourceSchema,
   created_at: z.string(),
   updated_at: z.string(),
@@ -162,6 +189,8 @@ const importResultSchema = z
     unit: unitSchema.default(''),
     ref_range_low: rangeBoundSchema,
     ref_range_high: rangeBoundSchema,
+    /** Overrides the report's `fasting` for this one result. */
+    fasting: labFastingSchema.optional(),
   })
   .refine(
     (result) => (result.marker_key != null) !== (result.marker_name != null),
@@ -183,6 +212,8 @@ export const importLabReportBodySchema = z.object({
   lab_name: z.string().trim().max(200).nullable().optional(),
   /** The test date, `YYYY-MM-DD`; every result of the report gets it. */
   entry_date: dateStringSchema,
+  /** Whether the report's samples were taken fasting; each result can override it. */
+  fasting: labFastingSchema.optional(),
   results: z.array(importResultSchema).min(1).max(200),
 });
 export type ImportLabReportBody = z.infer<typeof importLabReportBodySchema>;
@@ -221,3 +252,103 @@ export const deleteMarkerResultsResponseSchema = z.object({
 export type DeleteMarkerResultsResponse = z.infer<
   typeof deleteMarkerResultsResponseSchema
 >;
+
+const builtInMarkerKeySchema = z
+  .string()
+  .refine((key) => BUILT_IN_MARKER_KEYS.has(key), 'unknown marker_key');
+
+/** A marker: a built-in one by key, or one of the user's own by id. */
+export const labMarkerRefSchema = z
+  .object({
+    marker_key: builtInMarkerKeySchema.nullable().optional(),
+    custom_marker_id: z.string().uuid().nullable().optional(),
+  })
+  .refine(
+    (ref) => (ref.marker_key != null) !== (ref.custom_marker_id != null),
+    {
+      message: 'Provide exactly one of marker_key or custom_marker_id',
+      path: ['marker_key'],
+    }
+  );
+export type LabMarkerRef = z.infer<typeof labMarkerRefSchema>;
+
+/** The same marker, whichever way it is named. */
+export const sameLabMarkerRef = (a: LabMarkerRef, b: LabMarkerRef): boolean =>
+  (a.marker_key ?? null) === (b.marker_key ?? null) &&
+  (a.custom_marker_id ?? null) === (b.custom_marker_id ?? null);
+
+/**
+ * POST /api/v2/lab-results/markers/merge: moves every result of the sources
+ * onto the target, deletes the sources that are the user's own markers, and
+ * remembers each source's name so later imports land on the target.
+ */
+export const mergeLabMarkersBodySchema = z
+  .object({
+    target: labMarkerRefSchema,
+    sources: z.array(labMarkerRefSchema).min(1).max(50),
+    /** Report what the merge would do without changing anything. */
+    dry_run: z.boolean().default(false),
+  })
+  .refine(
+    (body) => !body.sources.some((s) => sameLabMarkerRef(s, body.target)),
+    { message: 'A marker cannot be merged into itself', path: ['sources'] }
+  );
+export type MergeLabMarkersBody = z.infer<typeof mergeLabMarkersBodySchema>;
+
+export const mergeLabMarkersResponseSchema = z.object({
+  dry_run: z.boolean(),
+  /** Results moved onto the target (or that would be). */
+  moved: z.number().int(),
+  /** The user's own markers deleted because they were merged away. */
+  deleted_markers: z.number().int(),
+  /** Units among the moved results that are not the target's unit. Not converted. */
+  unit_conflicts: z.array(
+    z.object({ unit: z.string(), count: z.number().int() })
+  ),
+  /** Days that will have more than one result of the target after the merge. */
+  same_day: z.array(
+    z.object({ entry_date: z.string(), count: z.number().int() })
+  ),
+});
+export type MergeLabMarkersResponse = z.infer<
+  typeof mergeLabMarkersResponseSchema
+>;
+
+/**
+ * Another name for a marker, remembered when a marker was merged into it. An
+ * import whose result has the alias name (any case), or is matched to the
+ * alias built-in marker, is saved to the target marker instead.
+ */
+export const labMarkerAliasResponseSchema = z.object({
+  id: z.string(),
+  /** The name a report may print, when the alias is a name. */
+  alias_name: z.string().nullable(),
+  /** The built-in marker that now points elsewhere, when the alias is one. */
+  alias_marker_key: z.string().nullable(),
+  /** The target: a built-in marker... */
+  marker_key: z.string().nullable(),
+  /** ...or one of the user's own. */
+  custom_marker_id: z.string().nullable(),
+  created_at: z.string(),
+});
+export type LabMarkerAliasResponse = z.infer<
+  typeof labMarkerAliasResponseSchema
+>;
+
+/** PUT /api/v2/lab-results/markers/names/:markerKey */
+export const setLabMarkerNameBodySchema = z.object({
+  display_name: z.string().trim().min(1).max(120),
+});
+export type SetLabMarkerNameBody = z.infer<typeof setLabMarkerNameBodySchema>;
+
+/** The user's own name for a built-in marker, shown in place of the catalog name. */
+export const labMarkerNameResponseSchema = z.object({
+  marker_key: z.string(),
+  display_name: z.string(),
+  updated_at: z.string(),
+});
+export type LabMarkerNameResponse = z.infer<typeof labMarkerNameResponseSchema>;
+
+/** Whether `key` is a built-in marker. */
+export const isBuiltInLabMarkerKey = (key: string): boolean =>
+  BUILT_IN_MARKER_KEYS.has(key);
