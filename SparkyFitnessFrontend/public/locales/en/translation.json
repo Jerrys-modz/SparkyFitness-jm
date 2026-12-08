@@ -2312,7 +2312,10 @@
       "wednesday": "Wednesday",
       "thursday": "Thursday",
       "friday": "Friday",
-      "saturday": "Saturday"
+      "saturday": "Saturday",
+      "noLanguageFound": "No language found.",
+      "searchLanguages": "Search languages...",
+      "selectLanguage": "Select language..."
     },
     "waterTracking": {
       "title": "Water Tracking",
@@ -3854,6 +3857,27 @@
       "ruleCompleted": "Only finished days count. A day with nothing logged counts as on target, and today's eating moves tomorrow, not today.",
       "ruleStartsToday": "Turning it on starts from today: earlier days of this week are not counted.",
       "ruleExercise": "Exercise calories your adjustment mode adds back count on the day you logged them, so a workout is never counted twice."
+    },
+    "foodLogging": {
+      "title": "Food logging",
+      "hint": "These save as soon as you change them.",
+      "quantityLabel": "Starting quantity when logging a food",
+      "quantity": {
+        "current": "The serving's size (usually 100 g)",
+        "serving": "The food's labelled serving, when it has one",
+        "lastUsed": "The amount I logged last time",
+        "blank": "Empty, I type the amount"
+      },
+      "displayLabel": "Nutrient totals on the Diary",
+      "display": {
+        "consumed": "Eaten so far",
+        "remaining": "Left for today",
+        "both": "Eaten and left"
+      },
+      "shareFoods": "Share new foods publicly by default",
+      "shareFoodsHint": "The switch on a new food starts on. You can still change it for each food.",
+      "shareExercises": "Share new exercises publicly by default",
+      "shareExercisesHint": "The switch on a new exercise starts on. You can still change it for each exercise."
     }
   },
   "admin": {
@@ -4893,7 +4917,10 @@
       "limitedByFloor": "Held at your safety floor.",
       "unloggedDays": "{{count}} day(s) with nothing logged count as on target.",
       "estimateNote": "The week total is an estimate: the days left use today’s base target ({{base}} {{unit}})."
-    }
+    },
+    "left": "left",
+    "tapToChangeView": "Tap to switch between eaten, left and both",
+    "overTheGoal": "over the goal of {{goal}}{{unit}}"
   },
   "nutrientGoalDirection": {
     "min": "Min",
@@ -7247,7 +7274,8 @@
     "barcodeConflictDescription": "This barcode is already attached to “{{existing}}”. Attach it to “{{current}}” anyway?",
     "notesLabel": "Notes",
     "notesHelp": "Details you want to remember every time you log this — how you order it, or a recipe. Supports markdown.",
-    "notesPlaceholder": "e.g. White rice, double chicken, mild salsa, no beans"
+    "notesPlaceholder": "e.g. White rice, double chicken, mild salsa, no beans",
+    "sharePublicLabel": "Share this food publicly"
   },
   "customMeasurements": {
     "title": "Custom Measurements - {{date}}",
@@ -8495,6 +8523,48 @@
     "fastingZoneBar": {
       "metabolicState": "Metabolic State",
       "hours": "{{start}}-{{end}} hours"
+    },
+    "addPastFast": "Add past fast",
+    "addPastFastTitle": "Add a past fast",
+    "addPastFastDesc": "Log a fast that already happened. It shows up in your history like any other fast.",
+    "addedPastFast": "Past fast added.",
+    "failedToAdd": "Failed to add fast.",
+    "errorEndInFuture": "A past fast cannot end in the future.",
+    "outcomeSection": {
+      "title": "How did it go?",
+      "optional": "(optional)",
+      "outcome": "How it ended",
+      "reason": "Main reason for ending",
+      "secondary": "Also contributed",
+      "difficulty": "How hard was it?",
+      "notRated": "Not rated",
+      "easy": "Easy",
+      "veryHard": "Very hard",
+      "clearRating": "Clear rating",
+      "notes": "Note"
+    },
+    "outcomes": {
+      "completed": "Completed as planned",
+      "ended_early": "Ended early",
+      "extended": "Extended beyond target",
+      "interrupted": "Interrupted accidentally",
+      "manual": "Ended manually, no target"
+    },
+    "reasons": {
+      "target_reached": "Planned meal / target reached",
+      "hunger": "Hunger",
+      "cravings": "Cravings",
+      "social": "Social / family event",
+      "work": "Work / schedule",
+      "travel": "Travel",
+      "exercise": "Exercise / recovery",
+      "felt_unwell": "Felt unwell",
+      "medication": "Medication / medical reason",
+      "consumed_calories": "Accidentally consumed calories",
+      "forgot": "Forgot I was fasting",
+      "chose_to_end": "Chose to end early",
+      "sleep_schedule": "Sleep / shift schedule",
+      "other": "Other"
     }
   },
   "i18n": {
@@ -9627,7 +9697,9 @@
     "settingsSubtitle": "Adapts upcoming sets and exercise suggestions based on your logged session feedback (difficulty, pain flags).",
     "settingsLoadFailed": "Could not load workout coaching settings",
     "settingsSaved": "Settings saved",
-    "settingsSaveFailed": "Could not save workout coaching settings"
+    "settingsSaveFailed": "Could not save workout coaching settings",
+    "variationTitle": "Variation suggestions",
+    "variationSubtitle": "Suggests swapping an exercise you have done in most recent workouts."
   },
   "adaptiveCoaching": {
     "reasons": {
@@ -9751,7 +9823,8 @@
       "update": "Update",
       "saveEpisode": "Save episode",
       "save": "Save",
-      "title": "Log a symptom"
+      "title": "Log a symptom",
+      "when": "When"
     },
     "sections": {
       "where": "Where",
@@ -10062,6 +10135,9 @@
       "eczemaFlare": "Eczema flare",
       "itching": "Itching",
       "fever": "Fever"
+    },
+    "bristol": {
+      "label": "Bristol T{{n}}"
     }
   },
   "trainingConsistency": {
@@ -10635,7 +10711,8 @@
       "sodiumShort": "sodium",
       "saltShort": "salt",
       "sodiumOption": "Sodium (mg)",
-      "saltOption": "Salt (g)"
+      "saltOption": "Salt (g)",
+      "calculateFromMacros": "Calculate from macros"
     },
     "nutrientGrid": {
       "protein": "protein",

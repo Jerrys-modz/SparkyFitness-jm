@@ -1,19 +1,6 @@
 import { z } from 'zod';
 
 /**
- * `?modality=` on GET /api/reports/training-consistency. `strength` counts
- * only days with a strength workout (working sets on a non-cardio exercise),
- * `cardio` every other activity, `all` (the default) every logged entry.
- */
-export const trainingConsistencyModalitySchema = z
-  .enum(['all', 'strength', 'cardio'])
-  .default('all');
-
-export type TrainingConsistencyModality = z.infer<
-  typeof trainingConsistencyModalitySchema
->;
-
-/**
  * GET /api/reports/training-consistency: how regularly the user trains.
  * Everything is computed from logged exercise entries by
  * `buildTrainingConsistency`; weeks start on the account's first day of the
@@ -60,3 +47,17 @@ export const trainingConsistencySchema = z.object({
 });
 
 export type TrainingConsistency = z.infer<typeof trainingConsistencySchema>;
+
+/** Which workouts the consistency view counts (#3516). */
+export const TRAINING_CONSISTENCY_MODALITIES = [
+  'all',
+  'strength',
+  'cardio',
+] as const;
+export type TrainingConsistencyModality =
+  (typeof TRAINING_CONSISTENCY_MODALITIES)[number];
+
+/** `GET /api/reports/training-consistency` query; `all` keeps the old behaviour. */
+export const trainingConsistencyQuerySchema = z.object({
+  modality: z.enum(TRAINING_CONSISTENCY_MODALITIES).default('all'),
+});

@@ -14,9 +14,9 @@ import {
   isDayString,
   MAX_TRAINING_CALENDAR_DAYS,
   trainingCalendarQuerySchema,
+  trainingConsistencyQuerySchema,
 } from '@workspace/shared';
 import { canAccessUserData } from '../utils/permissionUtils.js';
-import { trainingConsistencyModalitySchema } from '@workspace/shared';
 import { createUserRateLimiter } from '../utils/userRateLimiter.js';
 const router = express.Router();
 const dailyScoresRateLimiter = createUserRateLimiter(60, 60_000);
@@ -319,27 +319,27 @@ router.get('/exercise-dashboard', authenticate, async (req, res, next) => {
  *         schema: { type: 'string', format: 'uuid' }
  *       - in: query
  *         name: modality
- *         description: Which entries count as training days. `strength` keeps workouts with working sets on a non-cardio exercise, `cardio` every other activity.
+ *         description: Which workouts count for the days, streak and weekly sets. Defaults to all.
  *         schema: { type: 'string', enum: [all, strength, cardio], default: all }
  *     responses:
  *       200:
  *         description: Training consistency over the last 26 weeks.
  *       400:
- *         description: Unknown modality.
+ *         description: An unknown modality.
  */
 router.get('/training-consistency', authenticate, async (req, res, next) => {
   const { userId } = req.query;
-  const targetUserId = userId || req.userId;
-  if (!targetUserId) {
-    return res.status(400).json({ error: 'Target User ID is required.' });
-  }
-  const modality = trainingConsistencyModalitySchema.safeParse(
-    req.query.modality
-  );
-  if (!modality.success) {
+  // `modality` narrows the days and streak to strength or cardio workouts
+  // (#3516); left out it counts every workout, as before.
+  const parsedQuery = trainingConsistencyQuerySchema.safeParse(req.query);
+  if (!parsedQuery.success) {
     return res
       .status(400)
       .json({ error: 'modality must be all, strength or cardio.' });
+  }
+  const targetUserId = userId || req.userId;
+  if (!targetUserId) {
+    return res.status(400).json({ error: 'Target User ID is required.' });
   }
   if (userId && userId !== req.userId) {
     const hasPermission = await canAccessUserData(
@@ -358,7 +358,7 @@ router.get('/training-consistency', authenticate, async (req, res, next) => {
     const data = await reportService.getTrainingConsistency(
       req.userId,
       String(targetUserId),
-      modality.data
+      parsedQuery.data.modality
     );
     res.status(200).json(data);
   } catch (error) {

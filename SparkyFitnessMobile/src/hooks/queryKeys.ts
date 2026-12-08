@@ -44,7 +44,6 @@ export const measurementsQueryKey = (date: string) =>
 export const preferencesQueryKey = ['userPreferences'] as const;
 
 export const profileQueryKey = ['userProfile'] as const;
-export const goalWeightPlanQueryKey = ['goalWeightPlan'] as const;
 
 export const waterContainersQueryKey = ['waterContainers'] as const;
 
@@ -127,8 +126,6 @@ export const mealTypesQueryKey = ['mealTypes'] as const;
 
 export const shoesQueryKey = ['shoes'] as const;
 export const plateInventoryQueryKey = ['plateInventory'] as const;
-/** Root of every bike query (list and detail); invalidate it to refresh all. */
-export const bikesQueryKey = ['bikes'] as const;
 export const gymMachinesQueryKey = ['gymMachines'] as const;
 export const allergenPreferencesQueryKey = ['allergenPreferences'] as const;
 
@@ -137,9 +134,6 @@ export const goalsQueryKey = (date: string) => ['goals', date] as const;
 export const goalPresetsQueryKey = ['goalPresets'] as const;
 
 export const weeklyGoalPlansQueryKey = ['weeklyGoalPlans'] as const;
-
-/** The diet phase plan (cut -> maintain -> cut) and today's status. */
-export const dietPhasesQueryKey = ['dietPhases'] as const;
 
 export const goalsRangeQueryKey = (
   startDate: string,
@@ -161,22 +155,6 @@ export const adaptiveTdeeRangeQueryKeyRoot = ['adaptiveTdeeRange'] as const;
 
 export const adaptiveTdeeRangeQueryKey = (startDate: string, endDate: string) =>
   [...adaptiveTdeeRangeQueryKeyRoot, startDate, endDate] as const;
-
-export const customReportsQueryKey = ['customReports'] as const;
-
-export const customReportDataQueryKeyRoot = ['customReportData'] as const;
-
-export const customReportDataQueryKey = (
-  metrics: readonly string[],
-  startDate: string,
-  endDate: string
-) =>
-  [
-    ...customReportDataQueryKeyRoot,
-    metrics.join(','),
-    startDate,
-    endDate,
-  ] as const;
 
 export const vo2MaxRangeQueryKeyRoot = ['vo2MaxRange'] as const;
 
@@ -203,30 +181,8 @@ export const waterIntakeRangeQueryKey = (startDate: string, endDate: string) =>
   [...waterIntakeRangeRootQueryKey, startDate, endDate] as const;
 
 export const sleepRangeQueryKeyRoot = ['sleepRange'] as const;
-/**
- * Sleep science figures (need, debt, chronotype, energy, baseline). One root
- * so a health sync or a baseline recalculation refreshes them all.
- */
-export const sleepScienceQueryKeyRoot = ['sleepScience'] as const;
 /** Tonight's sleep need; it moves with both synced sleep and logged workouts. */
-export const sleepNeedQueryKey = [...sleepScienceQueryKeyRoot, 'need'] as const;
-export const sleepDebtQueryKey = [...sleepScienceQueryKeyRoot, 'debt'] as const;
-export const chronotypeQueryKey = [
-  ...sleepScienceQueryKeyRoot,
-  'chronotype',
-] as const;
-export const energyCurveQueryKey = [
-  ...sleepScienceQueryKeyRoot,
-  'energy',
-] as const;
-export const sleepBaselineQueryKey = [
-  ...sleepScienceQueryKeyRoot,
-  'baseline',
-] as const;
-export const sleepDataSufficiencyQueryKey = [
-  ...sleepScienceQueryKeyRoot,
-  'sufficiency',
-] as const;
+export const sleepNeedQueryKey = ['sleepNeed'] as const;
 export const sleepRangeQueryKey = (startDate: string, endDate: string) =>
   [...sleepRangeQueryKeyRoot, startDate, endDate] as const;
 
@@ -314,14 +270,6 @@ export const exerciseHistoryForExerciseQueryKey = (exerciseId: string) =>
 export const exerciseHistoryResetQueryKey = ['exerciseHistoryReset'] as const;
 
 export const exerciseStatsQueryKeyRoot = ['exerciseStats'] as const;
-
-/**
- * The all-time best-efforts board. It sits under the exercise stats root so
- * the exercise cache invalidation reloads it when a workout is saved, edited
- * or deleted.
- */
-export const bestEffortsQueryKey = () =>
-  [...exerciseStatsQueryKeyRoot, 'bestEfforts'] as const;
 
 export const exerciseStatsQueryKey = (
   exerciseId: string,
@@ -425,9 +373,6 @@ export const workoutPlansQueryKey = ['workoutPlanTemplates', 'list'] as const;
 export const activeWorkoutPlanQueryKey = (date: string) =>
   ['workoutPlanTemplates', 'active', date] as const;
 
-/** Root of every AI service query below; invalidate it after any AI change. */
-export const aiServiceSettingsRootQueryKey = ['ai-service-settings'] as const;
-export const aiServicesQueryKey = ['ai-service-settings', 'list'] as const;
 export const activeAiServiceSettingQueryKey = [
   'ai-service-settings',
   'active',
@@ -462,7 +407,6 @@ export const chatHistoryQueryKey = ['chatHistory'] as const;
 
 export const coachSettingsQueryKey = ['coaches', 'settings'] as const;
 export const coachUnreadQueryKey = ['coaches', 'unread'] as const;
-export const milestonesQueryKey = ['milestones'] as const;
 export const coachNudgesQueryKey = (coachId: string) =>
   ['coaches', 'nudges', coachId] as const;
 
@@ -481,7 +425,7 @@ export const lastCookedFoodEntryQueryKey = (foodId: string) =>
 export const exerciseDashboardQueryKey = (startDate: string, endDate: string) =>
   ['exerciseDashboard', startDate, endDate] as const;
 
-export const trainingConsistencyQueryKey = (modality: string) =>
+export const trainingConsistencyQueryKey = (modality = 'all') =>
   ['trainingConsistency', modality] as const;
 
 export const strengthVolumeRootQueryKey = ['strengthVolume'] as const;
@@ -666,29 +610,3 @@ export const bloodPressureRangeQueryKey = (
   startDate: string,
   endDate: string
 ) => [...bloodPressureRootQueryKey, 'range', startDate, endDate] as const;
-
-/** Coordinates are rounded to two decimals, as the server sends them on. */
-export const weatherConditionsQueryKey = (lat: number, lon: number) =>
-  ['weatherConditions', lat.toFixed(2), lon.toFixed(2)] as const;
-
-/** The person's shopping list. */
-export const shoppingListQueryKey = ['shoppingList'] as const;
-
-/** The dated meal planner, one key per range asked for. */
-export const mealPlannerQueryKeyRoot = ['mealPlanner'] as const;
-export const mealPlannerQueryKey = (start: string, end: string) =>
-  [...mealPlannerQueryKeyRoot, start, end] as const;
-
-export const garminLinkedQueryKey = ['garminLinked'] as const;
-
-/** The setup wizard's weight, the weight progress start before any weigh-in. */
-export const onboardingStartWeightQueryKey = ['onboardingStartWeight'] as const;
-
-/** Today's estimated daily expenditure, for the weight progress fat estimate. */
-export const adaptiveTdeeQueryKey = (date: string) =>
-  ['adaptiveTdee', date] as const;
-
-/** Hunger, fullness and cravings scores over a report range. */
-export const appetiteTrendQueryKeyRoot = ['appetiteTrend'] as const;
-export const appetiteTrendQueryKey = (startDate: string, endDate: string) =>
-  [...appetiteTrendQueryKeyRoot, startDate, endDate] as const;
