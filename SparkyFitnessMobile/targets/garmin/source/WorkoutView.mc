@@ -350,13 +350,6 @@ class WorkoutSetView extends WatchUi.View {
         return _field == FIELD_WEIGHT;
     }
 
-    function fieldLabel(data as WorkoutData) as String {
-        if (_field == FIELD_WEIGHT) {
-            return data.pounds ? "lb" : "kg";
-        }
-        return DayPageDraw.str(_timed ? Rez.Strings.WorkoutSeconds : Rez.Strings.WorkoutReps);
-    }
-
     function toggleField() as Void {
         _field = _field == FIELD_REPS ? FIELD_WEIGHT : FIELD_REPS;
         WatchUi.requestUpdate();
@@ -586,7 +579,7 @@ class WorkoutSetView extends WatchUi.View {
     }
 
     // A tap in design pixels. Returns 1 for "log the set", 0 for handled,
-    // -1 for a tap on More (the caller opens the menu), 2 for the keypad.
+    // -1 for a tap on More (the caller opens the menu), 2 for the text entry.
     function tapAt(x as Float, y as Float) as Number {
         if (isResting()) {
             if (y >= 230.0 && y <= 296.0) {
@@ -634,7 +627,7 @@ class WorkoutSetView extends WatchUi.View {
 class WorkoutSetDelegate extends WatchUi.BehaviorDelegate {
     private var _view as WorkoutSetView;
     // The button's select waits a moment for a second press: one logs the
-    // set, two open the keypad for the picked number.
+    // set, two open the system's text entry for the picked number.
     private var _pendingLog as Boolean = false;
     private var _pendingTimer as Timer.Timer;
 
@@ -653,8 +646,12 @@ class WorkoutSetDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function openKeypad() as Boolean {
-        var keypad = new WorkoutKeypadView(_view);
-        WatchUi.pushView(keypad, new WorkoutKeypadDelegate(keypad), WatchUi.SLIDE_UP);
+        if (!(WatchUi has :TextPicker)) {
+            return openSetMenu();
+        }
+        var weight = _view.weightSelected();
+        var current = weight ? Workout.weightText(_view.shownWeight()) : _view.repsValue().toString();
+        WatchUi.pushView(new WatchUi.TextPicker(current), new WorkoutTypedDelegate(_view, weight), WatchUi.SLIDE_UP);
         return true;
     }
 
@@ -1326,164 +1323,38 @@ class WorkoutStepperDelegate extends WatchUi.Menu2InputDelegate {
     }
 }
 
-// The number pad for reps, seconds or weight, as the Apple Watch's keypad
-// opened from the crown. Up and Down move along the keys and Select presses
-// one; a touch presses the key under it. The first digit replaces the value;
-// OK keeps what was typed, Back keeps the old value.
-class WorkoutKeypadView extends WatchUi.View {
-    private var _set as WorkoutSetView;
+// Takes the number typed in the system's own text entry (the keyboard on a
+// touch watch) for reps, seconds or weight. Anything that is not a number is
+// ignored, so a stray letter leaves the old value.
+class WorkoutTypedDelegate extends WatchUi.TextPickerDelegate {
+    private var _view as WorkoutSetView;
     private var _weight as Boolean;
-    private var _buffer as String = "";
-    private var _selected as Number = 0;
-    private const KEY_COUNT = 13;
-    private const KEY_OK = 12;
 
-    function initialize(setView as WorkoutSetView) {
-        View.initialize();
-        _set = setView;
-        _weight = setView.weightSelected();
-    }
-
-    function keyLabel(i as Number) as String {
-        if (i < 9) {
-            return (i + 1).toString();
-        }
-        if (i == 9) {
-            return _weight ? "." : "";
-        }
-        if (i == 10) {
-            return "0";
-        }
-        return i == 11 ? "<" : "OK";
-    }
-
-    // Left, top, width and height of a key in design pixels.
-    function keyBox(i as Number) as Array<Float> {
-        if (i == KEY_OK) {
-            return [148.0, 322.0, 120.0, 46.0] as Array<Float>;
-        }
-        return [92.0 + (i % 3) * 80.0, 112.0 + (i / 3) * 52.0, 72.0, 44.0] as Array<Float>;
-    }
-
-    function move(step as Number) as Void {
-        _selected = (_selected + step + KEY_COUNT) % KEY_COUNT;
-        WatchUi.requestUpdate();
-    }
-
-    function pressSelected() as Void {
-        press(_selected);
-    }
-
-    function press(i as Number) as Void {
-        _selected = i;
-        if (i == KEY_OK) {
-            confirm();
-            return;
-        }
-        if (i == 11) {
-            if (_buffer.length() > 0) {
-                _buffer = _buffer.substring(0, _buffer.length() - 1) as String;
-            }
-        } else if (i == 9) {
-            if (_weight && _buffer.find(".") == null && _buffer.length() < 5) {
-                _buffer = (_buffer.length() == 0 ? "0" : _buffer) + ".";
-            }
-        } else if (_buffer.length() < (_weight ? 6 : 3)) {
-            var digit = i == 10 ? "0" : (i + 1).toString();
-            _buffer = _buffer.equals("0") ? digit : _buffer + digit;
-        }
-        WatchUi.requestUpdate();
-    }
-
-    private function confirm() as Void {
-        if (_buffer.length() > 0) {
-            if (_weight) {
-                var typed = _buffer.toDouble();
-                if (typed != null) {
-                    _set.setWeightValue(typed);
-                }
-            } else {
-                var typed = _buffer.toNumber();
-                if (typed != null) {
-                    _set.setRepsValue(typed);
-                }
-            }
-        }
-        WatchUi.popView(WatchUi.SLIDE_DOWN);
-    }
-
-    // A touch in design pixels; returns true when it landed on a key.
-    function tapAt(x as Float, y as Float) as Boolean {
-        for (var i = 0; i < KEY_COUNT; i += 1) {
-            var box = keyBox(i);
-            if (x >= box[0] - 4.0 && x <= box[0] + box[2] + 4.0 && y >= box[1] - 4.0 && y <= box[1] + box[3] + 4.0) {
-                press(i);
-                return true;
-            }
-        }
-        return false;
-    }
-
-    function onUpdate(dc as Dc) as Void {
-        var w = dc.getWidth();
-        var k = DayPageDraw.scale(dc);
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
-        dc.clear();
-        var data = Workout.read();
-        var label = data != null ? _set.fieldLabel(data) : "";
-        WorkoutDraw.centered(dc, w / 2, 40 * k, Graphics.FONT_XTINY, label, 0x8FB8E8);
-        var typed = _buffer.length() > 0;
-        var shown = typed ? _buffer : (_weight ? Workout.weightText(_set.shownWeight()) : _set.repsValue().toString());
-        WorkoutDraw.centered(dc, w / 2, 76 * k, Graphics.FONT_MEDIUM, shown, typed ? Graphics.COLOR_WHITE : Graphics.COLOR_DK_GRAY);
-        for (var i = 0; i < KEY_COUNT; i += 1) {
-            var text = keyLabel(i);
-            if (text.length() == 0) {
-                continue;
-            }
-            var box = keyBox(i);
-            var ok = i == KEY_OK;
-            DayPageDraw.chip(dc, box[0], box[1], box[2], box[3], ok ? 0x30D158 : 0x14263A, text, ok ? Graphics.COLOR_BLACK : Graphics.COLOR_WHITE);
-            if (i == _selected) {
-                dc.setPenWidth((3 * k).toNumber() + 1);
-                dc.setColor(0x6FB1FF, Graphics.COLOR_TRANSPARENT);
-                dc.drawRoundedRectangle((box[0] * k).toNumber(), (box[1] * k).toNumber(), (box[2] * k).toNumber(), (box[3] * k).toNumber(), (box[3] * k / 2).toNumber());
-                dc.setPenWidth(1);
-            }
-        }
-    }
-}
-
-class WorkoutKeypadDelegate extends WatchUi.BehaviorDelegate {
-    private var _view as WorkoutKeypadView;
-
-    function initialize(view as WorkoutKeypadView) {
-        BehaviorDelegate.initialize();
+    function initialize(view as WorkoutSetView, weight as Boolean) {
+        TextPickerDelegate.initialize();
         _view = view;
+        _weight = weight;
     }
 
-    function onPreviousPage() as Boolean {
-        _view.move(-1);
+    function onTextEntered(text as String, changed as Boolean) as Boolean {
+        if (!changed) {
+            return true;
+        }
+        if (_weight) {
+            var typed = text.toDouble();
+            if (typed != null && typed >= 0.0d && typed < 2000.0d) {
+                _view.setWeightValue(typed);
+            }
+        } else {
+            var typed = text.toNumber();
+            if (typed != null && typed >= 0 && typed < 1000) {
+                _view.setRepsValue(typed);
+            }
+        }
         return true;
     }
 
-    function onNextPage() as Boolean {
-        _view.move(1);
+    function onCancel() as Boolean {
         return true;
-    }
-
-    function onSelect() as Boolean {
-        _view.pressSelected();
-        return true;
-    }
-
-    function onTap(clickEvent as WatchUi.ClickEvent) as Boolean {
-        var at = clickEvent.getCoordinates();
-        var k = DayPageDraw.scaleOf(System.getDeviceSettings().screenWidth);
-        _view.tapAt(at[0] / k, at[1] / k);
-        return true;
-    }
-
-    function onSwipe(event as WatchUi.SwipeEvent) as Boolean {
-        return false;
     }
 }
