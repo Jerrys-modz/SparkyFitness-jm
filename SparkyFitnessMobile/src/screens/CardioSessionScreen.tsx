@@ -204,10 +204,10 @@ const CardioSessionScreen: React.FC<CardioSessionScreenProps> = ({
       buildActivityStreams(
         // Heart rate the watch stored apart from the track still reaches
         // the charts; with no track at all it becomes the track.
-        withHeartRateSamples(detail.route, detail.heartRate),
+        withHeartRateSamples(detail.track, detail.heartRate),
         { gradeAdjust: onFoot }
       ),
-    [detail.route, detail.heartRate, onFoot]
+    [detail.track, detail.heartRate, onFoot]
   );
   // Pace and heart rate fall back to the older charts when the track lacks
   // them: an indoor session's distance series, or the day's stored samples.
