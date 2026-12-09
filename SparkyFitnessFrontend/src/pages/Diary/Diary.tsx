@@ -33,7 +33,6 @@ import {
   Dumbbell,
   HeartPulse,
   Trophy,
-  Scale,
 } from 'lucide-react';
 import { DailyHealthMetricsCard } from '@/components/Health/DailyHealthMetricsCard';
 import { useDailyHealthMetrics } from '@/hooks/useGenericHealth';
