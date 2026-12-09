@@ -8,7 +8,7 @@ import {
 import { formatLocalizedNumber } from '../localization';
 import { energyUnitLabel, formatEnergyNumber } from './energyUnit';
 
-const FEET_PER_METER = 3.28084;
+export const FEET_PER_METER = 3.28084;
 
 export interface Stat {
   key: string;
