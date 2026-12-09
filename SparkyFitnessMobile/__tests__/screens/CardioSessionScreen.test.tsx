@@ -59,9 +59,9 @@ jest.mock('../../src/components/ActiveWorkoutBar', () => ({
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
+// Each variable resolves to its own name, so a test can tell the charts apart.
 jest.mock('uniwind', () => ({
-  useCSSVariable: (keys: string | string[]) =>
-    Array.isArray(keys) ? keys.map(() => '#111827') : '#111827',
+  useCSSVariable: (keys: string | string[]) => keys,
   useUniwind: () => ({ theme: 'light' }),
 }));
 // The shoe picker reads the shoe list and the entry; it has its own tests.
@@ -111,6 +111,25 @@ jest.mock('../../src/components/exerciseStats/PaceChart', () => {
     __esModule: true,
     default: ({ data }: { data: unknown[] }) => (
       <View testID="pace-chart" accessibilityHint={String(data.length)} />
+    ),
+  };
+});
+
+jest.mock('../../src/components/exerciseStats/ActivityMetricChart', () => {
+  const { View } = require('react-native');
+  return {
+    __esModule: true,
+    default: ({
+      data,
+      color,
+    }: {
+      data: { value: number | null }[];
+      color: string;
+    }) => (
+      <View
+        testID={`metric-chart-${color}`}
+        accessibilityHint={data.map((point) => point.value).join(',')}
+      />
     ),
   };
 });
@@ -378,6 +397,69 @@ describe('CardioSessionScreen', () => {
       const screen = render(<CardioSessionScreen {...props(STAIRS)} />);
 
       expect(screen.queryByText('Weather')).toBeNull();
+    });
+  });
+
+  describe('telemetry charts', () => {
+    // A minute of running with a reading every 10 s: climbing 2 m a step,
+    // cadence 170-175 and power 240-290.
+    const telemetryRoute = Array.from({ length: 7 }, (_, i) => ({
+      t: new Date(Date.UTC(2026, 8, 26, 7, 0, i * 10)).toISOString(),
+      lat: 51.5 + (i * 40) / 111_194.9,
+      lon: -0.1,
+      alt: 100 + i * 2,
+      cad: 170 + (i % 2) * 5,
+      power: 240 + (i * 50) / 6,
+    }));
+
+    it('draws elevation, cadence and power from the track', () => {
+      mockDetail.mockReturnValue(detail({ route: telemetryRoute }));
+      const screen = render(<CardioSessionScreen {...props()} />);
+
+      expect(screen.getByText('Elevation')).toBeTruthy();
+      expect(screen.getByText('Low 100 m')).toBeTruthy();
+      expect(screen.getByText('High 112 m')).toBeTruthy();
+      expect(
+        screen.getByTestId('metric-chart---color-cat-green').props
+          .accessibilityHint
+      ).toBe('100,102,104,106,108,110,112');
+
+      expect(screen.getByText('Cadence')).toBeTruthy();
+      expect(screen.getByText('Avg 172 spm')).toBeTruthy();
+      expect(screen.getByText('Max 175 spm')).toBeTruthy();
+      expect(
+        screen.getByTestId('metric-chart---color-cat-violet')
+      ).toBeTruthy();
+
+      expect(screen.getByText('Power')).toBeTruthy();
+      expect(screen.getByText('Avg 265 W')).toBeTruthy();
+      expect(screen.getByText('Max 290 W')).toBeTruthy();
+      expect(screen.getByTestId('metric-chart---color-cat-amber')).toBeTruthy();
+    });
+
+    it('shows elevation in feet with the miles setting', () => {
+      mockDetail.mockReturnValue(detail({ route: telemetryRoute }));
+      const base = props();
+      const screen = render(
+        <CardioSessionScreen
+          {...base}
+          route={{
+            ...base.route,
+            params: { ...base.route.params, distanceUnit: 'miles' },
+          }}
+        />
+      );
+      expect(screen.getByText('Low 328 ft')).toBeTruthy();
+      expect(screen.getByText('High 367 ft')).toBeTruthy();
+    });
+
+    it('leaves the charts out when the track has no such readings', () => {
+      mockDetail.mockReturnValue(detail());
+      const screen = render(<CardioSessionScreen {...props()} />);
+      expect(screen.queryByText('Elevation')).toBeNull();
+      expect(screen.queryByText('Cadence')).toBeNull();
+      expect(screen.queryByText('Power')).toBeNull();
+      expect(screen.queryByTestId(/^metric-chart/)).toBeNull();
     });
   });
 

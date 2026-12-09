@@ -4,11 +4,17 @@ import { View, Text, ScrollView, ActivityIndicator } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
 import Toast from 'react-native-toast-message';
-import type { ExerciseEntryResponse } from '@workspace/shared';
+import {
+  activityStreamRange,
+  buildActivityStreams,
+  type ActivityStreamPoint,
+  type ExerciseEntryResponse,
+} from '@workspace/shared';
+import { useCSSVariable } from 'uniwind';
 
 import { useScreenHeader } from '../hooks/useScreenHeader';
 import { useCardioSessionDetail } from '../hooks/useCardioSessionDetail';
-import { getAppLocale } from '../localization';
+import { formatLocalizedNumber, getAppLocale } from '../localization';
 import { useActiveWorkoutBarPadding } from '../components/ActiveWorkoutBar';
 import {
   METERS_PER_KM,
@@ -21,13 +27,19 @@ import {
   splitsFromTrack,
 } from '../utils/cardioSession';
 import { useTemperatureUnit } from '../hooks/useTemperatureUnit';
-import { bpmText, sessionStats } from '../utils/cardioSessionStats';
+import {
+  FEET_PER_METER,
+  bpmText,
+  spmText,
+  sessionStats,
+} from '../utils/cardioSessionStats';
 import Button from '../components/ui/Button';
 import { shareRouteAsGpx } from '../services/gpxExport';
 import { saveActivityAsRoute } from '../services/routeService';
 import RouteMap from '../components/exerciseStats/RouteMap';
 import HeartRateChart from '../components/exerciseStats/HeartRateChart';
 import PaceChart from '../components/exerciseStats/PaceChart';
+import ActivityMetricChart from '../components/exerciseStats/ActivityMetricChart';
 import SplitsTable from '../components/recording/SplitsTable';
 import HeartRateZones from '../components/exerciseStats/HeartRateZones';
 import ProgramWorkoutBadge from '../components/recording/ProgramWorkoutBadge';
@@ -177,6 +189,55 @@ const CardioSessionScreen: React.FC<CardioSessionScreenProps> = ({
       ? t('exerciseStatistics.cardio.perMile', { defaultValue: '/mi' })
       : t('exerciseStatistics.cardio.perKm', { defaultValue: '/km' });
 
+  const streams = React.useMemo(
+    () => buildActivityStreams(detail.route),
+    [detail.route]
+  );
+  const [elevationColor, cadenceColor, powerColor, textMuted] = useCSSVariable([
+    '--color-cat-green',
+    '--color-cat-violet',
+    '--color-cat-amber',
+    '--color-text-muted',
+  ]) as [string, string, string, string];
+  const streamSeries = (read: (point: ActivityStreamPoint) => number | null) =>
+    streams.points.map((point) => ({
+      minute: point.elapsedSeconds / 60,
+      value: read(point),
+    }));
+  // Elevation is stored in metres; shown in feet with the miles setting, as
+  // the elevation gain stat is.
+  const elevationInFeet = distanceUnit === 'miles';
+  const elevationValue = (meters: number) =>
+    elevationInFeet ? meters * FEET_PER_METER : meters;
+  const elevationText = (meters: number) => {
+    const value = formatLocalizedNumber(Math.round(elevationValue(meters)));
+    return elevationInFeet
+      ? t('exerciseStatistics.cardio.feet', {
+          defaultValue: '{{value}} ft',
+          value,
+        })
+      : t('exerciseStatistics.cardio.meters', {
+          defaultValue: '{{value}} m',
+          value,
+        });
+  };
+  const wattsText = (watts: number) =>
+    t('exerciseStatistics.cardio.watts', {
+      defaultValue: '{{value}} W',
+      value: formatLocalizedNumber(Math.round(watts)),
+    });
+  const minutesCaption = t('exerciseStatistics.cardio.minutesAxis', {
+    defaultValue: 'Minutes from start',
+  });
+  const elevationRange = streams.available.includes('elevation')
+    ? activityStreamRange(streams.points, 'elevation')
+    : null;
+  const cadenceRange = streams.available.includes('cadence')
+    ? activityStreamRange(streams.points, 'cadence')
+    : null;
+  const powerRange = streams.available.includes('power')
+    ? activityStreamRange(streams.points, 'power')
+    : null;
   const peak = detail.heartRate.reduce((max, p) => Math.max(max, p.bpm), 0);
   const average =
     detail.heartRate.length > 0
@@ -372,6 +433,96 @@ const CardioSessionScreen: React.FC<CardioSessionScreenProps> = ({
             </Text>
           )}
         </Card>
+
+        {elevationRange ? (
+          <Card
+            title={t('exerciseStatistics.cardio.elevation', {
+              defaultValue: 'Elevation',
+            })}
+          >
+            <View className="flex-row mb-2">
+              <Text className="text-text-secondary text-sm mr-4">
+                {t('exerciseStatistics.cardio.lowest', {
+                  defaultValue: 'Low {{value}}',
+                  value: elevationText(elevationRange.min),
+                })}
+              </Text>
+              <Text className="text-text-secondary text-sm">
+                {t('exerciseStatistics.cardio.highest', {
+                  defaultValue: 'High {{value}}',
+                  value: elevationText(elevationRange.max),
+                })}
+              </Text>
+            </View>
+            <ActivityMetricChart
+              data={streamSeries((point) =>
+                point.elevation == null ? null : elevationValue(point.elevation)
+              )}
+              color={elevationColor}
+              labelColor={textMuted}
+              xAxisCaption={minutesCaption}
+              filled
+            />
+          </Card>
+        ) : null}
+
+        {cadenceRange ? (
+          <Card
+            title={t('exerciseStatistics.cardio.cadenceChart', {
+              defaultValue: 'Cadence',
+            })}
+          >
+            <View className="flex-row mb-2">
+              <Text className="text-text-secondary text-sm mr-4">
+                {t('exerciseStatistics.cardio.average', {
+                  defaultValue: 'Avg {{value}}',
+                  value: spmText(t, cadenceRange.average),
+                })}
+              </Text>
+              <Text className="text-text-secondary text-sm">
+                {t('exerciseStatistics.cardio.peak', {
+                  defaultValue: 'Max {{value}}',
+                  value: spmText(t, cadenceRange.max),
+                })}
+              </Text>
+            </View>
+            <ActivityMetricChart
+              data={streamSeries((point) => point.cadence)}
+              color={cadenceColor}
+              labelColor={textMuted}
+              xAxisCaption={minutesCaption}
+            />
+          </Card>
+        ) : null}
+
+        {powerRange ? (
+          <Card
+            title={t('exerciseStatistics.cardio.power', {
+              defaultValue: 'Power',
+            })}
+          >
+            <View className="flex-row mb-2">
+              <Text className="text-text-secondary text-sm mr-4">
+                {t('exerciseStatistics.cardio.average', {
+                  defaultValue: 'Avg {{value}}',
+                  value: wattsText(powerRange.average),
+                })}
+              </Text>
+              <Text className="text-text-secondary text-sm">
+                {t('exerciseStatistics.cardio.peak', {
+                  defaultValue: 'Max {{value}}',
+                  value: wattsText(powerRange.max),
+                })}
+              </Text>
+            </View>
+            <ActivityMetricChart
+              data={streamSeries((point) => point.power)}
+              color={powerColor}
+              labelColor={textMuted}
+              xAxisCaption={minutesCaption}
+            />
+          </Card>
+        ) : null}
 
         {detail.zones.length > 0 ? (
           <Card
