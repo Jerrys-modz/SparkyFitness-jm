@@ -105,6 +105,11 @@ describe('GET /exercise-stats/best-efforts', () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual(board);
     expect(exerciseStatsService.getBestEfforts).toHaveBeenCalledWith(
+      'user-123'
+    );
+  });
+});
+
 describe('GET /exercise-stats/power-curve', () => {
   const curve = {
     durations: [5],

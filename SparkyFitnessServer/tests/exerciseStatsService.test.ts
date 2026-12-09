@@ -1599,6 +1599,8 @@ describe('exerciseStatsService', () => {
         runsAnalyzed: 0,
         truncated: false,
       });
+    });
+  });
 
   describe('getPowerCurve', () => {
     /** A track with `watts` every second for `seconds` seconds. */
