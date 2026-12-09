@@ -236,14 +236,11 @@ const SESSION = {
 } as ExerciseActivityQueryItem;
 
 function detail(overrides: Partial<Detail> = {}): Detail {
-  const route = overrides.route ?? [
-    { t: '2026-09-26T07:00:00Z', lat: 51.5, lon: -0.1 },
-    { t: '2026-09-26T07:10:00Z', lat: 51.51, lon: -0.11 },
-  ];
-  return {
-    route,
-    // Outdoors the track is the route; an indoor test passes its own.
-    track: overrides.track ?? route,
+  const base = {
+    route: [
+      { t: '2026-09-26T07:00:00Z', lat: 51.5, lon: -0.1 },
+      { t: '2026-09-26T07:10:00Z', lat: 51.51, lon: -0.11 },
+    ],
     heartRate: [
       { timestamp: 0, bpm: 130, elapsedMinutes: 0 },
       { timestamp: 60_000, bpm: 170, elapsedMinutes: 1 },
@@ -258,7 +255,9 @@ function detail(overrides: Partial<Detail> = {}): Detail {
     isZonesLoading: false,
     isError: false,
     ...overrides,
-  } as Detail;
+  };
+  // Outdoors the track is the route; an indoor test passes its own.
+  return { ...base, track: overrides.track ?? base.route } as Detail;
 }
 
 const props = (session = SESSION) =>
@@ -1047,6 +1046,25 @@ describe('CardioSessionScreen', () => {
     expect(screen.getByText('<1 min')).toBeTruthy();
     expect(screen.getByText('17 min')).toBeTruthy();
     expect(screen.queryByText('0 min')).toBeNull();
+  });
+
+  it('draws the charts for an indoor track with no route', () => {
+    // A treadmill run: 3 m/s, heart rate and power, no GPS fixes.
+    const track = Array.from({ length: 61 }, (_, i) => ({
+      t: new Date(Date.UTC(2026, 8, 26, 7, 0, i * 10)).toISOString(),
+      dist: i * 30,
+      speed: 3,
+      hr: 140 + (i % 5),
+      cad: 170,
+      power: 250,
+    }));
+    mockDetail.mockReturnValue(detail({ route: [], track }));
+    const screen = render(<CardioSessionScreen {...props()} />);
+    expect(screen.getByText(/No GPS route stored/)).toBeTruthy();
+    expect(screen.getByTestId('activity-chart-pace')).toBeTruthy();
+    expect(screen.getByTestId('activity-chart-heartRate')).toBeTruthy();
+    expect(screen.getByTestId('activity-chart-cadence')).toBeTruthy();
+    expect(screen.getByTestId('activity-chart-power')).toBeTruthy();
   });
 
   it('explains a missing route and still shows heart rate', () => {
