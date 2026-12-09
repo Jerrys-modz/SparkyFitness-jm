@@ -525,7 +525,7 @@ export const personalRecordsQueryKey = (unitSystem: 'metric' | 'imperial') =>
   ['personalRecords', unitSystem] as const;
 
 export const cardioSessionDetailQueryKey = (
-  part: 'entry' | 'gps' | 'hrZones' | 'distanceSeries',
+  part: 'entry' | 'gps' | 'hrZones' | 'distanceSeries' | 'laps',
   exerciseEntryId: string
 ) => ['cardioSessionDetail', part, exerciseEntryId] as const;
 
