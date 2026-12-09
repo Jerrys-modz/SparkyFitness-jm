@@ -31,6 +31,9 @@ import {
 } from '../../utils/activityChartOverlays';
 import { useAppPreferencesStore } from '../../stores/appPreferencesStore';
 
+/** Slower than this share of the usual pace is walking, left out of drift. */
+const DRIFT_MIN_PACE_SHARE = 0.75;
+
 interface ActivityTelemetryChartsProps {
   streams: ActivityStreams;
   sport: ActivitySport;
@@ -251,10 +254,15 @@ const ActivityTelemetryCharts: React.FC<ActivityTelemetryChartsProps> = ({
   const drift = useMemo(
     () =>
       streams.available.includes('heartRate')
-        ? heartRateDrift(streams.points, (point) =>
-            driftAgainstPower
-              ? point.power
-              : (point.gradeAdjustedSpeed ?? point.speed)
+        ? heartRateDrift(
+            streams.points,
+            (point) =>
+              driftAgainstPower
+                ? point.power
+                : (point.gradeAdjustedSpeed ?? point.speed),
+            // Walking warm-ups, cool-downs and walk breaks are not the steady
+            // effort drift is about. Power swings too much to judge that way.
+            { minShareOfMedian: driftAgainstPower ? 0 : DRIFT_MIN_PACE_SHARE }
           )
         : null,
     [streams.available, streams.points, driftAgainstPower]

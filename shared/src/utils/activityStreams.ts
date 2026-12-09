@@ -405,3 +405,62 @@ function sampleRanges(
   }
   return ranges;
 }
+
+/** A heart-rate reading stored apart from the track: epoch milliseconds, bpm. */
+export interface HeartRateSampleLike {
+  timestamp: number;
+  bpm: number;
+}
+
+/** A stored heart-rate reading this far from a trackpoint does not belong to it. */
+const HEART_RATE_MATCH_SECONDS = 30;
+
+/**
+ * A track with heart rate filled in from readings stored apart from it, for
+ * sessions whose watch saved heart rate separately from the route (or saved
+ * no track at all: the readings then become the track, so the charts,
+ * scrubbing and laps still work on heart rate alone).
+ *
+ * A track that already carries heart rate is returned as is. Otherwise each
+ * trackpoint takes the nearest reading within `HEART_RATE_MATCH_SECONDS`.
+ */
+export function withHeartRateSamples(
+  track: readonly ActivityTrackSample[],
+  samples: readonly HeartRateSampleLike[]
+): readonly ActivityTrackSample[] {
+  const readings = samples
+    .filter((s) => Number.isFinite(s.timestamp) && s.bpm > 0)
+    .slice()
+    .sort((a, b) => a.timestamp - b.timestamp);
+  if (readings.length === 0) return track;
+  if (track.some((point) => positive(point.hr) != null)) return track;
+  if (track.length === 0) {
+    return readings.map((s) => ({
+      t: new Date(s.timestamp).toISOString(),
+      hr: s.bpm,
+    }));
+  }
+
+  const limitMs = HEART_RATE_MATCH_SECONDS * 1000;
+  return track.map((point) => {
+    const t = Date.parse(point.t);
+    if (!Number.isFinite(t)) return point;
+    // First reading at or after t; the nearest is it or the one before.
+    let lo = 0;
+    let hi = readings.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if ((readings[mid] as HeartRateSampleLike).timestamp < t) lo = mid + 1;
+      else hi = mid;
+    }
+    const after = readings[lo];
+    const before = readings[lo - 1];
+    const nearest =
+      after && (!before || after.timestamp - t < t - before.timestamp)
+        ? after
+        : before;
+    return nearest && Math.abs(nearest.timestamp - t) <= limitMs
+      ? { ...point, hr: nearest.bpm }
+      : point;
+  });
+}

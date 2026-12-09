@@ -6,6 +6,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import Toast from 'react-native-toast-message';
 import {
   buildActivityStreams,
+  withHeartRateSamples,
   classifyActivitySport,
   type ActivitySport,
   POWER_CURVE_DURATIONS,
@@ -229,8 +230,14 @@ const CardioSessionScreen: React.FC<CardioSessionScreenProps> = ({
   // Grade-adjusted pace models moving on foot; a ride has none.
   const onFoot = ON_FOOT_SPORTS.has(sport);
   const streams = React.useMemo(
-    () => buildActivityStreams(detail.route, { gradeAdjust: onFoot }),
-    [detail.route, onFoot]
+    () =>
+      buildActivityStreams(
+        // Heart rate the watch stored apart from the track still reaches
+        // the charts; with no track at all it becomes the track.
+        withHeartRateSamples(detail.route, detail.heartRate),
+        { gradeAdjust: onFoot }
+      ),
+    [detail.route, detail.heartRate, onFoot]
   );
   // Pace and heart rate fall back to the older charts when the track lacks
   // them: an indoor session's distance series, or the day's stored samples.
@@ -442,6 +449,16 @@ const CardioSessionScreen: React.FC<CardioSessionScreenProps> = ({
             <LapsTable
               laps={laps}
               unitMeters={unitMeters}
+              distanceUnitLabel={
+                distanceUnit === 'miles'
+                  ? t('exerciseStatistics.cardio.unitMi', {
+                      defaultValue: 'mi',
+                    })
+                  : t('exerciseStatistics.cardio.unitKm', {
+                      defaultValue: 'km',
+                    })
+              }
+              paceUnitLabel={paceUnitLabel}
               selectedLap={selectedLap}
               onSelectLap={setSelectedLap}
             />

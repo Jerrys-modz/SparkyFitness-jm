@@ -62,11 +62,47 @@ export function lapRows(laps: readonly StoredLap[]): LapRow[] {
         lap.endMs > lap.startMs
     )
     .sort((a, b) => a.startMs - b.startMs || a.lapIndex - b.lapIndex);
-  if (rows.length < 2) return [];
-  return rows.map(({ lapIndex: _lapIndex, ...lap }, i) => ({
+  const merged = foldStrayLaps(rows);
+  if (merged.length < 2) return [];
+  return merged.map(({ lapIndex: _lapIndex, ...lap }, i) => ({
     ...lap,
     index: i + 1,
   }));
+}
+
+/** A lap shorter than this is a stray press of the lap button. */
+const STRAY_LAP_SECONDS = 15;
+
+type UnnumberedLap = Omit<LapRow, 'index'> & { lapIndex: number };
+
+/**
+ * Folds each lap of a few seconds into the one before it: a lap button
+ * pressed by accident, or the moment between the last lap and stopping the
+ * watch. The first lap has nothing before it, so it stays.
+ */
+function foldStrayLaps(rows: readonly UnnumberedLap[]): UnnumberedLap[] {
+  const out: UnnumberedLap[] = [];
+  for (const lap of rows) {
+    const previous = out[out.length - 1];
+    if (!previous || lap.durationSeconds >= STRAY_LAP_SECONDS) {
+      out.push({ ...lap });
+      continue;
+    }
+    const seconds = previous.durationSeconds + lap.durationSeconds;
+    previous.avgHeartRate =
+      previous.avgHeartRate != null && lap.avgHeartRate != null && seconds > 0
+        ? (previous.avgHeartRate * previous.durationSeconds +
+            lap.avgHeartRate * lap.durationSeconds) /
+          seconds
+        : (previous.avgHeartRate ?? lap.avgHeartRate);
+    previous.distanceMeters =
+      previous.distanceMeters != null || lap.distanceMeters != null
+        ? (previous.distanceMeters ?? 0) + (lap.distanceMeters ?? 0)
+        : null;
+    previous.durationSeconds = seconds;
+    previous.endMs = Math.max(previous.endMs, lap.endMs);
+  }
+  return out;
 }
 
 /**
