@@ -124,6 +124,7 @@ describe('buildActivityStreams', () => {
       elapsedSeconds: 151,
       distanceMeters: 3,
       speed: null,
+      gradeAdjustedSpeed: null,
       heartRate: null,
       elevation: null,
       cadence: null,
