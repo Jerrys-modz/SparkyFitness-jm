@@ -6,6 +6,7 @@ import type {
   ExerciseEntryHrZones,
   ExerciseEntryResponse,
   HealthMetricSamples,
+  PowerCurveResponse,
 } from '@workspace/shared';
 import { apiFetch } from './apiClient';
 
@@ -141,3 +142,14 @@ export async function fetchCardioSessionsWindow(
     `Cardio session window exceeds ${WINDOW_MAX_PAGES * WINDOW_PAGE_SIZE} entries`
   );
 }
+
+/**
+ * Best average power for each duration (5 s to an hour) over the rides with
+ * power, in the last `days` days and over every ride the server read.
+ */
+export const fetchPowerCurve = (days = 90): Promise<PowerCurveResponse> =>
+  apiFetch<PowerCurveResponse>({
+    endpoint: `/api/exercise-stats/power-curve?days=${days}`,
+    serviceName: SERVICE,
+    operation: 'fetch power curve',
+  });
