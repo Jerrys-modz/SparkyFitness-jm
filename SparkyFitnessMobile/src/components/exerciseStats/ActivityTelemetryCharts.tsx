@@ -30,6 +30,7 @@ import {
   type ActivityChartXAxis,
 } from '../../utils/activityChartOverlays';
 import { useAppPreferencesStore } from '../../stores/appPreferencesStore';
+import { useHeartRateZoneBands } from '../../hooks/useHeartRateZoneBands';
 
 /** Slower than this share of the usual pace is walking, left out of drift. */
 const DRIFT_MIN_PACE_SHARE = 0.75;
@@ -79,6 +80,7 @@ const ActivityTelemetryCharts: React.FC<ActivityTelemetryChartsProps> = ({
   onScrub,
 }) => {
   const { t } = useTranslation();
+  const zoneBands = useHeartRateZoneBands();
   const overlays = useAppPreferencesStore((s) => s.activityChartOverlays);
   const setOverlay = useAppPreferencesStore((s) => s.setActivityChartOverlay);
   const storedXAxis = useAppPreferencesStore((s) => s.activityChartXAxis);
@@ -326,6 +328,8 @@ const ActivityTelemetryCharts: React.FC<ActivityTelemetryChartsProps> = ({
         defaultValue: 'Heart Rate',
       }),
       color: heartRateColor,
+      // Colored by the person's own zones, as on the other heart rate charts.
+      zoneBands,
       read: (point) => point.heartRate,
       formatValue: wholeNumber,
       reading: (value) => bpmText(t, value),

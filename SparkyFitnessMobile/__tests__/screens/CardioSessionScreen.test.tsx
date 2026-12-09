@@ -125,6 +125,11 @@ jest.mock('../../src/components/exerciseStats/PaceChart', () => {
   };
 });
 
+const mockZoneBands = [{ minBpm: 0, maxBpm: 120, color: '#3b82f6' }];
+jest.mock('../../src/hooks/useHeartRateZoneBands', () => ({
+  useHeartRateZoneBands: () => mockZoneBands,
+}));
+
 jest.mock('../../src/components/exerciseStats/ActivityMetricChart', () => {
   const { View, Text } = require('react-native');
   return {
@@ -150,6 +155,7 @@ jest.mock('../../src/components/exerciseStats/ActivityMetricChart', () => {
         testID={`metric-chart-${primary.label}`}
         // Handed through so a test can scrub and read the lap shading.
         {...{ bands, selectedIndex, onSelectIndex }}
+        zoneBands={(primary as { zoneBands?: unknown }).zoneBands}
         accessibilityHint={primary.values.join(',')}
         accessibilityLabel={overlay ? `overlay ${overlay.label}` : 'no overlay'}
         accessibilityValue={{ text: x.join(',') }}
@@ -882,6 +888,14 @@ describe('CardioSessionScreen', () => {
     expect(screen.getByTestId('activity-chart-heartRate')).toBeTruthy();
     expect(screen.getByTestId('activity-chart-cadence')).toBeTruthy();
     expect(screen.getByTestId('activity-chart-power')).toBeTruthy();
+  });
+
+  it("colors the heart rate chart by the person's zones", () => {
+    mockDetail.mockReturnValue(detail({ route: [], zones: [] }));
+    const screen = render(<CardioSessionScreen {...props()} />);
+    expect(screen.getByTestId('metric-chart-Heart Rate').props.zoneBands).toBe(
+      mockZoneBands
+    );
   });
 
   it('explains a missing route and still shows heart rate', () => {
