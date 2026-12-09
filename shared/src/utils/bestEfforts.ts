@@ -258,8 +258,9 @@ export function effortSamplesFromGpsTrack(
     .filter(
       (p) =>
         Number.isFinite(p.ms) &&
-        Number.isFinite(p.lat) &&
-        Number.isFinite(p.lon)
+        // An indoor point has no position; its own distance still counts.
+        ((Number.isFinite(p.lat) && Number.isFinite(p.lon)) ||
+          Number.isFinite(p.dist))
     )
     .sort((a, b) => a.ms - b.ms)
     .filter(
@@ -281,8 +282,17 @@ export function effortSamplesFromGpsTrack(
     const before = timed[i - 1];
     if (deviceDistance) {
       meters = (p.dist as number) - (first.dist as number);
-    } else if (before) {
-      const leg = haversineMeters(before, p);
+    } else if (
+      before &&
+      before.lat !== undefined &&
+      before.lon !== undefined &&
+      p.lat !== undefined &&
+      p.lon !== undefined
+    ) {
+      const leg = haversineMeters(
+        { lat: before.lat, lon: before.lon },
+        { lat: p.lat, lon: p.lon }
+      );
       // A leg faster than the sport can go is a GPS jump (a jump and its
       // return would both count as distance), so its distance is dropped.
       // The device's own distance is trusted as recorded.
