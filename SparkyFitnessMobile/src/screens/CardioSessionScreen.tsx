@@ -34,6 +34,8 @@ import HeartRateChart from '../components/exerciseStats/HeartRateChart';
 import PaceChart from '../components/exerciseStats/PaceChart';
 import ActivityTelemetryCharts from '../components/exerciseStats/ActivityTelemetryCharts';
 import SplitsTable from '../components/recording/SplitsTable';
+import LapsTable from '../components/exerciseStats/LapsTable';
+import { lapRows } from '../utils/activityLaps';
 import HeartRateZones from '../components/exerciseStats/HeartRateZones';
 import ProgramWorkoutBadge from '../components/recording/ProgramWorkoutBadge';
 import FitnessTestBadge from '../components/recording/FitnessTestBadge';
@@ -200,6 +202,13 @@ const CardioSessionScreen: React.FC<CardioSessionScreenProps> = ({
     paceSeries.length > 0
       ? Math.min(...paceSeries.map((p) => p.paceSeconds))
       : null;
+  const laps = React.useMemo(() => lapRows(detail.laps), [detail.laps]);
+  const [selectedLap, setSelectedLap] = React.useState<number | null>(null);
+  // The point under a finger on the charts, marked on the route.
+  const [routeHighlight, setRouteHighlight] = React.useState<{
+    lat: number;
+    lon: number;
+  } | null>(null);
   const peak = detail.heartRate.reduce((max, p) => Math.max(max, p.bpm), 0);
   const average =
     detail.heartRate.length > 0
@@ -270,6 +279,7 @@ const CardioSessionScreen: React.FC<CardioSessionScreenProps> = ({
               <>
                 <RouteMap
                   points={detail.route}
+                  highlight={routeHighlight}
                   accessibilityLabel={t('exerciseStatistics.cardio.routeA11y', {
                     defaultValue:
                       'Route of this workout, from the green dot to the red ring',
@@ -312,6 +322,9 @@ const CardioSessionScreen: React.FC<CardioSessionScreenProps> = ({
             unitMeters={unitMeters}
             metrics={streams.available}
             bestPaceSeconds={bestPaceSeconds}
+            laps={laps}
+            selectedLap={selectedLap}
+            onScrub={setRouteHighlight}
           />
         ) : null}
 
@@ -356,6 +369,21 @@ const CardioSessionScreen: React.FC<CardioSessionScreenProps> = ({
               splits={splits}
               unitMeters={unitMeters}
               unit={distanceUnit}
+            />
+          </Card>
+        ) : null}
+
+        {laps.length > 0 ? (
+          <Card
+            title={t('exerciseStatistics.cardio.laps', {
+              defaultValue: 'Laps',
+            })}
+          >
+            <LapsTable
+              laps={laps}
+              unitMeters={unitMeters}
+              selectedLap={selectedLap}
+              onSelectLap={setSelectedLap}
             />
           </Card>
         ) : null}

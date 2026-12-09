@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View, Text, TouchableOpacity } from 'react-native';
 import { useCSSVariable } from 'uniwind';
@@ -11,11 +11,13 @@ import {
 } from '@workspace/shared';
 import SegmentedControl from '../SegmentedControl';
 import ActivityMetricChart, {
+  type ActivityChartBand,
   type ActivityMetricSeries,
 } from './ActivityMetricChart';
 import { distanceTickDigits } from '../charts/chartFormatting';
 import { formatLocalizedNumber } from '../../localization';
-import { formatPace } from '../../utils/gpsRecording';
+import { formatClock, formatPace } from '../../utils/gpsRecording';
+import { lapAtTime, lapBands, type LapRow } from '../../utils/activityLaps';
 import {
   FEET_PER_METER,
   bpmText,
@@ -37,17 +39,26 @@ interface ActivityTelemetryChartsProps {
   metrics: readonly ActivityStreamMetric[];
   /** Best pace in seconds per unit, from the pace windows the splits use. */
   bestPaceSeconds: number | null;
+  /** The workout's laps, shaded behind the charts. */
+  laps: readonly LapRow[];
+  /** The lap picked in the laps table, shaded more strongly. */
+  selectedLap: number | null;
+  /** The position under the finger while scrubbing, for the route map. */
+  onScrub?: (position: { lat: number; lon: number } | null) => void;
 }
 
 interface MetricDescriptor extends Omit<ActivityMetricSeries, 'values'> {
   read: (point: ActivityStreamPoint) => number | null;
   summary: string[];
+  /** One reading (in the chart's own units) with its unit, for the scrub line. */
+  reading: (value: number) => string;
 }
 
 /**
  * The session's telemetry charts (pace, heart rate, elevation, cadence,
  * power) on one shared x axis, time or distance. Any chart can lay a second
- * metric over itself; the choice is remembered per sport.
+ * metric over itself; the choice is remembered per sport. Press and hold on
+ * any chart to read every chart at that moment; the laps are shaded behind.
  */
 const ActivityTelemetryCharts: React.FC<ActivityTelemetryChartsProps> = ({
   streams,
@@ -56,6 +67,9 @@ const ActivityTelemetryCharts: React.FC<ActivityTelemetryChartsProps> = ({
   unitMeters,
   metrics,
   bestPaceSeconds,
+  laps,
+  selectedLap,
+  onScrub,
 }) => {
   const { t } = useTranslation();
   const overlays = useAppPreferencesStore((s) => s.activityChartOverlays);
@@ -70,6 +84,7 @@ const ActivityTelemetryCharts: React.FC<ActivityTelemetryChartsProps> = ({
     cadenceColor,
     powerColor,
     textMuted,
+    textSecondary,
   ] = useCSSVariable([
     '--color-accent-primary',
     '--color-heart-rate',
@@ -77,7 +92,8 @@ const ActivityTelemetryCharts: React.FC<ActivityTelemetryChartsProps> = ({
     '--color-cat-violet',
     '--color-cat-amber',
     '--color-text-muted',
-  ]) as [string, string, string, string, string, string];
+    '--color-text-secondary',
+  ]) as [string, string, string, string, string, string, string];
 
   const hasDistance = useMemo(
     () =>
@@ -104,6 +120,39 @@ const ActivityTelemetryCharts: React.FC<ActivityTelemetryChartsProps> = ({
       ),
     [points, xAxis, unitMeters]
   );
+  const bands = useMemo<ActivityChartBand[]>(
+    () =>
+      lapBands(
+        laps,
+        streams.startTime,
+        points.map((point) => point.elapsedSeconds),
+        x
+      ).map((band) => ({ ...band, selected: band.index === selectedLap })),
+    [laps, streams.startTime, points, x, selectedLap]
+  );
+
+  // One reading under the finger for every chart; it belongs to the points it
+  // was picked on, so switching the x axis drops it.
+  const [scrubIndex, setScrubIndex] = useState<number | null>(null);
+  const [scrubPoints, setScrubPoints] = useState(points);
+  if (scrubPoints !== points) {
+    setScrubPoints(points);
+    setScrubIndex(null);
+  }
+  const handleScrub = useCallback(
+    (index: number | null) => {
+      setScrubIndex(index);
+      const point = index != null ? points[index] : undefined;
+      onScrub?.(
+        point && point.lat != null && point.lon != null
+          ? { lat: point.lat, lon: point.lon }
+          : null
+      );
+    },
+    [points, onScrub]
+  );
+  const scrubPoint = scrubIndex != null ? points[scrubIndex] : undefined;
+
   const distanceDigits = useMemo(
     () =>
       x.length >= 2 ? distanceTickDigits(Math.max(...x) - Math.min(...x)) : 1,
@@ -160,6 +209,19 @@ const ActivityTelemetryCharts: React.FC<ActivityTelemetryChartsProps> = ({
     });
   const wholeNumber = (value: number) =>
     formatLocalizedNumber(Math.round(value));
+  // An elevation already in the display unit (the chart's values).
+  const elevationDisplayText = (value: number) => {
+    const text = wholeNumber(value);
+    return inFeet
+      ? t('exerciseStatistics.cardio.feet', {
+          defaultValue: '{{value}} ft',
+          value: text,
+        })
+      : t('exerciseStatistics.cardio.meters', {
+          defaultValue: '{{value}} m',
+          value: text,
+        });
+  };
   const paceUnitLabel =
     distanceUnit === 'miles'
       ? t('exerciseStatistics.cardio.perMile', { defaultValue: '/mi' })
@@ -173,6 +235,7 @@ const ActivityTelemetryCharts: React.FC<ActivityTelemetryChartsProps> = ({
       inverted: true,
       read: (point) => activityStreamPace(point.speed, unitMeters),
       formatValue: formatPace,
+      reading: (value) => `${formatPace(value)} ${paceUnitLabel}`,
       summary:
         bestPaceSeconds != null
           ? [
@@ -190,6 +253,7 @@ const ActivityTelemetryCharts: React.FC<ActivityTelemetryChartsProps> = ({
       color: heartRateColor,
       read: (point) => point.heartRate,
       formatValue: wholeNumber,
+      reading: (value) => bpmText(t, value),
       summary: heartRate
         ? [
             average(bpmText(t, heartRate.average)),
@@ -206,6 +270,7 @@ const ActivityTelemetryCharts: React.FC<ActivityTelemetryChartsProps> = ({
       read: (point) =>
         point.elevation == null ? null : elevationValue(point.elevation),
       formatValue: wholeNumber,
+      reading: elevationDisplayText,
       summary: elevation
         ? [
             t('exerciseStatistics.cardio.lowest', {
@@ -226,6 +291,7 @@ const ActivityTelemetryCharts: React.FC<ActivityTelemetryChartsProps> = ({
       color: cadenceColor,
       read: (point) => point.cadence,
       formatValue: wholeNumber,
+      reading: (value) => spmText(t, value),
       summary: cadence
         ? [average(spmText(t, cadence.average)), peak(spmText(t, cadence.max))]
         : [],
@@ -235,6 +301,7 @@ const ActivityTelemetryCharts: React.FC<ActivityTelemetryChartsProps> = ({
       color: powerColor,
       read: (point) => point.power,
       formatValue: wholeNumber,
+      reading: wattsText,
       summary: power
         ? [average(wattsText(power.average)), peak(wattsText(power.max))]
         : [],
@@ -242,8 +309,55 @@ const ActivityTelemetryCharts: React.FC<ActivityTelemetryChartsProps> = ({
   };
 
   const series = (metric: ActivityStreamMetric): ActivityMetricSeries => {
-    const { read, summary: _summary, ...rest } = descriptors[metric];
+    const {
+      read,
+      summary: _summary,
+      reading: _reading,
+      ...rest
+    } = descriptors[metric];
     return { ...rest, values: points.map(read) };
+  };
+
+  // While scrubbing, each chart's summary line gives way to the moment under
+  // the finger: where it is, which lap, and the chart's readings.
+  const scrubLap =
+    scrubPoint && streams.startTime != null
+      ? lapAtTime(laps, streams.startTime + scrubPoint.elapsedSeconds * 1000)
+      : null;
+  const scrubWhere = scrubPoint
+    ? xAxis === 'distance' && scrubPoint.distanceMeters != null
+      ? `${formatLocalizedNumber(scrubPoint.distanceMeters / unitMeters, {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        })} ${
+          distanceUnit === 'miles'
+            ? t('exerciseStatistics.cardio.unitMi', { defaultValue: 'mi' })
+            : t('exerciseStatistics.cardio.unitKm', { defaultValue: 'km' })
+        }`
+      : formatClock(scrubPoint.elapsedSeconds)
+    : null;
+  const scrubLine = (
+    metric: ActivityStreamMetric,
+    overlay: ActivityStreamMetric | null
+  ): string[] => {
+    if (!scrubPoint || scrubWhere == null) return [];
+    const readingOf = (key: ActivityStreamMetric) => {
+      const value = descriptors[key].read(scrubPoint);
+      return value == null ? '–' : descriptors[key].reading(value);
+    };
+    return [
+      scrubWhere,
+      ...(scrubLap
+        ? [
+            t('exerciseStatistics.cardio.lapNumber', {
+              defaultValue: 'Lap {{lap}}',
+              lap: scrubLap.index,
+            }),
+          ]
+        : []),
+      readingOf(metric),
+      ...(overlay ? [readingOf(overlay)] : []),
+    ];
   };
 
   return (
@@ -363,7 +477,25 @@ const ActivityTelemetryCharts: React.FC<ActivityTelemetryChartsProps> = ({
                 })}
               </View>
             ) : null}
-            {descriptor.summary.length > 0 ? (
+            {scrubPoint ? (
+              <View
+                className="flex-row flex-wrap mb-2"
+                testID={`activity-chart-readout-${metric}`}
+              >
+                {scrubLine(metric, overlay).map((text, i) => (
+                  <Text
+                    key={`${i}-${text}`}
+                    className={`text-sm mr-4 ${
+                      i === 0
+                        ? 'text-text-primary font-semibold'
+                        : 'text-text-secondary'
+                    }`}
+                  >
+                    {text}
+                  </Text>
+                ))}
+              </View>
+            ) : descriptor.summary.length > 0 ? (
               <View className="flex-row mb-2">
                 {descriptor.summary.map((text) => (
                   <Text key={text} className="text-text-secondary text-sm mr-4">
@@ -379,6 +511,10 @@ const ActivityTelemetryCharts: React.FC<ActivityTelemetryChartsProps> = ({
               labelColor={textMuted}
               primary={series(metric)}
               overlay={overlay ? series(overlay) : null}
+              bands={bands}
+              markColor={textSecondary}
+              selectedIndex={scrubIndex}
+              onSelectIndex={handleScrub}
             />
           </View>
         );
@@ -387,4 +523,5 @@ const ActivityTelemetryCharts: React.FC<ActivityTelemetryChartsProps> = ({
   );
 };
 
-export default ActivityTelemetryCharts;
+// Memoised so a map marker moving on the screen does not redraw the charts.
+export default React.memo(ActivityTelemetryCharts);

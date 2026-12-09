@@ -53,6 +53,9 @@ export interface ActivityStreamPoint {
   cadence: number | null;
   /** Watts. */
   power: number | null;
+  /** Position at the end of the point's time span, for a marker on the route. */
+  lat: number | null;
+  lon: number | null;
 }
 
 export interface ActivityStreams {
@@ -61,6 +64,8 @@ export interface ActivityStreams {
   available: ActivityStreamMetric[];
   /** Wall-clock length of the track in seconds. */
   durationSeconds: number;
+  /** Epoch milliseconds of the first sample, where `elapsedSeconds` is 0. */
+  startTime: number | null;
   /**
    * Lowest, highest and mean reading of each measured metric over the raw
    * samples, so a short peak is not averaged away by the chart buckets.
@@ -102,6 +107,8 @@ interface ParsedSample {
   elevation: number | null;
   cadence: number | null;
   power: number | null;
+  lat: number | null;
+  lon: number | null;
 }
 
 const finite = (value: number | null | undefined): number | null =>
@@ -157,6 +164,8 @@ function parseSamples(track: readonly ActivityTrackSample[]): ParsedSample[] {
       elevation: finite(sample.alt),
       cadence: nonNegative(sample.cad),
       power: nonNegative(sample.power),
+      lat: hasPosition(sample) ? sample.lat : null,
+      lon: hasPosition(sample) ? sample.lon : null,
     });
   }
   return parsed;
@@ -203,6 +212,7 @@ function averageBucket(
   const pick = (read: (s: ParsedSample) => number | null) =>
     mean(bucket.map(read).filter((value): value is number => value != null));
   const lastMeters = [...bucket].reverse().find((s) => s.meters != null);
+  const lastPosition = [...bucket].reverse().find((s) => s.lat != null);
   return {
     elapsedSeconds: (pick((s) => s.t) ?? start) / 1000 - start / 1000,
     distanceMeters: lastMeters?.meters ?? null,
@@ -211,6 +221,8 @@ function averageBucket(
     elevation: pick((s) => s.elevation),
     cadence: pick((s) => s.cadence),
     power: pick((s) => s.power),
+    lat: lastPosition?.lat ?? null,
+    lon: lastPosition?.lon ?? null,
   };
 }
 
@@ -227,6 +239,8 @@ function breakPoint(
     elevation: null,
     cadence: null,
     power: null,
+    lat: null,
+    lon: null,
   };
 }
 
@@ -273,7 +287,13 @@ export function buildActivityStreams(
   const first = samples[0];
   const lastSample = samples[samples.length - 1];
   if (!first || !lastSample || samples.length < 2) {
-    return { points: [], available: [], durationSeconds: 0, ranges: {} };
+    return {
+      points: [],
+      available: [],
+      durationSeconds: 0,
+      startTime: null,
+      ranges: {},
+    };
   }
   fillSpeed(samples);
 
@@ -318,6 +338,7 @@ export function buildActivityStreams(
     points,
     available: availableMetrics(points),
     durationSeconds,
+    startTime: start,
     ranges: sampleRanges(samples),
   };
 }

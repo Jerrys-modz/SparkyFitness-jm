@@ -1,6 +1,13 @@
-import React, { useMemo } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { View, Text } from 'react-native';
+import { Circle, Line as SkiaLine, Rect } from '@shopify/react-native-skia';
 import { Area, CartesianChart } from 'victory-native';
+import ChartTouchOverlay, {
+  ChartLayoutReporter,
+  EMPTY_CHART_TOUCH_LAYOUT,
+  createChartTouchLayoutSignature,
+  type ChartTouchLayout,
+} from '../ChartTouchOverlay';
 import {
   useChartFont,
   CHART_LABEL_FONT_SIZE,
@@ -33,7 +40,25 @@ interface ActivityMetricChartProps {
   primary: ActivityMetricSeries;
   /** Drawn on its own scale on the right. */
   overlay?: ActivityMetricSeries | null;
+  /** Laps along the x axis; every other one is shaded, a selected one more. */
+  bands?: readonly ActivityChartBand[];
+  /** Colour of the lap shading and the crosshair. */
+  markColor?: string;
+  /** The reading under the finger, shared by every chart on the screen. */
+  selectedIndex?: number | null;
+  /** Press and hold to pick a reading; null when the finger lifts. */
+  onSelectIndex?: (index: number | null) => void;
 }
+
+export interface ActivityChartBand {
+  index: number;
+  start: number;
+  end: number;
+  selected: boolean;
+}
+
+const BAND_OPACITY = 0.06;
+const SELECTED_BAND_OPACITY = 0.18;
 
 type Row = { x: number; primary: number | null; overlay: number | null };
 
@@ -76,8 +101,23 @@ const ActivityMetricChart: React.FC<ActivityMetricChartProps> = ({
   labelColor,
   primary,
   overlay,
+  bands = [],
+  markColor = labelColor,
+  selectedIndex = null,
+  onSelectIndex,
 }) => {
   const font = useChartFont(CHART_LABEL_FONT_SIZE);
+  const [touchLayout, setTouchLayout] = useState<ChartTouchLayout>(
+    EMPTY_CHART_TOUCH_LAYOUT
+  );
+  const handleLayout = useCallback((next: ChartTouchLayout) => {
+    setTouchLayout((current) =>
+      createChartTouchLayoutSignature(current) ===
+      createChartTouchLayoutSignature(next)
+        ? current
+        : next
+    );
+  }, []);
 
   const rows = useMemo<Row[]>(
     () =>
@@ -184,10 +224,81 @@ const ActivityMetricChart: React.FC<ActivityMetricChartProps> = ({
           }}
           yAxis={yAxis}
         >
-          {({ points, chartBounds }) => (
-            <>{layers(points, chartBounds.bottom)}</>
-          )}
+          {({ points, chartBounds, xScale }) => {
+            const left = (value: number) =>
+              Math.min(
+                chartBounds.right,
+                Math.max(chartBounds.left, xScale(value))
+              );
+            const selected =
+              selectedIndex != null ? points.primary[selectedIndex] : undefined;
+            const overlayPoint =
+              selectedIndex != null && overlay
+                ? points.overlay[selectedIndex]
+                : undefined;
+            return (
+              <>
+                {onSelectIndex ? (
+                  <ChartLayoutReporter
+                    chartBounds={chartBounds}
+                    points={points.primary}
+                    onChange={handleLayout}
+                  />
+                ) : null}
+                {bands
+                  .filter((band) => band.selected || band.index % 2 === 0)
+                  .map((band) => (
+                    <Rect
+                      key={band.index}
+                      x={left(band.start)}
+                      y={chartBounds.top}
+                      width={Math.max(0, left(band.end) - left(band.start))}
+                      height={chartBounds.bottom - chartBounds.top}
+                      color={markColor}
+                      opacity={
+                        band.selected ? SELECTED_BAND_OPACITY : BAND_OPACITY
+                      }
+                    />
+                  ))}
+                {layers(points, chartBounds.bottom)}
+                {selected ? (
+                  <>
+                    <SkiaLine
+                      p1={{ x: selected.x, y: chartBounds.top }}
+                      p2={{ x: selected.x, y: chartBounds.bottom }}
+                      color={markColor}
+                      strokeWidth={1}
+                    />
+                    {typeof selected.y === 'number' ? (
+                      <Circle
+                        cx={selected.x}
+                        cy={selected.y}
+                        r={4}
+                        color={primary.color}
+                      />
+                    ) : null}
+                    {overlay && typeof overlayPoint?.y === 'number' ? (
+                      <Circle
+                        cx={overlayPoint.x}
+                        cy={overlayPoint.y}
+                        r={4}
+                        color={overlay.color}
+                      />
+                    ) : null}
+                  </>
+                ) : null}
+              </>
+            );
+          }}
         </CartesianChart>
+        {onSelectIndex ? (
+          <ChartTouchOverlay
+            layout={touchLayout}
+            onSelect={onSelectIndex}
+            onClear={() => onSelectIndex(null)}
+            testIDPrefix="activity-chart-touch"
+          />
+        ) : null}
       </View>
       <Text className="text-text-muted text-xs text-center mt-1">
         {xAxisCaption}

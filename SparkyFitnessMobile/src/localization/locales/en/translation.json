@@ -8259,6 +8259,16 @@
       "overlayWith": "Overlay: {{metric}}",
       "overlayNone": "None",
       "overlayA11y": "Lay another metric over the {{metric}} chart",
+      "laps": "Laps",
+      "lapNumber": "Lap {{lap}}",
+      "lapsTable": {
+        "lap": "Lap",
+        "distance": "Dist",
+        "time": "Time",
+        "pace": "Pace",
+        "hr": "HR",
+        "lapA11y": "Lap {{lap}}, show it on the charts"
+      },
       "trends": {
         "title": "Running, last 12 weeks",
         "thisWeek": "This week",
