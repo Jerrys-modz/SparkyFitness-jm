@@ -136,6 +136,11 @@ export interface ExtractedGpsPoint {
   respiration_rate_brpm: number | null;
   cadence: number | null;
   power_watts: number | null;
+  /** Cumulative distance the device measured (sumDistance), metres. */
+  distance_meters?: number | null;
+  ground_contact_time_ms?: number | null;
+  vertical_oscillation_mm?: number | null;
+  stride_length_cm?: number | null;
   /** epoch ms, used only for windowing points to the right exercise entry; not persisted */
   timestampMs: number;
 }
@@ -245,6 +250,10 @@ function toTrackpointTimestamp(raw: unknown): Date | null {
   return Number.isNaN(timestamp.getTime()) ? null : timestamp;
 }
 
+function scaled(value: number | null, factor: number): number | null {
+  return value === null ? null : value * factor;
+}
+
 /**
  * Extracts GPS/telemetry trackpoints from a Garmin activity or workout-session payload.
  * Tries, in order: `payload.gps_points` (already-normalized), `payload.details.activityDetailMetrics`
@@ -334,9 +343,18 @@ export function extractGarminGpsPoints(
       'cadence'
     );
     const tsIdx = getMetricIdx('directTimestamp', 'timestamp');
+    // Read for every activity, not only outdoor ones: an indoor run has no
+    // coordinates, and these readings are all its track has.
+    const powerIdx = getMetricIdx('directPower');
+    const distIdx = getMetricIdx('sumDistance');
+    const gctIdx = getMetricIdx('directGroundContactTime');
+    // Garmin Connect reports vertical oscillation in centimetres.
+    const voIdx = getMetricIdx('directVerticalOscillation');
+    const strideIdx = getMetricIdx('directStrideLength');
 
     return activityDetailMetrics.flatMap((metricRow: UnknownRecord) => {
       const metrics = asArray<unknown>(metricRow.metrics);
+      const at = (idx: number) => (idx >= 0 ? num(metrics[idx]) : null);
       const timestamp = toTrackpointTimestamp(
         tsIdx >= 0 ? metrics[tsIdx] : undefined
       );
@@ -371,7 +389,11 @@ export function extractGarminGpsPoints(
         heart_rate_bpm: hrIdx >= 0 ? int(metrics[hrIdx]) : null,
         respiration_rate_brpm: null,
         cadence: cadIdx >= 0 ? int(metrics[cadIdx]) : null,
-        power_watts: null,
+        power_watts: at(powerIdx),
+        distance_meters: at(distIdx),
+        ground_contact_time_ms: at(gctIdx),
+        vertical_oscillation_mm: scaled(at(voIdx), 10),
+        stride_length_cm: at(strideIdx),
         timestampMs: timestamp.getTime(),
       };
     });
@@ -656,4 +678,73 @@ export function findGroupForTimestamp<
       timestampMs <= g.endMs
   );
   return match ?? groups[0];
+}
+
+// Below this the watch's own figures already match its total (rounding).
+const CALIBRATION_TOLERANCE = 0.005;
+// Outside this the totals disagree for some other reason than calibration
+// (a corrupt stream, a merged activity), and rescaling would hide it.
+const CALIBRATION_MAX_CHANGE = 0.3;
+
+/**
+ * Rescales an indoor activity's laps and per-second readings to the distance
+ * Garmin saved for the whole activity.
+ *
+ * Calibrating a treadmill run on the watch ("Calibrate and Save") corrects
+ * only the activity's total: Garmin still sends the laps and the per-second
+ * distance and speed the foot sensor measured. Left alone, the laps add up to
+ * more (or less) than the run and every lap pace disagrees with the summary.
+ * One corrected total cannot say which lap the error belongs to, so every lap
+ * takes the same share of the correction.
+ *
+ * Outdoor activities are left as recorded: their distance comes from the
+ * route. Returns the inputs unchanged when nothing needs scaling.
+ */
+export function calibrateIndoorTelemetry(
+  laps: ExtractedLap[],
+  points: ExtractedGpsPoint[],
+  totalMeters: number | null
+): { laps: ExtractedLap[]; points: ExtractedGpsPoint[]; factor: number } {
+  const unchanged = { laps, points, factor: 1 };
+  if (totalMeters === null || !(totalMeters > 0)) return unchanged;
+  if (points.some((p) => isValidCoordinate(p.latitude, p.longitude))) {
+    return unchanged;
+  }
+
+  let measured = 0;
+  for (const point of points) {
+    const dist = point.distance_meters;
+    if (typeof dist === 'number' && Number.isFinite(dist)) {
+      measured = Math.max(measured, dist);
+    }
+  }
+  if (measured === 0) {
+    measured = laps.reduce((sum, lap) => sum + (lap.distance_meters ?? 0), 0);
+  }
+  if (!(measured > 0)) return unchanged;
+
+  const factor = totalMeters / measured;
+  const change = Math.abs(factor - 1);
+  if (change < CALIBRATION_TOLERANCE || change > CALIBRATION_MAX_CHANGE) {
+    return unchanged;
+  }
+
+  const scale = (value: number | null | undefined) =>
+    typeof value === 'number' ? value * factor : (value ?? null);
+  return {
+    factor,
+    laps: laps.map((lap) => ({
+      ...lap,
+      distance_meters: scale(lap.distance_meters),
+      avg_speed_mps: scale(lap.avg_speed_mps),
+      max_speed_mps: scale(lap.max_speed_mps),
+      avg_moving_speed_mps: scale(lap.avg_moving_speed_mps),
+    })),
+    points: points.map((point) => ({
+      ...point,
+      speed_mps: scale(point.speed_mps),
+      distance_meters: scale(point.distance_meters),
+      stride_length_cm: scale(point.stride_length_cm),
+    })),
+  };
 }

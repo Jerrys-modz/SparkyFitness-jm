@@ -236,11 +236,14 @@ const SESSION = {
 } as ExerciseActivityQueryItem;
 
 function detail(overrides: Partial<Detail> = {}): Detail {
+  const route = overrides.route ?? [
+    { t: '2026-09-26T07:00:00Z', lat: 51.5, lon: -0.1 },
+    { t: '2026-09-26T07:10:00Z', lat: 51.51, lon: -0.11 },
+  ];
   return {
-    route: [
-      { t: '2026-09-26T07:00:00Z', lat: 51.5, lon: -0.1 },
-      { t: '2026-09-26T07:10:00Z', lat: 51.51, lon: -0.11 },
-    ],
+    route,
+    // Outdoors the track is the route; an indoor test passes its own.
+    track: overrides.track ?? route,
     heartRate: [
       { timestamp: 0, bpm: 130, elapsedMinutes: 0 },
       { timestamp: 60_000, bpm: 170, elapsedMinutes: 1 },
@@ -355,6 +358,21 @@ describe('CardioSessionScreen', () => {
     expect(screen.getByTestId('metric-chart-Pace')).toBeTruthy();
     expect(screen.queryByTestId('pace-chart')).toBeNull();
     expect(screen.getByText('Best 4:10 /km')).toBeTruthy();
+  });
+
+  it('draws pace for an indoor track from the watch distance, with no map', () => {
+    // A treadmill run: 4 m/s for 5 minutes, no GPS fixes.
+    const track = Array.from({ length: 31 }, (_, i) => ({
+      t: new Date(Date.UTC(2026, 8, 26, 7, 0, i * 10)).toISOString(),
+      dist: i * 40,
+      hr: 140,
+    }));
+    mockDetail.mockReturnValue(detail({ route: [], track }));
+    const screen = render(<CardioSessionScreen {...props()} />);
+    expect(screen.getByTestId('pace-chart')).toBeTruthy();
+    expect(screen.getByText('Best 4:10 /km')).toBeTruthy();
+    expect(screen.getByText(/No GPS route stored/)).toBeTruthy();
+    expect(screen.queryByTestId('export-gpx')).toBeNull();
   });
 
   it('shows the notes card for the entry, synced workouts included (#3467)', () => {

@@ -20,6 +20,7 @@ import { getOrCreateGarminExercise } from './garminExerciseMapper.js';
 import {
   extractGarminLaps,
   extractGarminGpsPoints,
+  calibrateIndoorTelemetry,
   extractGarminHrZones,
   extractGarminTelemetryFields,
   findGroupForTimestamp,
@@ -1223,7 +1224,12 @@ export async function processGarminSimpleActivity(
     activityData
   );
 
-  const laps = extractGarminLaps(activityData);
+  // activity.distance is kilometres here (the entry's own unit).
+  const { laps, points: gpsPoints } = calibrateIndoorTelemetry(
+    extractGarminLaps(activityData),
+    extractGarminGpsPoints(activityData),
+    typeof activity.distance === 'number' ? activity.distance * 1000 : null
+  );
   if (laps.length > 0) {
     // The entry is kept across syncs, so last sync's laps go first: the lap
     // upsert alone would leave extra laps when Garmin reports fewer.
@@ -1244,7 +1250,6 @@ export async function processGarminSimpleActivity(
     );
   }
 
-  const gpsPoints = extractGarminGpsPoints(activityData);
   const hasRoute = gpsPoints.some((pt) =>
     isValidCoordinate(pt.latitude, pt.longitude)
   );

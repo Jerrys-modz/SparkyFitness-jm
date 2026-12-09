@@ -1,4 +1,4 @@
-import { haversineMeters } from '@workspace/shared';
+import { hasCoordinates, haversineMeters } from '@workspace/shared';
 import type { GpsTrackPoint } from '@workspace/shared';
 
 /** One reading of a recorded activity: seconds since the start, metres covered. */
@@ -61,7 +61,9 @@ export function samplesFromGpsPoints(
       cumulative = (point.dist as number) - (first.point.dist as number);
     } else if (i > 0) {
       const before = timed[i - 1];
-      if (before) {
+      // An indoor track has no fixes; without device distance it measures
+      // nothing.
+      if (before && hasCoordinates(before.point) && hasCoordinates(point)) {
         const meters = haversineMeters(before.point, point);
         if (!aboveSpeedCeiling(meters, seconds - before.seconds, maxSpeedMps)) {
           cumulative += meters;

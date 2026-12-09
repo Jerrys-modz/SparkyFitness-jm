@@ -660,9 +660,13 @@ async function attachLapsToExerciseEntry(
   try {
     await client.query('BEGIN');
     // An entry with a GPS track gets its laps from that track; mixing the two
-    // sources would leave a lap list that matches neither.
+    // sources would leave a lap list that matches neither. An indoor track
+    // (readings without lat/lon, see keepTrackPoints) is no route, so it
+    // does not count.
     const track = (await client.query(
-      'SELECT 1 FROM exercise_entry_gps_points WHERE exercise_entry_id = $1 LIMIT 1',
+      `SELECT 1 FROM exercise_entry_gps_points
+        WHERE exercise_entry_id = $1 AND (points -> 0) ? 'lat'
+        LIMIT 1`,
       [exerciseEntryId]
     )) as { rows: unknown[] };
     if (track.rows.length > 0) {
@@ -801,9 +805,12 @@ async function setExerciseEntryDistance(
       throw error;
     }
     // A route gives the distance; overriding it would leave the track, the
-    // splits and the entry disagreeing.
+    // splits and the entry disagreeing. An indoor track has no route, so a
+    // treadmill distance can still be corrected.
     const track = (await client.query(
-      'SELECT 1 FROM exercise_entry_gps_points WHERE exercise_entry_id = $1 LIMIT 1',
+      `SELECT 1 FROM exercise_entry_gps_points
+        WHERE exercise_entry_id = $1 AND (points -> 0) ? 'lat'
+        LIMIT 1`,
       [exerciseEntryId]
     )) as { rows: unknown[] };
     if (track.rows.length > 0) {

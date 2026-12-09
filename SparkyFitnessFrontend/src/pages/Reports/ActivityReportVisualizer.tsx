@@ -46,6 +46,7 @@ import { ChartDataPoint } from '@/types/reports';
 import {
   buildWorkoutHeartRateSeries,
   filterGpsTrackOutliers,
+  pointsWithCoordinates,
 } from '@workspace/shared';
 
 interface ActivityReportVisualizerProps {
@@ -479,7 +480,10 @@ const ActivityReportVisualizer = ({
   if (variant === 'outdoor') {
     const rawPolyline =
       gpsPoints && gpsPoints.length > 0
-        ? gpsPoints.map((p) => ({ lat: p.lat, lon: p.lon }))
+        ? pointsWithCoordinates(gpsPoints).map((p) => ({
+            lat: p.lat,
+            lon: p.lon,
+          }))
         : activityData?.activity?.details?.geoPolylineDTO?.polyline || [];
     const mapPolyline = filterGpsTrackOutliers(rawPolyline);
     return (
@@ -604,7 +608,10 @@ const ActivityReportVisualizer = ({
       {(() => {
         const rawPolyline =
           gpsPoints && gpsPoints.length > 0
-            ? gpsPoints.map((p) => ({ lat: p.lat, lon: p.lon }))
+            ? pointsWithCoordinates(gpsPoints).map((p) => ({
+                lat: p.lat,
+                lon: p.lon,
+              }))
             : activityData?.activity?.details?.geoPolylineDTO?.polyline || [];
         const mapPolyline = filterGpsTrackOutliers(rawPolyline);
         if (mapPolyline.length === 0) return null;
