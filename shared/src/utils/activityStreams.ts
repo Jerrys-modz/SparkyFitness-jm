@@ -1,3 +1,4 @@
+import { gradeAdjustedSpeeds } from './activityEffort.ts';
 import { haversineMeters } from './routeGeometry.ts';
 
 /**
@@ -14,6 +15,7 @@ import { haversineMeters } from './routeGeometry.ts';
 /** Metrics a track can chart, in the order they are shown. */
 export const ACTIVITY_STREAM_METRICS = [
   'pace',
+  'gradeAdjustedPace',
   'heartRate',
   'elevation',
   'cadence',
@@ -47,6 +49,11 @@ export interface ActivityStreamPoint {
   distanceMeters: number | null;
   /** Metres per second; see `activityStreamPace` for pace. */
   speed: number | null;
+  /**
+   * Speed on the flat for the same effort on this point's grade (metres per
+   * second). Only filled when built with `gradeAdjust`.
+   */
+  gradeAdjustedSpeed: number | null;
   heartRate: number | null;
   /** Metres. */
   elevation: number | null;
@@ -86,6 +93,11 @@ export interface ActivityStreamRange {
 export interface BuildActivityStreamsOptions {
   /** Most points returned; longer tracks are averaged into time buckets. */
   maxPoints?: number;
+  /**
+   * Fill `gradeAdjustedSpeed` from the track's height and distance. Meant for
+   * running, walking and hiking; the cost model is for moving on foot.
+   */
+  gradeAdjust?: boolean;
 }
 
 /** Keeps the chart paths light on long sessions sampled every second. */
@@ -217,6 +229,7 @@ function averageBucket(
     elapsedSeconds: (pick((s) => s.t) ?? start) / 1000 - start / 1000,
     distanceMeters: lastMeters?.meters ?? null,
     speed: pick((s) => s.speed),
+    gradeAdjustedSpeed: null,
     heartRate: pick((s) => s.heartRate),
     elevation: pick((s) => s.elevation),
     cadence: pick((s) => s.cadence),
@@ -235,6 +248,7 @@ function breakPoint(
     elapsedSeconds,
     distanceMeters,
     speed: null,
+    gradeAdjustedSpeed: null,
     heartRate: null,
     elevation: null,
     cadence: null,
@@ -257,14 +271,16 @@ function availableMetrics(
   };
   const elevations = values('elevation');
   const result: ActivityStreamMetric[] = [];
-  if (charted('speed')) result.push('pace');
-  if (charted('heartRate')) result.push('heartRate');
-  if (
+  const hilly =
     elevations.length >= 2 &&
-    Math.max(...elevations) - Math.min(...elevations) >= MIN_ELEVATION_RANGE_M
-  ) {
-    result.push('elevation');
+    Math.max(...elevations) - Math.min(...elevations) >= MIN_ELEVATION_RANGE_M;
+  if (charted('speed')) result.push('pace');
+  // On flat ground it is the pace line again.
+  if (hilly && charted('speed') && charted('gradeAdjustedSpeed')) {
+    result.push('gradeAdjustedPace');
   }
+  if (charted('heartRate')) result.push('heartRate');
+  if (hilly) result.push('elevation');
   if (charted('cadence')) result.push('cadence');
   if (charted('power')) result.push('power');
   return result;
@@ -333,6 +349,12 @@ export function buildActivityStreams(
     previous = sample;
   }
   flush();
+
+  if (options.gradeAdjust) {
+    gradeAdjustedSpeeds(points).forEach((speed, i) => {
+      (points[i] as ActivityStreamPoint).gradeAdjustedSpeed = speed;
+    });
+  }
 
   return {
     points,
