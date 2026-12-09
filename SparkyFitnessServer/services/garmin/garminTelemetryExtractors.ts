@@ -320,12 +320,16 @@ export function extractGarminGpsPoints(
   );
   if (activityDetailMetrics.length > 0) {
     const descriptors = asArray<UnknownRecord>(details?.metricDescriptors);
+    // Keys are tried in the order given, not the order Garmin lists them:
+    // a run carries both directRunCadence (one foot) and directDoubleCadence
+    // (steps a minute), and the descriptor order put the one-foot count first.
     const getMetricIdx = (...keys: string[]) => {
-      const desc = descriptors.find((d: UnknownRecord) =>
-        keys.includes(d.key as string)
-      );
-      const idx = num(desc?.metricsIndex);
-      return idx !== null ? idx : -1;
+      for (const key of keys) {
+        const desc = descriptors.find((d: UnknownRecord) => d.key === key);
+        const idx = num(desc?.metricsIndex);
+        if (idx !== null) return idx;
+      }
+      return -1;
     };
 
     const latIdx = getMetricIdx('directLatitude', 'latitude');
