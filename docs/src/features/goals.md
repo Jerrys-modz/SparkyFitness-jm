@@ -29,7 +29,7 @@ Both use the same calculation, so the web and the app suggest the same numbers f
 
 ## Goal Weight
 
-Set your goal weight under **Goals**. It was previously only asked once during onboarding. Enter it in your preferred weight unit (stones and pounds users enter pounds); it is stored in kilograms. **Clear** removes it. On the website the goal weight, its target date and **Clear** have their own buttons. In the mobile app they are saved with the rest of your goals when you tap **Save** at the top of Settings → Goals: **Clear** empties the field and **Remove date** drops the date, and neither takes effect until you tap **Save**. The mobile Weight chart uses it for the dashed goal line and the projected goal date. To aim for a body composition instead, see [Body Fat Goal](#body-fat-goal).
+Set your goal weight under **Goals**. It was previously only asked once during onboarding. Enter it in your preferred weight unit (stones and pounds users enter pounds); it is stored in kilograms. **Clear** removes it. On the website the goal weight, its target date and **Clear** have their own buttons. In the mobile app they are saved with the rest of your goals when you tap **Save** at the top of Settings → Goals: **Clear** empties the field and **Remove date** drops the date, and neither takes effect until you tap **Save**. The mobile Weight chart uses it for the dashed goal line and the projected goal date, and the Diary's **Weight** widget on the web draws it as a dashed line across the trend. To aim for a body composition instead, see [Body Fat Goal](#body-fat-goal).
 
 ### Target date
 

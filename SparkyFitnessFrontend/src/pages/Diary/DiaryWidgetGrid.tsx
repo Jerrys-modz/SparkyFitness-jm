@@ -30,6 +30,10 @@ const PAGE_KEY = 'diary';
  */
 const DIARY_DEFAULT_HIDDEN = ['weightProgress'];
 
+// Shown in the default and reset layout, but not added to a layout a person
+// saved before the widget existed.
+const HIDDEN_BY_DEFAULT = ['weight'];
+
 const diaryDefaultLayouts = (widgetKeys: string[]): DashboardLayouts =>
   generateDefaultLayouts(widgetKeys.filter(isMealWidgetKey));
 
@@ -42,6 +46,7 @@ const DiaryWidgetGrid = ({
     widgets={widgets}
     generateDefaultLayouts={diaryDefaultLayouts}
     defaultHidden={DIARY_DEFAULT_HIDDEN}
+    hiddenByDefault={HIDDEN_BY_DEFAULT}
     toolbarContainer={toolbarContainer}
   />
 );

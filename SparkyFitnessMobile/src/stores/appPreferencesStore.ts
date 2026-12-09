@@ -75,6 +75,7 @@ import {
   clampTreadmillPercent,
   type TreadmillCorrection,
 } from '../utils/treadmillCorrection';
+import type { ScreenOrientationPreference } from '../utils/screenOrientation';
 import { newUuid } from '../utils/ids';
 import {
   movePinnedCustomReport,
@@ -126,6 +127,7 @@ export const DEFAULT_REST_SEC = 90;
 export const PREFERENCE_DEFAULTS = {
   hapticsEnabled: true,
   soundsEnabled: true,
+  screenOrientation: 'auto' as ScreenOrientationPreference,
   notificationsEnabled: true,
   restTimerNotificationsEnabled: true,
   fastingGoalNotificationsEnabled: true,
@@ -255,6 +257,7 @@ export const PREFERENCE_DEFAULTS = {
 export type AppPreferencesData = {
   hapticsEnabled: boolean;
   soundsEnabled: boolean;
+  screenOrientation: ScreenOrientationPreference;
   notificationsEnabled: boolean;
   restTimerNotificationsEnabled: boolean;
   fastingGoalNotificationsEnabled: boolean;
@@ -473,6 +476,7 @@ export type AppPreferencesData = {
 export interface AppPreferencesState extends AppPreferencesData {
   setHapticsEnabled: (value: boolean) => void;
   setSoundsEnabled: (value: boolean) => void;
+  setScreenOrientation: (value: ScreenOrientationPreference) => void;
   setNotificationsEnabled: (value: boolean) => void;
   setRestTimerNotificationsEnabled: (value: boolean) => void;
   setFastingGoalNotificationsEnabled: (value: boolean) => void;
@@ -673,6 +677,7 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
 
       setHapticsEnabled: (value) => set({ hapticsEnabled: value }),
       setSoundsEnabled: (value) => set({ soundsEnabled: value }),
+      setScreenOrientation: (value) => set({ screenOrientation: value }),
       setNotificationsEnabled: (value) => set({ notificationsEnabled: value }),
       setRestTimerNotificationsEnabled: (value) =>
         set({ restTimerNotificationsEnabled: value }),
@@ -995,6 +1000,7 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
       partialize: (state) => ({
         hapticsEnabled: state.hapticsEnabled,
         soundsEnabled: state.soundsEnabled,
+        screenOrientation: state.screenOrientation,
         notificationsEnabled: state.notificationsEnabled,
         restTimerNotificationsEnabled: state.restTimerNotificationsEnabled,
         fastingGoalNotificationsEnabled: state.fastingGoalNotificationsEnabled,
