@@ -15,6 +15,7 @@ import type {
 import {
   hasNoMeasuredExpenditure,
   type AdaptiveTdeeRangeRow,
+  type CustomReportResponse,
   type WeightTrendOptions,
 } from '@workspace/shared';
 import type { MoodDataPoint } from '../hooks/useMood';
@@ -35,6 +36,8 @@ import HeartRateLineChart from './HeartRateLineChart';
 import MoodLineChart from './MoodLineChart';
 import BloodPressureLineChart from './BloodPressureLineChart';
 import ExpenditureLineChart from './ExpenditureLineChart';
+import CustomReportTrendPage from './reports/CustomReportTrendPage';
+import { customReportPageKey } from '../utils/pinnedCustomReports';
 
 type HealthTrendsPagerProps = {
   steps: HealthTrendSeries<StepsDataPoint> & {
@@ -68,12 +71,14 @@ type HealthTrendsPagerProps = {
    * `calories.data`, stepping to a new value on the day it actually changed. */
   calorieGoals?: (number | null)[];
   visibleTrends: readonly HealthTrendKey[];
+  /** Pinned custom reports, one page each after the built-in graphs, in the order pinned. */
+  customReports?: readonly CustomReportResponse[];
   activePage: number;
   onPageSelected: (page: number) => void;
 };
 
 type HealthTrendPage = {
-  key: HealthTrendKey;
+  key: string;
   content: React.ReactElement;
 };
 
@@ -89,6 +94,8 @@ const EXPENDITURE_PAGER_HEIGHT = 420;
 
 const shouldShowTrend = <TPoint,>(series: HealthTrendSeries<TPoint>): boolean =>
   series.isLoading || series.isError || series.data.length > 0;
+
+const NO_CUSTOM_REPORTS: readonly CustomReportResponse[] = [];
 
 const NO_VO2MAX: HealthTrendSeries<Vo2MaxDataPoint> = {
   data: [],
@@ -142,6 +149,7 @@ const HealthTrendsPager: React.FC<HealthTrendsPagerProps> = ({
   hydrationGoals,
   calorieGoals,
   visibleTrends,
+  customReports = NO_CUSTOM_REPORTS,
   activePage,
   onPageSelected,
 }) => {
@@ -233,20 +241,31 @@ const HealthTrendsPager: React.FC<HealthTrendsPagerProps> = ({
   const keysToRender =
     keysWithData.length > 0
       ? keysWithData
-      : visibleTrends
-          .filter(
-            (key) =>
-              key !== 'vo2max' &&
-              key !== 'heartRate' &&
-              key !== 'bloodPressure' &&
-              key !== 'expenditure'
-          )
-          .slice(0, 1);
+      : customReports.length > 0
+        ? []
+        : visibleTrends
+            .filter(
+              (key) =>
+                key !== 'vo2max' &&
+                key !== 'heartRate' &&
+                key !== 'bloodPressure' &&
+                key !== 'expenditure'
+            )
+            .slice(0, 1);
 
-  const pages: HealthTrendPage[] = keysToRender.map((key) => ({
-    key,
-    content: renderTrend[key](),
-  }));
+  // A pinned report asks for its own data inside its page, so it always has a page: an
+  // empty window reads as such there. The built-in graphs' fallback page is only for
+  // when none of them has data and no custom page can stand in.
+  const pages: HealthTrendPage[] = [
+    ...keysToRender.map((key) => ({
+      key: key as string,
+      content: renderTrend[key](),
+    })),
+    ...customReports.map((report) => ({
+      key: customReportPageKey(report.id),
+      content: <CustomReportTrendPage report={report} range={range} />,
+    })),
+  ];
 
   const pagerRef = useRef<PagerView>(null);
 
