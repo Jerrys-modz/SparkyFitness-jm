@@ -4,6 +4,7 @@ import type { TFunction } from 'i18next';
 import { View, Text, ScrollView, Pressable } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
+  computeTrainingStatus,
   defaultBodyFigure,
   setsForMuscleKey,
   unmappedMuscleSets,
@@ -43,11 +44,15 @@ import RunEstimatesCard from '../components/exerciseStats/RunEstimatesCard';
 import FitnessFatigueCard from '../components/exerciseStats/FitnessFatigueCard';
 import SportLoadCard from '../components/exerciseStats/SportLoadCard';
 import WatchTrainingCard from '../components/exerciseStats/WatchTrainingCard';
+import PowerCurveCard from '../components/exerciseStats/PowerCurveCard';
+import TrainingStatusCard from '../components/exerciseStats/TrainingStatusCard';
 import { useTrainingCalendar } from '../hooks/useTrainingCalendar';
 import { sportLoadRange } from '../utils/trainingCalendar';
 import { useTrainingLoad } from '../hooks/useTrainingLoad';
 import { useRunEstimates } from '../hooks/useRunEstimates';
 import { useWatchTraining } from '../hooks/useWatchTraining';
+import { usePowerCurve } from '../hooks/usePowerCurve';
+import { useVo2MaxRange } from '../hooks/useVo2MaxRange';
 import { useFitnessFatigue } from '../hooks/useFitnessFatigue';
 import MuscleFigure, {
   MUSCLE_HEAT_COLORS,
@@ -158,6 +163,24 @@ const ExerciseStatisticsScreen: React.FC<ExerciseStatisticsScreenProps> = ({
   const runEstimates = useRunEstimates();
   const fitnessFatigue = useFitnessFatigue();
   const watchTraining = useWatchTraining(isSectionShown('exercise.load'));
+  const vo2Max = useVo2MaxRange({
+    range: '30d',
+    enabled: isSectionShown('exercise.load'),
+  });
+  const trainingStatus = useMemo(
+    () =>
+      fitnessFatigue.data
+        ? computeTrainingStatus(
+            fitnessFatigue.data.fitnessFatigue.points,
+            fitnessFatigue.data.fitnessFatigue.status,
+            vo2Max.vo2MaxData.map((point) => ({
+              day: point.day,
+              value: point.vo2max,
+            }))
+          )
+        : null,
+    [fitnessFatigue.data, vo2Max.vo2MaxData]
+  );
   const sportRange = sportLoadRange(getTodayDate());
   const sportLoad = useTrainingCalendar(sportRange.start, sportRange.end);
   const cardio = useCardioSessions(range, view === 'cardio', customRange);
@@ -165,6 +188,7 @@ const ExerciseStatisticsScreen: React.FC<ExerciseStatisticsScreenProps> = ({
   const paceByZone = usePaceByZone(view === 'cardio');
   const bestEfforts = useBestEfforts(view === 'cardio');
   const paceZones = usePaceZones(view === 'cardio');
+  const powerCurve = usePowerCurve(view === 'cardio');
   const formTrend = useMemo(
     () => runFormTrend(cardio.sessions),
     [cardio.sessions]
@@ -223,6 +247,10 @@ const ExerciseStatisticsScreen: React.FC<ExerciseStatisticsScreenProps> = ({
         data={trainingLoad.load}
         isLoading={trainingLoad.isLoading}
         isError={trainingLoad.isError}
+      />
+      <TrainingStatusCard
+        result={trainingStatus}
+        vo2MaxIsEstimate={vo2Max.isEstimate}
       />
       <FitnessFatigueCard
         data={fitnessFatigue.data}
@@ -310,6 +338,7 @@ const ExerciseStatisticsScreen: React.FC<ExerciseStatisticsScreenProps> = ({
       return (
         <>
           {paceBlock}
+          <PowerCurveCard data={powerCurve.data} />
           {sessionListState}
         </>
       );
@@ -332,6 +361,7 @@ const ExerciseStatisticsScreen: React.FC<ExerciseStatisticsScreenProps> = ({
             truncated={bestEfforts.truncated}
           />
         ) : null}
+        <PowerCurveCard data={powerCurve.data} />
         {paceZones.result ? (
           <PaceZonesCard
             result={paceZones.result}

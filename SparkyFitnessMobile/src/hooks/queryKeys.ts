@@ -701,3 +701,6 @@ export const adaptiveTdeeQueryKey = (date: string) =>
 export const appetiteTrendQueryKeyRoot = ['appetiteTrend'] as const;
 export const appetiteTrendQueryKey = (startDate: string, endDate: string) =>
   [...appetiteTrendQueryKeyRoot, startDate, endDate] as const;
+export const powerCurveRootQueryKey = ['powerCurve'] as const;
+export const powerCurveQueryKey = (today: string, days: number) =>
+  [...powerCurveRootQueryKey, today, days] as const;

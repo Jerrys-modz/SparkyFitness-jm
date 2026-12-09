@@ -8,6 +8,7 @@ import type {
   ExerciseEntryLaps,
   ExerciseEntryResponse,
   HealthMetricSamples,
+  PowerCurveResponse,
 } from '@workspace/shared';
 import { apiFetch } from './apiClient';
 
@@ -162,4 +163,13 @@ export const fetchBestEfforts = (): Promise<BestEffortsResponse> =>
     endpoint: '/api/exercise-stats/best-efforts',
     serviceName: SERVICE,
     operation: 'fetch best efforts',
+/**
+ * Best average power for each duration (5 s to an hour) over the rides with
+ * power, in the last `days` days and over every ride the server read.
+ */
+export const fetchPowerCurve = (days = 90): Promise<PowerCurveResponse> =>
+  apiFetch<PowerCurveResponse>({
+    endpoint: `/api/exercise-stats/power-curve?days=${days}`,
+    serviceName: SERVICE,
+    operation: 'fetch power curve',
   });
