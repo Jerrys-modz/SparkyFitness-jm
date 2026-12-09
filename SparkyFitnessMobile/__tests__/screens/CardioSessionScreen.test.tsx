@@ -728,6 +728,9 @@ describe('CardioSessionScreen', () => {
         mockDetail.mockReturnValue(detail({ route: telemetryRoute, laps }));
         const screen = render(<CardioSessionScreen {...props()} />);
         expect(screen.getByText('Laps')).toBeTruthy();
+        // The headers carry the units.
+        expect(screen.getByText('Dist (km)')).toBeTruthy();
+        expect(screen.getByText('Pace (/km)')).toBeTruthy();
         expect(screen.getByTestId('lap-row-1')).toBeTruthy();
         expect(screen.getByText('151')).toBeTruthy();
         const bandsOf = () =>
@@ -864,7 +867,10 @@ describe('CardioSessionScreen', () => {
     mockDetail.mockReturnValue(detail({ route: [], zones: [] }));
     const screen = render(<CardioSessionScreen {...props()} />);
     expect(screen.getByText(/No GPS route stored/)).toBeTruthy();
-    expect(screen.getByTestId('heart-rate-chart')).toBeTruthy();
+    // The stored readings become the track, so heart rate gets the charts
+    // with scrubbing and laps.
+    expect(screen.getByTestId('activity-chart-heartRate')).toBeTruthy();
+    expect(screen.queryByTestId('heart-rate-chart')).toBeNull();
     expect(screen.queryByText('Heart Rate Zones')).toBeNull();
   });
 
@@ -881,7 +887,7 @@ describe('CardioSessionScreen', () => {
     mockDetail.mockReturnValue(detail({ route: [] }));
     const screen = render(<CardioSessionScreen {...props(jumpRope)} />);
     expect(screen.queryByText(/No GPS route stored/)).toBeNull();
-    expect(screen.getByTestId('heart-rate-chart')).toBeTruthy();
+    expect(screen.getByTestId('activity-chart-heartRate')).toBeTruthy();
   });
 
   it('falls back to the stored average without samples', () => {

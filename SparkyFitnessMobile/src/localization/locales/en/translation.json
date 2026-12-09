@@ -8269,9 +8269,9 @@
       "lapNumber": "Lap {{lap}}",
       "lapsTable": {
         "lap": "Lap",
-        "distance": "Dist",
+        "distanceIn": "Dist ({{unit}})",
         "time": "Time",
-        "pace": "Pace",
+        "paceIn": "Pace ({{unit}})",
         "hr": "HR",
         "lapA11y": "Lap {{lap}}, show it on the charts"
       },

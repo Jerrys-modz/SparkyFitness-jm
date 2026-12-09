@@ -1,6 +1,7 @@
 import {
   activityStreamPace,
   buildActivityStreams,
+  withHeartRateSamples,
   type ActivityTrackSample,
 } from '@workspace/shared';
 
@@ -207,5 +208,38 @@ describe('ranges', () => {
       { t: at(2), power: 300 },
     ]);
     expect(ranges).toEqual({ power: { min: 100, max: 300, average: 200 } });
+  });
+});
+
+describe('withHeartRateSamples', () => {
+  const samples = [
+    { timestamp: START, bpm: 120 },
+    { timestamp: START + 10_000, bpm: 130 },
+    { timestamp: START + 300_000, bpm: 160 },
+  ];
+
+  it('fills a track without heart rate from the nearest stored reading', () => {
+    const track = [
+      { t: at(0), dist: 0 },
+      { t: at(8), dist: 24 },
+      { t: at(100), dist: 300 },
+    ];
+    expect(withHeartRateSamples(track, samples).map((p) => p.hr)).toEqual([
+      120,
+      130,
+      // 90 s from any reading: left without.
+      undefined,
+    ]);
+  });
+
+  it('keeps a track that has its own heart rate', () => {
+    const track = steadyRun(60);
+    expect(withHeartRateSamples(track, samples)).toBe(track);
+  });
+
+  it('makes the readings the track when there is none', () => {
+    const streams = buildActivityStreams(withHeartRateSamples([], samples));
+    expect(streams.available).toEqual(['heartRate']);
+    expect(streams.startTime).toBe(START);
   });
 });

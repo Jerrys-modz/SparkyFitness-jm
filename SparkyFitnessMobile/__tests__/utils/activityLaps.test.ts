@@ -22,6 +22,26 @@ const stored = (
 });
 
 describe('lapRows', () => {
+  it('folds a lap of a few seconds into the one before', () => {
+    const rows = lapRows([
+      stored(1, 0, 600, { distance_meters: 1600, avg_heart_rate: 150 }),
+      stored(2, 600, 1200, { distance_meters: 1600, avg_heart_rate: 160 }),
+      stored(3, 1200, 1208, { distance_meters: 10, avg_heart_rate: 120 }),
+    ]);
+    expect(rows).toHaveLength(2);
+    expect(rows[1]).toMatchObject({
+      index: 2,
+      durationSeconds: 608,
+      distanceMeters: 1610,
+      endMs: START + 1_208_000,
+    });
+    expect(rows[1]?.avgHeartRate).toBeCloseTo((160 * 600 + 120 * 8) / 608);
+  });
+
+  it('shows no table when folding leaves a single lap', () => {
+    expect(lapRows([stored(1, 0, 600), stored(2, 600, 605)])).toEqual([]);
+  });
+
   it('reads ISO times, sorts by start and numbers from 1', () => {
     const rows = lapRows([stored(5, 300, 600), stored(4, 0, 300)]);
     expect(rows.map((row) => [row.index, row.startMs])).toEqual([

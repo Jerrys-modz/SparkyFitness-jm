@@ -163,6 +163,23 @@ describe('heartRateDrift', () => {
     expect(heartRateDrift(noHeart, speed)).toBeNull();
   });
 
+  it('leaves walking out when asked, so walk breaks do not read as drift', () => {
+    // 5 min walking at 1 m/s and 110 bpm, 30 min running at 3 m/s and a
+    // steady 150 bpm, 5 min walking at 1 m/s and 130 bpm.
+    const walk = (i: number) => i < 300 || i >= 2100;
+    const samples = Array.from({ length: 2401 }, (_, i) =>
+      point(i, {
+        speed: walk(i) ? 1 : 3,
+        heartRate: i < 300 ? 110 : i >= 2100 ? 130 : 150,
+      })
+    );
+    const all = heartRateDrift(samples, speed);
+    const running = heartRateDrift(samples, speed, { minShareOfMedian: 0.75 });
+    expect(all?.percent).toBeGreaterThan(3);
+    expect(running?.percent).toBeCloseTo(0, 5);
+    expect(running?.firstHalf.heartRate).toBeCloseTo(150, 5);
+  });
+
   it('can be measured against power', () => {
     const points = Array.from({ length: 2401 }, (_, i) =>
       point(i, { power: 200, heartRate: 130 })

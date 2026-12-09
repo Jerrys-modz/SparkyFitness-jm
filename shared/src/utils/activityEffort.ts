@@ -146,6 +146,15 @@ export interface HeartRateDrift {
   secondHalf: { output: number; heartRate: number };
 }
 
+export interface HeartRateDriftOptions {
+  /**
+   * Leave out stretches slower than this share of the session's median
+   * output (0.75: under three quarters of the usual pace), so a walking
+   * warm-up, cool-down or walk break does not count as drift. 0 keeps all.
+   */
+  minShareOfMedian?: number;
+}
+
 /**
  * Heart-rate drift (aerobic decoupling) between the first and second half of
  * a session's moving time. `output` reads the effort each point delivered:
@@ -156,11 +165,23 @@ export interface HeartRateDrift {
  */
 export function heartRateDrift(
   points: readonly ActivityStreamPoint[],
-  output: (point: ActivityStreamPoint) => number | null
+  output: (point: ActivityStreamPoint) => number | null,
+  { minShareOfMedian = 0 }: HeartRateDriftOptions = {}
 ): HeartRateDrift | null {
+  const outputs = points
+    .map((point) => (point.heartRate != null ? output(point) : null))
+    .filter((value): value is number => value != null && value > 0)
+    .sort((a, b) => a - b);
+  const median = outputs[Math.floor(outputs.length / 2)] ?? 0;
+  const floor = median * minShareOfMedian;
   const both = (point: ActivityStreamPoint) => {
     const value = output(point);
-    return value != null && value > 0 && point.heartRate != null ? 1 : null;
+    return value != null &&
+      value > 0 &&
+      value >= floor &&
+      point.heartRate != null
+      ? 1
+      : null;
   };
   const total = timeWeighted(points, both);
   if (!total || total.seconds < MIN_DRIFT_SECONDS) return null;

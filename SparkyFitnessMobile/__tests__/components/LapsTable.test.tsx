@@ -24,11 +24,13 @@ describe('LapsTable', () => {
       <LapsTable
         laps={[lap(1), lap(2, { durationSeconds: 270, avgHeartRate: 161.6 })]}
         unitMeters={1000}
+        distanceUnitLabel="km"
+        paceUnitLabel="/km"
         selectedLap={null}
         onSelectLap={jest.fn()}
       />
     );
-    expect(screen.getByText('Dist')).toBeTruthy();
+    expect(screen.getByText('Dist (km)')).toBeTruthy();
     expect(screen.getByText('HR')).toBeTruthy();
     expect(screen.getAllByText('1.00')).toHaveLength(2);
     // A 1 km lap: its time and its pace per km read the same.
@@ -45,12 +47,14 @@ describe('LapsTable', () => {
           lap(2, { distanceMeters: null, avgHeartRate: null }),
         ]}
         unitMeters={1000}
+        distanceUnitLabel="km"
+        paceUnitLabel="/km"
         selectedLap={null}
         onSelectLap={jest.fn()}
       />
     );
-    expect(screen.queryByText('Dist')).toBeNull();
-    expect(screen.queryByText('Pace')).toBeNull();
+    expect(screen.queryByText('Dist (km)')).toBeNull();
+    expect(screen.queryByText('Pace (/km)')).toBeNull();
     expect(screen.queryByText('HR')).toBeNull();
     expect(screen.getByText('Time')).toBeTruthy();
   });
@@ -61,6 +65,8 @@ describe('LapsTable', () => {
       <LapsTable
         laps={[lap(1), lap(2)]}
         unitMeters={1000}
+        distanceUnitLabel="km"
+        paceUnitLabel="/km"
         selectedLap={2}
         onSelectLap={onSelectLap}
       />
