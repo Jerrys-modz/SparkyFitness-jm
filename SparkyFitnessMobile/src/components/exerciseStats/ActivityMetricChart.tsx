@@ -14,6 +14,8 @@ import {
   computeNiceYAxisScale,
 } from '../charts/chartFormatting';
 import LineSeriesMark from '../charts/LineSeriesMark';
+import HeartRateZoneLine from '../charts/HeartRateZoneLine';
+import type { HeartRateDisplayBand } from '@workspace/shared';
 
 /** One metric's readings, lined up with the chart's x values. */
 export interface ActivityMetricSeries {
@@ -33,6 +35,12 @@ export interface ActivityMetricSeries {
    * lines means something.
    */
   unit?: string;
+  /**
+   * Heart rate zones to color the line by, with a dotted line where each
+   * starts. Only the main series is colored: an overlay sits on its own
+   * scale, where the zone lines would fall in the wrong place.
+   */
+  zoneBands?: readonly HeartRateDisplayBand[];
 }
 
 interface ActivityMetricChartProps {
@@ -197,7 +205,8 @@ const ActivityMetricChart: React.FC<ActivityMetricChartProps> = ({
   // Elevation reads as a backdrop when it is the overlay, so it goes first.
   const layers = (
     points: Record<'primary' | 'overlay', Parameters<typeof Area>[0]['points']>,
-    bottom: number
+    chartBounds: { left: number; right: number; top: number; bottom: number },
+    yScale: (value: number) => number
   ) =>
     [
       ...(overlay ? [{ series: overlay, key: 'overlay' as const }] : []),
@@ -209,18 +218,32 @@ const ActivityMetricChart: React.FC<ActivityMetricChartProps> = ({
           {series.filled ? (
             <Area
               points={points[key]}
-              y0={bottom}
+              y0={chartBounds.bottom}
               color={series.color}
               opacity={0.2}
               curveType="linear"
             />
           ) : null}
-          <LineSeriesMark
-            points={points[key]}
-            color={series.color}
-            strokeWidth={2}
-            curveType="linear"
-          />
+          {key === 'primary' &&
+          series.zoneBands &&
+          series.zoneBands.length > 0 &&
+          !series.inverted ? (
+            <HeartRateZoneLine
+              points={points[key]}
+              bands={series.zoneBands}
+              chartBounds={chartBounds}
+              yScale={yScale}
+              strokeWidth={2}
+              curveType="linear"
+            />
+          ) : (
+            <LineSeriesMark
+              points={points[key]}
+              color={series.color}
+              strokeWidth={2}
+              curveType="linear"
+            />
+          )}
         </React.Fragment>
       ));
 
@@ -246,7 +269,7 @@ const ActivityMetricChart: React.FC<ActivityMetricChartProps> = ({
           }}
           yAxis={yAxis}
         >
-          {({ points, chartBounds, xScale }) => {
+          {({ points, chartBounds, xScale, yScale }) => {
             const left = (value: number) =>
               Math.min(
                 chartBounds.right,
@@ -282,7 +305,7 @@ const ActivityMetricChart: React.FC<ActivityMetricChartProps> = ({
                       }
                     />
                   ))}
-                {layers(points, chartBounds.bottom)}
+                {layers(points, chartBounds, yScale)}
                 {selected ? (
                   <>
                     <SkiaLine
