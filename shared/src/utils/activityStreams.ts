@@ -61,6 +61,21 @@ export interface ActivityStreams {
   available: ActivityStreamMetric[];
   /** Wall-clock length of the track in seconds. */
   durationSeconds: number;
+  /**
+   * Lowest, highest and mean reading of each measured metric over the raw
+   * samples, so a short peak is not averaged away by the chart buckets.
+   * Absent when the track has no such reading.
+   */
+  ranges: Partial<Record<ActivityStreamRangeKey, ActivityStreamRange>>;
+}
+
+export type ActivityStreamRangeKey =
+  'heartRate' | 'elevation' | 'cadence' | 'power';
+
+export interface ActivityStreamRange {
+  min: number;
+  max: number;
+  average: number;
 }
 
 export interface BuildActivityStreamsOptions {
@@ -258,7 +273,7 @@ export function buildActivityStreams(
   const first = samples[0];
   const lastSample = samples[samples.length - 1];
   if (!first || !lastSample || samples.length < 2) {
-    return { points: [], available: [], durationSeconds: 0 };
+    return { points: [], available: [], durationSeconds: 0, ranges: {} };
   }
   fillSpeed(samples);
 
@@ -299,7 +314,12 @@ export function buildActivityStreams(
   }
   flush();
 
-  return { points, available: availableMetrics(points), durationSeconds };
+  return {
+    points,
+    available: availableMetrics(points),
+    durationSeconds,
+    ranges: sampleRanges(samples),
+  };
 }
 
 /**
@@ -315,19 +335,30 @@ export function activityStreamPace(
   return pace <= MAX_PACE_SECONDS ? pace : null;
 }
 
-/** Lowest and highest reading of a metric, or null when it has none. */
-export function activityStreamRange(
-  points: readonly ActivityStreamPoint[],
-  key: NumericKey
-): { min: number; max: number; average: number } | null {
-  const values = points
-    .map((point) => point[key])
-    .filter((value): value is number => value != null);
-  const average = mean(values);
-  if (average == null) return null;
-  return {
-    min: Math.min(...values),
-    max: Math.max(...values),
-    average,
-  };
+function sampleRanges(
+  samples: readonly ParsedSample[]
+): ActivityStreams['ranges'] {
+  const ranges: ActivityStreams['ranges'] = {};
+  const keys: ActivityStreamRangeKey[] = [
+    'heartRate',
+    'elevation',
+    'cadence',
+    'power',
+  ];
+  for (const key of keys) {
+    let min = Infinity;
+    let max = -Infinity;
+    let sum = 0;
+    let count = 0;
+    for (const sample of samples) {
+      const value = sample[key];
+      if (value == null) continue;
+      if (value < min) min = value;
+      if (value > max) max = value;
+      sum += value;
+      count++;
+    }
+    if (count > 0) ranges[key] = { min, max, average: sum / count };
+  }
+  return ranges;
 }

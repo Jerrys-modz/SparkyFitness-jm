@@ -1,7 +1,6 @@
 import React, { useMemo } from 'react';
 import { View, Text } from 'react-native';
 import { Area, CartesianChart } from 'victory-native';
-import { formatLocalizedNumber } from '../../localization';
 import {
   useChartFont,
   CHART_LABEL_FONT_SIZE,
@@ -9,101 +8,184 @@ import {
 } from '../charts/chartFormatting';
 import LineSeriesMark from '../charts/LineSeriesMark';
 
-export interface ActivityMetricChartPoint {
-  /** Minutes from the start of the session. */
-  minute: number;
+/** One metric's readings, lined up with the chart's x values. */
+export interface ActivityMetricSeries {
   /** Null is a gap in the line (no reading, or a stop). */
-  value: number | null;
+  values: readonly (number | null)[];
+  color: string;
+  /** Legend text, shown when there is an overlay. */
+  label: string;
+  formatValue: (value: number) => string;
+  /** Draws larger values lower, so a faster pace sits higher. */
+  inverted?: boolean;
+  /** Fills under the line, for elevation. */
+  filled?: boolean;
 }
 
 interface ActivityMetricChartProps {
-  data: readonly ActivityMetricChartPoint[];
-  color: string;
+  /** Minutes or distance from the start, one per reading. */
+  x: readonly number[];
+  formatX: (value: number) => string;
+  /** Caption under the x axis. */
+  xAxisCaption: string;
   /** Muted colour for the axis labels. */
   labelColor: string;
-  /** Caption under the x axis, whose ticks are bare minute counts. */
-  xAxisCaption: string;
-  /** Fills under the line, for elevation. */
-  filled?: boolean;
-  formatValue?: (value: number) => string;
+  primary: ActivityMetricSeries;
+  /** Drawn on its own scale on the right. */
+  overlay?: ActivityMetricSeries | null;
 }
 
-const defaultFormat = (value: number) =>
-  formatLocalizedNumber(value, { maximumFractionDigits: 0 });
+type Row = { x: number; primary: number | null; overlay: number | null };
+
+const plotted = (series: ActivityMetricSeries, value: number | null) =>
+  value == null ? null : series.inverted ? -value : value;
+
+function axisScale(rows: readonly Row[], key: 'primary' | 'overlay') {
+  const values = rows
+    .map((row) => row[key])
+    .filter((value): value is number => value != null);
+  return values.length > 0
+    ? computeNiceYAxisScale(Math.min(...values), Math.max(...values))
+    : undefined;
+}
+
+const LegendItem: React.FC<{ series: ActivityMetricSeries }> = ({ series }) => (
+  <View className="flex-row items-center mr-4">
+    <View
+      style={{
+        width: 8,
+        height: 8,
+        borderRadius: 4,
+        backgroundColor: series.color,
+        marginRight: 6,
+      }}
+    />
+    <Text className="text-text-secondary text-xs">{series.label}</Text>
+  </View>
+);
 
 /**
- * One telemetry metric of a session over time (elevation, cadence, power).
- * A missing reading breaks the line rather than dropping it to zero.
+ * One telemetry metric of a session, with an optional second metric laid over
+ * it on its own scale on the right, as in Garmin Connect. A missing reading
+ * breaks the line rather than dropping it to zero.
  */
 const ActivityMetricChart: React.FC<ActivityMetricChartProps> = ({
-  data,
-  color,
-  labelColor,
+  x,
+  formatX,
   xAxisCaption,
-  filled = false,
-  formatValue = defaultFormat,
+  labelColor,
+  primary,
+  overlay,
 }) => {
   const font = useChartFont(CHART_LABEL_FONT_SIZE);
-  const points = useMemo(
-    () => data.map((point) => ({ minute: point.minute, value: point.value })),
-    [data]
+
+  const rows = useMemo<Row[]>(
+    () =>
+      x.map((value, index) => ({
+        x: value,
+        primary: plotted(primary, primary.values[index] ?? null),
+        overlay: overlay
+          ? plotted(overlay, overlay.values[index] ?? null)
+          : null,
+      })),
+    [x, primary, overlay]
+  );
+  const primaryScale = useMemo(() => axisScale(rows, 'primary'), [rows]);
+  const overlayScale = useMemo(
+    () => (overlay ? axisScale(rows, 'overlay') : undefined),
+    [rows, overlay]
   );
 
-  const yAxisScale = useMemo(() => {
-    const values = points
-      .map((point) => point.value)
-      .filter((value): value is number => value != null);
-    return values.length > 0
-      ? computeNiceYAxisScale(Math.min(...values), Math.max(...values))
-      : undefined;
-  }, [points]);
+  const axisLabel = (series: ActivityMetricSeries) => (value: number) =>
+    series.formatValue(series.inverted ? -value : value);
+
+  const yAxis = [
+    {
+      yKeys: ['primary' as const],
+      axisSide: 'left' as const,
+      domain: primaryScale
+        ? ([primaryScale.min, primaryScale.max] as [number, number])
+        : undefined,
+      font,
+      tickCount: primaryScale?.tickValues.length ?? 5,
+      tickValues: primaryScale?.tickValues,
+      labelColor,
+      formatYLabel: (value: number | null) =>
+        value == null ? '' : axisLabel(primary)(value),
+    },
+    ...(overlay && overlayScale
+      ? [
+          {
+            yKeys: ['overlay' as const],
+            axisSide: 'right' as const,
+            domain: [overlayScale.min, overlayScale.max] as [number, number],
+            font,
+            tickCount: overlayScale.tickValues.length,
+            tickValues: overlayScale.tickValues,
+            labelColor,
+            // The left axis draws the grid; a second set of lines is noise.
+            lineWidth: 0,
+            formatYLabel: (value: number | null) =>
+              value == null ? '' : axisLabel(overlay)(value),
+          },
+        ]
+      : []),
+  ];
+
+  // Elevation reads as a backdrop when it is the overlay, so it goes first.
+  const layers = (
+    points: Record<'primary' | 'overlay', Parameters<typeof Area>[0]['points']>,
+    bottom: number
+  ) =>
+    [
+      ...(overlay ? [{ series: overlay, key: 'overlay' as const }] : []),
+      { series: primary, key: 'primary' as const },
+    ]
+      .sort((a, b) => Number(b.series.filled) - Number(a.series.filled))
+      .map(({ series, key }) => (
+        <React.Fragment key={key}>
+          {series.filled ? (
+            <Area
+              points={points[key]}
+              y0={bottom}
+              color={series.color}
+              opacity={0.2}
+              curveType="linear"
+            />
+          ) : null}
+          <LineSeriesMark
+            points={points[key]}
+            color={series.color}
+            strokeWidth={2}
+            curveType="linear"
+          />
+        </React.Fragment>
+      ));
 
   return (
     <View>
+      {overlay ? (
+        <View className="flex-row mb-2" testID="activity-chart-legend">
+          <LegendItem series={primary} />
+          <LegendItem series={overlay} />
+        </View>
+      ) : null}
       <View style={{ height: 180 }}>
         <CartesianChart
-          data={points}
-          xKey="minute"
-          yKeys={['value']}
-          domain={
-            yAxisScale ? { y: [yAxisScale.min, yAxisScale.max] } : undefined
-          }
-          domainPadding={{ top: 8, bottom: filled ? 0 : 8 }}
+          data={rows}
+          xKey="x"
+          yKeys={overlay ? ['primary', 'overlay'] : ['primary']}
+          domainPadding={{ top: 8, bottom: 8 }}
           xAxis={{
             font,
             tickCount: 5,
             labelColor,
-            formatXLabel: (value) =>
-              formatLocalizedNumber(Math.round(Number(value))),
+            formatXLabel: (value) => formatX(Number(value)),
           }}
-          yAxis={[
-            {
-              font,
-              tickCount: yAxisScale?.tickValues.length ?? 5,
-              tickValues: yAxisScale?.tickValues,
-              labelColor,
-              formatYLabel: (value) => formatValue(Number(value)),
-            },
-          ]}
+          yAxis={yAxis}
         >
-          {({ points: chartPoints, chartBounds }) => (
-            <>
-              {filled ? (
-                <Area
-                  points={chartPoints.value}
-                  y0={chartBounds.bottom}
-                  color={color}
-                  opacity={0.2}
-                  curveType="linear"
-                />
-              ) : null}
-              <LineSeriesMark
-                points={chartPoints.value}
-                color={color}
-                strokeWidth={2}
-                curveType="linear"
-              />
-            </>
+          {({ points, chartBounds }) => (
+            <>{layers(points, chartBounds.bottom)}</>
           )}
         </CartesianChart>
       </View>

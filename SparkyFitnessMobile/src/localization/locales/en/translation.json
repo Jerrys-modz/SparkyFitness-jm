@@ -8253,6 +8253,12 @@
       "cadenceChart": "Cadence",
       "power": "Power",
       "watts": "{{value}} W",
+      "xAxisTime": "Time",
+      "xAxisDistance": "Distance",
+      "addOverlay": "Add overlay",
+      "overlayWith": "Overlay: {{metric}}",
+      "overlayNone": "None",
+      "overlayA11y": "Lay another metric over the {{metric}} chart",
       "trends": {
         "title": "Running, last 12 weeks",
         "thisWeek": "This week",

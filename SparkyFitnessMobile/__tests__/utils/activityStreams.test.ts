@@ -1,6 +1,5 @@
 import {
   activityStreamPace,
-  activityStreamRange,
   buildActivityStreams,
   type ActivityTrackSample,
 } from '@workspace/shared';
@@ -30,7 +29,7 @@ describe('buildActivityStreams', () => {
     expect(buildActivityStreams([]).points).toEqual([]);
     expect(
       buildActivityStreams([{ t: at(0), hr: 120 }, { t: 'not a date' }])
-    ).toEqual({ points: [], available: [], durationSeconds: 0 });
+    ).toEqual({ points: [], available: [], durationSeconds: 0, ranges: {} });
   });
 
   it('keeps one point per sample on a short track and lists every metric', () => {
@@ -153,18 +152,26 @@ describe('activityStreamPace', () => {
   });
 });
 
-describe('activityStreamRange', () => {
-  it('ignores gaps', () => {
-    const { points } = buildActivityStreams([
+describe('ranges', () => {
+  it('reads the raw samples, so a short peak survives the buckets', () => {
+    // An hour at 200 W with one 2-second 900 W sprint.
+    const track = steadyRun(3600).map((sample, i) => ({
+      ...sample,
+      power: i === 1800 || i === 1801 ? 900 : 200,
+    }));
+    const { points, ranges } = buildActivityStreams(track, { maxPoints: 600 });
+    const bucketPeak = Math.max(...points.map((p) => p.power ?? 0));
+    expect(bucketPeak).toBeLessThan(900);
+    expect(ranges.power?.max).toBe(900);
+    expect(ranges.power?.min).toBe(200);
+  });
+
+  it('ignores gaps and leaves out metrics the track lacks', () => {
+    const { ranges } = buildActivityStreams([
       { t: at(0), power: 100 },
       { t: at(1), power: null },
       { t: at(2), power: 300 },
     ]);
-    expect(activityStreamRange(points, 'power')).toEqual({
-      min: 100,
-      max: 300,
-      average: 200,
-    });
-    expect(activityStreamRange(points, 'cadence')).toBeNull();
+    expect(ranges).toEqual({ power: { min: 100, max: 300, average: 200 } });
   });
 });
