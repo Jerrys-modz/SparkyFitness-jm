@@ -368,8 +368,10 @@ describe('CardioSessionScreen', () => {
     }));
     mockDetail.mockReturnValue(detail({ route: [], track }));
     const screen = render(<CardioSessionScreen {...props()} />);
-    expect(screen.getByTestId('pace-chart')).toBeTruthy();
-    expect(screen.getByText('Best 4:10 /km')).toBeTruthy();
+    // The track carries the watch's distance, so pace is drawn with the
+    // activity charts rather than the older pace card.
+    expect(screen.getByTestId('activity-chart-pace')).toBeTruthy();
+    expect(screen.queryByTestId('pace-chart')).toBeNull();
     expect(screen.getByText(/No GPS route stored/)).toBeTruthy();
     expect(screen.queryByTestId('export-gpx')).toBeNull();
   });
