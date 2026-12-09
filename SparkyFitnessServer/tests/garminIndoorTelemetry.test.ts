@@ -49,6 +49,21 @@ describe('Garmin indoor telemetry', () => {
     expect(points[1].vertical_oscillation_mm).toBeCloseTo(87.3);
   });
 
+  it('reads steps a minute, not one foot, when Garmin sends both', () => {
+    // Garmin lists directRunCadence (one foot) before directDoubleCadence.
+    const [point] = extractGarminGpsPoints({
+      details: {
+        metricDescriptors: [
+          { key: 'directTimestamp', metricsIndex: 0 },
+          { key: 'directRunCadence', metricsIndex: 1 },
+          { key: 'directDoubleCadence', metricsIndex: 2 },
+        ],
+        activityDetailMetrics: [{ metrics: [1796815704000, 79, 158] }],
+      },
+    });
+    expect(point.cadence).toBe(158);
+  });
+
   it('keeps an indoor track without coordinates', () => {
     const kept = keepTrackPoints([
       { t: '2026-12-09T10:00:00Z', lat: 0, lon: 0, hr: 120, dist: 0 },
