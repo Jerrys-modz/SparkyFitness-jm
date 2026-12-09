@@ -92,6 +92,7 @@ jest.mock('../../src/hooks/useBestEfforts', () => ({
     isLoading: false,
     isError: false,
   }),
+}));
 const mockPowerCurve = jest.fn((_enabled: boolean) => ({
   data: undefined as unknown,
   isLoading: false,

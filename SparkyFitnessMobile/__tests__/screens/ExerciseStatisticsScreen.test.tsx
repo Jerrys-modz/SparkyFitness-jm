@@ -665,6 +665,8 @@ describe('ExerciseStatisticsScreen', () => {
   it('has no watch card for an account without those figures', () => {
     const screen = render(<ExerciseStatisticsScreen {...props} />);
     expect(screen.queryByTestId('watch-training-card')).toBeNull();
+  });
+
   it('shows the power curve on the cardio view once a ride has power', () => {
     const best = (watts: number, entryDate: string) => ({
       watts,
