@@ -970,6 +970,25 @@ async function getTrainingLoadSessions(
          WHERE ee.user_id = $1
            AND ee.entry_date BETWEEN $2 AND $3
            AND ee.exercise_name != 'Active Calories'
+           -- A watch's whole-workout summary and the exercises the user logged
+           -- inside it (same calorie_link_id) are one session. Keep the logged
+           -- exercises, which carry the sets, and drop the summary so the same
+           -- minutes are not counted twice.
+           AND NOT (
+             ee.source IS DISTINCT FROM 'sparky'
+             AND ee.calorie_link_id IS NOT NULL
+             AND EXISTS (
+               SELECT 1
+               FROM exercise_entries logged
+               WHERE logged.user_id = ee.user_id
+                 AND logged.calorie_link_id = ee.calorie_link_id
+                 AND logged.source = 'sparky'
+                 AND EXISTS (
+                   SELECT 1 FROM exercise_entry_sets s
+                   WHERE s.exercise_entry_id = logged.id
+                 )
+             )
+           )
        ) sessions
        WHERE duration_minutes > 0
        ORDER BY entry_date ASC`,
