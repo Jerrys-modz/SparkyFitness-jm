@@ -239,6 +239,28 @@ describe('classifySleepDay', () => {
     expect(result.naps.map((nap) => nap.id)).toEqual(['long-nap', 'short-nap']);
   });
 
+  test('one night from two sources is one sleep, not a night plus a nap', () => {
+    const garmin = buildSleepEntry({
+      id: 'garmin',
+      source: 'garmin',
+      sleep_score: 93,
+      avg_overnight_hrv: 74,
+    });
+    const appleHealth = buildSleepEntry({
+      id: 'apple-health',
+      source: 'HealthKit',
+      sleep_score: null,
+      average_spo2_value: null,
+      lowest_spo2_value: null,
+      highest_spo2_value: null,
+    });
+
+    const result = classifySleepDay([appleHealth, garmin], DAY);
+
+    expect(result.mainSleep?.id).toBe('garmin');
+    expect(result.naps).toEqual([]);
+  });
+
   test('a lone entry is the main sleep with no naps', () => {
     const only = buildSleepEntry({ id: 'only' });
 
