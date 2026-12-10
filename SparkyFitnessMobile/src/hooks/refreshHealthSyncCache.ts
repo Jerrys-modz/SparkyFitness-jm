@@ -8,6 +8,7 @@ import {
   glucoseContextQueryKeyRoot,
   customMeasurementsRootQueryKey,
   skinTemperatureQueryKeyRoot,
+  exerciseStatsQueryKeyRoot,
   sleepDayQueryKeyRoot,
   sleepScienceQueryKeyRoot,
   sleepRangeQueryKeyRoot,
@@ -76,6 +77,7 @@ export function refreshHealthSyncCache(queryClient: QueryClient) {
   void queryClient.invalidateQueries({
     queryKey: heartRateSamplesQueryKeyRoot,
   });
+  void queryClient.invalidateQueries({ queryKey: exerciseStatsQueryKeyRoot });
   void queryClient.invalidateQueries({
     queryKey: exerciseHistoryQueryFamily,
     refetchType: 'none',
