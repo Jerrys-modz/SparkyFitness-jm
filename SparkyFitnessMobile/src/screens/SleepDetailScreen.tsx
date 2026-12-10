@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useActiveWorkoutBarPadding } from '../components/ActiveWorkoutBar';
 import Hypnogram from '../components/Hypnogram';
 import SleepBiometrics from '../components/SleepBiometrics';
+import SleepNightSection from '../components/SleepNightSection';
 import SleepStagesBreakdown from '../components/SleepStagesBreakdown';
 import StatusView from '../components/StatusView';
 import { usePreferences } from '../hooks/usePreferences';
@@ -210,6 +211,14 @@ const SleepDetailScreen: React.FC<Props> = ({ route }) => {
           entry={entry}
           skinTemperature={skinTemperature}
           showTrends={isMainSleep}
+          temperatureUnit={temperatureUnitFor(preferences)}
+        />
+        <SleepNightSection
+          entryId={entry.id}
+          entryDate={entry.entry_date}
+          zone={zone}
+          isMainSleep={isMainSleep}
+          showSkinTemperature={skinTemperature == null}
           temperatureUnit={temperatureUnitFor(preferences)}
         />
       </ScrollView>
