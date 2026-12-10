@@ -7,7 +7,10 @@ import { CHART_TOUCH_LONG_PRESS_DELAY_MS } from '../../src/components/ChartTouch
 import { useFitnessFatigue } from '../../src/hooks/useFitnessFatigue';
 import { useSleepNight } from '../../src/hooks/useSleepNight';
 import { initializeI18n } from '../../src/localization/i18n';
-import { wordDeviceCode } from '../../src/utils/sleepNight';
+import {
+  needAdjustmentDirection,
+  wordDeviceCode,
+} from '../../src/utils/sleepNight';
 
 /** The Skia plot is a stub that still hands the render prop a real layout. */
 jest.mock('victory-native', () => {
@@ -69,25 +72,38 @@ const night = (
   source: 'garmin',
   bedtime: '2026-12-09T03:00:00.000Z',
   wake_time: '2026-12-09T11:00:00.000Z',
+  // The 2026-12-10 night as Garmin sent it.
   details: {
+    sleep_need: {
+      actual: 460,
+      baseline: 480,
+      feedback: 'DECREASED',
+      hrvAdjustment: 'NO_DATA',
+      napAdjustment: 'NO_CHANGE',
+      trainingFeedback: 'NO_CHANGE',
+      sleepHistoryAdjustment: 'DECREASING_HIGH_QUALITY',
+    },
+    score_insight: 'POSITIVE_EXERCISE',
+    score_feedback: 'POSITIVE_OPTIMAL_STRUCTURE',
+    score_personalized_insight:
+      'MOD_EXERCISE_POS_EXCELLENT_OR_GOOD_SLEEP_VIGOROUS_DURING_DAY',
     score_breakdown: {
       overall: { value: 93, qualifier: 'EXCELLENT' },
+      stress: { qualifier: 'GOOD', optimal_start: 0, optimal_end: 15 },
+      totalDuration: {
+        qualifier: 'EXCELLENT',
+        optimal_start: 28800,
+        optimal_end: 28800,
+      },
       deepPercentage: {
-        value: 22,
+        value: 16,
         qualifier: 'GOOD',
         optimal_start: 16,
         optimal_end: 33,
       },
-      stress: { qualifier: 'FAIR' },
-    },
-    score_feedback: 'POSITIVE_LONG_AND_DEEP',
-    sleep_need: {
-      baseline: 480,
-      actual: 500,
-      trainingFeedback: 'INCREASED',
     },
     nap_seconds: 1200,
-    breathing_disruption_severity: 'LOW',
+    breathing_disruption_severity: 'NONE',
     skin_temp_deviation_c: 0.5,
   },
   series: {
@@ -120,6 +136,7 @@ const renderSection = (
       zone={{ kind: 'offset', minutes: 0 }}
       isMainSleep
       showSkinTemperature
+      timeAsleepSeconds={27000}
       temperatureUnit="fahrenheit"
       {...props}
     />
@@ -157,24 +174,30 @@ describe('SleepNightSection', () => {
     });
   });
 
-  it('words the score breakdown, sleep need and the rest of the night', () => {
+  it("words Garmin's verdict, each part against its target, and the need", () => {
     renderSection();
     expect(screen.getByTestId('sleep-night-feedback')).toHaveTextContent(
-      'Long and deep'
+      'Well-balanced sleep stages'
+    );
+    expect(screen.getByTestId('sleep-night-insight')).toHaveTextContent(
+      'Slept well after vigorous exercise during the day.'
     );
     expect(
       screen.getByTestId('sleep-night-part-deepPercentage')
-    ).toHaveTextContent('Deep sleep22% (usual 16–33%) · Good');
+    ).toHaveTextContent('Deep sleepGood16% of the night · target 16–33%');
+    expect(
+      screen.getByTestId('sleep-night-part-totalDuration')
+    ).toHaveTextContent(/asleep · target 8h/);
     expect(screen.getByTestId('sleep-night-part-stress')).toHaveTextContent(
-      'StressFair'
+      'StressGood'
     );
     expect(screen.queryByTestId('sleep-night-part-overall')).toBeNull();
     expect(screen.getByTestId('sleep-night-need')).toHaveTextContent(
-      /\(usual /
+      /Usually 8h.* · Lowered by recent sleep$/
     );
-    expect(screen.getByText('Increased')).toBeTruthy();
+    expect(screen.queryByText(/No change|No data/)).toBeNull();
     expect(screen.getByTestId('sleep-night-breathing')).toHaveTextContent(
-      /Low$/
+      /None detected$/
     );
     expect(screen.getByTestId('sleep-night-skin-temp')).toHaveTextContent(
       /\+0\.9 °F$/
@@ -182,6 +205,22 @@ describe('SleepNightSection', () => {
     expect(screen.getByTestId('sleep-night-training-load')).toHaveTextContent(
       /87$/
     );
+  });
+
+  it('never shows an insight it cannot word', () => {
+    const odd = night();
+    odd.details = {
+      ...odd.details,
+      score_insight: 'SOMETHING_NEW',
+      score_personalized_insight: 'ALSO_NEW_CODE',
+    };
+    jest.mocked(useSleepNight).mockReturnValue({
+      night: odd,
+      isLoading: false,
+      isError: false,
+    });
+    renderSection();
+    expect(screen.queryByTestId('sleep-night-insight')).toBeNull();
   });
 
   it('leaves skin temperature to the biometrics card when it has one', () => {
@@ -235,6 +274,15 @@ describe('SleepNightSection', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+});
+
+describe('sleep need adjustments', () => {
+  it('reads which way a code moved the need', () => {
+    expect(needAdjustmentDirection('DECREASING_HIGH_QUALITY')).toBe('down');
+    expect(needAdjustmentDirection('INCREASED')).toBe('up');
+    expect(needAdjustmentDirection('NO_CHANGE')).toBeNull();
+    expect(needAdjustmentDirection(undefined)).toBeNull();
   });
 });
 
