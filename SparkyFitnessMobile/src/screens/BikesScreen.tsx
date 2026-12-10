@@ -17,6 +17,7 @@ import { usePreferences } from '../hooks/usePreferences';
 import { useBikes } from '../hooks/useBikes';
 import { formatLocalizedNumber } from '../localization';
 import { formatMovingTime } from '../utils/bikeComponents';
+import { formatCalendarDay } from '../utils/dayLabel';
 import { kmToMiles } from '../utils/unitConversions';
 import type { RootStackScreenProps } from '../types/navigation';
 
@@ -74,7 +75,7 @@ const BikeCard: React.FC<{
           {distance} {unit}
         </Text>
         <Text className="text-sm text-text-secondary">
-          {formatMovingTime(bike.total_moving_time_seconds)}
+          {formatMovingTime(bike.total_moving_time_seconds, t)}
         </Text>
       </View>
       {bike.status === 'active' && (due > 0 || soon > 0) ? (
@@ -111,7 +112,7 @@ const BikeCard: React.FC<{
         {bike.last_used_date
           ? ` · ${t('bikes.lastUsed', {
               defaultValue: 'last used {{date}}',
-              date: bike.last_used_date,
+              date: formatCalendarDay(bike.last_used_date),
             })}`
           : ''}
       </Text>

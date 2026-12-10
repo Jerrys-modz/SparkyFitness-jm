@@ -262,7 +262,9 @@ const BikeForm: React.FC<{
 
 const BikeFormScreen: React.FC<Props> = ({ navigation, route }) => {
   const { t } = useTranslation();
-  const { preferences } = usePreferences();
+  const insets = useSafeAreaInsets();
+  const usesNativeHeader = useNativeIOSHeadersActive();
+  const { preferences, isLoading: preferencesLoading } = usePreferences();
   const distanceUnit =
     (preferences?.default_distance_unit as 'km' | 'miles') ?? 'km';
   const bikeId = route.params?.bikeId;
@@ -277,7 +279,11 @@ const BikeFormScreen: React.FC<Props> = ({ navigation, route }) => {
 
   // Wait for the bike before mounting the form so its fields start from the
   // saved values instead of a blank bike.
-  const ready = !bikeId || (!isLoading && !isError && bike !== null);
+  // Wait for the distance unit too, so a draft is never seeded in km and
+  // then shown in miles.
+  const ready =
+    !preferencesLoading &&
+    (!bikeId || (!isLoading && !isError && bike !== null));
 
   return (
     <View className="flex-1 bg-background">
@@ -293,7 +299,7 @@ const BikeFormScreen: React.FC<Props> = ({ navigation, route }) => {
             bikeId ? navigation.popTo('Bikes') : navigation.goBack()
           }
         />
-      ) : isLoading ? (
+      ) : isLoading || preferencesLoading ? (
         <StatusView loading />
       ) : (
         <StatusView

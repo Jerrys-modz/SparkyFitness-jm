@@ -13698,6 +13698,7 @@
   },
   "bikes": {
     "title": "Bikes",
+    "movingTime": "{{hours}} h {{minutes}} min",
     "bike": "Bike",
     "noBike": "No bike",
     "addBike": "Add bike",

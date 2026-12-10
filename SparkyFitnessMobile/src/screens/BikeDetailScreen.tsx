@@ -13,6 +13,7 @@ import { usePreferences } from '../hooks/usePreferences';
 import { useBike, useBikeComponentMutations } from '../hooks/useBikes';
 import { formatLocalizedNumber } from '../localization';
 import { componentTypeLabel, formatMovingTime } from '../utils/bikeComponents';
+import { formatCalendarDay } from '../utils/dayLabel';
 import { toLocalDateString } from '../utils/dateUtils';
 import { kmToMiles } from '../utils/unitConversions';
 import type { RootStackScreenProps } from '../types/navigation';
@@ -66,8 +67,8 @@ const ComponentCard: React.FC<{
             defaultValue: '{{distance}} {{unit}} · {{time}} since {{date}}',
             distance: show(component.distance_km),
             unit,
-            time: formatMovingTime(component.hours * 3600),
-            date: component.installed_on,
+            time: formatMovingTime(component.hours * 3600, t),
+            date: formatCalendarDay(component.installed_on),
           })}
         </Text>
         <ComponentWearBar
@@ -110,6 +111,7 @@ const BikeDetailScreen: React.FC<Props> = ({ navigation, route }) => {
 
   const header = useScreenHeader({
     title: bike?.name ?? t('bikes.title', { defaultValue: 'Bikes' }),
+    nativeTitle: bike?.name ?? t('bikes.title', { defaultValue: 'Bikes' }),
     left: { kind: 'back' },
     right: [
       {
@@ -205,7 +207,7 @@ const BikeDetailScreen: React.FC<Props> = ({ navigation, route }) => {
               {unit}
             </Text>
             <Text className="text-sm text-text-secondary mt-1">
-              {formatMovingTime(bike.total_moving_time_seconds)}
+              {formatMovingTime(bike.total_moving_time_seconds, t)}
               {' · '}
               {t('bikes.rideCount', {
                 count: bike.ride_count,
@@ -261,8 +263,16 @@ const BikeDetailScreen: React.FC<Props> = ({ navigation, route }) => {
                 {t('bikes.componentHistory', { defaultValue: 'History' })}
               </Text>
               {history.map((component) => (
-                <View
+                <Pressable
                   key={component.id}
+                  onPress={() =>
+                    navigation.navigate('BikeComponentForm', {
+                      bikeId,
+                      componentId: component.id,
+                    })
+                  }
+                  accessibilityRole="button"
+                  accessibilityLabel={component.name}
                   className="bg-surface rounded-xl p-3 mb-2 opacity-70"
                 >
                   <Text className="text-sm font-medium text-text-primary">
@@ -280,11 +290,13 @@ const BikeDetailScreen: React.FC<Props> = ({ navigation, route }) => {
                         { maximumFractionDigits: 1 }
                       ),
                       unit,
-                      from: component.installed_on,
-                      to: component.retired_on ?? '',
+                      from: formatCalendarDay(component.installed_on),
+                      to: component.retired_on
+                        ? formatCalendarDay(component.retired_on)
+                        : '',
                     })}
                   </Text>
-                </View>
+                </Pressable>
               ))}
             </>
           )}
