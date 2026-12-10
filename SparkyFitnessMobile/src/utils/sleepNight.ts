@@ -44,3 +44,55 @@ export const seriesAverage = (
   if (values.length === 0) return null;
   return values.reduce((sum, v) => sum + v, 0) / values.length;
 };
+
+/** Codes that mean "nothing to say", never shown. */
+const SILENT_CODES = new Set(['NONE', 'NO_DATA', 'NO_CHANGE', 'UNKNOWN', '']);
+
+export const isSilentCode = (code: string | undefined): boolean =>
+  SILENT_CODES.has((code ?? '').trim().toUpperCase());
+
+/**
+ * Which way a sleep need adjustment moved it: Garmin's codes start with
+ * `INCREAS…` or `DECREAS…` (`DECREASING_HIGH_QUALITY`); anything else did not
+ * move it.
+ */
+export const needAdjustmentDirection = (
+  code: string | undefined
+): 'up' | 'down' | null => {
+  const upper = (code ?? '').trim().toUpperCase();
+  if (upper.startsWith('INCREAS')) return 'up';
+  if (upper.startsWith('DECREAS')) return 'down';
+  return null;
+};
+
+/**
+ * The kind of day Garmin's insight is about, read from its code and the
+ * personalized one (`POSITIVE_EXERCISE` with
+ * `MOD_EXERCISE_POS_…_VIGOROUS_DURING_DAY`). Null for a code we can't word,
+ * so nothing half-read is ever shown.
+ */
+export type SleepInsightKind =
+  | 'exerciseVigorous'
+  | 'exerciseModerate'
+  | 'exercise'
+  | 'stressfulDay'
+  | 'veryStressfulDay';
+
+export const sleepInsightKind = (
+  insight: string | undefined,
+  personalized: string | undefined
+): SleepInsightKind | null => {
+  const code = (insight ?? '').toUpperCase();
+  const detail = (personalized ?? '').toUpperCase();
+  if (code.includes('EXERCISE') || detail.includes('EXERCISE')) {
+    if (detail.includes('VIGOROUS')) return 'exerciseVigorous';
+    if (detail.includes('MODERATE')) return 'exerciseModerate';
+    return 'exercise';
+  }
+  if (code.includes('STRESS') || detail.includes('STRESS')) {
+    return detail.includes('VERY_STRESSFUL')
+      ? 'veryStressfulDay'
+      : 'stressfulDay';
+  }
+  return null;
+};

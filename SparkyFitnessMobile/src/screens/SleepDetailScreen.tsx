@@ -220,6 +220,7 @@ const SleepDetailScreen: React.FC<Props> = ({ route }) => {
           isMainSleep={isMainSleep}
           showSkinTemperature={skinTemperature == null}
           temperatureUnit={temperatureUnitFor(preferences)}
+          timeAsleepSeconds={entry.time_asleep_in_seconds}
         />
       </ScrollView>
     );
