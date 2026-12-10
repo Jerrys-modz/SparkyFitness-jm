@@ -265,8 +265,6 @@ const BikeForm: React.FC<{
 
 const BikeFormScreen: React.FC<Props> = ({ navigation, route }) => {
   const { t } = useTranslation();
-  const insets = useSafeAreaInsets();
-  const usesNativeHeader = useNativeIOSHeadersActive();
   const {
     preferences,
     isLoading: preferencesLoading,
