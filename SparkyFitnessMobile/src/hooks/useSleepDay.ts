@@ -1,3 +1,4 @@
+import { keepMostDetailedSleepEntries } from '@workspace/shared';
 import { useQuery } from '@tanstack/react-query';
 
 import { ApiError } from '../services/api/errors';
@@ -42,7 +43,11 @@ export const classifySleepDay = (
   entries: SleepEntry[],
   day: string
 ): SleepDayClassification => {
-  const entriesForDay = entries.filter((entry) => entry.entry_date === day);
+  // One night recorded by two sources (Apple Health and Garmin, say) is one sleep, not
+  // a night plus a nap: keep the most detailed record of it, and any real nap.
+  const entriesForDay = keepMostDetailedSleepEntries(
+    entries.filter((entry) => entry.entry_date === day)
+  );
   if (entriesForDay.length === 0) return { mainSleep: null, naps: [] };
 
   const [mainSleep, ...naps] = [...entriesForDay].sort(compareByMainSleepRank);
