@@ -29,7 +29,13 @@ describe('buildActivityStreams', () => {
     expect(buildActivityStreams([]).points).toEqual([]);
     expect(
       buildActivityStreams([{ t: at(0), hr: 120 }, { t: 'not a date' }])
-    ).toEqual({ points: [], available: [], durationSeconds: 0, ranges: {} });
+    ).toEqual({
+      points: [],
+      available: [],
+      durationSeconds: 0,
+      startTime: null,
+      ranges: {},
+    });
   });
 
   it('keeps one point per sample on a short track and lists every metric', () => {
@@ -51,6 +57,31 @@ describe('buildActivityStreams', () => {
       cadence: 170,
       power: 250,
     });
+  });
+
+  it("records the start time and each point's position", () => {
+    const streams = buildActivityStreams([
+      { t: at(0), lat: 51, lon: 0 },
+      { t: at(1), hr: 120 },
+      { t: at(2), lat: 51.001, lon: 0.001 },
+    ]);
+    expect(streams.startTime).toBe(START);
+    expect(streams.points.map((p) => [p.lat, p.lon])).toEqual([
+      [51, 0],
+      [null, null],
+      [51.001, 0.001],
+    ]);
+  });
+
+  it('keeps the last position in a bucket', () => {
+    const track = steadyRun(1200).map((sample, i) => ({
+      ...sample,
+      lat: 51 + i / 100000,
+      lon: 0,
+    }));
+    const { points } = buildActivityStreams(track, { maxPoints: 100 });
+    // 1200 s in 100 buckets: the first bucket holds seconds 0-11.
+    expect(points[0]?.lat).toBeCloseTo(51 + 11 / 100000, 8);
   });
 
   it('sorts samples and drops repeated instants', () => {
@@ -97,6 +128,8 @@ describe('buildActivityStreams', () => {
       elevation: null,
       cadence: null,
       power: null,
+      lat: null,
+      lon: null,
     });
   });
 
