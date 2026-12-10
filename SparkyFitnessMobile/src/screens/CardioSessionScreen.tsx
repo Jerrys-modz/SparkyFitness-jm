@@ -6,7 +6,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import Toast from 'react-native-toast-message';
 import {
   buildActivityStreams,
+  withHeartRateSamples,
   classifyActivitySport,
+  type ActivitySport,
   type ExerciseEntryResponse,
 } from '@workspace/shared';
 
@@ -48,6 +50,11 @@ import { useEnergyUnit } from '../hooks/useEnergyUnit';
 
 type CardioSessionScreenProps = RootStackScreenProps<'CardioSession'>;
 
+const ON_FOOT_SPORTS: ReadonlySet<ActivitySport> = new Set([
+  'running',
+  'walking',
+  'hiking',
+]);
 const Card: React.FC<{ title: string; children: React.ReactNode }> = ({
   title,
   children,
@@ -184,16 +191,24 @@ const CardioSessionScreen: React.FC<CardioSessionScreenProps> = ({
       ? t('exerciseStatistics.cardio.perMile', { defaultValue: '/mi' })
       : t('exerciseStatistics.cardio.perKm', { defaultValue: '/km' });
 
-  const streams = React.useMemo(
-    () => buildActivityStreams(detail.route),
-    [detail.route]
-  );
   // The session item carries no sport; its name and category decide, as on
   // the other cardio screens. Overlays are remembered per sport.
   const sport = classifyActivitySport({
     exerciseName: session.exerciseName,
     category: session.category,
   }).sport;
+  // Grade-adjusted pace models moving on foot; a ride has none.
+  const onFoot = ON_FOOT_SPORTS.has(sport);
+  const streams = React.useMemo(
+    () =>
+      buildActivityStreams(
+        // Heart rate the watch stored apart from the track still reaches
+        // the charts; with no track at all it becomes the track.
+        withHeartRateSamples(detail.track, detail.heartRate),
+        { gradeAdjust: onFoot }
+      ),
+    [detail.track, detail.heartRate, onFoot]
+  );
   // Pace and heart rate fall back to the older charts when the track lacks
   // them: an indoor session's distance series, or the day's stored samples.
   const streamPace = streams.available.includes('pace');
@@ -320,7 +335,9 @@ const CardioSessionScreen: React.FC<CardioSessionScreenProps> = ({
             sport={sport}
             distanceUnit={distanceUnit}
             unitMeters={unitMeters}
-            metrics={streams.available}
+            metrics={streams.available.filter(
+              (metric) => metric !== 'gradeAdjustedPace'
+            )}
             bestPaceSeconds={bestPaceSeconds}
             laps={laps}
             selectedLap={selectedLap}
@@ -382,6 +399,16 @@ const CardioSessionScreen: React.FC<CardioSessionScreenProps> = ({
             <LapsTable
               laps={laps}
               unitMeters={unitMeters}
+              distanceUnitLabel={
+                distanceUnit === 'miles'
+                  ? t('exerciseStatistics.cardio.unitMi', {
+                      defaultValue: 'mi',
+                    })
+                  : t('exerciseStatistics.cardio.unitKm', {
+                      defaultValue: 'km',
+                    })
+              }
+              paceUnitLabel={paceUnitLabel}
               selectedLap={selectedLap}
               onSelectLap={setSelectedLap}
             />

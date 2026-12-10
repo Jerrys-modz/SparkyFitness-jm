@@ -188,7 +188,7 @@ const SESSION = {
 } as ExerciseActivityQueryItem;
 
 function detail(overrides: Partial<Detail> = {}): Detail {
-  return {
+  const base = {
     route: [
       { t: '2026-09-26T07:00:00Z', lat: 51.5, lon: -0.1 },
       { t: '2026-09-26T07:10:00Z', lat: 51.51, lon: -0.11 },
@@ -207,7 +207,9 @@ function detail(overrides: Partial<Detail> = {}): Detail {
     isZonesLoading: false,
     isError: false,
     ...overrides,
-  } as Detail;
+  };
+  // Outdoors the track is the route; an indoor test passes its own.
+  return { ...base, track: overrides.track ?? base.route } as Detail;
 }
 
 const props = (session = SESSION) =>
@@ -605,6 +607,61 @@ describe('CardioSessionScreen', () => {
       );
     });
 
+    describe('grade-adjusted pace and heart-rate drift', () => {
+      // 40 minutes up a steady 5% hill at 3 m/s, a reading every 10 s; heart
+      // rate 140 for the first half and 147 for the second.
+      const hillRun = Array.from({ length: 241 }, (_, i) => ({
+        t: new Date(Date.UTC(2026, 8, 26, 7, 0, i * 10)).toISOString(),
+        lat: 51.5 + (i * 30) / 111_194.9,
+        lon: -0.1,
+        alt: 100 + i * 1.5,
+        hr: i < 120 ? 140 : 147,
+      }));
+
+      it('gives a run its grade-adjusted pace and drift', () => {
+        mockDetail.mockReturnValue(detail({ route: hillRun }));
+        const screen = render(<CardioSessionScreen {...props()} />);
+        const pace = screen.getByTestId('activity-chart-summary-pace');
+        expect(within(pace).getByText(/^GAP \d+:\d\d \/km$/)).toBeTruthy();
+        expect(within(pace).getByText(/grade-adjusted pace/)).toBeTruthy();
+        // Grade-adjusted pace is an overlay, not a chart of its own.
+        expect(
+          screen.queryByTestId('activity-chart-gradeAdjustedPace')
+        ).toBeNull();
+        fireEvent.press(screen.getByTestId('overlay-button-pace'));
+        fireEvent.press(
+          screen.getByTestId('overlay-choice-pace-gradeAdjustedPace')
+        );
+        expect(
+          screen.getByTestId('metric-chart-Pace').props.accessibilityLabel
+        ).toBe('overlay Grade-adjusted pace');
+
+        const heart = screen.getByTestId('activity-chart-summary-heartRate');
+        expect(within(heart).getByText(/^Drift 4\.\d%$/)).toBeTruthy();
+        expect(within(heart).getByText(/crept up against pace/)).toBeTruthy();
+      });
+
+      it('gives a ride no grade-adjusted pace', () => {
+        mockDetail.mockReturnValue(detail({ route: hillRun }));
+        const screen = render(
+          <CardioSessionScreen
+            {...props({
+              ...SESSION,
+              id: 'ride-1',
+              exerciseName: 'Evening Ride',
+            })}
+          />
+        );
+        expect(screen.queryByText(/^GAP /)).toBeNull();
+        fireEvent.press(screen.getByTestId('overlay-button-pace'));
+        expect(
+          screen.queryByTestId('overlay-choice-pace-gradeAdjustedPace')
+        ).toBeNull();
+        // Drift still shows, against pace as the ride has no power.
+        expect(screen.getByText(/^Drift 4\.\d%$/)).toBeTruthy();
+      });
+    });
+
     describe('scrubbing and laps', () => {
       const lap = (index: number, from: number, to: number) => ({
         lap_index: index,
@@ -673,6 +730,9 @@ describe('CardioSessionScreen', () => {
         mockDetail.mockReturnValue(detail({ route: telemetryRoute, laps }));
         const screen = render(<CardioSessionScreen {...props()} />);
         expect(screen.getByText('Laps')).toBeTruthy();
+        // The headers carry the units.
+        expect(screen.getByText('Dist (km)')).toBeTruthy();
+        expect(screen.getByText('Pace (/km)')).toBeTruthy();
         expect(screen.getByTestId('lap-row-1')).toBeTruthy();
         expect(screen.getByText('151')).toBeTruthy();
         const bandsOf = () =>
@@ -805,11 +865,33 @@ describe('CardioSessionScreen', () => {
     expect(screen.queryByText('0 min')).toBeNull();
   });
 
+  it('draws the charts for an indoor track with no route', () => {
+    // A treadmill run: 3 m/s, heart rate and power, no GPS fixes.
+    const track = Array.from({ length: 61 }, (_, i) => ({
+      t: new Date(Date.UTC(2026, 8, 26, 7, 0, i * 10)).toISOString(),
+      dist: i * 30,
+      speed: 3,
+      hr: 140 + (i % 5),
+      cad: 170,
+      power: 250,
+    }));
+    mockDetail.mockReturnValue(detail({ route: [], track }));
+    const screen = render(<CardioSessionScreen {...props()} />);
+    expect(screen.getByText(/No GPS route stored/)).toBeTruthy();
+    expect(screen.getByTestId('activity-chart-pace')).toBeTruthy();
+    expect(screen.getByTestId('activity-chart-heartRate')).toBeTruthy();
+    expect(screen.getByTestId('activity-chart-cadence')).toBeTruthy();
+    expect(screen.getByTestId('activity-chart-power')).toBeTruthy();
+  });
+
   it('explains a missing route and still shows heart rate', () => {
     mockDetail.mockReturnValue(detail({ route: [], zones: [] }));
     const screen = render(<CardioSessionScreen {...props()} />);
     expect(screen.getByText(/No GPS route stored/)).toBeTruthy();
-    expect(screen.getByTestId('heart-rate-chart')).toBeTruthy();
+    // The stored readings become the track, so heart rate gets the charts
+    // with scrubbing and laps.
+    expect(screen.getByTestId('activity-chart-heartRate')).toBeTruthy();
+    expect(screen.queryByTestId('heart-rate-chart')).toBeNull();
     expect(screen.queryByText('Heart Rate Zones')).toBeNull();
   });
 
@@ -826,7 +908,7 @@ describe('CardioSessionScreen', () => {
     mockDetail.mockReturnValue(detail({ route: [] }));
     const screen = render(<CardioSessionScreen {...props(jumpRope)} />);
     expect(screen.queryByText(/No GPS route stored/)).toBeNull();
-    expect(screen.getByTestId('heart-rate-chart')).toBeTruthy();
+    expect(screen.getByTestId('activity-chart-heartRate')).toBeTruthy();
   });
 
   it('falls back to the stored average without samples', () => {

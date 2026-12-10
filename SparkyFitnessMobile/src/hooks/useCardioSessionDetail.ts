@@ -112,6 +112,9 @@ export function useCardioSessionDetail(
 
   return {
     route: trackpoints,
+    // Every stored reading, with or without a GPS fix: an indoor workout's
+    // track has heart rate, pace, cadence and power but no route.
+    track: trackpoints,
     distanceSeries: distanceQuery.data ?? null,
     heartRate,
     zones,

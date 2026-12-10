@@ -15,6 +15,10 @@ interface LapsTableProps {
   laps: readonly LapRow[];
   /** Metres in one km or mile. */
   unitMeters: number;
+  /** The distance unit for the column header: "km" or "mi". */
+  distanceUnitLabel: string;
+  /** The pace unit for the column header: "/km" or "/mi". */
+  paceUnitLabel: string;
   /** The lap highlighted on the charts, or null. */
   selectedLap: number | null;
   onSelectLap: (index: number | null) => void;
@@ -28,6 +32,8 @@ interface LapsTableProps {
 const LapsTable: React.FC<LapsTableProps> = ({
   laps,
   unitMeters,
+  distanceUnitLabel,
+  paceUnitLabel,
   selectedLap,
   onSelectLap,
 }) => {
@@ -45,8 +51,9 @@ const LapsTable: React.FC<LapsTableProps> = ({
         </Text>
         {showDistance ? (
           <Text className="flex-1 text-right text-text-muted text-xs">
-            {t('exerciseStatistics.cardio.lapsTable.distance', {
-              defaultValue: 'Dist',
+            {t('exerciseStatistics.cardio.lapsTable.distanceIn', {
+              unit: distanceUnitLabel,
+              defaultValue: 'Dist ({{unit}})',
             })}
           </Text>
         ) : null}
@@ -57,8 +64,9 @@ const LapsTable: React.FC<LapsTableProps> = ({
         </Text>
         {showDistance ? (
           <Text className="flex-1 text-right text-text-muted text-xs">
-            {t('exerciseStatistics.cardio.lapsTable.pace', {
-              defaultValue: 'Pace',
+            {t('exerciseStatistics.cardio.lapsTable.paceIn', {
+              unit: paceUnitLabel,
+              defaultValue: 'Pace ({{unit}})',
             })}
           </Text>
         ) : null}

@@ -4,6 +4,8 @@ import { View, Text, TouchableOpacity } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 import {
   activityStreamPace,
+  averageGradeAdjustedSpeed,
+  heartRateDrift,
   type ActivitySport,
   type ActivityStreamMetric,
   type ActivityStreamPoint,
@@ -29,6 +31,9 @@ import {
 } from '../../utils/activityChartOverlays';
 import { useAppPreferencesStore } from '../../stores/appPreferencesStore';
 
+/** Slower than this share of the usual pace is walking, left out of drift. */
+const DRIFT_MIN_PACE_SHARE = 0.75;
+
 interface ActivityTelemetryChartsProps {
   streams: ActivityStreams;
   sport: ActivitySport;
@@ -50,6 +55,8 @@ interface ActivityTelemetryChartsProps {
 interface MetricDescriptor extends Omit<ActivityMetricSeries, 'values'> {
   read: (point: ActivityStreamPoint) => number | null;
   summary: string[];
+  /** A sentence under the summary, explaining a figure in it. */
+  note?: string;
   /** One reading (in the chart's own units) with its unit, for the scrub line. */
   reading: (value: number) => string;
 }
@@ -83,6 +90,7 @@ const ActivityTelemetryCharts: React.FC<ActivityTelemetryChartsProps> = ({
     elevationColor,
     cadenceColor,
     powerColor,
+    gradeAdjustedColor,
     textMuted,
     textSecondary,
   ] = useCSSVariable([
@@ -91,9 +99,10 @@ const ActivityTelemetryCharts: React.FC<ActivityTelemetryChartsProps> = ({
     '--color-cat-green',
     '--color-cat-violet',
     '--color-cat-amber',
+    '--color-cat-teal',
     '--color-text-muted',
     '--color-text-secondary',
-  ]) as [string, string, string, string, string, string, string];
+  ]) as [string, string, string, string, string, string, string, string];
 
   const hasDistance = useMemo(
     () =>
@@ -228,23 +237,89 @@ const ActivityTelemetryCharts: React.FC<ActivityTelemetryChartsProps> = ({
       : t('exerciseStatistics.cardio.perKm', { defaultValue: '/km' });
   const { heartRate, elevation, cadence, power } = streams.ranges;
 
+  const gradeAdjustedSeconds = useMemo(
+    () =>
+      streams.available.includes('gradeAdjustedPace')
+        ? activityStreamPace(
+            averageGradeAdjustedSpeed(streams.points),
+            unitMeters
+          )
+        : null,
+    [streams.available, streams.points, unitMeters]
+  );
+  // Drift is measured against power on a ride that has it, else against
+  // pace (grade-adjusted where there is one, so hills do not read as drift).
+  const driftAgainstPower =
+    sport === 'cycling' && streams.available.includes('power');
+  const drift = useMemo(
+    () =>
+      streams.available.includes('heartRate')
+        ? heartRateDrift(
+            streams.points,
+            (point) =>
+              driftAgainstPower
+                ? point.power
+                : (point.gradeAdjustedSpeed ?? point.speed),
+            // Walking warm-ups, cool-downs and walk breaks are not the steady
+            // effort drift is about. Power swings too much to judge that way.
+            { minShareOfMedian: driftAgainstPower ? 0 : DRIFT_MIN_PACE_SHARE }
+          )
+        : null,
+    [streams.available, streams.points, driftAgainstPower]
+  );
+  const driftText = drift
+    ? formatLocalizedNumber(drift.percent, {
+        minimumFractionDigits: 1,
+        maximumFractionDigits: 1,
+      })
+    : null;
+
   const descriptors: Record<ActivityStreamMetric, MetricDescriptor> = {
     pace: {
       label: t('exerciseStatistics.cardio.pace', { defaultValue: 'Pace' }),
       color: paceColor,
       inverted: true,
       read: (point) => activityStreamPace(point.speed, unitMeters),
+      unit: 'pace',
       formatValue: formatPace,
       reading: (value) => `${formatPace(value)} ${paceUnitLabel}`,
-      summary:
-        bestPaceSeconds != null
+      summary: [
+        ...(bestPaceSeconds != null
           ? [
               t('exerciseStatistics.cardio.bestPace', {
                 defaultValue: 'Best {{value}}',
                 value: `${formatPace(bestPaceSeconds)} ${paceUnitLabel}`,
               }),
             ]
-          : [],
+          : []),
+        ...(gradeAdjustedSeconds != null
+          ? [
+              t('exerciseStatistics.cardio.gradeAdjustedSummary', {
+                defaultValue: 'GAP {{value}}',
+                value: `${formatPace(gradeAdjustedSeconds)} ${paceUnitLabel}`,
+              }),
+            ]
+          : []),
+      ],
+      note:
+        gradeAdjustedSeconds != null
+          ? t('exerciseStatistics.cardio.gradeAdjustedNote', {
+              defaultValue:
+                'GAP is grade-adjusted pace: the pace on flat ground that would take the same effort.',
+            })
+          : undefined,
+    },
+    gradeAdjustedPace: {
+      label: t('exerciseStatistics.cardio.gradeAdjustedPace', {
+        defaultValue: 'Grade-adjusted pace',
+      }),
+      color: gradeAdjustedColor,
+      inverted: true,
+      unit: 'pace',
+      read: (point) => activityStreamPace(point.gradeAdjustedSpeed, unitMeters),
+      formatValue: formatPace,
+      reading: (value) => `${formatPace(value)} ${paceUnitLabel}`,
+      summary: [],
     },
     heartRate: {
       label: t('exerciseStatistics.cardio.heartRate', {
@@ -254,12 +329,34 @@ const ActivityTelemetryCharts: React.FC<ActivityTelemetryChartsProps> = ({
       read: (point) => point.heartRate,
       formatValue: wholeNumber,
       reading: (value) => bpmText(t, value),
-      summary: heartRate
-        ? [
-            average(bpmText(t, heartRate.average)),
-            peak(bpmText(t, heartRate.max)),
-          ]
-        : [],
+      summary: [
+        ...(heartRate
+          ? [
+              average(bpmText(t, heartRate.average)),
+              peak(bpmText(t, heartRate.max)),
+            ]
+          : []),
+        ...(driftText != null
+          ? [
+              t('exerciseStatistics.cardio.drift', {
+                defaultValue: 'Drift {{value}}%',
+                value: driftText,
+              }),
+            ]
+          : []),
+      ],
+      note:
+        driftText != null
+          ? driftAgainstPower
+            ? t('exerciseStatistics.cardio.driftNotePower', {
+                defaultValue:
+                  'Drift: how much heart rate crept up against power from the first half to the second. Under 5% on a steady effort is a sign of good endurance.',
+              })
+            : t('exerciseStatistics.cardio.driftNotePace', {
+                defaultValue:
+                  'Drift: how much heart rate crept up against pace from the first half to the second. Under 5% on a steady effort is a sign of good endurance.',
+              })
+          : undefined,
     },
     elevation: {
       label: t('exerciseStatistics.cardio.elevation', {
@@ -312,6 +409,7 @@ const ActivityTelemetryCharts: React.FC<ActivityTelemetryChartsProps> = ({
     const {
       read,
       summary: _summary,
+      note: _note,
       reading: _reading,
       ...rest
     } = descriptors[metric];
@@ -496,12 +594,25 @@ const ActivityTelemetryCharts: React.FC<ActivityTelemetryChartsProps> = ({
                 ))}
               </View>
             ) : descriptor.summary.length > 0 ? (
-              <View className="flex-row mb-2">
-                {descriptor.summary.map((text) => (
-                  <Text key={text} className="text-text-secondary text-sm mr-4">
-                    {text}
+              <View
+                className="mb-2"
+                testID={`activity-chart-summary-${metric}`}
+              >
+                <View className="flex-row flex-wrap">
+                  {descriptor.summary.map((text) => (
+                    <Text
+                      key={text}
+                      className="text-text-secondary text-sm mr-4"
+                    >
+                      {text}
+                    </Text>
+                  ))}
+                </View>
+                {descriptor.note ? (
+                  <Text className="text-text-muted text-xs mt-1">
+                    {descriptor.note}
                   </Text>
-                ))}
+                ) : null}
               </View>
             ) : null}
             <ActivityMetricChart

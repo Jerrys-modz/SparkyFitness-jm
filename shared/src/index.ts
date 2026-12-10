@@ -322,6 +322,7 @@ export * from './utils/plateCalculator.ts';
 export * from './utils/muscleBodyMap.ts';
 export * from './utils/workoutHeartRateSeries.ts';
 export * from './utils/activityStreams.ts';
+export * from './utils/activityEffort.ts';
 export * from './utils/cardioSession.ts';
 export * from './utils/exerciseLoad.ts';
 export * from './utils/carryDistance.ts';

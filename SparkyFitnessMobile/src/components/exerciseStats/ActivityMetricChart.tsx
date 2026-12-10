@@ -27,6 +27,12 @@ export interface ActivityMetricSeries {
   inverted?: boolean;
   /** Fills under the line, for elevation. */
   filled?: boolean;
+  /**
+   * What the values measure. An overlay in the same unit as the main series
+   * (pace over grade-adjusted pace) shares its scale, so the gap between the
+   * lines means something.
+   */
+  unit?: string;
 }
 
 interface ActivityMetricChartProps {
@@ -65,9 +71,12 @@ type Row = { x: number; primary: number | null; overlay: number | null };
 const plotted = (series: ActivityMetricSeries, value: number | null) =>
   value == null ? null : series.inverted ? -value : value;
 
-function axisScale(rows: readonly Row[], key: 'primary' | 'overlay') {
+function axisScale(
+  rows: readonly Row[],
+  keys: readonly ('primary' | 'overlay')[]
+) {
   const values = rows
-    .map((row) => row[key])
+    .flatMap((row) => keys.map((key) => row[key]))
     .filter((value): value is number => value != null);
   return values.length > 0
     ? computeNiceYAxisScale(Math.min(...values), Math.max(...values))
@@ -130,10 +139,21 @@ const ActivityMetricChart: React.FC<ActivityMetricChartProps> = ({
       })),
     [x, primary, overlay]
   );
-  const primaryScale = useMemo(() => axisScale(rows, 'primary'), [rows]);
+  const sharedScale =
+    overlay != null &&
+    primary.unit != null &&
+    primary.unit === overlay.unit &&
+    Boolean(primary.inverted) === Boolean(overlay.inverted);
+  const primaryScale = useMemo(
+    () =>
+      sharedScale
+        ? axisScale(rows, ['primary', 'overlay'])
+        : axisScale(rows, ['primary']),
+    [rows, sharedScale]
+  );
   const overlayScale = useMemo(
-    () => (overlay ? axisScale(rows, 'overlay') : undefined),
-    [rows, overlay]
+    () => (overlay && !sharedScale ? axisScale(rows, ['overlay']) : undefined),
+    [rows, overlay, sharedScale]
   );
 
   const axisLabel = (series: ActivityMetricSeries) => (value: number) =>
@@ -141,7 +161,9 @@ const ActivityMetricChart: React.FC<ActivityMetricChartProps> = ({
 
   const yAxis = [
     {
-      yKeys: ['primary' as const],
+      yKeys: (sharedScale ? ['primary', 'overlay'] : ['primary']) as (
+        'primary' | 'overlay'
+      )[],
       axisSide: 'left' as const,
       domain: primaryScale
         ? ([primaryScale.min, primaryScale.max] as [number, number])
