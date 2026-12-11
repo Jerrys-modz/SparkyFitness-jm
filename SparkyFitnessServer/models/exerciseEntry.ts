@@ -31,6 +31,7 @@ import {
   getDefaultShoeForRunWithClient,
   getShoeForGarminGearWithClient,
 } from './shoeRepository.js';
+import { getDefaultBikeForRideWithClient } from './bikeRepository.js';
 import {
   mergeManualFields,
   storedManualFields,
@@ -1253,6 +1254,8 @@ interface ExerciseEntryCreateInput {
   record_timezone?: string | null;
   /** A pair the caller chose; left out, a new run gets the default pair. */
   shoe_id?: string | null;
+  /** A bike the caller chose; left out, a new outdoor ride gets the default bike. */
+  bike_id?: string | null;
   sets?: ExerciseEntrySetInput[] | null;
 }
 
@@ -1294,6 +1297,31 @@ async function shoeForNewEntryWithClient(
   });
   if (sport !== 'running') return null;
   return getDefaultShoeForRunWithClient(client, userId, entryData.entry_date);
+}
+
+/**
+ * The bike a newly created ride starts with: the one the caller set, else the
+ * user's default bike when the entry reads as a ride with a distance (an
+ * indoor session with none is left for the person to assign). Applies to every
+ * source, like the default shoe, so synced rides count toward component wear.
+ */
+async function bikeForNewEntryWithClient(
+  client: PoolClient,
+  userId: string,
+  entryData: ExerciseEntryCreateInput,
+  snapshot: { name?: string | null; category?: string | null }
+): Promise<string | null> {
+  if (entryData.bike_id !== undefined) {
+    return typeof entryData.bike_id === 'string' ? entryData.bike_id : null;
+  }
+  if (!((entryData.distance ?? 0) > 0)) return null;
+  const { sport } = classifyActivitySport({
+    exerciseName: entryData.exercise_name || snapshot.name,
+    category: snapshot.category,
+    notes: entryData.notes,
+  });
+  if (sport !== 'cycling') return null;
+  return getDefaultBikeForRideWithClient(client, userId, entryData.entry_date);
 }
 
 async function _createExerciseEntryWithClient(
@@ -1493,6 +1521,7 @@ async function _createExerciseEntryWithClient(
           snapshot,
           entrySource
         ),
+        await bikeForNewEntryWithClient(client, userId, entryData, snapshot),
       ];
       const hasClientId = entryData.id !== undefined && entryData.id !== null;
       const idColumn = hasClientId ? ', id' : '';
@@ -1504,7 +1533,7 @@ async function _createExerciseEntryWithClient(
         'equipment, primary_muscles, secondary_muscles, instructions, images, ' +
         'distance, avg_heart_rate, exercise_preset_entry_id, sort_order, steps, water_estimated, ' +
         'superset_group, entry_time, modality, load_convention';
-      const allColumns = `${baseColumns}, ${EXERCISE_ENTRY_TELEMETRY_COLUMNS.join(', ')}, record_timezone, health_activity_type, shoe_id${idColumn}`;
+      const allColumns = `${baseColumns}, ${EXERCISE_ENTRY_TELEMETRY_COLUMNS.join(', ')}, record_timezone, health_activity_type, shoe_id, bike_id${idColumn}`;
       const placeholders = entryValues
         .map((_, index) => `$${index + 1}`)
         .join(', ');

@@ -45,6 +45,7 @@ Features are organized by domain, and the same domain folder name appears in `sr
 - Page domains: `Admin`, `Auth`, `Challenges`, `Chat`, `CheckIn`, `Cycle`, `Diary`, `Errors`, `Exercises`, `Fasting`, `Foods`, `Goals`, `Immunizations`, `Integrations`, `Labs`, `Medications`, `Reports`, `Settings`, `Symptoms`.
 - Bike inventory has no page folder of its own (it renders inside `Exercises`); it adds `src/api/Bikes/`, `src/hooks/Bikes/` and `src/components/Bikes/`.
 - API domains add a few more: `AiConversions`, `Challenges`, `Chatbot`, `Onboarding`, `Pregnancy`, `SleepScience`, `Symptoms`.
+- Bike inventory has no page folder of its own (it renders inside `Exercises`); it adds `src/api/Bikes/`, `src/hooks/Bikes/` and `src/components/Bikes/`.
 - Example: a Medications bug lives in `src/pages/Medications/` + `src/api/Medications/` + `src/hooks/` medication hooks. Start there, not with a repo-wide search.
 
 ## Source Map
