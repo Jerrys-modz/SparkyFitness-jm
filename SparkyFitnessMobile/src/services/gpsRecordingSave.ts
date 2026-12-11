@@ -321,8 +321,6 @@ export async function saveRecordedActivity(
     }
     if (session.activity === 'run' && !queued) {
       wornOutShoe = await assignDefaultShoe(entryId);
-    } else if (session.activity === 'ride' && !indoor) {
-      await assignDefaultBike(entryId);
     }
   }
   // A queued upload assigns the shoe as a step of its own, so a connection
@@ -349,37 +347,6 @@ export async function saveRecordedActivity(
   }
   await attachWatchHeartRate(entryId, session.id, queued);
   return { entryId, entryDate, form, ...(wornOutShoe && { wornOutShoe }) };
-}
-
-const BIKE_LOOKUP_DEADLINE_MS = 8000;
-
-/**
- * Links a freshly saved ride to the person's default bike. Best effort, like
- * the default shoe: the ride is already in the diary, so a failure is logged
- * and never blocks the save.
- */
-async function assignDefaultBike(entryId: string): Promise<void> {
-  // The whole optional lookup, response body included, is cancelled when the
-  // deadline passes, so a stalled server can't hold up the route upload.
-  const controller = new AbortController();
-  const deadline = setTimeout(
-    () => controller.abort(),
-    BIKE_LOOKUP_DEADLINE_MS
-  );
-  try {
-    const bikes = await fetchBikes('active', controller.signal);
-    const defaultBike = bikes.find((bike) => bike.is_default);
-    if (!defaultBike) return;
-    await assignBikeToExerciseEntry(entryId, defaultBike.id);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    addLog(
-      `[GPS Recording] Could not assign default bike: ${message}`,
-      'WARNING'
-    );
-  } finally {
-    clearTimeout(deadline);
-  }
 }
 
 /**
