@@ -317,9 +317,6 @@ const EditExerciseEntryDialog = ({
   const isRide = !!entry.bike_id || exerciseEntrySport(entry) === 'cycling';
   // A ride keeps the shoe control only to change or clear a shoe it already has.
   const showShoeControl = isCardio && (!isRide || !!entry.shoe_id);
-  // The server's reading of the sport, from the same provider data as the
-  // VO2 max report; the diary's own copy of that data is stripped.
-  const isRun = exerciseEntrySport(entry) === 'running';
 
   // Laps/GPS only exist for cardio (duration_distance) entries; skip the request
   // entirely for strength-set edits instead of firing two calls that always come back

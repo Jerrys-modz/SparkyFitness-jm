@@ -65,7 +65,6 @@ import type { WorkoutDraftSet } from '../types/drafts';
 import type { ExerciseEntrySetResponse } from '@workspace/shared';
 import {
   canEditGroupedWorkout,
-  classifyActivitySport,
   exerciseEntrySport,
   isCalorieLinkWorkoutSource,
   isSyncedLinkableSource,

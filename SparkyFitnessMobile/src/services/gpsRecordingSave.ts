@@ -24,7 +24,6 @@ import {
   type IndoorDistanceEstimate,
 } from './stepDistance';
 import { computeFormMetrics, type FormMetrics } from '../utils/stride';
-import { assignBikeToExerciseEntry, fetchBikes } from './api/bikesApi';
 import { assignShoeToExerciseEntry, fetchShoes } from './api/shoesApi';
 import { findShoeThatReachedLimit } from './shoeWear';
 import type { AppleWorkoutZoneDuration, ShoeResponse } from '@workspace/shared';
