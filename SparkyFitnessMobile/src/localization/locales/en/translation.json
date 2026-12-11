@@ -367,7 +367,12 @@
       "skip": "Skip",
       "skipAll": "Skip all",
       "remindInMinutes": "Remind in {{minutes}}m",
-      "logFuel": "Log it"
+      "logFuel": "Log it",
+      "logWater": "Log water",
+      "logBrushing": "Log brushing",
+      "openCheckin": "Check in",
+      "endFast": "End fast",
+      "openCoach": "Open coach"
     },
     "permission": {
       "notificationsOff": "Notifications off",
@@ -2911,7 +2916,18 @@
     "healthActivityTypeHintHealthConnect": "Used when your workouts are written to Health Connect.",
     "healthActivityTypeCommon": "Common",
     "healthActivityTypeAll": "All activities",
-    "healthActivityTypeSearch": "Search activities"
+    "healthActivityTypeSearch": "Search activities",
+    "watchFinishConflictTitle": "Watch finish needs review",
+    "watchFinishConflictStatusInProgress": "In progress",
+    "watchFinishConflictFallbackName": "Workout",
+    "watchFinishConflictMessage": "{{name}} changed since the watch tried to finish it ({{status}}, {{completed}}/{{total}} sets, revision {{revision}}). Finish this workout anyway?",
+    "watchFinishConflictMessageNoRevision": "{{name}} changed since the watch tried to finish it ({{status}}, {{completed}}/{{total}} sets). Finish this workout anyway?",
+    "watchFinishConflictFinishedMessage": "{{name}} was already finished on another device ({{completed}}/{{total}} sets, revision {{revision}}).",
+    "watchFinishConflictFinishedMessageNoRevision": "{{name}} was already finished on another device ({{completed}}/{{total}} sets).",
+    "watchFinishConflictActionFinish": "Finish Workout",
+    "watchFinishConflictActionDismiss": "Dismiss",
+    "watchFinishConflictActionLater": "Later",
+    "shareExercisePublicly": "Share this exercise publicly"
   },
   "cycleCard": {
     "mode": {
@@ -3412,7 +3428,8 @@
     },
     "milestones": {
       "title": "Milestones",
-      "description": "Earn milestones for streaks, totals and firsts, such as a 30-day logging streak or a first 10K."    },
+      "description": "Earn milestones for streaks, totals and firsts, such as a 30-day logging streak or a first 10K."
+    },
     "appetite": {
       "title": "Hunger and cravings",
       "description": "Log hunger, fullness and cravings with your check-in and follow the trend in Reports."
@@ -3845,7 +3862,9 @@
     "cycling": {
       "highDay": "High day +{{amount}} {{unit}}",
       "lowDay": "Low day −{{amount}} {{unit}}"
-    }
+    },
+    "hideFullBreakdown": "Hide full nutrient breakdown",
+    "showFullBreakdown": "Show full nutrient breakdown"
   },
   "dateRange": {
     "removeTitle": "Select a date range to remove",
@@ -3937,7 +3956,9 @@
     "equivalentUnitsUpdated_one": "Saved · {{formattedCount}} equivalent unit updated",
     "equivalentUnitsUpdated_other": "Saved · {{formattedCount}} equivalent units updated",
     "notes": "Notes",
-    "notesPlaceholder": "e.g. White rice, double chicken, no beans (supports markdown)"
+    "notesPlaceholder": "e.g. White rice, double chicken, no beans (supports markdown)",
+    "calculateFromMacros": "Calculate from macros",
+    "macroCalorieMismatch": "Entered energy does not match macros (~{{expected}} {{unit}})."
   },
   "exerciseEffort": {
     "title": "Effort",
@@ -4114,8 +4135,8 @@
     "mockup": {
       "customChartsTitle": "Weight and calories",
       "customChartsBadge": "Dashboard",
-      "customChartsSeries": "2 series \u00b7 weekly",
-      "customChartsTrend": "Trend \u22120.3 kg/wk",
+      "customChartsSeries": "2 series · weekly",
+      "customChartsTrend": "Trend −0.3 kg/wk",
       "offlineBadge": "Offline",
       "offlineWaiting": "Waiting to upload",
       "offlineQueueItems": "1 workout, 2 foods, 1 drink",
@@ -5353,6 +5374,23 @@
     "allergens": {
       "title": "Allergens",
       "subtitle": "Get warnings on foods and scans that contain allergens you track"
+    },
+    "startQuantity": {
+      "title": "Starting Quantity",
+      "pickerTitle": "Starting Quantity",
+      "description": "Where the amount starts when you open a food to log.",
+      "current": "The serving’s size (usually 100 g)",
+      "serving": "The food’s labelled serving, when it has one",
+      "lastUsed": "The amount I logged last time",
+      "blank": "Empty, I type the amount"
+    },
+    "shareFoods": {
+      "title": "Share New Foods Publicly",
+      "description": "When on, the share switch on a new food starts on. You can still change it for each food."
+    },
+    "shareExercises": {
+      "title": "Share New Exercises Publicly",
+      "description": "When on, the share switch on a new exercise starts on. You can still change it for each exercise."
     }
   },
   "workoutComplete": {
@@ -5466,8 +5504,11 @@
       "noMealType": "No meal type",
       "noMealTypesAvailable": "No meal types are available. Please check your account settings.",
       "loadingMealTypes": "Meal types are still loading. Please try again in a moment.",
-      "mealTypesLoadFailed": "Failed to load meal types. Please try again."
-    }
+      "mealTypesLoadFailed": "Failed to load meal types. Please try again.",
+      "sharingFailed": "Could not update sharing",
+      "sharingFailedMessage": "The food was saved. Try again to change who can see it."
+    },
+    "shareFoodPublicly": "Share this food publicly"
   },
   "foodDetail": {
     "sharedPublicly": "Food shared publicly",
@@ -6562,7 +6603,8 @@
     "moveMeal": "Move meal",
     "moveTitle": "Move entries",
     "moveTo": "Move to",
-    "moving": "Moving…"
+    "moving": "Moving…",
+    "setTime": "Time"
   },
   "copyMeal": {
     "title": "Copy meal: {{meal}}",
@@ -9941,7 +9983,8 @@
       "placeholder": "Body fat goal (%)",
       "invalid": "Enter a body fat goal from {{min}}% to {{max}}%.",
       "clearHint": "Leave it empty and save to remove the goal."
-    }
+    },
+    "macroCalorieMismatch": "Calories do not match macros (~{{expected}} {{unit}})."
   },
   "reports": {
     "title": "Reports",

@@ -893,7 +893,16 @@ describe('FoodScanScreen', () => {
         screen: 'Improve',
         params: {
           date: undefined,
-          photo: { uri: 'file:///picked.jpg-manipulated.jpg' },
+          photo: {
+            uri: 'file:///picked.jpg-manipulated.jpg',
+            mimeType: 'image/jpeg',
+          },
+          photos: [
+            {
+              uri: 'file:///picked.jpg-manipulated.jpg',
+              mimeType: 'image/jpeg',
+            },
+          ],
           mealTypeId: undefined,
         },
       });

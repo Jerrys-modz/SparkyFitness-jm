@@ -87,6 +87,7 @@ const EXPECTED_TOOLS = [
   'sparky_scan_label',
   'sparky_search_exercises',
   'sparky_search_foods',
+  'sparky_sync_providers',
 ].sort();
 
 // The 'core' profile (used for Ollama and other small/local models): the
@@ -204,6 +205,7 @@ describe('chat tool actor', () => {
       'sparky_compare_metrics',
       'sparky_food_assistant_state',
       'sparky_get_blood_alcohol',
+      'sparky_sync_providers',
     ];
     const run = vi.mocked(withFixedActor);
     const original = run.getMockImplementation();
@@ -237,6 +239,7 @@ describe('chat tool actor', () => {
     'sparky_compare_metrics',
     'sparky_food_assistant_state',
     'sparky_get_blood_alcohol',
+    'sparky_sync_providers',
   ])("refuses %s in a family member's account", async (name) => {
     vi.mocked(withFixedActor).mockClear();
     const { tools } = buildChatToolSurface('target-4', 'UTC', {
