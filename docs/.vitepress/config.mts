@@ -141,6 +141,7 @@ export default defineConfig({
             { text: 'AI Nutrition Assistant', link: '/features/ai-assistant' },
             { text: 'AI Coaches', link: '/features/ai-coaches' },
             { text: 'Daily Scores', link: '/features/daily-scores' },
+            { text: 'Night Details (Garmin)', link: '/features/sleep-night-details' },
             { text: 'Challenges', link: '/features/challenges' },
             { text: 'Measurements', link: '/features/measurements' },
             { text: 'Lab Results', link: '/features/lab-results' },
