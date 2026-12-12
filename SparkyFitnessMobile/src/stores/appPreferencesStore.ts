@@ -229,7 +229,7 @@ export const PREFERENCE_DEFAULTS = {
   watchComplications: null as WatchComplicationDefinition[] | null,
   watchBuiltInStyles: {} as WatchBuiltInStyles,
   watchDoubleTapEnabled: true,
-  watchRpeEnabled: false,
+  watchRpeEnabled: true,
   watchSetScreenMetrics: true,
   watchUpNextPage: false,
   watchLargerText: false,
@@ -241,6 +241,7 @@ export const PREFERENCE_DEFAULTS = {
   focusNowBanner: true,
   focusHoldAtZero: 'keep' as FocusHoldAtZero,
   focusShowPrevious: true,
+  focusCelebrateRecords: true,
   watchNutrientOrder: [] as string[],
   shownWatchNutrients: [...DEFAULT_WATCH_NUTRIENTS] as string[],
   watchSetInputStyle: 'crown' as WatchSetInputStyle,
@@ -468,6 +469,8 @@ export type AppPreferencesData = {
   focusHoldAtZero: FocusHoldAtZero;
   /** Whether the focus view's set table shows the Previous column. */
   focusShowPrevious: boolean;
+  /** Whether a personal record logged in the focus view opens the full-screen PR card. */
+  focusCelebrateRecords: boolean;
   /**
    * Order of the nutrients the watch's Goals page can list (standard keys and
    * custom nutrient names). Empty until the wearer drags one.
@@ -613,6 +616,7 @@ export interface AppPreferencesState extends AppPreferencesData {
   setFocusNowBanner: (value: boolean) => void;
   setFocusHoldAtZero: (value: FocusHoldAtZero) => void;
   setFocusShowPrevious: (value: boolean) => void;
+  setFocusCelebrateRecords: (value: boolean) => void;
   setWatchNutrientOrder: (order: string[]) => void;
   setWatchNutrientShown: (key: string, isShown: boolean) => void;
   setWatchSetInputStyle: (value: WatchSetInputStyle) => void;
@@ -994,6 +998,8 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
       setFocusNowBanner: (value) => set({ focusNowBanner: value }),
       setFocusHoldAtZero: (value) => set({ focusHoldAtZero: value }),
       setFocusShowPrevious: (value) => set({ focusShowPrevious: value }),
+      setFocusCelebrateRecords: (value) =>
+        set({ focusCelebrateRecords: value }),
       setWatchPageHidden: (key, isHidden) =>
         set((state) => ({
           hiddenWatchPages: withMembership(
@@ -1139,6 +1145,7 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
         focusNowBanner: state.focusNowBanner,
         focusHoldAtZero: state.focusHoldAtZero,
         focusShowPrevious: state.focusShowPrevious,
+        focusCelebrateRecords: state.focusCelebrateRecords,
         watchNutrientOrder: state.watchNutrientOrder,
         shownWatchNutrients: state.shownWatchNutrients,
         watchSetInputStyle: state.watchSetInputStyle,

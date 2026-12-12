@@ -100,6 +100,7 @@ import {
   resolveLocalPickerVariantId,
   unitVariantToDisplayValues,
   nextQuantity,
+  formatMacroForDisplay,
 } from '../utils/foodDetails';
 import { DECIMAL_INPUT_REGEX, parseDecimalInput } from '../utils/numericInput';
 import VerifiedBadge from '../components/VerifiedBadge';
@@ -1002,10 +1003,12 @@ const FoodEntryViewScreen: React.FC<FoodEntryViewScreenProps> = ({
     scaledValue(entry.calories, entry),
     energyUnit
   );
-  const viewProtein = Math.round(scaledValue(entry.protein, entry));
-  const viewCarbs = Math.round(scaledValue(entry.carbs, entry));
-  const viewFat = Math.round(scaledValue(entry.fat, entry));
-  const viewFiber = Math.round(scaledValue(entry.dietary_fiber, entry));
+  // Grams keep one decimal on screen like the web (#2728); the values stay
+  // unrounded so the macro bars use the real split.
+  const viewProtein = scaledValue(entry.protein, entry);
+  const viewCarbs = scaledValue(entry.carbs, entry);
+  const viewFat = scaledValue(entry.fat, entry);
+  const viewFiber = scaledValue(entry.dietary_fiber, entry);
 
   // Per-mode gates: each mode reads from a different source (view = entry,
   // edit = displayValues), so each needs its own fiber check. Without these
@@ -1077,8 +1080,8 @@ const FoodEntryViewScreen: React.FC<FoodEntryViewScreenProps> = ({
   const showAdditionalRows = showMoreNutrients && hasAdditional;
   const renderNutrientValue = (value: number, unit: string) =>
     isEditing
-      ? `${Math.round(scaled(value))}${unit}`
-      : `${Math.round(scaledValue(value, entry))}${unit}`;
+      ? `${formatMacroForDisplay(scaled(value))}${unit}`
+      : `${formatMacroForDisplay(scaledValue(value, entry))}${unit}`;
   const getLocalizedNutrientLabel = (label: string): string => {
     switch (label) {
       case 'Fiber':
@@ -1383,7 +1386,9 @@ const FoodEntryViewScreen: React.FC<FoodEntryViewScreenProps> = ({
                         color: proteinColor,
                         calFactor: 4,
                         totalCals: editTotalMacroCals,
-                        displayValue: Math.round(scaled(displayValues.protein)),
+                        displayValue: formatMacroForDisplay(
+                          scaled(displayValues.protein)
+                        ),
                       },
                       {
                         label: editCarbsLabel,
@@ -1391,7 +1396,9 @@ const FoodEntryViewScreen: React.FC<FoodEntryViewScreenProps> = ({
                         color: carbsColor,
                         calFactor: 4,
                         totalCals: editTotalMacroCals,
-                        displayValue: Math.round(scaled(editDisplayCarbs)),
+                        displayValue: formatMacroForDisplay(
+                          scaled(editDisplayCarbs)
+                        ),
                       },
                       {
                         label: t('nutrients.fat', { defaultValue: 'Fat' }),
@@ -1399,7 +1406,9 @@ const FoodEntryViewScreen: React.FC<FoodEntryViewScreenProps> = ({
                         color: fatColor,
                         calFactor: 9,
                         totalCals: editTotalMacroCals,
-                        displayValue: Math.round(scaled(displayValues.fat)),
+                        displayValue: formatMacroForDisplay(
+                          scaled(displayValues.fat)
+                        ),
                       },
                     ]
                   : [
@@ -1411,7 +1420,7 @@ const FoodEntryViewScreen: React.FC<FoodEntryViewScreenProps> = ({
                         color: proteinColor,
                         calFactor: 4,
                         totalCals: viewTotalMacroCals,
-                        displayValue: viewProtein,
+                        displayValue: formatMacroForDisplay(viewProtein),
                       },
                       {
                         label: viewCarbsLabel,
@@ -1419,7 +1428,7 @@ const FoodEntryViewScreen: React.FC<FoodEntryViewScreenProps> = ({
                         color: carbsColor,
                         calFactor: 4,
                         totalCals: viewTotalMacroCals,
-                        displayValue: viewDisplayCarbs,
+                        displayValue: formatMacroForDisplay(viewDisplayCarbs),
                       },
                       {
                         label: t('nutrients.fat', { defaultValue: 'Fat' }),
@@ -1427,7 +1436,7 @@ const FoodEntryViewScreen: React.FC<FoodEntryViewScreenProps> = ({
                         color: fatColor,
                         calFactor: 9,
                         totalCals: viewTotalMacroCals,
-                        displayValue: viewFat,
+                        displayValue: formatMacroForDisplay(viewFat),
                       },
                     ]
                 ).map((macro) => (
@@ -1450,7 +1459,7 @@ const FoodEntryViewScreen: React.FC<FoodEntryViewScreenProps> = ({
                         />
                       )}
                     </View>
-                    <Text className="text-text-primary text-sm font-medium w-10 text-right">
+                    <Text className="text-text-primary text-sm font-medium w-14 text-right">
                       {macro.displayValue}g
                     </Text>
                   </View>
