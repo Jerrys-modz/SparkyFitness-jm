@@ -974,7 +974,7 @@ function AppContent() {
           <Stack.Screen
             name="WorkoutProgramImport"
             component={SafeWorkoutProgramImport}
-            options={createStackScreenOptions(t('workoutPrograms.import.screenTitle', { defaultValue: 'Add workouts' }), { headerBackTitle: t('screens.workoutSplits', { defaultValue: 'Workout programs' }) })}
+            options={createStackScreenOptions(t('workoutPrograms.import.screenTitle', { defaultValue: 'Add workouts' }), { headerBackButtonDisplayMode: 'minimal' })}
           />
           <Stack.Screen
             name="WorkoutPlanForm"
