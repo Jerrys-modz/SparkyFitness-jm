@@ -1486,7 +1486,7 @@ async function getBestEfforts(
                       effort.seconds,
                       MAX_SPEED_MPS.run
                     )
-                ) ?? null)
+                ) ?? [])
               : null;
             if (cacheKey !== null) rememberBestEfforts(cacheKey, efforts);
           }
