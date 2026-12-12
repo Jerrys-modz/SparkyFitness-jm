@@ -94,7 +94,7 @@ const WorkoutSplitImportScreen: React.FC<Props> = ({ navigation, route }) => {
           'Program added. Find its workouts under your presets and plans.',
       }),
     });
-    navigation.navigate('WorkoutPlans');
+    navigation.replace('WorkoutPlans');
   };
 
   return (
