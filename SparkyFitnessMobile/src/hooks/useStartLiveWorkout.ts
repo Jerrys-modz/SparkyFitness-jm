@@ -64,7 +64,6 @@ import {
   isWeightDistanceModality,
   isWeightDurationModality,
   resolveSnapshotModality,
-  SIDE_SWITCH_REST_SEC,
   stripPlannedSetValues,
 } from '../utils/workoutSession';
 import type { LiveExerciseConfig } from '../utils/workoutSession';
@@ -299,6 +298,11 @@ export function buildWatchWorkoutStartPayload(
       sets: exercise.sets.map((set, setIndex) => {
         const setId = String(set.id);
         const target = targets.get(setId);
+        // The other side of this set's pair. The watch skips the rest only
+        // when that is the set it moves on to (see `RestRule`).
+        const sideSwitchSetId = isSideSwitchAfter(exercise.sets, setIndex)
+          ? String(exercise.sets[setIndex + 1].id)
+          : null;
         const modality = resolveSnapshotModality(exercise.exercise_snapshot);
         const timed =
           isDurationModality(modality) || isWeightDurationModality(modality);
@@ -316,9 +320,8 @@ export function buildWatchWorkoutStartPayload(
           restSeconds: restSecBySetId.get(setId) ?? 0,
           // No rest between the two sides of a pair; the full rest follows the
           // second side.
-          restAfterSeconds: isSideSwitchAfter(exercise.sets, setIndex)
-            ? SIDE_SWITCH_REST_SEC
-            : (set.rest_time ?? getDefaultRestSec()),
+          restAfterSeconds: set.rest_time ?? getDefaultRestSec(),
+          sideSwitchSetId,
           setType: set.set_type ?? null,
           side: set.side ?? null,
         };
