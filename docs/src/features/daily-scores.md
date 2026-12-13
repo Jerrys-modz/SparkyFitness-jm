@@ -35,9 +35,21 @@ High is 70 and above, moderate 45 to 69, low below 45. HRV above your usual, or 
 
 ## Strain
 
-Your day against your own hardest day. The anchor is the 95th-percentile day of the last 90 days, never below 100. With fewer than 14 days of load a default of 250 is used and the ring says it is still learning.
+```
+raw load  = workout load + all-day load (heart rate in zone 2 and above, or brisk walking, outside workouts, at most 15% of your anchor)
+strain    = 100 × ln(1 + 4 × raw load / anchor) / ln(1 + 4), at most 100
+```
 
-**Load** is minutes in a zone times the zone number. **Lifting** counts from the sets when that gives more: session effort × minutes × 0.5. **All-day heart rate** counts only in zone 2 and above, and adds at most 15% of the anchor. A watch workout and a lifting session for the same time count once.
+- **Workout load** is the Edwards method: minutes in each heart-rate zone times the zone number (1 to 5), using your own zones (Settings, Heart Rate Zones). A workout with no heart rate counts as moderate.
+- **Lifting** is counted from the logged sets when there is no heart rate, or when the sets give a higher load than the heart rate does (lifting keeps heart rate low between sets): session RPE × minutes × 0.5. Session RPE is the mean effort of the working sets (warm-ups are skipped). A set's effort is `10 − RIR`, else its RPE. A working set with neither counts as **RPE 8**, and the breakdown says when that happened. The 0.5 factor puts RPE (1 to 10) on the same scale as Edwards zones (1 to 5); it is an app convention, not a published constant.
+- **All-day heart rate** outside workouts counts only in zone 2 and above, from the provider with the most readings that day. Heart rate inside a workout window is left out (the workout already counts it). This part has no validation behind it beyond vendor practice, so it is shown on its own line.
+- **Brisk walking** counts too, from steps per minute: a minute of 100 or more steps counts as zone 2, the cadence that matches moderate intensity in adults (Tudor-Locke et al., CADENCE-Adults, 2019). Each minute counts once, at the higher of its heart rate zone and its walking credit, so a walk your watch already sees in zone 2 or above is not counted twice. Steps come from the source with the most steps that day: the mobile app sends Apple Health or Health Connect steps per minute, and Garmin sends 15-minute blocks (a block counts when its average is 100 a minute or more). Steps inside a workout are left out. A stroll under 100 steps a minute adds nothing, however long.
+- The **anchor** is your own 95th-percentile day over the last 90 days (workouts and lifting, not all-day heart rate), never below 100. With fewer than 14 days of history a default of 250 is used and the ring says it is still learning.
+- The curve depends only on how the day compares with your anchor: a day at a quarter of your hardest scores about 43, half about 68, your hardest 100. Gains get harder toward the top, but an ordinary day is not read as "hard".
+- **All-day heart rate and brisk walking add at most 15% of your anchor**, because your anchor is built from workout days. A day of walking can raise Strain a little, never to a hard day on its own.
+- A lifting entry counts as at most 600 minutes (a forgotten stop), as other workouts do.
+- **A watch workout and a logged lifting session for the same time** (linked with "calories" linking, on the same day) count once, as one session: the watch's minutes and heart rate zones against the logged sets, and the higher of the two counts. A synced workout stored as several entries (Garmin saves a strength workout as one per exercise) is added up first, and if it carries sets of its own, the larger set load is kept, never both added. A linked watch workout with no logged lifting sets on its day counts by its heart rate as before.
+- Wording bands: under 10 rest, 10 to 39 light, 40 to 69 moderate, 70 to 89 hard, 90 and above very hard. They describe the day, never set a target.
 
 The bands describe the day; they never set a target. Under 10 is rest, 10 to 39 light, 40 to 69 moderate, 70 to 89 hard, 90 and above very hard.
 
@@ -77,6 +89,8 @@ The figures come from `GET /api/reports/daily-scores`, and the app and the websi
 
 ## What it is not
 
-Not a diagnosis, and no way to predict illness or injury. The scores do not compare one person with another, and the training-load ratio is descriptive: nothing says "danger". The figures come from `GET /api/reports/daily-scores`.
+- Not a diagnosis, and not an injury or illness predictor.
+- Not comparable across people: each score is relative to the person's own recent history.
+- Not available without data: no watch or ring means no Recovery, no workouts, heart rate or steps means no Strain, and the card says so instead of showing a zero.
 
 Next step: [Reports](/features/reports) to carry on from here.
