@@ -46,6 +46,7 @@ import {
   getTimeXAxisProps,
   prepareTimeChartData,
   REPORTS_CHART_SYNC_ID,
+  withReadingTrend,
 } from '@/utils/chartUtils';
 import {
   CheckInMeasurementsResponse,
@@ -229,6 +230,20 @@ export function generateReportsMeasurementsDefaultLayouts(
     xs: buildBreakpoint(GRID_COLS.xs, 1),
   } satisfies Record<Breakpoint, WidgetLayout[]>;
 }
+
+/**
+ * Where a measurement's rows carry its trend, in display and stored units. Weight
+ * names its own (`weightTrend`); the others follow the same pattern (`waistTrend`).
+ */
+const trendKeysFor = (metric: {
+  dataKey: string;
+  rawKey: string;
+  trendKey?: string;
+  trendRawKey?: string;
+}) => ({
+  trendKey: metric.trendKey ?? `${metric.dataKey}Trend`,
+  trendRawKey: metric.trendRawKey ?? `${metric.rawKey}Trend`,
+});
 
 // Stable fallback so a loading `measurementData` doesn't hand a fresh `[]` to
 // the chart memos each render and cascade re-renders through the widget grid.
@@ -648,11 +663,43 @@ export function useMeasurementChartWidgets({
         icon: Flame,
         showHeaderIcon: false,
         formatValue: (val: number) =>
-          `${val} ${getEnergyUnitString(energyUnit)}`,
+          `${Math.round(convertEnergy(val, 'kcal', energyUnit))} ${getEnergyUnitString(energyUnit)}`,
         axisTickFormat: (value: number) => value.toFixed(0),
       },
     ],
-    [weightUnit, measurementUnit, energyUnit, getEnergyUnitString]
+    [
+      weightUnit,
+      measurementUnit,
+      energyUnit,
+      convertEnergy,
+      getEnergyUnitString,
+    ]
+  );
+
+  // Each chart's own rows: only days with that measurement, so its line joins
+  // across the days without one. Weight has its own smoothed trend; every other
+  // measurement gets a reading trend (in display and stored units, for the tooltip).
+  const seriesByMetric = React.useMemo(
+    () =>
+      new Map(
+        metrics.map((metric) => {
+          const rows = chartData.filter(
+            (d) => d[metric.dataKey as keyof typeof d]
+          );
+          const { trendKey, trendRawKey } = trendKeysFor(metric);
+          return [
+            metric.key,
+            metric.trendKey
+              ? rows
+              : withReadingTrend(
+                  withReadingTrend(rows, metric.dataKey, trendKey),
+                  metric.rawKey,
+                  trendRawKey
+                ),
+          ];
+        })
+      ),
+    [chartData, metrics]
   );
 
   return React.useMemo<Widget[]>(() => {
@@ -691,6 +738,9 @@ export function useMeasurementChartWidgets({
         },
       ];
     }
+
+    const series = (metric: (typeof metrics)[number]) =>
+      seriesByMetric.get(metric.key) ?? [];
 
     const metricWidgets: Widget[] = metrics.map((metric) => ({
       key: metric.key,
@@ -844,15 +894,11 @@ export function useMeasurementChartWidgets({
                     <LineChart
                       syncId={REPORTS_CHART_SYNC_ID}
                       syncMethod={syncMethod}
-                      data={chartData.filter(
-                        (d) => d[metric.dataKey as keyof typeof d]
-                      )}
+                      data={series(metric)}
                     >
                       <CartesianGrid strokeDasharray="3 3" />
                       <YearBoundaryLines
-                        points={chartData.filter(
-                          (d) => d[metric.dataKey as keyof typeof d]
-                        )}
+                        points={series(metric)}
                         mode={chartScaleMode}
                       />
                       <XAxis
@@ -871,9 +917,7 @@ export function useMeasurementChartWidgets({
                         fontSize={10}
                         domain={
                           getYAxisDomain(
-                            chartData.filter(
-                              (d) => d[metric.dataKey as keyof typeof d]
-                            ),
+                            series(metric),
                             metric.dataKey,
                             'goalKey' in metric && metric.goalKey
                               ? [metric.goalKey]
@@ -889,9 +933,10 @@ export function useMeasurementChartWidgets({
                           name: unknown,
                           props: { payload?: Record<string, number> }
                         ) => {
-                          const isTrend = name === metric.trendKey;
+                          const isTrend =
+                            name === trendKeysFor(metric).trendKey;
                           const rawKey = isTrend
-                            ? metric.trendRawKey!
+                            ? trendKeysFor(metric).trendRawKey
                             : metric.rawKey;
                           return [
                             props.payload && props.payload[rawKey] !== undefined
@@ -932,10 +977,12 @@ export function useMeasurementChartWidgets({
                             }}
                           />
                         )}
-                      {metric.trendKey && (
+                      {series(metric).some(
+                        (d) => trendKeysFor(metric).trendKey in d
+                      ) && (
                         <Line
                           type="monotone"
-                          dataKey={metric.trendKey}
+                          dataKey={trendKeysFor(metric).trendKey}
                           stroke="hsl(var(--foreground))"
                           strokeWidth={2}
                           strokeDasharray="5 3"
@@ -1107,6 +1154,7 @@ export function useMeasurementChartWidgets({
     dailyTrendByDate,
     metrics,
     chartData,
+    seriesByMetric,
     weightTrendSummary,
     bodyFatTrendSummary,
     targetBodyFatPercent,

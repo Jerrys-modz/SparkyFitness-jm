@@ -8,10 +8,12 @@ import exerciseStatsRoutes from '../routes/exerciseStatsRoutes.js';
 
 vi.mock('../services/exerciseStatsService.js', () => ({
   default: {
+    getExerciseStatsSummary: vi.fn(),
     getPersonalRecordMatrix: vi.fn(),
     getMatchedCourses: vi.fn(),
     getBestEfforts: vi.fn(),
     getPowerCurve: vi.fn(),
+    queryExerciseActivities: vi.fn(),
   },
 }));
 vi.mock('../utils/permissionUtils.js', () => ({
@@ -35,6 +37,44 @@ app.use('/exercise-stats', exerciseStatsRoutes);
 
 const prMatrix = { cardioPRs: [], strength1RMs: [] };
 const courses = { courses: [] };
+
+it('accepts the mobile opt-in to include synced Mobility sessions', async () => {
+  vi.mocked(exerciseStatsService.queryExerciseActivities).mockResolvedValue({
+    items: [],
+    totalCount: 0,
+    page: 1,
+    pageSize: 20,
+    totalPages: 1,
+  });
+  const res = await request(app)
+    .get('/exercise-stats/query')
+    .query({ category: 'mobility', includeSyncedMobility: 'true' });
+  expect(res.status).toBe(200);
+  expect(exerciseStatsService.queryExerciseActivities).toHaveBeenCalledWith(
+    'user-123',
+    expect.objectContaining({
+      category: 'mobility',
+      includeSyncedMobility: true,
+    })
+  );
+});
+
+it('passes the mobility group and legacy opt-in to the summary endpoint', async () => {
+  const res = await request(app).get('/exercise-stats/summary').query({
+    activityGroup: 'mobility',
+    category: 'Mobility',
+    includeSyncedMobility: 'true',
+  });
+  expect(res.status).toBe(200);
+  expect(exerciseStatsService.getExerciseStatsSummary).toHaveBeenCalledWith(
+    'user-123',
+    expect.objectContaining({
+      activityGroup: 'mobility',
+      category: 'Mobility',
+      includeSyncedMobility: true,
+    })
+  );
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
