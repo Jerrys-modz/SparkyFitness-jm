@@ -2,8 +2,10 @@ import {
   addDays,
   allDayActivityLoad,
   computeDayStrain,
+  dayWalkingLoad,
   mainSleepEntry,
   keepMostDetailedSleepEntries,
+  LIGHT_WALK_STEPS_PER_MINUTE,
   sessionLoadParts,
   STRAIN_HISTORY_DAYS,
   todayInZone,
@@ -19,7 +21,10 @@ import reportService from './reportService.js';
 import reportRepository from '../models/reportRepository.js';
 import sleepRepository from '../models/sleepRepository.js';
 import { explainSleepScore } from '../models/sleepScoreRepository.js';
-import { getHealthMetricSamples } from '../models/genericHealthRepository.js';
+import {
+  getHealthMetricSamples,
+  getWalkingStepsByDay,
+} from '../models/genericHealthRepository.js';
 import heartRateZoneService from './heartRateZoneService.js';
 import { loadUserTimezone } from '../utils/timezoneLoader.js';
 
@@ -88,46 +93,33 @@ async function getAllDayHeartRate(
 }
 
 /**
- * Per-interval steps of each day from `startDay` to `endDay`, from the provider
- * that counted the most steps that day, with workout samples left out. One
- * provider a day: a phone and a Garmin watch syncing the same walk would
- * otherwise both count it.
+ * Walking steps of each day from `startDay` to `endDay` (the provider that
+ * counted the most steps that day, workout samples left out, only intervals
+ * fast enough to earn walking load; one SQL aggregate shared with the training
+ * load through `getWalkingStepsByDay`), and the days that provider counted any
+ * steps on. One provider a day: a phone and a Garmin watch syncing the same
+ * walk would otherwise both count it.
  */
 async function getAllDayStepsByDay(
   userId: string,
   startDay: string,
   endDay: string
-): Promise<Map<string, StepsIntervalSample[]>> {
-  const buckets = await getHealthMetricSamples(
+): Promise<{
+  byDay: Map<string, StepsIntervalSample[]>;
+  daysWithSteps: Set<string>;
+}> {
+  const days = await getWalkingStepsByDay(
     userId,
-    userId,
-    'steps',
     startDay,
-    endDay
+    endDay,
+    LIGHT_WALK_STEPS_PER_MINUTE
   );
-  const best = new Map<
-    string,
-    { samples: StepsIntervalSample[]; total: number }
-  >();
-  for (const bucket of buckets) {
-    const day = String(bucket.entry_date).slice(0, 10);
-    const samples: StepsIntervalSample[] = [];
-    let total = 0;
-    for (const sample of bucket.samples) {
-      if (!('steps' in sample) || typeof sample.steps !== 'number') continue;
-      if (!('seconds' in sample) || typeof sample.seconds !== 'number')
-        continue;
-      if (sample.ex) continue;
-      samples.push({
-        t: sample.t,
-        steps: sample.steps,
-        seconds: sample.seconds,
-      });
-      total += sample.steps;
-    }
-    if (total > (best.get(day)?.total ?? 0)) best.set(day, { samples, total });
-  }
-  return new Map([...best].map(([day, { samples }]) => [day, samples]));
+  return {
+    byDay: new Map(days.map((row) => [row.day, row.samples])),
+    daysWithSteps: new Set(
+      days.filter((row) => row.totalSteps > 0).map((row) => row.day)
+    ),
+  };
 }
 
 async function getStrain(
@@ -147,7 +139,10 @@ async function getStrain(
     }),
     getAllDayStepsByDay(userId, historyStart, day).catch((error) => {
       log('warn', `Could not read all-day steps for ${userId}:`, error);
-      return new Map<string, StepsIntervalSample[]>();
+      return {
+        byDay: new Map<string, StepsIntervalSample[]>(),
+        daysWithSteps: new Set<string>(),
+      };
     }),
   ]);
 
@@ -172,19 +167,15 @@ async function getStrain(
   }
   // Past walking days join the history, so a big walking day is judged against
   // the person's own walking, not only their workouts. Walking only: 90 days
-  // of all-day heart rate is too much to read for a reference.
-  for (const [stepsDay, samples] of stepsByDay) {
+  // of all-day heart rate is too much to read for a reference. The same
+  // `dayWalkingLoad` the training load counts.
+  for (const [stepsDay, samples] of stepsByDay.byDay) {
     if (stepsDay === day) continue;
-    const walking = allDayActivityLoad(
-      [],
-      samples,
-      zones.floors,
-      windows
-    ).walkingLoad;
+    const walking = dayWalkingLoad(samples, windows);
     if (walking > 0)
       loadByDay.set(stepsDay, (loadByDay.get(stepsDay) ?? 0) + walking);
   }
-  const steps = stepsByDay.get(day) ?? [];
+  const steps = stepsByDay.byDay.get(day) ?? [];
   const allDay = allDayActivityLoad(heartRate, steps, zones.floors, windows);
   const strain = computeDayStrain({
     workoutLoad,
@@ -195,7 +186,7 @@ async function getStrain(
     hasData:
       sessions.some((s) => s.day === day) ||
       heartRate.length >= 2 ||
-      steps.length > 0,
+      stepsByDay.daysWithSteps.has(day),
     effortAssumed,
     briskWalkingMinutes: allDay.briskWalkingMinutes,
     lightWalkingMinutes: allDay.lightWalkingMinutes,

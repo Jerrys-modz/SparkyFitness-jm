@@ -218,6 +218,17 @@ const showable = (input: ReadinessVitalInput | null | undefined) =>
   present(input.baseline) &&
   input.nights >= MIN_BASELINE_NIGHTS;
 
+/**
+ * Recent nights from a device whose baseline is still too short to show (a new
+ * watch or ring, or one whose history starts this week): the measure is
+ * learning, not missing, so Recovery says so instead of "no data".
+ */
+const isBuildingBaseline = (input: ReadinessVitalInput | null | undefined) =>
+  !!input &&
+  present(input.current) &&
+  input.recentNights > 0 &&
+  input.nights < MIN_BASELINE_NIGHTS;
+
 function displayVital(
   input: ReadinessVitalInput,
   band?: { low: number; high: number; above: boolean; below: boolean }
@@ -310,6 +321,8 @@ export function computeReadiness(input: ReadinessInput): Readiness {
       vitals.restingHeartRate = displayVital(rhr);
       learning.push('restingHeartRate');
     }
+  } else if (isBuildingBaseline(rhr)) {
+    learning.push('restingHeartRate');
   }
   const hrv = input.hrv;
   let hrvAbove = false;
@@ -323,6 +336,8 @@ export function computeReadiness(input: ReadinessInput): Readiness {
       vitals.hrv = displayVital(hrv);
       learning.push('hrv');
     }
+  } else if (isBuildingBaseline(hrv)) {
+    learning.push('hrv');
   }
 
   let sleep: ReadinessSleep | undefined;
