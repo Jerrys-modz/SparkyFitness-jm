@@ -555,6 +555,31 @@ $$;
 
 
 --
+-- Name: exercises_used_by_other_accounts(uuid[]); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.exercises_used_by_other_accounts(p_exercise_ids uuid[]) RETURNS SETOF uuid
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  SELECT x.id FROM public.exercises x
+  WHERE x.id = ANY(p_exercise_ids)
+    AND x.user_id = current_user_id()
+    AND (
+      EXISTS (SELECT 1 FROM public.exercise_entries e
+               WHERE e.exercise_id = x.id AND e.user_id <> x.user_id)
+      OR EXISTS (SELECT 1 FROM public.workout_preset_exercises wpe
+                   JOIN public.workout_presets wp ON wp.id = wpe.workout_preset_id
+                  WHERE wpe.exercise_id = x.id AND wp.user_id <> x.user_id)
+      OR EXISTS (SELECT 1 FROM public.workout_plan_template_assignments a
+                   JOIN public.workout_plan_templates t ON t.id = a.template_id
+                  WHERE a.exercise_id = x.id AND t.user_id <> x.user_id)
+    )
+  ORDER BY x.id;
+$$;
+
+
+--
 -- Name: find_user_by_email(text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3732,7 +3757,9 @@ CREATE TABLE public.gym_machines (
     created_by_user_id uuid,
     updated_by_user_id uuid,
     image_url text,
-    CONSTRAINT gym_machines_notes_length_check CHECK (((notes IS NULL) OR (char_length(notes) <= 1000)))
+    weight_stack jsonb,
+    CONSTRAINT gym_machines_notes_length_check CHECK (((notes IS NULL) OR (char_length(notes) <= 1000))),
+    CONSTRAINT gym_machines_weight_stack_object_check CHECK (((weight_stack IS NULL) OR (jsonb_typeof(weight_stack) = 'object'::text)))
 );
 
 
@@ -5717,9 +5744,11 @@ CREATE TABLE public.user_fasting_preferences (
     eating_window_alert boolean DEFAULT false NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    meal_duration_minutes integer DEFAULT 0 NOT NULL,
     CONSTRAINT user_fasting_preferences_calorie_threshold_check CHECK (((calorie_threshold >= 0) AND (calorie_threshold <= 500))),
     CONSTRAINT user_fasting_preferences_eating_hours_check CHECK (((target_eating_hours >= (0)::numeric) AND (target_eating_hours <= (24)::numeric))),
     CONSTRAINT user_fasting_preferences_fasting_hours_check CHECK (((target_fasting_hours > (0)::numeric) AND (target_fasting_hours <= (168)::numeric))),
+    CONSTRAINT user_fasting_preferences_meal_duration_check CHECK (((meal_duration_minutes >= 0) AND (meal_duration_minutes <= 60))),
     CONSTRAINT user_fasting_preferences_pre_end_alert_check CHECK (((pre_end_alert_minutes >= 0) AND (pre_end_alert_minutes <= 180)))
 );
 
@@ -5750,6 +5779,13 @@ COMMENT ON COLUMN public.user_fasting_preferences.calorie_threshold IS 'Minimum 
 --
 
 COMMENT ON COLUMN public.user_fasting_preferences.pre_end_alert_minutes IS 'Advance warning notification in minutes before the target fasting goal is reached.';
+
+
+--
+-- Name: COLUMN user_fasting_preferences.meal_duration_minutes; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.user_fasting_preferences.meal_duration_minutes IS 'Minutes after the last food of a meal before an automatically calculated fast starts (0 to 60). The meal keeps its own time.';
 
 
 --
@@ -16120,6 +16156,13 @@ GRANT ALL ON FUNCTION public.current_user_id() TO sparky_app;
 --
 
 GRANT ALL ON FUNCTION public.eligible_openfoodfacts_foods(target_food_ids uuid[], target_user_id uuid) TO sparky_app;
+
+
+--
+-- Name: FUNCTION exercises_used_by_other_accounts(p_exercise_ids uuid[]); Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON FUNCTION public.exercises_used_by_other_accounts(p_exercise_ids uuid[]) TO sparky_app;
 
 
 --
