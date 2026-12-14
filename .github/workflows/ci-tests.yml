@@ -121,7 +121,6 @@ jobs:
               - 'SparkyFitnessServer/tests/exerciseMerge.integration.test.ts'
               - 'SparkyFitnessServer/models/exerciseMerge.ts'
               - 'SparkyFitnessServer/db/rls_policies.sql'
-              - 'SparkyFitnessServer/tests/labMarkerMerge.integration.test.ts'
               - 'SparkyFitnessServer/models/labResultRepository.ts'
               - 'SparkyFitnessServer/models/food.ts'
               - 'SparkyFitnessServer/ai/tools/exerciseTools.ts'
