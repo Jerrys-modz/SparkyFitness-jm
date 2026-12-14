@@ -19,6 +19,7 @@ import {
   type CoachBecause,
   type CoachRuleKind,
   type CoachRules,
+  type CoachSignalKey,
   type CoachSignalSnapshot,
 } from '@workspace/shared';
 import aiCoachRepository, {
@@ -176,7 +177,7 @@ async function signalOptions(
 ): Promise<CoachSignalOptions> {
   const on = (key: string) =>
     coaches.find((coach) => coach.builtin_key === key) !== undefined;
-  const hasSignal = (signal: string) =>
+  const hasSignal = (signal: CoachSignalKey) =>
     coaches.some((c) =>
       rulesOf(c).rules.some(
         (r) => r.enabled && r.conditions.some((cond) => cond.signal === signal)

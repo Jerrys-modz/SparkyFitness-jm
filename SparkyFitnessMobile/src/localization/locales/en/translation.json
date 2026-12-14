@@ -1185,7 +1185,8 @@
     "appleStandTime": "Apple Stand Time",
     "unknown": "Health metric",
     "toothbrushing": "Toothbrushing",
-    "exercise": "Exercise"
+    "exercise": "Exercise",
+    "medications": "Medications"
   },
   "healthCategories": {
     "Common": "Common",
@@ -1201,7 +1202,8 @@
     "Apple": "Apple",
     "unknown": "Other",
     "Hygiene": "Hygiene",
-    "Exercise": "Exercise"
+    "Exercise": "Exercise",
+    "Medications": "Medications"
   },
   "healthSync": {
     "appleHealth": "Apple Health",
@@ -1234,7 +1236,8 @@
       "healthAppUnavailableMessage": "Please install the Apple Health app to sync your health data.",
       "permissionErrorTitle": "Permission Error",
       "permissionErrorMessage": "An unexpected error occurred while trying to request Health permissions: {{error}}"
-    }
+    },
+    "serverUpdateRequired": "Update your server"
   },
   "auth": {
     "frontendUrl": "Frontend URL",
@@ -1983,7 +1986,8 @@
       "notes": "Notes",
       "delete": "Delete Medication",
       "logged": "Logged",
-      "today": "today"
+      "today": "today",
+      "importedFromAppleHealth": "Imported from Apple Health. Sync is one-way: changes here do not update Apple Health."
     },
     "schedule": {
       "newTitle": "New Schedule",
@@ -2072,7 +2076,8 @@
       "title": "Medications",
       "viewAll": "View all",
       "viewAllA11y": "View all medications",
-      "medicationA11y": "{{name}}{{summary}}"
+      "medicationA11y": "{{name}}{{summary}}",
+      "fromAppleHealth": "Apple Health"
     },
     "types": {
       "daily": "Daily",
@@ -2930,7 +2935,8 @@
     "watchFinishConflictActionDismiss": "Dismiss",
     "watchFinishConflictActionLater": "Later",
     "shareExercisePublicly": "Share this exercise publicly",
-    "keepOnPhone": "Keep on this phone"
+    "keepOnPhone": "Keep on this phone",
+    "categoryMobility": "Mobility"
   },
   "cycleCard": {
     "mode": {
@@ -5099,7 +5105,8 @@
   "foodSearch": {
     "foodResultCard": {
       "tapForFullNutrition": "Tap for full nutrition",
-      "tapForNutrition": "Tap for nutrition"
+      "tapForNutrition": "Tap for nutrition",
+      "otherUnits": "Other units: {{units}}"
     },
     "menu": {
       "newFood": "New Food",
@@ -7914,7 +7921,9 @@
     "records_one": "{{count}} record",
     "records_other": "{{count}} records",
     "brushes_one": "{{count}} brush",
-    "brushes_other": "{{count}} brushes"
+    "brushes_other": "{{count}} brushes",
+    "doses_one": "{{count}} dose",
+    "doses_other": "{{count}} doses"
   },
   "sleep": {
     "wakeUp": "Wake Up",
@@ -8573,7 +8582,8 @@
     },
     "views": {
       "strength": "Strength",
-      "cardio": "Cardio"
+      "cardio": "Cardio",
+      "mobility": "Mobility"
     },
     "runningForm": {
       "title": "Running form",
@@ -8614,7 +8624,6 @@
       "caloriesLabel": "Calories",
       "route": "Route",
       "routeA11y": "Route of this workout, from the green dot to the red ring",
-      "noRoute": "No GPS route stored. Indoor workouts do not have one. An outdoor walk only has a route if Apple Health shared it when the workout synced.",
       "heartRate": "Heart Rate",
       "average": "Avg {{value}}",
       "peak": "Max {{value}}",
@@ -8702,7 +8711,8 @@
       "exportGpx": "Export GPX",
       "exportGpxFailed": "Could not export the route",
       "shareImage": "Share as image",
-      "effort": "Effort"
+      "effort": "Effort",
+      "noRouteStored": "No GPS route stored. Indoor workouts do not have one, and a workout synced from another app only has a route if that app shared it."
     },
     "load": {
       "title": "Training Load",
@@ -8913,6 +8923,11 @@
       "groundContactDrift": "Ground contact change, start to finish",
       "groundContactChart": "Ground contact time (ms)",
       "note": "A lower vertical ratio means less of each step goes up instead of forward. Ground contact time that climbs through a long run is a sign of tiring."
+    },
+    "mobility": {
+      "duration": "{{value}} min",
+      "empty": "No mobility sessions in this range",
+      "loadFailed": "Failed to load mobility sessions"
     }
   },
   "customCategories": {
@@ -9070,7 +9085,31 @@
     "editSettingsFor": "Edit settings for {{name}}",
     "settingsTitle": "Machine settings",
     "settingsSaveFailed": "Could not save the settings",
-    "settingsHint": "Saved on the machine, so every workout that uses it shows the change."
+    "settingsHint": "Saved on the machine, so every workout that uses it shows the change.",
+    "stack": {
+      "title": "Weight stack",
+      "span": "Stack {{lightest}}–{{heaviest}} {{unit}}",
+      "hint": "The weights printed on the machine. Suggestions for exercises linked to this machine then use only these weights.",
+      "from": "From",
+      "step": "Step",
+      "to": "To",
+      "rangeFieldLabel": "Range {{number}}: {{field}}",
+      "removeRange": "Remove range {{number}}",
+      "addRange": "+ Add range",
+      "addOns": "Add-on weights",
+      "addOnsHint": "Small weights you can add on top of any position, such as a 2.5 kg plate.",
+      "addOnLabel": "Add-on weight {{number}}",
+      "removeAddOn": "Remove add-on weight {{number}}",
+      "addAddOn": "+ Add add-on weight",
+      "issueIncomplete": "Fill in from, step and to for each range (a single weight needs no step).",
+      "issueRangeOrder": "A range cannot end below where it starts.",
+      "issueRangeEnd": "Range {{number}} does not end on one of its steps. End it at {{below}} or {{above}} {{unit}}. For weights beyond that, add another range.",
+      "issueRangeOverlap": "Ranges {{first}} and {{second}} overlap. Each range has to start above the end of the one below it.",
+      "issueTooMany": "That is more positions than a stack can have. Check the step.",
+      "issueInvalid": "Enter each weight as a number above 0.",
+      "preview_one": "{{weights}} {{unit}} · {{count}} weight",
+      "preview_other": "{{weights}} {{unit}} · {{count}} weights"
+    }
   },
   "workoutNotes": {
     "title": "Notes",

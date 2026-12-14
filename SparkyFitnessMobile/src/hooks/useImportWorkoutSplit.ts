@@ -2,7 +2,6 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import Toast from 'react-native-toast-message';
 import type { ImportWorkoutSplitRequest } from '@workspace/shared';
 import i18n from '../localization/i18n';
-import { getApiErrorMessage } from '../services/api/errors';
 import { importWorkoutSplit } from '../services/api/workoutSplitsApi';
 import { invalidateExerciseLibraryCaches } from './useExerciseMutations';
 import { invalidateWorkoutPresetCaches } from './useWorkoutPresetMutations';
@@ -28,18 +27,22 @@ export function useImportWorkoutSplit() {
       invalidateWorkoutPresetCaches(queryClient);
       invalidatePlans();
     },
-    onError: (error) => {
+    onError: () => {
+      // The server keeps the exercises it added, and can keep the presets and
+      // a plan it committed, even when a later step fails, so all three lists
+      // are stale after a failed import too.
+      invalidateExerciseLibraryCaches(queryClient);
+      invalidateWorkoutPresetCaches(queryClient);
+      invalidatePlans();
       Toast.show({
         type: 'error',
         text1: i18n.t('workoutSplits.import.error', {
           defaultValue: 'Could not add the program',
         }),
-        text2:
-          getApiErrorMessage(error) ??
-          i18n.t('workoutSplits.import.errorHint', {
-            defaultValue:
-              'The exercise database may not be reachable. Please try again.',
-          }),
+        text2: i18n.t('workoutSplits.import.errorHint', {
+          defaultValue:
+            'The exercise database may not be reachable. Please try again.',
+        }),
       });
     },
   });

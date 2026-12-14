@@ -24,6 +24,8 @@ import {
 import { useTranslation } from 'react-i18next';
 import ZoomableChart from '@/components/ZoomableChart';
 import { YearBoundaryLines } from '@/components/YearBoundaryLines';
+import { MedicationMarkLines } from '@/components/MedicationMarkLines';
+import type { MedicationMark } from '@/utils/medicationMarks';
 import { usePreferences } from '@/contexts/PreferencesContext';
 import { info, error } from '@/utils/logging';
 import { formatWeight, formatMeasurement } from '@/utils/numberFormatting';
@@ -250,9 +252,12 @@ const trendKeysFor = (metric: {
 const EMPTY_MEASUREMENTS: CheckInMeasurementsResponse[] = [];
 const EMPTY_CUSTOM_CATEGORIES: CustomCategoriesResponse[] = [];
 const EMPTY_CUSTOM_MEASUREMENTS: CustomMeasurementsResponse[] = [];
+const EMPTY_MEDICATION_MARKS: MedicationMark[] = [];
 
 interface UseMeasurementChartWidgetsArgs {
   measurementData?: CheckInMeasurementsResponse[];
+  /** Days a medication's dose started or changed, drawn on every measurement chart. */
+  medicationMarks?: readonly MedicationMark[];
   /** Profile target weight in kg; enables the projected goal date. */
   targetWeightKg?: number | null;
   startDate?: string;
@@ -277,6 +282,7 @@ export function useMeasurementChartWidgets({
   customCategories = EMPTY_CUSTOM_CATEGORIES,
   customMeasurementsData = EMPTY_CUSTOM_MEASUREMENTS,
   targetBodyFatPercent = null,
+  medicationMarks = EMPTY_MEDICATION_MARKS,
 }: UseMeasurementChartWidgetsArgs): Widget[] {
   const { t } = useTranslation();
   const {
@@ -901,6 +907,11 @@ export function useMeasurementChartWidgets({
                         points={series(metric)}
                         mode={chartScaleMode}
                       />
+                      <MedicationMarkLines
+                        points={series(metric)}
+                        marks={medicationMarks}
+                        mode={chartScaleMode}
+                      />
                       <XAxis
                         {...getTimeXAxisProps({
                           chartScaleMode,
@@ -1137,7 +1148,11 @@ export function useMeasurementChartWidgets({
           title,
           icon: Activity,
           render: () => (
-            <CustomMeasurementChart category={category} data={categoryData} />
+            <CustomMeasurementChart
+              category={category}
+              data={categoryData}
+              medicationMarks={medicationMarks}
+            />
           ),
         };
       });
@@ -1170,5 +1185,6 @@ export function useMeasurementChartWidgets({
     customCategories,
     customMeasurementsData,
     measurementUnit,
+    medicationMarks,
   ]);
 }

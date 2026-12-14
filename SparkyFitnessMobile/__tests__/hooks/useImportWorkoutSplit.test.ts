@@ -62,6 +62,7 @@ describe('useImportWorkoutSplit', () => {
 
   it('shows an error toast and rethrows when the import fails', async () => {
     mockImport.mockRejectedValue(new Error('502'));
+    const invalidate = jest.spyOn(queryClient, 'invalidateQueries');
     const { result } = renderHook(() => useImportWorkoutSplit(), { wrapper });
 
     await act(async () => {
@@ -76,6 +77,13 @@ describe('useImportWorkoutSplit', () => {
         text1: 'Could not add the program',
       })
     );
+    // The exercises, presets and plan may already have been saved, so all
+    // three refresh.
+    const keys = invalidate.mock.calls.map((call) => call[0]?.queryKey);
+    expect(keys).toContainEqual(['workoutPresets', 'count']);
+    expect(keys).toContainEqual(['exercises', 'count']);
+    expect(keys).toContainEqual(['exerciseSearch']);
+    expect(keys).toContainEqual(['workoutPlanTemplates']);
   });
 
   it('shows the server\u2019s reason when it gives one', async () => {
