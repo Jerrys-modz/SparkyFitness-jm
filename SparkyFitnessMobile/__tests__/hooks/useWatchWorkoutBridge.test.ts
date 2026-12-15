@@ -1091,7 +1091,10 @@ describe('useWatchWorkoutBridge', () => {
 
     expect(mockAttachTelemetry).toHaveBeenCalledWith(
       'ex-uuid-1',
-      expect.objectContaining({ hrSamples: expect.any(Array) }),
+      expect.objectContaining({
+        hrSource: 'watch',
+        hrSamples: expect.any(Array),
+      }),
       expect.objectContaining({ id: OWNER })
     );
   });
@@ -21305,6 +21308,7 @@ describe('useWatchWorkoutBridge detached direct-watch telemetry fallback', () =>
       expect(mockAttachTelemetry).toHaveBeenCalledWith(
         ownedEntry1,
         {
+          hrSource: 'watch',
           hrSamples: detachedSamples,
           hrSource: 'watch',
           activeEnergyKcal: 24.5,
@@ -21371,6 +21375,7 @@ describe('useWatchWorkoutBridge detached direct-watch telemetry fallback', () =>
       expect(mockAttachTelemetry).toHaveBeenCalledWith(
         ownedEntry1,
         {
+          hrSource: 'watch',
           hrSamples: detachedSamples,
           hrSource: 'watch',
           activeEnergyKcal: 12,
@@ -21454,6 +21459,7 @@ describe('useWatchWorkoutBridge detached direct-watch telemetry fallback', () =>
       expect(mockAttachTelemetry).toHaveBeenCalledWith(
         ownedEntry1,
         {
+          hrSource: 'watch',
           hrSamples: detachedSamples,
           hrSource: 'watch',
           activeEnergyKcal: 18,
@@ -21561,6 +21567,7 @@ describe('useWatchWorkoutBridge detached direct-watch telemetry fallback', () =>
     expect(mockAttachTelemetry).toHaveBeenCalledWith(
       ownedEntry1,
       {
+        hrSource: 'watch',
         hrSamples: [...detachedSamples, ...tailSamples],
         hrSource: 'watch',
         activeEnergyKcal: 42,
@@ -21719,6 +21726,7 @@ describe('useWatchWorkoutBridge detached direct-watch telemetry fallback', () =>
       expect(mockAttachTelemetry).toHaveBeenCalledWith(
         ownedEntry1,
         {
+          hrSource: 'watch',
           hrSamples: detachedSamples,
           hrSource: 'watch',
           activeEnergyKcal: 16,
@@ -21806,6 +21814,7 @@ describe('useWatchWorkoutBridge detached direct-watch telemetry fallback', () =>
       expect(mockAttachTelemetry).toHaveBeenCalledWith(
         ownedEntry1,
         {
+          hrSource: 'watch',
           hrSamples: detachedSamples,
           hrSource: 'watch',
           activeEnergyKcal: 25,
@@ -21894,6 +21903,7 @@ describe('useWatchWorkoutBridge detached direct-watch telemetry fallback', () =>
       expect(mockAttachTelemetry).toHaveBeenCalledWith(
         entries[i],
         {
+          hrSource: 'watch',
           hrSamples: detachedSamples,
           hrSource: 'watch',
           activeEnergyKcal: 10 + i,
@@ -21947,6 +21957,7 @@ describe('useWatchWorkoutBridge detached direct-watch telemetry fallback', () =>
         expect(mockAttachTelemetry).toHaveBeenCalledWith(
           ownedEntry1,
           {
+            hrSource: 'watch',
             hrSamples: detachedSamples,
             hrSource: 'watch',
             activeEnergyKcal: 21,
@@ -22186,6 +22197,7 @@ describe('useWatchWorkoutBridge detached direct-watch telemetry fallback', () =>
       expect(mockAttachTelemetry).toHaveBeenCalledWith(
         entries[3],
         {
+          hrSource: 'watch',
           hrSamples: detachedSamples,
           hrSource: 'watch',
           activeEnergyKcal: 13,
@@ -22257,6 +22269,7 @@ describe('useWatchWorkoutBridge detached direct-watch telemetry fallback', () =>
     expect(mockAttachTelemetry).toHaveBeenLastCalledWith(
       'ex-uuid-1',
       expect.objectContaining({
+        hrSource: 'watch',
         hrSamples: detachedSamples,
         hrSource: 'watch',
         activeEnergyKcal: 19,
@@ -22341,6 +22354,7 @@ describe('useWatchWorkoutBridge detached direct-watch telemetry fallback', () =>
       expect(mockAttachTelemetry).toHaveBeenCalledWith(
         entries[3],
         {
+          hrSource: 'watch',
           hrSamples: detachedSamples,
           hrSource: 'watch',
           activeEnergyKcal: 13,
@@ -22402,6 +22416,7 @@ describe('useWatchWorkoutBridge detached direct-watch telemetry fallback', () =>
         expect(mockAttachTelemetry).toHaveBeenCalledWith(
           ownedEntry1,
           {
+            hrSource: 'watch',
             hrSamples: detachedSamples,
             hrSource: 'watch',
             activeEnergyKcal: 17,
@@ -22499,6 +22514,7 @@ describe('useWatchWorkoutBridge detached direct-watch telemetry fallback', () =>
       });
       expect(mockAttachTelemetry).toHaveBeenCalledWith(
         ownedEntry2,
+        // Restored from a buffer saved before sources were tracked.
         {
           hrSamples: detachedSamples,
           hrSource: 'watch',
@@ -22634,6 +22650,7 @@ describe('useWatchWorkoutBridge detached direct-watch telemetry fallback', () =>
       expect(mockAttachTelemetry).toHaveBeenCalledWith(
         entries[3],
         {
+          hrSource: 'watch',
           hrSamples: detachedSamples,
           hrSource: 'watch',
           activeEnergyKcal: 23,
@@ -22748,6 +22765,7 @@ describe('useWatchWorkoutBridge detached direct-watch telemetry fallback', () =>
       expect(mockAttachTelemetry).toHaveBeenCalledWith(
         ownedEntry1,
         {
+          hrSource: 'watch',
           hrSamples: detachedSamples,
           hrSource: 'watch',
           activeEnergyKcal: 16,
@@ -22784,6 +22802,7 @@ describe('useWatchWorkoutBridge detached direct-watch telemetry fallback', () =>
       expect(mockAttachTelemetry).toHaveBeenCalledWith(
         ownedEntry1,
         {
+          hrSource: 'watch',
           hrSamples: detachedSamples,
           hrSource: 'watch',
           activeEnergyKcal: 15,
@@ -22957,6 +22976,7 @@ describe('useWatchWorkoutBridge detached direct-watch telemetry fallback', () =>
         expect(mockAttachTelemetry).toHaveBeenCalledWith(
           ownedEntry1,
           {
+            hrSource: 'watch',
             hrSamples: partialSamples,
             hrSource: 'watch',
             activeEnergyKcal: 18,
@@ -23006,6 +23026,7 @@ describe('useWatchWorkoutBridge detached direct-watch telemetry fallback', () =>
       expect(mockAttachTelemetry).toHaveBeenLastCalledWith(
         ownedEntry1,
         {
+          hrSource: 'watch',
           hrSamples: detachedSamples,
           hrSource: 'watch',
           activeEnergyKcal: 14,
@@ -23176,6 +23197,7 @@ describe('useWatchWorkoutBridge detached direct-watch telemetry fallback', () =>
         expect(mockAttachTelemetry).toHaveBeenCalledWith(
           ownedEntry2,
           {
+            hrSource: 'watch',
             hrSamples: partialSamples,
             hrSource: 'watch',
             activeEnergyKcal: 11,
@@ -23248,6 +23270,7 @@ describe('useWatchWorkoutBridge detached direct-watch telemetry fallback', () =>
         expect(mockAttachTelemetry).toHaveBeenCalledWith(
           ownedEntry2,
           {
+            hrSource: 'watch',
             hrSamples: partialSamples,
             hrSource: 'watch',
             activeEnergyKcal: 13,
@@ -23328,6 +23351,7 @@ describe('useWatchWorkoutBridge detached direct-watch telemetry fallback', () =>
         expect(mockAttachTelemetry).toHaveBeenCalledWith(
           ownedEntry2,
           {
+            hrSource: 'watch',
             hrSamples: partialSamples,
             hrSource: 'watch',
             activeEnergyKcal: 14,
@@ -23468,6 +23492,7 @@ describe('useWatchWorkoutBridge detached direct-watch telemetry fallback', () =>
         expect(mockAttachTelemetry).toHaveBeenCalledWith(
           overflowEntryId,
           {
+            hrSource: 'watch',
             hrSamples: overflowChunk.samples,
             hrSource: 'watch',
             activeEnergyKcal: 12,
@@ -23529,6 +23554,7 @@ describe('useWatchWorkoutBridge detached direct-watch telemetry fallback', () =>
         expect(mockAttachTelemetry).toHaveBeenCalledWith(
           'ex-uuid-1',
           {
+            hrSource: 'watch',
             hrSamples: detachedSamples,
             hrSource: 'watch',
             activeEnergyKcal: 18,
@@ -23613,6 +23639,7 @@ describe('useWatchWorkoutBridge detached direct-watch telemetry fallback', () =>
         expect(mockAttachTelemetry).toHaveBeenCalledWith(
           ownedEntry1,
           {
+            hrSource: 'watch',
             hrSamples: [
               { t: '2026-12-10T16:00:00.000Z', bpm: 118 },
               { t: '2026-12-10T16:00:10.000Z', bpm: 122 },
@@ -23666,6 +23693,7 @@ describe('useWatchWorkoutBridge detached direct-watch telemetry fallback', () =>
         expect(mockAttachTelemetry).toHaveBeenCalledWith(
           ownedEntry1,
           {
+            hrSource: 'watch',
             hrSamples: detachedSamples,
             hrSource: 'watch',
             activeEnergyKcal: 14,
@@ -23809,6 +23837,7 @@ describe('useWatchWorkoutBridge detached direct-watch telemetry fallback', () =>
         expect(mockAttachTelemetry).toHaveBeenCalledWith(
           ownedEntry2,
           {
+            hrSource: 'watch',
             hrSamples: [
               { t: '2026-12-10T16:59:00.000Z', bpm: 126 },
               { t: '2026-12-10T16:59:10.000Z', bpm: 132 },
@@ -23831,6 +23860,7 @@ describe('useWatchWorkoutBridge detached direct-watch telemetry fallback', () =>
       expect(mockAttachTelemetry).toHaveBeenCalledWith(
         ownedEntry1,
         {
+          hrSource: 'watch',
           hrSamples: detachedSamples,
           hrSource: 'watch',
           activeEnergyKcal: 11,
@@ -23991,6 +24021,7 @@ describe('useWatchWorkoutBridge detached direct-watch telemetry fallback', () =>
       expect(postedPayloads).toHaveLength(1);
     });
     expect(postedPayloads[0]).toEqual({
+      hrSource: 'watch',
       hrSamples: detachedSamples,
       hrSource: 'watch',
       activeEnergyKcal: 10,
@@ -24024,6 +24055,7 @@ describe('useWatchWorkoutBridge detached direct-watch telemetry fallback', () =>
       expect(postedPayloads).toHaveLength(2);
     });
     expect(postedPayloads[1]).toEqual({
+      hrSource: 'watch',
       hrSamples: [...detachedSamples, extraSample],
       hrSource: 'watch',
       activeEnergyKcal: 17,
@@ -24097,6 +24129,7 @@ describe('useWatchWorkoutBridge detached direct-watch telemetry fallback', () =>
       expect(mockAttachTelemetry).toHaveBeenLastCalledWith(
         ownedEntry1,
         {
+          hrSource: 'watch',
           hrSamples: [...chunk0Samples, chunk1Sample],
           hrSource: 'watch',
           activeEnergyKcal: 15,
@@ -24338,6 +24371,7 @@ describe('useWatchWorkoutBridge detached direct-watch telemetry fallback', () =>
       expect(mockAttachTelemetry).toHaveBeenCalledWith(
         ownedEntry1,
         {
+          hrSource: 'watch',
           hrSamples: detachedSamples,
           hrSource: 'watch',
           activeEnergyKcal: 7.5,
@@ -24360,6 +24394,7 @@ describe('useWatchWorkoutBridge detached direct-watch telemetry fallback', () =>
       expect(mockAttachTelemetry).toHaveBeenLastCalledWith(
         ownedEntry1,
         {
+          hrSource: 'watch',
           hrSamples: detachedSamples,
           hrSource: 'watch',
           activeEnergyKcal: 0,

@@ -37,6 +37,7 @@ import {
   bucketsFromAppleWorkoutZones,
   appleWorkoutZonesFromWire,
   observedMaxBpm,
+  splitIndoorRunWalk,
   type HrSample,
 } from '@workspace/shared';
 import heartRateZoneService from './heartRateZoneService.js';
@@ -661,9 +662,13 @@ async function attachLapsToExerciseEntry(
   try {
     await client.query('BEGIN');
     // An entry with a GPS track gets its laps from that track; mixing the two
-    // sources would leave a lap list that matches neither.
+    // sources would leave a lap list that matches neither. An indoor track
+    // (readings without lat/lon, see keepTrackPoints) is no route, so it
+    // does not count.
     const track = (await client.query(
-      'SELECT 1 FROM exercise_entry_gps_points WHERE exercise_entry_id = $1 LIMIT 1',
+      `SELECT 1 FROM exercise_entry_gps_points
+        WHERE exercise_entry_id = $1 AND (points -> 0) ? 'lat'
+        LIMIT 1`,
       [exerciseEntryId]
     )) as { rows: unknown[] };
     if (track.rows.length > 0) {
@@ -802,9 +807,12 @@ async function setExerciseEntryDistance(
       throw error;
     }
     // A route gives the distance; overriding it would leave the track, the
-    // splits and the entry disagreeing.
+    // splits and the entry disagreeing. An indoor track has no route, so a
+    // treadmill distance can still be corrected.
     const track = (await client.query(
-      'SELECT 1 FROM exercise_entry_gps_points WHERE exercise_entry_id = $1 LIMIT 1',
+      `SELECT 1 FROM exercise_entry_gps_points
+        WHERE exercise_entry_id = $1 AND (points -> 0) ? 'lat'
+        LIMIT 1`,
       [exerciseEntryId]
     )) as { rows: unknown[] };
     if (track.rows.length > 0) {
@@ -834,7 +842,32 @@ async function setExerciseEntryDistance(
         [exerciseEntryId, body.distance_km / previousKm]
       );
     }
-    if (previousKm > 0) {
+    // With the run block's belt speed, the run block keeps its belt distance
+    // and the walking takes the rest. Without it, or when the series cannot
+    // be split sensibly, every row is scaled alike.
+    let splitSeries: [number, number][] | null = null;
+    if (body.belt_speed_mps !== undefined) {
+      const stored = (await client.query(
+        'SELECT points FROM exercise_entry_distance_series WHERE exercise_entry_id = $1',
+        [exerciseEntryId]
+      )) as { rows: { points: [number, number][] }[] };
+      const points = stored.rows[0]?.points;
+      if (Array.isArray(points)) {
+        splitSeries =
+          splitIndoorRunWalk(
+            points,
+            body.distance_km * 1000,
+            body.belt_speed_mps
+          )?.series ?? null;
+      }
+    }
+    if (splitSeries) {
+      await client.query(
+        `UPDATE exercise_entry_distance_series SET points = $2::jsonb, updated_at = NOW()
+         WHERE exercise_entry_id = $1`,
+        [exerciseEntryId, JSON.stringify(splitSeries)]
+      );
+    } else if (previousKm > 0) {
       // The pace chart moves with the corrected distance, as the laps do.
       await client.query(
         `UPDATE exercise_entry_distance_series SET
