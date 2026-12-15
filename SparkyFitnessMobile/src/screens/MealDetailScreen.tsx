@@ -8,6 +8,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCSSVariable } from 'uniwind';
 import Toast from 'react-native-toast-message';
+import { toDisplayCarbs } from '@workspace/shared';
 import Icon from '../components/Icon';
 import Button from '../components/ui/Button';
 import FoodNutritionSummary from '../components/FoodNutritionSummary';
@@ -93,7 +94,9 @@ const MealDetailScreen: React.FC<MealDetailScreenProps> = ({
   const canRead = isConnected || status === 'unreachable';
   const { profile } = useProfile();
   const { preferences } = usePreferences({ enabled: isConnected });
-  const showNetCarbs = preferences?.show_net_carbs === true;
+  const showNetCarbs =
+    preferences?.show_net_carbs === true ||
+    preferences?.carb_display_basis === 'excluding_fiber';
   const { meal, isLoading, isError, refetch } = useMeal(mealId, {
     enabled: canRead,
     initialMeal,
@@ -401,7 +404,15 @@ const MealDetailScreen: React.FC<MealDetailScreenProps> = ({
             const scale = ingredientScale(food);
             const calories = roundedEnergy(food.calories * scale, energyUnit);
             const protein = formatMacroForDisplay(food.protein * scale);
-            const carbs = formatMacroForDisplay(food.carbs * scale);
+            const carbs = formatMacroForDisplay(
+              showNetCarbs
+                ? toDisplayCarbs(
+                    food.carbs * scale,
+                    (food.dietary_fiber ?? 0) * scale,
+                    'excluding_fiber'
+                  )
+                : food.carbs * scale
+            );
             const fat = formatMacroForDisplay(food.fat * scale);
             const isLinkedMeal = food.item_type === 'meal';
 
@@ -443,7 +454,10 @@ const MealDetailScreen: React.FC<MealDetailScreenProps> = ({
                     {protein}g{' '}
                     {t('mealDetail.protein', { defaultValue: 'protein' })}
                     {' · '}
-                    {carbs}g {t('mealDetail.carbs', { defaultValue: 'carbs' })}
+                    {carbs}g{' '}
+                    {showNetCarbs
+                      ? t('mealDetail.netCarbs', { defaultValue: 'net carbs' })
+                      : t('mealDetail.carbs', { defaultValue: 'carbs' })}
                     {' · '}
                     {fat}g {t('mealDetail.fat', { defaultValue: 'fat' })}
                   </Text>

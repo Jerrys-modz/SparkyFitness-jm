@@ -30,6 +30,7 @@ jest.mock('@react-navigation/native', () => {
 jest.mock('../../src/hooks', () => ({
   useCreateMeal: jest.fn(),
   useMeal: jest.fn(),
+  usePreferences: jest.fn(() => ({ preferences: null })),
   useUpdateMeal: jest.fn(),
 }));
 
@@ -37,6 +38,12 @@ const mockMatchRecipeIngredients = jest.fn();
 jest.mock('../../src/services/api/recipeImportApi', () => ({
   matchRecipeIngredients: (...args: unknown[]) =>
     mockMatchRecipeIngredients(...args),
+}));
+jest.mock('../../src/hooks/useFoodLoggingPreferences', () => ({
+  useFoodLoggingPreferences: jest.fn(() => ({
+    carbDisplayBasis: 'total',
+    defaultFoodServingUnit: 'metric',
+  })),
 }));
 
 jest.mock('../../src/services/mealBuilderSelection', () => ({

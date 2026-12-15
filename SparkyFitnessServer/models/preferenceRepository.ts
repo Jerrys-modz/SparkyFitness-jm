@@ -166,6 +166,8 @@ async function updateUserPreferences(
         default_food_share_public = COALESCE($73, default_food_share_public),
         default_exercise_share_public = COALESCE($74, default_exercise_share_public),
         variation_suggestions_enabled = COALESCE($75, variation_suggestions_enabled),
+        carb_display_basis = COALESCE($80, carb_display_basis),
+        default_food_serving_unit = COALESCE($81, default_food_serving_unit),
         updated_at = now()
       WHERE user_id = $28
       RETURNING *`,
@@ -249,6 +251,8 @@ async function updateUserPreferences(
         'running_critical_power_watts' in preferenceData,
         preferenceData.weekly_calorie_budget_enabled,
         preferenceData.weekly_calorie_budget_max_shift_percent,
+        preferenceData.carb_display_basis,
+        preferenceData.default_food_serving_unit,
       ]
     );
     return result.rows[0];
@@ -370,6 +374,8 @@ async function upsertUserPreferences(
        running_critical_power_watts,
        weekly_calorie_budget_enabled,
        weekly_calorie_budget_max_shift_percent,
+       carb_display_basis,
+       default_food_serving_unit,
        created_at, updated_at
      ) VALUES (
        $1, COALESCE($2, 'yyyy-MM-dd'), COALESCE($44, 'HH:mm'), COALESCE($3, 'lbs'), COALESCE($4, 'in'), COALESCE($5, 'km'),
@@ -432,6 +438,8 @@ async function upsertUserPreferences(
        $76::integer,
        COALESCE($78, FALSE),
        COALESCE($79::smallint, 20),
+       COALESCE($80, 'total'),
+       COALESCE($81, 'metric'),
        now(), now()
      )
      ON CONFLICT (user_id) DO UPDATE SET
@@ -516,6 +524,8 @@ async function upsertUserPreferences(
        default_exercise_share_public = COALESCE($74, user_preferences.default_exercise_share_public),
        -- Read $75 directly rather than EXCLUDED, for the same reason as $53.
        variation_suggestions_enabled = COALESCE($75, user_preferences.variation_suggestions_enabled),
+       carb_display_basis = COALESCE($80, user_preferences.carb_display_basis),
+       default_food_serving_unit = COALESCE($81, user_preferences.default_food_serving_unit),
        updated_at = now()
      RETURNING *`,
       [
@@ -598,6 +608,8 @@ async function upsertUserPreferences(
         'running_critical_power_watts' in preferenceData,
         preferenceData.weekly_calorie_budget_enabled,
         preferenceData.weekly_calorie_budget_max_shift_percent,
+        preferenceData.carb_display_basis,
+        preferenceData.default_food_serving_unit,
       ]
     );
     return result.rows[0];

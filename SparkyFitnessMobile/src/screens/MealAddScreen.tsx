@@ -29,7 +29,13 @@ import { usableFoodImages } from '../utils/foodImages';
 import StatusView from '../components/StatusView';
 import { FooterSaveBar } from '../components/FormScreenChrome';
 import Icon from '../components/Icon';
-import { useCreateMeal, useMeal, useUpdateMeal } from '../hooks';
+import {
+  useCreateMeal,
+  useMeal,
+  usePreferences,
+  useUpdateMeal,
+} from '../hooks';
+import { useFoodLoggingPreferences } from '../hooks/useFoodLoggingPreferences';
 import FoodImagePicker from '../components/FoodImagePicker';
 import {
   pickerImagesDiffer,
@@ -61,6 +67,7 @@ import {
   MEAL_SERVING_PRECISION,
   MEAL_SERVING_UNITS,
   energyFromKcal,
+  toDisplayCarbs,
 } from '@workspace/shared';
 import {
   DECIMAL_INPUT_REGEX,
@@ -99,6 +106,7 @@ interface MealTotals {
   protein: number;
   carbs: number;
   fat: number;
+  fiber: number;
 }
 
 function toMealTotals(ingredients: MealIngredientDraft[]): MealTotals {
@@ -112,9 +120,10 @@ function toMealTotals(ingredients: MealIngredientDraft[]): MealTotals {
       totals.protein += toFiniteNumber(ingredient.protein) * scale;
       totals.carbs += toFiniteNumber(ingredient.carbs) * scale;
       totals.fat += toFiniteNumber(ingredient.fat) * scale;
+      totals.fiber += toFiniteNumber(ingredient.dietary_fiber) * scale;
       return totals;
     },
-    { calories: 0, protein: 0, carbs: 0, fat: 0 }
+    { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 }
   );
 }
 
@@ -126,6 +135,11 @@ const mealIngredientToPayload = ({
 const MealAddScreen: React.FC<MealAddScreenProps> = ({ navigation, route }) => {
   const { t } = useTranslation();
   const energyUnit = useEnergyUnit();
+  const { preferences } = usePreferences();
+  const { carbDisplayBasis } = useFoodLoggingPreferences();
+  const showNetCarbs =
+    preferences?.show_net_carbs === true ||
+    carbDisplayBasis === 'excluding_fiber';
   const localizedServingUnitOptions = useMemo(
     () =>
       SERVING_UNIT_OPTIONS.map((option) => ({
@@ -951,7 +965,13 @@ const MealAddScreen: React.FC<MealAddScreenProps> = ({ navigation, route }) => {
                   toFiniteNumber(ingredient.protein) * scale
                 );
                 const ingredientCarbs = formatMacroDisplay(
-                  toFiniteNumber(ingredient.carbs) * scale
+                  showNetCarbs
+                    ? toDisplayCarbs(
+                        toFiniteNumber(ingredient.carbs) * scale,
+                        toFiniteNumber(ingredient.dietary_fiber) * scale,
+                        'excluding_fiber'
+                      )
+                    : toFiniteNumber(ingredient.carbs) * scale
                 );
                 const ingredientFat = formatMacroDisplay(
                   toFiniteNumber(ingredient.fat) * scale
@@ -1049,7 +1069,11 @@ const MealAddScreen: React.FC<MealAddScreenProps> = ({ navigation, route }) => {
                             })}
                             {' \u00b7 '}
                             {ingredientCarbs}g{' '}
-                            {t('nutrition.carbs', { defaultValue: 'carbs' })}
+                            {showNetCarbs
+                              ? t('mealDetail.netCarbs', {
+                                  defaultValue: 'net carbs',
+                                })
+                              : t('nutrition.carbs', { defaultValue: 'carbs' })}
                             {' \u00b7 '}
                             {ingredientFat}g{' '}
                             {t('nutrition.fat', { defaultValue: 'fat' })}

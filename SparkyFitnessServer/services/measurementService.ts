@@ -25,6 +25,11 @@ import {
 } from '../utils/sleepStageAggregates.js';
 import userRepository from '../models/userRepository.js';
 import sleepRepository from '../models/sleepRepository.js';
+import {
+  emitWebhookEvent,
+  isUserInitiatedWebhookSource,
+  resolveWebhookInterface,
+} from './webhookService.js';
 import type {
   SleepEntryInput,
   SleepEntryUpsertOptions,
@@ -1088,11 +1093,23 @@ async function logWaterIntakeAmount(
 
     // Return the latest totals through the same owner the GET uses, matching
     // upsertWaterIntake's response shape.
-    return await hydrationTotalsService.resolveWaterTotalsForDate(
+    const totals = await hydrationTotalsService.resolveWaterTotalsForDate(
       authenticatedUserId,
       actingUserId,
       entryDate
     );
+    if (isUserInitiatedWebhookSource(source)) {
+      emitWebhookEvent(
+        authenticatedUserId,
+        'water.logged',
+        {
+          entry_date: entryDate,
+          water_ml: totals?.water_ml ?? null,
+        },
+        resolveWebhookInterface(source)
+      );
+    }
+    return totals;
   } catch (error) {
     log(
       'error',
@@ -1227,6 +1244,17 @@ async function upsertCheckInMeasurements(
     );
     if (measurements?.weight !== undefined && measurements?.weight !== null) {
       await checkDietPhaseTargetsAfterWeight(authenticatedUserId, actingUserId);
+    }
+    if (result && isUserInitiatedWebhookSource(measurements?.source)) {
+      emitWebhookEvent(
+        authenticatedUserId,
+        'checkin.logged',
+        {
+          entry_date: entryDate,
+          weight: result?.weight ?? measurements?.weight ?? null,
+        },
+        resolveWebhookInterface(measurements?.source)
+      );
     }
     return result;
   } catch (error) {

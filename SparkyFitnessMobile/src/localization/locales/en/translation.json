@@ -2936,7 +2936,11 @@
     "watchFinishConflictActionLater": "Later",
     "shareExercisePublicly": "Share this exercise publicly",
     "keepOnPhone": "Keep on this phone",
-    "categoryMobility": "Mobility"
+    "categoryMobility": "Mobility",
+    "bodyweightPercentage": {
+      "label": "Bodyweight %",
+      "help": "Percentage of your body weight moved (e.g. 65% for push-ups)."
+    }
   },
   "cycleCard": {
     "mode": {
@@ -3244,7 +3248,8 @@
     "remaining": "{{value}}g left",
     "over": "{{value}}g over",
     "met": "met",
-    "goalSeparator": " / {{value}}"
+    "goalSeparator": " / {{value}}",
+    "netCarbsAmount": "net carbs"
   },
   "foodSummary": {
     "fromTime": "from {{time}}",
@@ -4837,7 +4842,8 @@
       "thursday": "Thu",
       "friday": "Fri",
       "saturday": "Sat"
-    }
+    },
+    "netCarbsLabel": "Net Carbs"
   },
   "mealDetail": {
     "sharedPublicly": "Meal shared publicly",
@@ -4881,7 +4887,8 @@
     "quantity": "Quantity",
     "changeUnit": "Change unit",
     "selectUnit": "Select unit",
-    "savedPortions": "Saved Portions"
+    "savedPortions": "Saved Portions",
+    "netCarbs": "net carbs"
   },
   "dailyNutritionDetails": {
     "title": "Nutrition Details",
@@ -5409,6 +5416,14 @@
     "shareExercises": {
       "title": "Share New Exercises Publicly",
       "description": "When on, the share switch on a new exercise starts on. You can still change it for each exercise."
+    },
+    "carbBasis": {
+      "title": "UK/EU Carb Labels (Excl. Fiber)",
+      "description": "Display and enter carbohydrates excluding dietary fiber (UK/EU label style)."
+    },
+    "servingUnit": {
+      "title": "Imperial Food Serving Units (oz)",
+      "description": "Default mass/volume food servings to oz / fl oz instead of g / ml."
     }
   },
   "workoutComplete": {
@@ -12626,7 +12641,8 @@
     "noDeclaredNutrition": "No declared nutrition",
     "missingNutritionHint": "This recipe has no declared nutrition. Calculate it from matched ingredients.",
     "importAsMeal": "Import ingredients as a meal",
-    "searchMacros": "Protein {{protein}} g · Carbs {{carbs}} g · Fat {{fat}} g"
+    "searchMacros": "Protein {{protein}} g · Carbs {{carbs}} g · Fat {{fat}} g",
+    "searchMacrosNetCarbs": "Protein {{protein}} g · Net Carbs {{carbs}} g · Fat {{fat}} g"
   },
   "measurementTimeline": {
     "glucose": "Blood glucose (CGM)",
