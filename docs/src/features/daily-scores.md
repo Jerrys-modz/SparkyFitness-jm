@@ -1,6 +1,6 @@
 # Daily Scores: Recovery, Strain and Sleep
 
-The Diary (web) and the Dashboard (mobile) show three rings for the day, each from 0 to 100 and each measured against **your own history**, not an age table:
+The Diary (web) and the Dashboard (mobile) show three rings for the day you are looking at (go back a day there to see that day's scores, and its details), each from 0 to 100 and each measured against **your own history**, not an age table:
 
 | Ring         | What it answers                         | Needs                                                            |
 | ------------ | --------------------------------------- | ---------------------------------------------------------------- |
