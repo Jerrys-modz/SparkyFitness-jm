@@ -692,7 +692,7 @@ describe('ActiveWorkoutExerciseCard', () => {
       );
       try {
         const live = renderCard(true, { mode: 'live' });
-        expect(live.getByText('137 bpm · Apple Watch')).toBeTruthy();
+        expect(live.getByText('137 bpm · Watch')).toBeTruthy();
         expect(
           live.getByLabelText('Current heart rate for Bench Press')
         ).toBeTruthy();
@@ -703,31 +703,6 @@ describe('ActiveWorkoutExerciseCard', () => {
         expect(mockUseLiveHeartRate).toHaveBeenCalledWith(null);
       } finally {
         mockUseLiveHeartRate.mockImplementation(() => null);
-      }
-    });
-
-    it('colors the live reading by the heart rate zone, never the saved average', () => {
-      mockUseLiveHeartRate.mockImplementation((entryId) =>
-        entryId === 'ex-uuid-1' ? 137 : null
-      );
-      mockUseHeartRateZoneColor.mockImplementation((bpm) =>
-        bpm != null ? '#22c55e' : null
-      );
-      try {
-        const live = renderCard(true, { mode: 'live' });
-        const text = live.getByText('137 bpm · Apple Watch');
-        expect(StyleSheet.flatten(text.props.style).color).toBe('#22c55e');
-
-        const view = renderCard(true, {
-          mode: 'view',
-          exercise: makeExercise({ avg_heart_rate: 140, max_heart_rate: 140 }),
-        });
-        expect(
-          StyleSheet.flatten(view.getByText('140 bpm').props.style).color
-        ).toBeUndefined();
-      } finally {
-        mockUseLiveHeartRate.mockImplementation(() => null);
-        mockUseHeartRateZoneColor.mockImplementation(() => null);
       }
     });
 
@@ -754,7 +729,7 @@ describe('ActiveWorkoutExerciseCard', () => {
           hr_source: 'watch',
         }),
       });
-      expect(watch.getByText('140 bpm · Apple Watch')).toBeTruthy();
+      expect(watch.getByText('140 bpm · Watch')).toBeTruthy();
 
       const headphones = renderCard(true, {
         mode: 'view',
@@ -771,6 +746,31 @@ describe('ActiveWorkoutExerciseCard', () => {
         exercise: makeExercise({ avg_heart_rate: 120, max_heart_rate: 120 }),
       });
       expect(unknown.getByText('120 bpm')).toBeTruthy();
+    });
+
+    it('colors the live reading by the heart rate zone, never the saved average', () => {
+      mockUseLiveHeartRate.mockImplementation((entryId) =>
+        entryId === 'ex-uuid-1' ? 137 : null
+      );
+      mockUseHeartRateZoneColor.mockImplementation((bpm) =>
+        bpm != null ? '#22c55e' : null
+      );
+      try {
+        const live = renderCard(true, { mode: 'live' });
+        const text = live.getByText('137 bpm · Watch');
+        expect(StyleSheet.flatten(text.props.style).color).toBe('#22c55e');
+
+        const view = renderCard(true, {
+          mode: 'view',
+          exercise: makeExercise({ avg_heart_rate: 140, max_heart_rate: 140 }),
+        });
+        expect(
+          StyleSheet.flatten(view.getByText('140 bpm').props.style).color
+        ).toBeUndefined();
+      } finally {
+        mockUseLiveHeartRate.mockImplementation(() => null);
+        mockUseHeartRateZoneColor.mockImplementation(() => null);
+      }
     });
 
     it('shows a lone figure when max matches the average', () => {

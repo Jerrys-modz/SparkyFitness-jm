@@ -68,6 +68,7 @@ import {
 import { markCurrentVersionSeen } from '../services/whatsNewBanner';
 import { queryClient, serverConnectionQueryKey } from '../hooks';
 import type { RootStackScreenProps } from '../types/navigation';
+import ForgotPasswordLink from '../components/ForgotPasswordLink';
 
 type AuthTab = 'signIn' | 'apiKey';
 
@@ -927,6 +928,13 @@ export default function OnboardingScreen({ navigation }: Props) {
                     autoComplete="password"
                   />
                 </View>
+                {authSettings?.email.enabled === true && (
+                  <ForgotPasswordLink
+                    serverUrl={serverUrl}
+                    initialEmail={email}
+                    proxyHeaders={proxyHeadersToRecord(cleanedHeaders())}
+                  />
+                )}
               </>
             )}
 

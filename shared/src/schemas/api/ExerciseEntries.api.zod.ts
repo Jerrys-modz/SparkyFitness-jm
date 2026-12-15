@@ -11,9 +11,9 @@ import {
   CALORIE_LINK_ROLES,
 } from '../../utils/exerciseCalorieLink.ts';
 import { WORKOUT_SESSION_STATUSES } from '../../constants/exercise.ts';
+import { heartRateSourceSchema } from '../../constants/heartRateSource.ts';
 import { PROGRESSION_HISTORY_SESSIONS } from '../../types/progression.ts';
 import { ACTIVITY_SPORTS } from '../../utils/activitySport.ts';
-import { heartRateSourceSchema } from '../../constants/heartRateSource.ts';
 
 export const calorieLinkResolutionSchema = z.enum(CALORIE_LINK_RESOLUTIONS);
 export const calorieLinkRoleSchema = z.enum(CALORIE_LINK_ROLES);

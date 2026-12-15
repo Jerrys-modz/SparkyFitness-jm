@@ -277,10 +277,10 @@ export interface WatchTelemetrySessionState {
   appleZoneEntryId?: string | null;
   /**
    * What measured the heart rate of each exercise entry: the watch, or
-   * headphones read through the phone. The latest source to add readings to an
-   * entry wins for that entry.
+   * headphones read through the phone. Null when both added readings to the
+   * same entry, so no single source describes it.
    */
-  hrSources: Map<string, HeartRateSource>;
+  hrSources: Map<string, HeartRateSource | null>;
   /**
    * Exercise entry ids verified via the server (`getWorkout`) for a workout
    * started directly on the watch without a live phone session.
@@ -325,7 +325,7 @@ interface PersistedSession {
   attribution: WatchTelemetryAttribution | null;
   appleZones?: WatchTelemetrySessionState['appleZones'];
   appleZoneEntryId?: string | null;
-  hrSources?: [string, HeartRateSource][];
+  hrSources?: [string, HeartRateSource | null][];
   verifiedEntryIds?: string[];
   pendingChunkGroups?: Record<string, WatchTelemetryPendingChunkGroup>;
   releasedChunkGroups?: string[];
@@ -373,8 +373,7 @@ function toPersisted(
     attribution: session.attribution,
     appleZones: session.appleZones ?? null,
     appleZoneEntryId: session.appleZoneEntryId ?? null,
-    // A session built before the source was tracked has no map yet.
-    hrSources: [...(session.hrSources ?? new Map()).entries()],
+    hrSources: [...session.hrSources.entries()],
     ...(session.verifiedEntryIds && session.verifiedEntryIds.size > 0
       ? { verifiedEntryIds: [...session.verifiedEntryIds] }
       : {}),
@@ -518,12 +517,20 @@ function fromPersisted(
       : null;
   next.hrSources = new Map(
     (Array.isArray(session.hrSources) ? session.hrSources : []).filter(
-      (entry): entry is [string, HeartRateSource] =>
+      (entry): entry is [string, HeartRateSource | null] =>
         Array.isArray(entry) &&
         typeof entry[0] === 'string' &&
-        (entry[1] === 'watch' || entry[1] === 'headphones')
+        (entry[1] === 'watch' || entry[1] === 'headphones' || entry[1] === null)
     )
   );
+  // A buffer saved before sources were recorded holds samples nothing says
+  // the origin of. Mark them unknown, so a reading added later cannot label the
+  // whole series.
+  for (const [exerciseEntryId, samples] of next.samples) {
+    if (samples.length > 0 && !next.hrSources.has(exerciseEntryId)) {
+      next.hrSources.set(exerciseEntryId, null);
+    }
+  }
   if (
     Array.isArray(session.verifiedEntryIds) &&
     session.verifiedEntryIds.length > 0
@@ -684,9 +691,11 @@ export function mergeWatchTelemetry(
     if (target.entryDate == null) target.entryDate = incoming.entryDate;
     if (target.endedAt == null) target.endedAt = incoming.endedAt;
     if (target.attribution == null) target.attribution = incoming.attribution;
-    for (const [exerciseEntryId, source] of incoming.hrSources ?? []) {
-      if (!target.hrSources?.has(exerciseEntryId)) {
-        (target.hrSources ??= new Map()).set(exerciseEntryId, source);
+    for (const [exerciseEntryId, source] of incoming.hrSources) {
+      if (!target.hrSources.has(exerciseEntryId)) {
+        target.hrSources.set(exerciseEntryId, source);
+      } else if (target.hrSources.get(exerciseEntryId) !== source) {
+        target.hrSources.set(exerciseEntryId, null);
       }
     }
     if (target.armedAt == null && incoming.armedAt != null) {

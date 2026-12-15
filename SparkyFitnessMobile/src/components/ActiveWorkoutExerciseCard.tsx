@@ -86,12 +86,12 @@ import {
   useLiveSessionHistory,
 } from '../hooks/useLiveExerciseCoaching';
 import type { ExerciseProgressionPatch } from '../hooks/draftExercisesSlice';
-import { useHeartRateZoneColor } from '../hooks/useHeartRateZoneColor';
 import {
   useLiveHeartRate,
   useLiveHeartRateStore,
 } from '../stores/liveHeartRateStore';
 import { heartRateSourceLabel as heartRateSourceLabelFor } from '../utils/heartRateSourceLabel';
+import { useHeartRateZoneColor } from '../hooks/useHeartRateZoneColor';
 import { useActiveWorkoutStore } from '../stores/activeWorkoutStore';
 import AdaptiveSuggestionBanner from './AdaptiveSuggestionBanner';
 import ProgressionHintBanner from './ProgressionHintBanner';
@@ -696,8 +696,6 @@ function ActiveWorkoutExerciseCard({
   // During a live workout, the newest reading the watch sent for this
   // exercise instead; the saved average only exists once the workout is.
   const liveBpm = useLiveHeartRate(isLive ? String(exercise.id) : null);
-  // Live readings take the person's heart rate zone color, as on the watch.
-  const liveZoneColor = useHeartRateZoneColor(liveBpm);
   // What measured it, when known: a live reading says so itself (the phone's
   // own reading is marked, the watch's is not); a saved one carries the entry's
   // `hr_source`, which stays empty for synced and older workouts.
@@ -710,6 +708,8 @@ function ActiveWorkoutExerciseCard({
       ? liveHeartRateSource
       : null;
   const heartRateSourceLabel = heartRateSourceLabelFor(t, heartRateSource);
+  // Live readings take the person's heart rate zone color, as on the watch.
+  const liveZoneColor = useHeartRateZoneColor(liveBpm);
   const heartRateText = (() => {
     if (!readOnly) return liveBpm != null ? String(liveBpm) : null;
     const avg = exercise.avg_heart_rate;
