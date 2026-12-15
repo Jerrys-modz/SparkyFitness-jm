@@ -636,7 +636,7 @@
       "liveHeartRateFor": "Current heart rate for {{name}}",
       "heartRateUnit": "bpm",
       "heartRateSource": {
-        "watch": "Apple Watch",
+        "watch": "Watch",
         "headphones": "Headphones"
       }
     },
