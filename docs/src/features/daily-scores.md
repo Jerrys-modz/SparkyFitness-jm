@@ -8,7 +8,7 @@ The Diary (web) and the Dashboard (mobile) show three rings for the day you are 
 | **Strain**   | How much did the day ask of your body?  | Workouts and/or heart rate recorded during the day               |
 | **Sleep**    | How well did you sleep last night?      | A sleep record from any source                                   |
 
-Tap **What moved them** (web: the button on the card) for a breakdown. Nothing here is a medical measurement. A normal score does not rule out illness, and a low one does not diagnose anything. If how you feel disagrees with a score, go by how you feel.
+Tap **What moved them** (web: the button on the card) for a breakdown. Above it, **History** draws the open score over the last 7 or 30 days, ending on that day; a day with no score is a gap in the line, never a 0. Tap a day (web: point at it) to read its number. Nothing here is a medical measurement. A normal score does not rule out illness, and a low one does not diagnose anything. If how you feel disagrees with a score, go by how you feel.
 
 Every formula and constant is published below. Vendors such as WHOOP, Oura, Garmin and Apple do not publish theirs.
 
@@ -79,6 +79,7 @@ Sparky works out its own sleep score for **every** night from **every** source, 
 ## API and AI
 
 - `GET /api/reports/daily-scores?date=YYYY-MM-DD` (needs the `reports` permission, `userId` for a family member) returns the three scores, each with a `status` of `ok`, `learning` or `noData`, and the parts behind them.
+- `GET /api/reports/daily-scores/range?start=YYYY-MM-DD&end=YYYY-MM-DD` (same permission, at most 31 days) returns each day's three headline scores (`score`, `status`, and for Sleep `scoreSource`), for the history chart. Strain's 90-day history is read once for the whole range.
 - The AI assistant and MCP clients get the same numbers through `sparky_get_sleep_science` with action `daily_scores` (read-only).
 
 ## What it is not
