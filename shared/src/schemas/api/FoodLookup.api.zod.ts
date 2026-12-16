@@ -3,6 +3,8 @@ import {
   FRONT_OF_PACK_WARNINGS,
   NUTRI_SCORE_CATEGORIES,
   NUTRI_SCORE_GRADES,
+  NUTRIENT_LEVEL_NUTRIENTS,
+  NUTRIENT_LEVELS,
 } from '../../nutrients/foodHealthScore.ts';
 
 export const FoodVariantSchema = z.object({
@@ -66,6 +68,19 @@ export type FoodVariant = z.infer<typeof FoodVariantSchema>;
 
 const FrontOfPackWarningsSchema = z.array(z.enum(FRONT_OF_PACK_WARNINGS));
 
+const NutrientLevelsSchema = z.object({
+  basis: z.enum(['serving', 'per_100g', 'per_100ml']),
+  entries: z.array(
+    z.object({
+      nutrient: z.enum(NUTRIENT_LEVEL_NUTRIENTS),
+      level: z.enum(NUTRIENT_LEVELS).nullable(),
+      amount: z.number().nullable(),
+      unit: z.enum(['g', 'mg']),
+      daily_value_percent: z.number().nullable(),
+    })
+  ),
+});
+
 export const FoodHealthScoreSchema = z.object({
   nutri_score: z
     .object({
@@ -78,7 +93,17 @@ export const FoodHealthScoreSchema = z.object({
     brazil: FrontOfPackWarningsSchema,
     chile: FrontOfPackWarningsSchema,
     mexico: FrontOfPackWarningsSchema,
+    // Always empty: these regions rate nutrients instead. Optional so older
+    // servers' answers still parse.
+    usa: FrontOfPackWarningsSchema.optional(),
+    uk: FrontOfPackWarningsSchema.optional(),
   }),
+  nutrient_levels: z
+    .object({
+      usa: NutrientLevelsSchema.nullable(),
+      uk: NutrientLevelsSchema.nullable(),
+    })
+    .optional(),
 });
 
 export const NormalizedFoodSchema = z.object({

@@ -135,7 +135,10 @@ describe.skipIf(!RUN)('20261128120000_add_food_health_score_fields', () => {
         WHERE conrelid = 'public.user_preferences'::regclass AND contype = 'c'
           AND pg_get_constraintdef(oid) LIKE '%front_of_pack_region%'`
     );
-    expect(constraints[0].def).toMatch(/'none'.*'brazil'.*'chile'.*'mexico'/);
+    expect(constraints).toHaveLength(1);
+    expect(constraints[0].def).toMatch(
+      /'none'.*'brazil'.*'chile'.*'mexico'.*'usa'.*'uk'/
+    );
   });
 
   describe('graded_nutrients_changed', () => {

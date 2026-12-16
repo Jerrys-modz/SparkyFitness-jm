@@ -14,6 +14,9 @@ import {
   MAX_CALORIE_SAFETY_FLOOR,
   MIN_CALORIE_SAFETY_FLOOR,
   NUTRI_SCORE_CATEGORIES,
+  NUTRIENT_LEVEL_NUTRIENTS,
+  NUTRIENT_LEVEL_REGIONS,
+  NUTRIENT_LEVELS,
   recipeImportSaveRequestSchema,
   recipeImportSuggestionRequestSchema,
   mergeLabMarkersBodySchema,
@@ -640,7 +643,7 @@ const options = {
               type: 'object',
               readOnly: true,
               description:
-                'Computed on read. nutri_score is null when the default serving has no weight/volume basis; warnings lists the front-of-pack "high in" warnings for every supported region.',
+                'Computed on read. nutri_score is null when the default serving has no weight/volume basis; warnings lists the front-of-pack "high in" warnings for every supported region (always empty for usa and uk, which rate nutrients instead); nutrient_levels rates each nutrient low, medium or high for usa (FDA proposed Nutrition Info box, per serving, % Daily Value) and uk (traffic light, per 100 g/ml), null when the food has no basis for it.',
               properties: {
                 nutri_score: {
                   type: 'object',
@@ -654,13 +657,56 @@ const options = {
                 warnings: {
                   type: 'object',
                   properties: Object.fromEntries(
-                    ['brazil', 'chile', 'mexico'].map((region) => [
+                    [...FRONT_OF_PACK_REGIONS.filter((r) => r !== 'none')].map(
+                      (region) => [
+                        region,
+                        {
+                          type: 'array',
+                          items: {
+                            type: 'string',
+                            enum: [...FRONT_OF_PACK_WARNINGS],
+                          },
+                        },
+                      ]
+                    )
+                  ),
+                },
+                nutrient_levels: {
+                  type: 'object',
+                  properties: Object.fromEntries(
+                    [...NUTRIENT_LEVEL_REGIONS].map((region) => [
                       region,
                       {
-                        type: 'array',
-                        items: {
-                          type: 'string',
-                          enum: [...FRONT_OF_PACK_WARNINGS],
+                        type: 'object',
+                        nullable: true,
+                        properties: {
+                          basis: {
+                            type: 'string',
+                            enum: ['serving', 'per_100g', 'per_100ml'],
+                          },
+                          entries: {
+                            type: 'array',
+                            items: {
+                              type: 'object',
+                              properties: {
+                                nutrient: {
+                                  type: 'string',
+                                  enum: [...NUTRIENT_LEVEL_NUTRIENTS],
+                                },
+                                level: {
+                                  type: 'string',
+                                  nullable: true,
+                                  enum: [...NUTRIENT_LEVELS],
+                                },
+                                amount: { type: 'number', nullable: true },
+                                unit: { type: 'string', enum: ['g', 'mg'] },
+                                daily_value_percent: {
+                                  type: 'integer',
+                                  nullable: true,
+                                },
+                              },
+                            },
+                          },
                         },
                       },
                     ])
@@ -1896,7 +1942,7 @@ const options = {
               type: 'string',
               enum: [...FRONT_OF_PACK_REGIONS],
               description:
-                'Which regional front-of-pack warning set food views show: none, Brazil (ANVISA), Chile or Mexico. Food responses carry every region in health_score.warnings; this only picks the one displayed.',
+                'Which front-of-pack label food views show: none, Brazil (ANVISA), Chile or Mexico ("high in" warnings), usa (FDA proposed Nutrition Info box) or uk (traffic light). Food responses carry every region in health_score; this only picks the one displayed.',
             },
             food_search_all_providers_default: {
               type: 'boolean',

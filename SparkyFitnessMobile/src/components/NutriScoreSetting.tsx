@@ -39,7 +39,7 @@ export default function NutriScoreSetting() {
   if (!isConnected) return null;
 
   const regionTitle = t('settings.nutriScore.regionTitle', {
-    defaultValue: 'Front-of-pack warnings',
+    defaultValue: 'Front-of-pack labels',
   });
   if (isError)
     return (
@@ -61,6 +61,12 @@ export default function NutriScoreSetting() {
     }),
     chile: t('settings.nutriScore.regionChile', { defaultValue: 'Chile' }),
     mexico: t('settings.nutriScore.regionMexico', { defaultValue: 'Mexico' }),
+    usa: t('settings.nutriScore.regionUsa', {
+      defaultValue: 'United States (FDA, proposed)',
+    }),
+    uk: t('settings.nutriScore.regionUk', {
+      defaultValue: 'United Kingdom (traffic light)',
+    }),
   };
   const busy = isLoading || mutation.isPending;
 
@@ -68,7 +74,8 @@ export default function NutriScoreSetting() {
     <SettingsRow
       title={regionTitle}
       subtitle={t('settings.nutriScore.regionSubtitle', {
-        defaultValue: 'Warning seals for high sugar, fat, sodium or calories.',
+        defaultValue:
+          'Warning seals or low, medium and high ratings for sugar, fat and salt.',
       })}
       subtitleNumberOfLines={0}
       rightAccessory={

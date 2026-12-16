@@ -238,14 +238,16 @@
       "loadFailed": "Could not load preference. Tap to retry."
     },
     "nutriScore": {
-      "regionTitle": "Front-of-pack warnings",
-      "regionSubtitle": "Warning seals for high sugar, fat, sodium or calories.",
+      "regionTitle": "Front-of-pack labels",
+      "regionSubtitle": "Warning seals or low, medium and high ratings for sugar, fat and salt.",
       "regionNone": "None",
       "regionBrazil": "Brazil (ANVISA)",
       "regionChile": "Chile",
       "regionMexico": "Mexico",
       "saveFailed": "Could not save food label settings.",
-      "loadFailed": "Could not load preference. Tap to retry."
+      "loadFailed": "Could not load preference. Tap to retry.",
+      "regionUsa": "United States (FDA, proposed)",
+      "regionUk": "United Kingdom (traffic light)"
     }
   },
   "languageSettings": {
@@ -5716,7 +5718,22 @@
       "sodium": "High in sodium"
     },
     "nutriScoreProvider": "Nutri-Score {{grade}} (from Open Food Facts)",
-    "nutriScoreComputed": "Nutri-Score {{grade}} (calculated from nutrients)"
+    "nutriScoreComputed": "Nutri-Score {{grade}} (calculated from nutrients)",
+    "levels": {
+      "fat": "Fat",
+      "saturatedFat": "Sat fat",
+      "sugars": "Sugars",
+      "addedSugars": "Added sugars",
+      "sodium": "Sodium",
+      "salt": "Salt",
+      "low": "Low",
+      "medium": "Med",
+      "high": "High",
+      "unknown": "Not given",
+      "captionUsa": "Nutrition Info per serving, % Daily Value (FDA proposed rule)",
+      "captionUk100g": "UK traffic light, per 100 g",
+      "captionUk100ml": "UK traffic light, per 100 ml"
+    }
   },
   "foodEntryView": {
     "saveChanges": "Save food entry changes",

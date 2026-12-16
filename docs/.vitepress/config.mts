@@ -188,6 +188,7 @@ export default defineConfig({
             { text: 'Food from Online Sources', link: '/features/food/import-from-online' },
             { text: 'Custom Food Form', link: '/features/food/custom-food-form' },
             { text: 'Health Score', link: '/features/food/health-score' },
+            { text: 'Nutrient Levels', link: '/features/food/nutrient-levels' },
             { text: 'Meals', link: '/features/food/meals' },
             { text: 'Meal Plans', link: '/features/food/meal-plans' },
           ],
