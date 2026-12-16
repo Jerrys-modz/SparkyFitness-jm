@@ -183,14 +183,7 @@ const outOf100 = (value: number | undefined) =>
   value === undefined ? '–' : `${Math.round(value)}/100`;
 
 /** The part of the card that draws a response; split out so it can be tested without the query. */
-export const DailyScoresView = ({
-  data,
-  userId,
-}: {
-  data: DailyScoresResponse;
-  /** Whose scores these are, for the history chart in the breakdown. */
-  userId?: string | null;
-}) => {
+export const DailyScoresView = ({ data }: { data: DailyScoresResponse }) => {
   const { t } = useTranslation();
   const [tab, setTab] = useState<ScoreTone | null>(null);
   const { recovery, strain, sleep } = data;
@@ -359,7 +352,6 @@ export const DailyScoresView = ({
           onClose={() => setTab(null)}
           sourceName={sourceName}
           visible={visible}
-          userId={userId}
         />
       </div>
     </TooltipProvider>
@@ -380,7 +372,7 @@ const DailyScoresCard = ({ date, userId }: DailyScoresCardProps): ReactNode => {
       </p>
     );
   }
-  return <DailyScoresView data={data} userId={userId} />;
+  return <DailyScoresView data={data} />;
 };
 
 export default DailyScoresCard;

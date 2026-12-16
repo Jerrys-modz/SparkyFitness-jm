@@ -33,7 +33,6 @@ import {
   strainWords,
   type ScoreTone,
 } from './dailyScoreCopy';
-import DailyScoresTrend from './DailyScoresTrend';
 
 interface DailyScoresDialogProps {
   data: DailyScoresResponse;
@@ -44,8 +43,6 @@ interface DailyScoresDialogProps {
   sourceName: string | null;
   /** The scores that have something to show; the others get no tab. */
   visible: ScoreTone[];
-  /** Whose scores these are, for the history chart. */
-  userId?: string | null;
 }
 
 interface BarRowProps {
@@ -129,7 +126,6 @@ const DailyScoresDialog = ({
   onClose,
   sourceName,
   visible,
-  userId,
 }: DailyScoresDialogProps) => {
   const { t } = useTranslation();
   const { recovery, strain, sleep } = data;
@@ -262,8 +258,6 @@ const DailyScoresDialog = ({
             )}
           </TabsList>
         </Tabs>
-
-        {tab && <DailyScoresTrend tone={tab} end={data.date} userId={userId} />}
 
         {tab === 'recovery' && (
           <div className="space-y-4">

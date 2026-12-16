@@ -6,8 +6,6 @@ Three rings for the day, on the Diary and on the app's Dashboard. Each runs from
 2. Press **What moved them** under a ring.
 3. Read the parts that built the number.
 
-Tap **What moved them** (web: the button on the card) for a breakdown. Above it, **History** draws the open score over the last 7 or 30 days, ending on that day; a day with no score is a gap in the line, never a 0. Tap a day (web: point at it) to read its number. Nothing here is a medical measurement. A normal score does not rule out illness, and a low one does not diagnose anything. If how you feel disagrees with a score, go by how you feel.
-
 ## If it does not work
 
 A ring with no data, or one that stays on **Learning**, means no device data arrived yet. Check that a device sends HRV, resting heart rate or sleep; 14 nights are needed before the score is judged.
@@ -93,10 +91,6 @@ Recovery, strain and sleep sit beside a training-load card that compares this we
 ## API and upgrading
 
 The figures come from `GET /api/reports/daily-scores`, and the app and the website draw the same numbers. A night's score is worked out when the night is saved, so older nights keep the score they had.
-
-- `GET /api/reports/daily-scores?date=YYYY-MM-DD` (needs the `reports` permission, `userId` for a family member) returns the three scores, each with a `status` of `ok`, `learning` or `noData`, and the parts behind them.
-- `GET /api/reports/daily-scores/range?start=YYYY-MM-DD&end=YYYY-MM-DD` (same permission, at most 31 days) returns each day's three headline scores (`score`, `status`, and for Sleep `scoreSource`), for the history chart. Strain's 90-day history is read once for the whole range.
-- The AI assistant and MCP clients get the same numbers through `sparky_get_sleep_science` with action `daily_scores` (read-only).
 
 ## What it is not
 
