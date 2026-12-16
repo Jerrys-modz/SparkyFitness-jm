@@ -447,6 +447,7 @@ describe('MealAddScreen', () => {
     });
     expect(navigation.push).toHaveBeenCalledWith('FoodSearch', {
       pickerMode: 'meal-builder',
+      subMeals: { excludeMealId: undefined },
       initialQuery: 'bread',
     });
 
@@ -1073,6 +1074,9 @@ describe('MealAddScreen', () => {
       });
 
       fireEvent.press(screen.getByText('Add Food'));
+      act(() => {
+        mockSheet.onMoreSources?.('');
+      });
 
       expect(navigation.push).toHaveBeenCalledWith('FoodSearch', {
         pickerMode: 'meal-builder',

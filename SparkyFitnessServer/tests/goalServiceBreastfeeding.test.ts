@@ -19,6 +19,9 @@ vi.mock('../models/measurementRepository.js');
 vi.mock('../models/calorieRuleHistoryRepository.js', () => ({
   default: { getCalorieRuleHistory: vi.fn().mockResolvedValue([]) },
 }));
+vi.mock('../models/dietPhaseRepository.js', () => ({
+  default: { getDietPhases: vi.fn().mockResolvedValue([]) },
+}));
 vi.mock('../models/exerciseEntry.js');
 vi.mock('../services/bmrService.js');
 vi.mock('../services/AdaptiveTdeeService.js');

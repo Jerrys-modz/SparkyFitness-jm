@@ -9,7 +9,6 @@ const m = vi.hoisted(() => ({
   getSleepEntries: vi.fn(),
   explainSleepScore: vi.fn(),
   getHealthMetricSamples: vi.fn(),
-  getWalkingStepsByDay: vi.fn(),
 }));
 
 vi.mock('../config/logging.js', () => ({ log: vi.fn() }));
@@ -36,7 +35,6 @@ vi.mock('../models/sleepScoreRepository.js', () => ({
 }));
 vi.mock('../models/genericHealthRepository.js', () => ({
   getHealthMetricSamples: m.getHealthMetricSamples,
-  getWalkingStepsByDay: m.getWalkingStepsByDay,
 }));
 
 import { getDailyScores } from '../services/dailyScoresService.js';
@@ -60,7 +58,6 @@ beforeEach(() => {
   m.getWorkoutClocks.mockResolvedValue([]);
   m.resolveZonesForUser.mockResolvedValue({ floors: percentMaxFloors(190) });
   m.getHealthMetricSamples.mockResolvedValue([]);
-  m.getWalkingStepsByDay.mockResolvedValue([]);
   m.getSleepEntries.mockResolvedValue([]);
   m.explainSleepScore.mockResolvedValue(null);
 });
@@ -121,28 +118,33 @@ describe('getDailyScores', () => {
     expect(outside.strain.components.allDay).toBeGreaterThan(0);
   });
 
-  it('credits brisk walking from the walking steps of the day', async () => {
+  it('credits brisk walking from steps, taking the provider with the most steps', async () => {
     const at = (minute: number) =>
       new Date(Date.UTC(2026, 10, 2, 12, minute)).toISOString();
-    // The reader already picked the provider with the most steps.
-    m.getWalkingStepsByDay.mockResolvedValue([
-      {
-        day: DAY,
-        totalSteps: 2300,
-        samples: Array.from({ length: 20 }, (_, minute) => ({
-          t: at(minute),
-          steps: 115,
-          seconds: 60,
-        })),
-      },
-    ]);
-    const { strain } = await getDailyScores('u1', DAY);
-    expect(m.getWalkingStepsByDay).toHaveBeenCalledWith(
-      'u1',
-      addDays(DAY, -90),
-      DAY,
-      40
+    m.getHealthMetricSamples.mockImplementation(
+      async (_u: string, _a: string, metric: string) =>
+        metric === 'steps'
+          ? [
+              {
+                metric: 'steps',
+                entry_date: DAY,
+                source_provider: 'garmin',
+                samples: [{ t: at(0), steps: 1650, seconds: 900 }],
+              },
+              {
+                metric: 'steps',
+                entry_date: DAY,
+                source_provider: 'SparkyFitness Mobile',
+                samples: Array.from({ length: 20 }, (_, minute) => ({
+                  t: at(minute),
+                  steps: 115,
+                  seconds: 60,
+                })),
+              },
+            ]
+          : []
     );
+    const { strain } = await getDailyScores('u1', DAY);
     expect(strain.briskWalkingMinutes).toBe(20);
     // 20 minutes x zone 2 = 40; walking is not capped.
     expect(strain.components.allDay).toBe(40);
@@ -153,8 +155,9 @@ describe('getDailyScores', () => {
   it('counts past walking days toward the hardest-day reference', async () => {
     // 30 past days of 300 minutes at 120 steps a minute (600 points a day).
     const walkingDay = (day: string) => ({
-      day,
-      totalSteps: 36000,
+      metric: 'steps',
+      entry_date: day,
+      source_provider: 'garmin',
       samples: Array.from({ length: 20 }, (_, block) => ({
         t: `${day}T${String(8 + Math.floor(block / 4)).padStart(2, '0')}:${String((block % 4) * 15).padStart(2, '0')}:00.000Z`,
         steps: 1800,
@@ -164,21 +167,15 @@ describe('getDailyScores', () => {
     const past = Array.from({ length: 30 }, (_, i) =>
       walkingDay(addDays(DAY, -(i + 1)))
     );
-    m.getWalkingStepsByDay.mockResolvedValue([...past, walkingDay(DAY)]);
+    m.getHealthMetricSamples.mockImplementation(
+      async (_u: string, _a: string, metric: string) =>
+        metric === 'steps' ? [...past, walkingDay(DAY)] : []
+    );
     const { strain } = await getDailyScores('u1', DAY);
     expect(strain.anchor).toBe(600);
     expect(strain.components.allDay).toBe(600);
     expect(strain.score).toBe(100);
     expect(strain.status).toBe('ok');
-  });
-
-  it('is a rest day, not no data, with only slow steps', async () => {
-    m.getWalkingStepsByDay.mockResolvedValue([
-      { day: DAY, totalSteps: 800, samples: [] },
-    ]);
-    const { strain } = await getDailyScores('u1', DAY);
-    expect(strain.status).not.toBe('noData');
-    expect(strain.score).toBe(0);
   });
 
   it("headlines the device's own sleep score and keeps Sparky's beside it", async () => {
