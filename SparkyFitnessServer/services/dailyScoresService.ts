@@ -4,6 +4,7 @@ import {
   dayToUtcRange,
   instantToDay,
   computeDayStrain,
+  daysInRange,
   mainSleepEntry,
   keepMostDetailedSleepEntries,
   sessionLoadParts,
@@ -12,6 +13,8 @@ import {
   MAX_STEP_INTERVAL_SECONDS,
   todayInZone,
   workoutClockWindow,
+  type DailyScoresDayPoint,
+  type DailyScoresRangeResponse,
   type DailyScoresResponse,
   type HrSample,
   type SleepScorePart,
@@ -394,6 +397,120 @@ async function getSleep(
   };
 }
 
+/** The day's main sleep among its rows, a night two sources recorded counted once. */
+function mainSleepOf(rows: SleepRowLike[]): SleepRowLike | null {
+  return mainSleepEntry(
+    keepMostDetailedSleepEntries(
+      rows as unknown as Parameters<typeof keepMostDetailedSleepEntries>[0]
+    ) as unknown as Parameters<typeof mainSleepEntry>[0]
+  ) as unknown as SleepRowLike | null;
+}
+
+/** The headline sleep score of a night: the device's own, else Sparky's stored one. */
+function headlineSleepScore(main: SleepRowLike): DailyScoresDayPoint['sleep'] {
+  const device = toNumber(main.sleep_score);
+  if (device !== null && device > 0)
+    return { score: device, scoreSource: 'device' };
+  const sparky = toNumber(main.sparky_sleep_score);
+  return sparky !== null
+    ? { score: sparky, scoreSource: 'sparky' }
+    : { score: null, scoreSource: null };
+}
+
+/** Each day's headline sleep score from `start` to `end`, from one read of the stored nights. */
+async function getSleepRange(
+  userId: string,
+  start: string,
+  end: string
+): Promise<Map<string, DailyScoresDayPoint['sleep']>> {
+  const rows = (await sleepRepository.getSleepEntriesByUserIdAndDateRange(
+    userId,
+    start,
+    end
+  )) as SleepRowLike[];
+  const byDay = new Map<string, SleepRowLike[]>();
+  for (const row of rows) {
+    const day = String(row.entry_date).slice(0, 10);
+    byDay.set(day, [...(byDay.get(day) ?? []), row]);
+  }
+  const result = new Map<string, DailyScoresDayPoint['sleep']>();
+  for (const [day, dayRows] of byDay) {
+    const main = mainSleepOf(dayRows);
+    if (main) result.set(day, headlineSleepScore(main));
+  }
+  return result;
+}
+
+/** How many days of Recovery are worked out at once for a range. */
+const RECOVERY_RANGE_CONCURRENCY = 4;
+
+/**
+ * Recovery for each day. Readiness is worked out for one day at a time (its
+ * own week of nights against the 60 before it), so this runs that per day, a
+ * few at a time.
+ */
+async function getRecoveryRange(
+  userId: string,
+  days: string[]
+): Promise<Map<string, DailyScoresDayPoint['recovery']>> {
+  const result = new Map<string, DailyScoresDayPoint['recovery']>();
+  const queue = [...days];
+  const worker = async () => {
+    for (let day = queue.shift(); day; day = queue.shift()) {
+      const recovery = await settle(
+        `recovery ${day}`,
+        userId,
+        () => getRecovery(userId, day),
+        null
+      );
+      if (recovery)
+        result.set(day, { score: recovery.score, status: recovery.status });
+    }
+  };
+  await Promise.all(
+    Array.from(
+      { length: Math.min(RECOVERY_RANGE_CONCURRENCY, days.length) },
+      worker
+    )
+  );
+  return result;
+}
+
+/** How many days of Strain are worked out at once for a range. */
+const STRAIN_RANGE_CONCURRENCY = 3;
+
+/**
+ * Strain for each day. Each day is judged against its own 90-day history, so
+ * this scores the days one at a time, a few at once.
+ */
+async function getStrainRange(
+  userId: string,
+  start: string,
+  end: string,
+  timezone: string
+): Promise<Map<string, DailyScoresResponse['strain']>> {
+  const result = new Map<string, DailyScoresResponse['strain']>();
+  const queue = daysInRange(start, end);
+  const worker = async () => {
+    for (let day = queue.shift(); day; day = queue.shift()) {
+      const strain = await settle(
+        `strain ${day}`,
+        userId,
+        () => getStrain(userId, day, timezone),
+        null
+      );
+      if (strain) result.set(day, strain);
+    }
+  };
+  await Promise.all(
+    Array.from(
+      { length: Math.min(STRAIN_RANGE_CONCURRENCY, queue.length) },
+      worker
+    )
+  );
+  return result;
+}
+
 async function settle<T>(
   label: string,
   userId: string,
@@ -448,5 +565,49 @@ async function getDailyScores(
   return { date: day, recovery, strain, sleep };
 }
 
-export { getDailyScores };
-export default { getDailyScores };
+/**
+ * The headline Recovery, Strain and Sleep scores for each day from `start` to
+ * `end` (at most `DAILY_SCORES_RANGE_MAX_DAYS`), for the trend charts. A part
+ * that fails leaves its scores empty, as for one day.
+ */
+async function getDailyScoresRange(
+  userId: string,
+  start: string,
+  end: string
+): Promise<DailyScoresRangeResponse> {
+  const timezone = await loadUserTimezone(userId);
+  const days = daysInRange(start, end);
+  const [recovery, strain, sleep] = await Promise.all([
+    getRecoveryRange(userId, days),
+    settle(
+      'strain range',
+      userId,
+      () => getStrainRange(userId, start, end, timezone),
+      new Map<string, DailyScoresResponse['strain']>()
+    ),
+    settle(
+      'sleep range',
+      userId,
+      () => getSleepRange(userId, start, end),
+      new Map<string, DailyScoresDayPoint['sleep']>()
+    ),
+  ]);
+  return {
+    start,
+    end,
+    days: days.map((date) => {
+      const dayStrain = strain.get(date);
+      return {
+        date,
+        recovery: recovery.get(date) ?? { score: null, status: 'noData' },
+        strain: dayStrain
+          ? { score: dayStrain.score, status: dayStrain.status }
+          : { score: null, status: 'noData' },
+        sleep: sleep.get(date) ?? { score: null, scoreSource: null },
+      };
+    }),
+  };
+}
+
+export { getDailyScores, getDailyScoresRange };
+export default { getDailyScores, getDailyScoresRange };

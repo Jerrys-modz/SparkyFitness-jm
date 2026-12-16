@@ -37,7 +37,10 @@ vi.mock('../models/genericHealthRepository.js', () => ({
   getHealthMetricSamples: m.getHealthMetricSamples,
 }));
 
-import { getDailyScores } from '../services/dailyScoresService.js';
+import {
+  getDailyScores,
+  getDailyScoresRange,
+} from '../services/dailyScoresService.js';
 
 const DAY = '2026-11-02';
 
@@ -275,5 +278,50 @@ describe('getDailyScores', () => {
     });
     const { recovery } = await getDailyScores('u1', DAY);
     expect(recovery.status).toBe('learning');
+  });
+
+  describe('getDailyScoresRange', () => {
+    it('scores every day of the range, each against its own history', async () => {
+      const start = addDays(DAY, -2);
+      m.getSleepEntries.mockResolvedValue([
+        {
+          id: 's1',
+          entry_date: DAY,
+          bedtime: '2026-11-01T23:00:00Z',
+          duration_in_seconds: 8 * 3600,
+          sleep_score: null,
+          sparky_sleep_score: 77,
+          source: 'healthkit',
+        },
+      ]);
+      const result = await getDailyScoresRange('u1', start, DAY);
+      expect(result.days.map((d) => d.date)).toEqual([
+        start,
+        addDays(DAY, -1),
+        DAY,
+      ]);
+      // A day with nothing is "no data", never 0.
+      expect(result.days[0].strain).toEqual({ score: null, status: 'noData' });
+      expect(result.days[1].strain).toEqual({ score: null, status: 'noData' });
+      expect(result.days[2].sleep).toEqual({
+        score: 77,
+        scoreSource: 'sparky',
+      });
+      expect(result.days[0].sleep).toEqual({ score: null, scoreSource: null });
+      expect(result.days[2].recovery).toEqual({ score: 72, status: 'ok' });
+      // Recovery and Strain are worked out once per day; Sleep reads the range once.
+      expect(m.buildFitnessFatigue).toHaveBeenCalledTimes(3);
+      expect(m.getTrainingLoadSessions).toHaveBeenCalledTimes(3);
+      expect(m.getSleepEntries).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves a failed part empty instead of failing the range', async () => {
+      m.buildFitnessFatigue.mockRejectedValue(new Error('boom'));
+      const result = await getDailyScoresRange('u1', DAY, DAY);
+      expect(result.days[0].recovery).toEqual({
+        score: null,
+        status: 'noData',
+      });
+    });
   });
 });
