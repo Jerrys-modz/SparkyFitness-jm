@@ -22,7 +22,9 @@ import Button from '../components/ui/Button';
 import Icon from '../components/Icon';
 import BottomSheetPicker from '../components/BottomSheetPicker';
 import FoodNutritionSummary from '../components/FoodNutritionSummary';
+import { isNutrientLevelRegion } from '@workspace/shared';
 import FrontOfPackWarnings from '../components/FrontOfPackWarnings';
+import NutrientLevelChips from '../components/NutrientLevelChips';
 import NutriScoreBadge from '../components/NutriScoreBadge';
 import { NoteMarkdown } from '../components/NoteMarkdown';
 import { usableFoodImages } from '../utils/foodImages';
@@ -679,10 +681,17 @@ const FoodDetailScreen: React.FC<FoodDetailScreenProps> = ({
           <NutriScoreBadge nutriScore={food.healthScore.nutri_score} />
         ) : null}
 
-        {frontOfPackRegion !== 'none' && food.healthScore ? (
+        {food.healthScore && isNutrientLevelRegion(frontOfPackRegion) ? (
+          food.healthScore.nutrient_levels?.[frontOfPackRegion] ? (
+            <NutrientLevelChips
+              region={frontOfPackRegion}
+              levels={food.healthScore.nutrient_levels[frontOfPackRegion]}
+            />
+          ) : null
+        ) : frontOfPackRegion !== 'none' && food.healthScore ? (
           <FrontOfPackWarnings
             region={frontOfPackRegion}
-            warnings={food.healthScore.warnings[frontOfPackRegion]}
+            warnings={food.healthScore.warnings[frontOfPackRegion] ?? []}
           />
         ) : null}
 

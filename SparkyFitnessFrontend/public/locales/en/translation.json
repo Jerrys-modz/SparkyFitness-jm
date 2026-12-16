@@ -448,6 +448,23 @@
         "saturated_fat": "High in saturated fat",
         "trans_fat": "High in trans fat",
         "sodium": "High in sodium"
+      },
+      "levelsUsa": "Nutrition Info per serving, % Daily Value (FDA proposed rule)",
+      "levelsUk100g": "UK traffic light, per 100 g",
+      "levelsUk100ml": "UK traffic light, per 100 ml",
+      "levelNutrients": {
+        "fat": "Fat",
+        "saturated_fat": "Sat fat",
+        "sugars": "Sugars",
+        "added_sugars": "Added sugars",
+        "sodium": "Sodium",
+        "salt": "Salt"
+      },
+      "levelNames": {
+        "low": "Low",
+        "medium": "Med",
+        "high": "High",
+        "unknown": "Not given"
       }
     },
     "aliasChipInput": {
@@ -2367,11 +2384,13 @@
       "thursday": "Thursday",
       "friday": "Friday",
       "saturday": "Saturday",
-      "frontOfPackRegion": "Front-of-pack warnings",
+      "frontOfPackRegion": "Front-of-pack labels",
       "frontOfPackRegionNone": "None",
       "frontOfPackRegionBrazil": "Brazil (ANVISA)",
       "frontOfPackRegionChile": "Chile",
-      "frontOfPackRegionMexico": "Mexico"
+      "frontOfPackRegionMexico": "Mexico",
+      "frontOfPackRegionUsa": "United States (FDA, proposed)",
+      "frontOfPackRegionUk": "United Kingdom (traffic light)"
     },
     "waterTracking": {
       "title": "Water Tracking",

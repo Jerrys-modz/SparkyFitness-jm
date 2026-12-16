@@ -306,7 +306,7 @@ export const PreferenceSettings = () => {
             <Label htmlFor="front_of_pack_region">
               {t(
                 'settings.preferences.frontOfPackRegion',
-                'Front-of-pack warnings'
+                'Front-of-pack labels'
               )}
             </Label>
             <Select
@@ -333,6 +333,18 @@ export const PreferenceSettings = () => {
                 </SelectItem>
                 <SelectItem value="mexico">
                   {t('settings.preferences.frontOfPackRegionMexico', 'Mexico')}
+                </SelectItem>
+                <SelectItem value="usa">
+                  {t(
+                    'settings.preferences.frontOfPackRegionUsa',
+                    'United States (FDA, proposed)'
+                  )}
+                </SelectItem>
+                <SelectItem value="uk">
+                  {t(
+                    'settings.preferences.frontOfPackRegionUk',
+                    'United Kingdom (traffic light)'
+                  )}
                 </SelectItem>
               </SelectContent>
             </Select>

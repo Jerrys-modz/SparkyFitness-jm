@@ -27,8 +27,8 @@ A food scored by SparkyFitness gets no grade when:
 
 The food CSV import takes `added_sugars` (per serving row), `fruit_veg_legume_percent` and `nutri_score_category` (`general`, `beverage`, `fat_oil_nut`, `cheese` or `red_meat`). A missing column or blank cell is stored as unknown, and an overwrite import keeps the stored value then. A published grade never comes from a form or a CSV.
 
-## Front-of-pack warnings
+## Front-of-pack labels
 
-**Settings → Preferences → Front-of-pack warnings** (mobile: **Settings → App Settings**) adds a country's "high in" warnings beside the grade: Brazil (ANVISA), Chile or Mexico. They only say whether a food crosses that country's thresholds; they cannot see whether a product is packaged or which ingredients were added. Added-sugar warnings appear only when the food has an added sugars value.
+**Settings → Preferences → Front-of-pack labels** (mobile: **Settings → App Settings**) adds a country's label beside the grade. Brazil (ANVISA), Chile and Mexico add "high in" warnings: they only say whether a food crosses that country's thresholds, and added-sugar warnings appear only when the food has an added sugars value. The United States and the United Kingdom show [Nutrient Levels](/features/food/nutrient-levels) instead.
 
 Next step: [Custom Food Form](/features/food/custom-food-form) to fill these fields in.

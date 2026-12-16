@@ -1,6 +1,6 @@
 # AGENTS.md
 
-_Last updated: 2026-12-15_
+_Last updated: 2026-12-16_
 
 `@workspace/shared` is a source-first TypeScript workspace library package for schemas, constants, and timezone/day helpers consumed by SparkyFitnessServer, SparkyFitnessFrontend, and SparkyFitnessMobile.
 
@@ -29,6 +29,8 @@ _Last updated: 2026-12-15_
 - Family diary copies: `schemas/api/FoodEntryCopy.api.zod.ts` defines reviewed/selected requests in both directions and recipient meal types. `foodEntryCopyFingerprint` remains byte-compatible with older copy-from clients; `copyFingerprintFor(version)` selects the contract for both clients and the server. New copy-to requests use `foodEntryCopyToUserFingerprint`, which also checks notes, meal identity, caffeine, water, and alcohol.
 
 - Cooked weight (#3534): `utils/cookedWeight.ts` holds the weight units the "Weighed it cooked" switch is offered for (`COOKED_WEIGHT_UNITS`, `isCookedWeightUnit`), the batch yield (`cookedYieldFactor`, `entryYieldFactor` = `cooked_quantity / quantity`), the raw portion from the cooked weight eaten (`rawQuantityFromCooked`, rounded to 2 decimals so web and mobile agree) and `isValidCookedQuantity` for the server check. `food_entries.cooked_quantity` is only set on diary entries; the API contract for the last cooked entry of a food is `lastCookedFoodEntry*` in `schemas/api/FoodEntries.api.zod.ts`. Tested in `SparkyFitnessServer/tests/cookedWeight.test.ts`.
+
+- Food health score: `nutrients/foodHealthScore.ts` computes Nutri-Score, the Brazil/Chile/Mexico "high in" warnings and, for `NUTRIENT_LEVEL_REGIONS` (`usa`, `uk`), a low/medium/high rating per nutrient (`nutrient_levels`; FDA proposed %DV thresholds per serving, UK DHSC/FSA traffic-light thresholds per 100 g/ml plus the per-portion rule). Ids only; apps word the chips. Tested in `SparkyFitnessServer/tests/foodHealthScore.test.ts`.
 
 - Barcode search: `schemas/api/FoodLookup.api.zod.ts` and `BarcodeLookup.api.zod.ts` define normalized foods and source comparison results. `utils/barcodeNutrition.ts` supplies one comparison basis for web and mobile.
 

@@ -87,4 +87,51 @@ describe('FoodHealthBadges', () => {
     );
     expect(container).toBeEmptyDOMElement();
   });
+  it('shows US ratings with the percent of the Daily Value', () => {
+    mockRegion = 'usa';
+    mockNutriScoreEnabled = false;
+    render(
+      <FoodHealthBadges
+        healthScore={{
+          ...healthScore,
+          nutrient_levels: {
+            usa: {
+              basis: 'serving',
+              entries: [
+                {
+                  nutrient: 'sodium',
+                  level: 'high',
+                  amount: 600,
+                  unit: 'mg',
+                  daily_value_percent: 26,
+                },
+                {
+                  nutrient: 'added_sugars',
+                  level: null,
+                  amount: null,
+                  unit: 'g',
+                  daily_value_percent: null,
+                },
+              ],
+            },
+            uk: null,
+          },
+        }}
+      />
+    );
+    const chips = screen.getAllByTestId('nutrient-level');
+    expect(chips[0]).toHaveAttribute('data-level', 'high');
+    expect(chips[0]).toHaveTextContent('26%');
+    // Unknown is never shown as Low.
+    expect(chips[1]).toHaveAttribute('data-level', 'unknown');
+  });
+
+  it('shows nothing for a UK food with no rating basis from an older server', () => {
+    mockRegion = 'uk';
+    mockNutriScoreEnabled = false;
+    const { container } = render(
+      <FoodHealthBadges healthScore={healthScore} />
+    );
+    expect(container).toBeEmptyDOMElement();
+  });
 });

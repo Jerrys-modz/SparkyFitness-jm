@@ -3,6 +3,9 @@ import {
   computeFoodHealthScore,
   computeNutriScore,
   nutrientsPer100,
+  ukNutrientLevels,
+  usaNutrientLevels,
+  type NutrientLevels,
   type HealthScoreFoodInput,
   type NutrientsPer100,
 } from '@workspace/shared';
@@ -20,6 +23,7 @@ const ZERO: NutrientsPer100 = {
   sodiumMg: 0,
   fiber: 0,
   protein: 0,
+  servingAmount: 100,
 };
 
 const BEVERAGE: Partial<NutrientsPer100> = {
@@ -224,7 +228,13 @@ describe('computeFoodHealthScore', () => {
       score: -1,
       source: 'computed',
     });
-    expect(result.warnings).toEqual({ brazil: [], chile: [], mexico: [] });
+    expect(result.warnings).toEqual({
+      brazil: [],
+      chile: [],
+      mexico: [],
+      usa: [],
+      uk: [],
+    });
   });
 
   it('grades a sugary soda E and flags its sugar per region', () => {
@@ -329,7 +339,13 @@ describe('computeFoodHealthScore', () => {
       default_variant: { serving_size: 1, serving_unit: 'piece', calories: 90 },
     });
     expect(result.nutri_score).toBeNull();
-    expect(result.warnings).toEqual({ brazil: [], chile: [], mexico: [] });
+    expect(result.warnings).toEqual({
+      brazil: [],
+      chile: [],
+      mexico: [],
+      usa: [],
+      uk: [],
+    });
   });
 });
 
@@ -586,5 +602,216 @@ describe('beverage served by mass', () => {
   it('keeps the liquid warning limits', () => {
     expect(juiceIn('g').warnings.chile).toEqual(juiceIn('ml').warnings.chile);
     expect(juiceIn('g').warnings.chile).toContain('calories');
+  });
+});
+
+const levelOf = (levels: NutrientLevels | null, nutrient: string) =>
+  levels?.entries.find((entry) => entry.nutrient === nutrient);
+
+describe('usaNutrientLevels (FDA proposed Nutrition Info box)', () => {
+  it('rates each nutrient by its whole % Daily Value per serving', () => {
+    const levels = usaNutrientLevels({
+      serving_size: 1,
+      serving_unit: 'cup',
+      saturated_fat: 5, // 25% of 20 g
+      sodium: 230, // 10% of 2300 mg
+      added_sugars: 2, // 4% of 50 g
+    });
+    expect(levels?.basis).toBe('serving');
+    expect(levelOf(levels, 'saturated_fat')).toMatchObject({
+      level: 'high',
+      daily_value_percent: 25,
+      amount: 5,
+      unit: 'g',
+    });
+    expect(levelOf(levels, 'sodium')).toMatchObject({
+      level: 'medium',
+      daily_value_percent: 10,
+      unit: 'mg',
+    });
+    expect(levelOf(levels, 'added_sugars')).toMatchObject({
+      level: 'low',
+      daily_value_percent: 4,
+    });
+  });
+
+  it('rounds to the whole percent the label declares', () => {
+    // 1.1 g is 5.5%, declared as 6%: medium. 1.09 g is 5.45%, declared 5%: low.
+    expect(
+      levelOf(usaNutrientLevels({ saturated_fat: 1.1 }), 'saturated_fat')
+    ).toMatchObject({ daily_value_percent: 6, level: 'medium' });
+    expect(
+      levelOf(usaNutrientLevels({ saturated_fat: 1.09 }), 'saturated_fat')
+    ).toMatchObject({ daily_value_percent: 5, level: 'low' });
+  });
+
+  it('puts the edges where the rule does: 5% low, 6% and 19% medium, 20% high', () => {
+    const at = (percent: number) =>
+      levelOf(usaNutrientLevels({ sodium: (2300 * percent) / 100 }), 'sodium')
+        ?.level;
+    expect(at(5)).toBe('low');
+    expect(at(6)).toBe('medium');
+    expect(at(19)).toBe('medium');
+    expect(at(20)).toBe('high');
+  });
+
+  it('reports a nutrient with no value as unknown, never low', () => {
+    const levels = usaNutrientLevels({ saturated_fat: 0, sodium: null });
+    expect(levelOf(levels, 'saturated_fat')?.level).toBe('low');
+    expect(levelOf(levels, 'sodium')).toMatchObject({
+      level: null,
+      amount: null,
+      daily_value_percent: null,
+    });
+    expect(levelOf(levels, 'added_sugars')?.level).toBeNull();
+  });
+
+  it('works for any serving unit, since the label is per serving', () => {
+    expect(
+      levelOf(
+        usaNutrientLevels({
+          serving_size: 1,
+          serving_unit: 'piece',
+          added_sugars: 12,
+        }),
+        'added_sugars'
+      )?.level
+    ).toBe('high');
+  });
+});
+
+describe('ukNutrientLevels (traffic light)', () => {
+  it('uses the food table per 100 g, low "<=" and high ">"', () => {
+    const levels = ukNutrientLevels({
+      serving_size: 100,
+      serving_unit: 'g',
+      fat: 17.5, // exactly on the high limit: still medium
+      saturated_fat: 1.5, // exactly on the low limit: low
+      sugars: 22.6,
+      sodium: 120, // 0.3 g salt: low
+    });
+    expect(levels?.basis).toBe('per_100g');
+    expect(levelOf(levels, 'fat')?.level).toBe('medium');
+    expect(levelOf(levels, 'saturated_fat')?.level).toBe('low');
+    expect(levelOf(levels, 'sugars')?.level).toBe('high');
+    expect(levelOf(levels, 'salt')).toMatchObject({
+      level: 'low',
+      amount: 0.3,
+    });
+  });
+
+  it('scales a serving to 100 g', () => {
+    const levels = ukNutrientLevels({
+      serving_size: 30,
+      serving_unit: 'g',
+      saturated_fat: 1.8, // 6 g per 100 g
+    });
+    expect(levelOf(levels, 'saturated_fat')).toMatchObject({
+      level: 'high',
+      amount: 6,
+    });
+  });
+
+  it('uses the drink table for a Beverage', () => {
+    const levels = ukNutrientLevels(
+      { serving_size: 100, serving_unit: 'ml', sugars: 5 },
+      'beverage'
+    );
+    expect(levels?.basis).toBe('per_100ml');
+    // 5 g/100 ml is low for a food but medium for a drink.
+    expect(levelOf(levels, 'sugars')?.level).toBe('medium');
+  });
+
+  it('uses the food table for a soup measured in ml', () => {
+    const levels = ukNutrientLevels({
+      serving_size: 100,
+      serving_unit: 'ml',
+      sugars: 5,
+    });
+    expect(levels?.basis).toBe('per_100ml');
+    expect(levelOf(levels, 'sugars')?.level).toBe('low');
+  });
+
+  it('makes a portion over 100 g high when the portion crosses its limit', () => {
+    // 20 g sugars per 100 g is medium, but 150 g holds 30 g (> 27 g).
+    const big = ukNutrientLevels({
+      serving_size: 150,
+      serving_unit: 'g',
+      sugars: 30,
+    });
+    expect(levelOf(big, 'sugars')?.level).toBe('high');
+    // The same food in a 100 g portion is not subject to the portion rule.
+    const small = ukNutrientLevels({
+      serving_size: 100,
+      serving_unit: 'g',
+      sugars: 20,
+    });
+    expect(levelOf(small, 'sugars')?.level).toBe('medium');
+  });
+
+  it('applies the drink portion rule only above 150 ml', () => {
+    // 6 g/100 ml sugars is medium; 330 ml holds 19.8 g (> 13.5 g).
+    const can = ukNutrientLevels(
+      { serving_size: 330, serving_unit: 'ml', sugars: 19.8 },
+      'beverage'
+    );
+    expect(levelOf(can, 'sugars')?.level).toBe('high');
+    const glass = ukNutrientLevels(
+      { serving_size: 150, serving_unit: 'ml', sugars: 9 },
+      'beverage'
+    );
+    expect(levelOf(glass, 'sugars')?.level).toBe('medium');
+  });
+
+  it('reports a missing value as unknown and needs a weight or volume', () => {
+    const levels = ukNutrientLevels({
+      serving_size: 100,
+      serving_unit: 'g',
+      fat: 2,
+    });
+    expect(levelOf(levels, 'fat')?.level).toBe('low');
+    expect(levelOf(levels, 'salt')).toMatchObject({
+      level: null,
+      amount: null,
+    });
+    expect(
+      ukNutrientLevels({ serving_size: 1, serving_unit: 'piece', fat: 2 })
+    ).toBeNull();
+  });
+});
+
+describe('computeFoodHealthScore nutrient levels', () => {
+  it('carries both regions and empty warnings for them', () => {
+    const result = computeFoodHealthScore({
+      default_variant: {
+        serving_size: 100,
+        serving_unit: 'g',
+        calories: 500,
+        fat: 30,
+        saturated_fat: 10,
+        sugars: 40,
+        sodium: 800,
+        added_sugars: 30,
+      },
+    });
+    expect(result.warnings.usa).toEqual([]);
+    expect(result.warnings.uk).toEqual([]);
+    expect(levelOf(result.nutrient_levels!.usa, 'added_sugars')).toMatchObject({
+      level: 'high',
+      daily_value_percent: 60,
+    });
+    expect(levelOf(result.nutrient_levels!.uk, 'salt')?.level).toBe('high');
+  });
+
+  it('still rates the US box when the serving has no weight basis', () => {
+    const result = computeFoodHealthScore({
+      default_variant: {
+        serving_size: 1,
+        serving_unit: 'piece',
+        sodium: 600,
+      },
+    });
+    expect(result.nutrient_levels!.uk).toBeNull();
+    expect(levelOf(result.nutrient_levels!.usa, 'sodium')?.level).toBe('high');
   });
 });
