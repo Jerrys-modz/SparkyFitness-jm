@@ -55,6 +55,11 @@ const rules: CalorieRules = {
   weekly_calorie_budget_enabled: false,
   weekly_calorie_budget_max_shift_percent: 20,
   first_day_of_week: 0,
+  exercise_macro_split_mode: 'goal',
+  exercise_macro_split: [0, 100, 0],
+  breastfeeding_mode: 'off',
+  breastfeeding_baby_birth_date: null,
+  breastfeeding_kcal_override: null,
 };
 
 const row = (

@@ -12,6 +12,7 @@ import * as genericHealthRepository from '../models/genericHealthRepository.js';
 import { log } from '../config/logging.js';
 import {
   computeCalorieBalance,
+  projectionExtraKcal,
   resolveDeviceProjectionSnapshot,
   type CalorieBalanceMeasurements,
 } from './calorieBalanceService.js';
@@ -293,6 +294,7 @@ export async function getDailySummaryRange({
           userPreferences &&
           preferencesOnTimelineDay(userPreferences, calorieRuleTimeline, date),
         measurements: { ...carried, bmr: bmrByDate.get(date) ?? null },
+        extraGoalKcal: projectionExtraKcal(dayGoals),
         ...deviceProjectionSnapshot,
       }),
     });

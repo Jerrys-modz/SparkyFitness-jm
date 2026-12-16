@@ -5,6 +5,7 @@ import {
   type CalorieCyclingDay,
   type DietPhase,
   type DietPhasesResponse,
+  type LactationEnergy,
 } from '@workspace/shared';
 import { log } from '../../config/logging.js';
 import goalService from '../../services/goalService.js';
@@ -90,6 +91,23 @@ const MICRONUTRIENT_GOALS = [
 // Adjusted goals come from the goal-mode calculation and can carry float noise
 // (e.g. 88.30000000000001). Round to 1 decimal for chat display — integers stay
 // integers, so raw stored goals render exactly as before.
+/** One line saying what breastfeeding (#1929) added to the day's calorie goal. */
+function describeBreastfeeding(value: unknown): string {
+  const breastfeeding = value as LactationEnergy | undefined;
+  switch (breastfeeding?.status) {
+    case 'added':
+      return `- **Breastfeeding:** includes +${breastfeeding.addedKcal} kcal\n`;
+    case 'included_in_measured':
+      return '- **Breastfeeding:** already included in the measured expenditure\n';
+    case 'ended':
+      return '- **Breastfeeding:** no extra calories from 12 months\n';
+    case 'needs_birth_date':
+      return '- **Breastfeeding:** on, but the birth date is missing, so nothing is added\n';
+    default:
+      return '';
+  }
+}
+
 /** One line saying how calorie cycling (#2327) changed the day's calorie goal. */
 function describeCalorieCycling(value: unknown): string {
   const cycling = value as CalorieCyclingDay | undefined;
@@ -308,6 +326,7 @@ Actions:
                 }
               }
               text += describeCalorieCycling(goals.calorie_cycling);
+              text += describeBreastfeeding(goals.breastfeeding);
               return text;
             }
 
@@ -579,6 +598,14 @@ Actions:
               base_calories: cycling.baseTarget,
               change_kcal: cycling.delta,
               held_at_safety_floor: cycling.clampedToFloor,
+            };
+          }
+          const breastfeeding = goals.breastfeeding as
+            LactationEnergy | undefined;
+          if (breastfeeding) {
+            data['breastfeeding'] = {
+              status: breastfeeding.status,
+              added_kcal: breastfeeding.addedKcal,
             };
           }
           data['goal_directions'] = effectiveGoalTypes;

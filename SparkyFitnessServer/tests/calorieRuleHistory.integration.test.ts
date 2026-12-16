@@ -8,7 +8,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { readFile, readdir } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import pg from 'pg';
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { CALORIE_RULE_FIELDS, todayInZone } from '@workspace/shared';
@@ -69,6 +69,11 @@ const before: CalorieRules = {
   weekly_calorie_budget_enabled: false,
   weekly_calorie_budget_max_shift_percent: 20,
   first_day_of_week: 0,
+  exercise_macro_split_mode: 'goal',
+  exercise_macro_split: [0, 100, 0],
+  breastfeeding_mode: 'off',
+  breastfeeding_baby_birth_date: null,
+  breastfeeding_kcal_override: null,
 };
 
 // Typed by field, so a new calorie rule cannot be added without a value here.
@@ -94,7 +99,30 @@ const changed: Record<CalorieRuleField, CalorieRules[CalorieRuleField]> = {
   weekly_calorie_budget_enabled: true,
   weekly_calorie_budget_max_shift_percent: 30,
   first_day_of_week: 1,
+  exercise_macro_split_mode: 'custom',
+  exercise_macro_split: [0, 50, 50],
+  breastfeeding_mode: 'exclusive',
+  breastfeeding_baby_birth_date: '2026-01-15',
+  breastfeeding_kcal_override: 350,
 };
+
+// Replaying an old migration reinstalls the trigger function as it was then.
+// Put the newest definition back, so the database keeps matching the schema.
+async function reapplyLatestTriggerMigration(db: pg.Client) {
+  const dir = new URL('../db/migrations/', import.meta.url);
+  const files = (await readdir(dir)).filter((f) => f.endsWith('.sql')).sort();
+  for (const file of files.reverse()) {
+    const sql = await readFile(new URL(file, dir), 'utf8');
+    if (
+      sql.includes(
+        'CREATE OR REPLACE FUNCTION public.record_calorie_rule_change'
+      )
+    ) {
+      await db.query(sql);
+      return;
+    }
+  }
+}
 
 describe.runIf(RUN)('calorie rule history', () => {
   let db: pg.Client;
@@ -301,6 +329,7 @@ describe.runIf(RUN)('calorie rule history', () => {
         ]);
       } finally {
         await restoreLaterRuleTriggers();
+        await reapplyLatestTriggerMigration(db);
       }
     }
   );
@@ -327,6 +356,21 @@ describe.runIf(RUN)('calorie rule history', () => {
         effective_date: todayInZone('UTC'),
       },
     ]);
+  });
+
+  it('rejects a split or breastfeeding value the columns do not allow', async () => {
+    for (const assignment of [
+      "exercise_macro_split = '{30,30,30}'",
+      "breastfeeding_mode = 'sometimes'",
+      'breastfeeding_kcal_override = 1501',
+    ]) {
+      await expect(
+        db.query(
+          `UPDATE public.user_preferences SET ${assignment} WHERE user_id = $1`,
+          [userId]
+        )
+      ).rejects.toThrow(/check constraint/);
+    }
   });
 
   it('records nothing when no calorie rule changes', async () => {

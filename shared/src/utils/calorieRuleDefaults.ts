@@ -3,10 +3,17 @@ import {
   DEFAULT_CUSTOM_CALORIE_SAFETY_FLOOR,
   WEEKLY_CALORIE_BUDGET_DEFAULT_SHIFT_PERCENT,
 } from '../constants/calorieConstants.ts';
+import { DEFAULT_EXERCISE_MACRO_SPLIT } from './exerciseMacroSplit.ts';
 import type { CalorieRules } from '../schemas/database/UserCalorieRuleHistory.zod.ts';
 
+/** Settings whose "not set" is a real value (no date, no own number). */
+type NullableCalorieRuleField =
+  'breastfeeding_baby_birth_date' | 'breastfeeding_kcal_override';
+
 export type ResolvedCalorieRules = {
-  [K in keyof CalorieRules]-?: NonNullable<CalorieRules[K]>;
+  [K in keyof CalorieRules]-?: K extends NullableCalorieRuleField
+    ? Exclude<CalorieRules[K], undefined>
+    : NonNullable<CalorieRules[K]>;
 };
 
 /** What the calorie maths uses for a setting that is not set. */
@@ -33,6 +40,11 @@ export const CALORIE_RULE_DEFAULTS: ResolvedCalorieRules = {
   weekly_calorie_budget_max_shift_percent:
     WEEKLY_CALORIE_BUDGET_DEFAULT_SHIFT_PERCENT,
   first_day_of_week: 0,
+  exercise_macro_split_mode: 'goal',
+  exercise_macro_split: [...DEFAULT_EXERCISE_MACRO_SPLIT],
+  breastfeeding_mode: 'off',
+  breastfeeding_baby_birth_date: null,
+  breastfeeding_kcal_override: null,
 };
 
 /** The calorie settings of `preferences`, with the defaults for unset ones. */

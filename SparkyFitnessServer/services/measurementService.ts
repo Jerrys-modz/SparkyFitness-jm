@@ -39,6 +39,9 @@ import type { SleepUserProfile } from '../models/userRepository.js';
 import exerciseEntryDb from '../models/exerciseEntry.js';
 import waterContainerRepository from '../models/waterContainerRepository.js';
 import foodRepository from '../models/foodRepository.js';
+import mealRepository from '../models/mealRepository.js';
+import foodEntryService from './foodEntryService.js';
+import { logSavedMeal } from './savedMealLogger.js';
 import mealTypeRepository from '../models/mealType.js';
 import { buildFoodEntrySnapshot } from '../utils/foodEntrySnapshot.js';
 import type {
@@ -49,6 +52,7 @@ import type { WaterContainerResponse } from '@workspace/shared';
 import hydrationTotalsService from './hydrationTotalsService.js';
 import { checkDietPhaseTargetsAfterWeight } from './dietPhaseService.js';
 import { TYPE_ALIASES } from './healthDataHandlers.js';
+import { canAccessUserData } from '../utils/permissionUtils.js';
 
 /**
  * The parts of a linked container's food and variant this path actually reads.
@@ -697,6 +701,35 @@ async function getWaterIntakeByDateRange(
     throw error;
   }
 }
+/** Removes the meal a meal-linked drink logged (#2898); never fails the "-". */
+async function deleteLoggedDrinkMeal(
+  userId: string,
+  actingUserId: string,
+  foodEntryMealId: string
+): Promise<boolean> {
+  if (
+    actingUserId !== userId &&
+    !(await canAccessUserData(userId, 'diary', actingUserId))
+  ) {
+    log(
+      'warn',
+      `Delegate ${actingUserId} lacks diary write permission to delete linked drink meal ${foodEntryMealId} for ${userId}.`
+    );
+    return false;
+  }
+  try {
+    await foodEntryService.deleteFoodEntryMeal(userId, foodEntryMealId);
+    return true;
+  } catch (error: unknown) {
+    log(
+      'warn',
+      `Could not delete linked food entry meal ${foodEntryMealId}:`,
+      error
+    );
+    return false;
+  }
+}
+
 async function upsertWaterIntake(
   authenticatedUserId: string,
   actingUserId: string,
@@ -764,6 +797,7 @@ async function upsertWaterIntake(
     }
 
     const removedFoodEntryIds: string[] = [];
+    const removedFoodEntryMealIds: string[] = [];
 
     if (changeDrinks > 0) {
       // 5a. Additions: check if container is linked to a food (#2115)
@@ -785,24 +819,54 @@ async function upsertWaterIntake(
         Number(containerRow?.volume) > 0 && !!containerRow?.linked_food_id;
 
       let userTz: string | null = null;
-      if (containerRow && containerRow.linked_food_id) {
+      // #2898: the saved meal a press logs, when the drink links to one.
+      let linkedMeal: { id: string; serving_unit: string | null } | null = null;
+      if (
+        containerRow &&
+        (containerRow.linked_food_id || containerRow.linked_meal_id)
+      ) {
         const tz = await loadUserTimezone(authenticatedUserId);
         userTz = tz;
-        linkedFood = await foodRepository.getFoodById(
-          containerRow.linked_food_id,
-          authenticatedUserId
-        );
-        if (linkedFood) {
-          const variantId =
-            containerRow.linked_variant_id || linkedFood.default_variant?.id;
-          if (variantId) {
-            linkedVariant = await foodRepository.getFoodVariantById(
-              variantId,
+        if (containerRow.linked_food_id) {
+          linkedFood = await foodRepository.getFoodById(
+            containerRow.linked_food_id,
+            authenticatedUserId
+          );
+          if (linkedFood) {
+            const variantId =
+              containerRow.linked_variant_id || linkedFood.default_variant?.id;
+            if (variantId) {
+              linkedVariant = await foodRepository.getFoodVariantById(
+                variantId,
+                authenticatedUserId
+              );
+            }
+          }
+        } else if (containerRow.linked_meal_id) {
+          linkedMeal =
+            (await mealRepository.getMealById(
+              containerRow.linked_meal_id,
               authenticatedUserId
+            )) ?? null;
+          if (!linkedMeal) {
+            log(
+              'warn',
+              `Linked meal of container ${containerRow.id} is not available to user ${authenticatedUserId}. Logging water only.`
+            );
+          } else if (changeDrinks > 1) {
+            throw Object.assign(
+              new Error('Meal-linked drinks can only be logged one at a time.'),
+              { status: 400 }
             );
           }
         }
-        if (containerRow.linked_meal_type_id) {
+        const verifiedMealType = containerRow.linked_meal_type_id
+          ? await mealTypeRepository.getMealTypeById(
+              containerRow.linked_meal_type_id,
+              authenticatedUserId
+            )
+          : null;
+        if (verifiedMealType) {
           // An explicit link means "always this bucket" -- e.g. a custom
           // "Drinks" meal type the user wants every drink to land in.
           targetMealTypeId = containerRow.linked_meal_type_id;
@@ -820,7 +884,9 @@ async function upsertWaterIntake(
             id: string;
             name: string;
             default_time?: string | null;
-          }> = await mealTypeRepository.getAllMealTypes(authenticatedUserId);
+          }> =
+            (await mealTypeRepository.getAllMealTypes(authenticatedUserId)) ??
+            [];
           // The meal times are wall-clock times in the user's own day, so
           // "now" has to be read in their zone. Taking the server's clock put
           // a 15:16 drink for a UTC-4 user at 19:16, a whole meal away.
@@ -831,6 +897,7 @@ async function upsertWaterIntake(
 
       for (let i = 0; i < changeDrinks; i++) {
         let createdFoodEntryId: string | null = null;
+        let createdFoodEntryMealId: string | null = null;
         let drinkWaterMl = amountPerDrink;
         const hydrationFactor =
           containerRow?.hydration_factor !== undefined &&
@@ -910,6 +977,23 @@ async function upsertWaterIntake(
           }
         }
 
+        if (linkedMeal) {
+          // The glass volume is the drink's water; the meal's own ingredients
+          // are left out of the food water sum.
+          drinkWaterMl = amountPerDrink * hydrationFactor;
+          const logged = await logSavedMeal(authenticatedUserId, actingUserId, {
+            userId: authenticatedUserId,
+            mealId: linkedMeal.id,
+            mealTypeId: targetMealTypeId,
+            entryDate,
+            entryTime: userTz ? clockInZone(userTz) : null,
+            quantity: linkedQuantity,
+            unit: linkedMeal.serving_unit || 'serving',
+            clientId,
+          });
+          createdFoodEntryMealId = logged?.id ?? null;
+        }
+
         try {
           await measurementRepository.insertWaterIntakeLog(
             authenticatedUserId,
@@ -923,7 +1007,8 @@ async function upsertWaterIntake(
             createdFoodEntryId,
             hydrationFactor,
             undefined,
-            clientId
+            clientId,
+            createdFoodEntryMealId
           );
         } catch (insertError) {
           // A copy of this same request committed first. Its drink counts;
@@ -933,6 +1018,13 @@ async function upsertWaterIntake(
             isUniqueViolationOn(insertError, WATER_ENTRY_CLIENT_ID_INDEX)
           ) {
             break;
+          }
+          if (createdFoodEntryMealId) {
+            await deleteLoggedDrinkMeal(
+              authenticatedUserId,
+              actingUserId,
+              createdFoodEntryMealId
+            ).catch(() => {});
           }
           throw insertError;
         }
@@ -973,6 +1065,16 @@ async function upsertWaterIntake(
                 );
               });
           }
+          if (deleted?.food_entry_meal_id) {
+            const mealDeleted = await deleteLoggedDrinkMeal(
+              authenticatedUserId,
+              actingUserId,
+              deleted.food_entry_meal_id
+            );
+            if (mealDeleted) {
+              removedFoodEntryMealIds.push(deleted.food_entry_meal_id);
+            }
+          }
         }
       }
       await measurementRepository.recomputeWaterAggregateForUser(
@@ -994,10 +1096,13 @@ async function upsertWaterIntake(
       entryDate
     );
 
-    if (removedFoodEntryIds.length > 0) {
+    if (removedFoodEntryIds.length > 0 || removedFoodEntryMealIds.length > 0) {
       return {
         ...finalRecord,
-        removedFoodEntryIds,
+        ...(removedFoodEntryIds.length > 0 ? { removedFoodEntryIds } : {}),
+        ...(removedFoodEntryMealIds.length > 0
+          ? { removedFoodEntryMealIds }
+          : {}),
       };
     }
     return finalRecord;
@@ -2199,6 +2304,14 @@ async function deleteWaterIntakeLogEntry(
             err
           );
         });
+    }
+
+    if (deleted.food_entry_meal_id) {
+      await deleteLoggedDrinkMeal(
+        authenticatedUserId,
+        actingUserId,
+        deleted.food_entry_meal_id
+      );
     }
 
     // 4. Recompute the daily total from what's left in water_intake_entries

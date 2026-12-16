@@ -578,6 +578,9 @@ async function updateMeal(
     if (!meal) {
       throw new Error('Meal not found.');
     }
+    if (meal.user_id !== undefined && meal.user_id !== userId) {
+      throw new Error('Forbidden: You do not own this meal.');
+    }
     // If serving_unit is being updated to 'serving' but serving_size isn't supplied,
     // normalize it to 1 based on the new unit. Otherwise normalizeServingFields only
     // sees the partial payload and can't enforce the consistency rule.
@@ -598,6 +601,9 @@ async function updateMeal(
       userId,
       updateData
     );
+    if (!updatedMeal) {
+      throw new Error('Forbidden: You do not own this meal.');
+    }
     let confirmationMessage = null;
     if (updateData.is_public) {
       const mealWithFoods = await mealRepository.getMealById(mealId, userId);
@@ -660,6 +666,9 @@ async function deleteMeal(userId: string, mealId: string) {
     if (!meal) {
       throw new Error('Meal not found.');
     }
+    if (meal.user_id !== undefined && meal.user_id !== userId) {
+      throw new Error('Forbidden: You do not own this meal.');
+    }
     // Authorization check: User can only delete their own meals
     // Check if this meal is used in any meal plans or food entries by other users
     // Assuming a getMealDeletionImpact function exists in mealRepository
@@ -703,6 +712,9 @@ async function getMealDeletionImpact(userId: string, mealId: string) {
     const meal = await mealRepository.getMealById(mealId, userId);
     if (!meal) {
       throw new Error('Meal not found.');
+    }
+    if (meal.user_id !== undefined && meal.user_id !== userId) {
+      throw new Error('Forbidden: You do not own this meal.');
     }
     // Authorization check: User can only get deletion impact for their own meals or public meals
     const deletionImpact = await mealRepository.getMealDeletionImpact(

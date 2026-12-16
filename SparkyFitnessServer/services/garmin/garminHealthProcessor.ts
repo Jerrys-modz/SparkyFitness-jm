@@ -16,7 +16,8 @@ import { parseGarminBloodPressure } from '../../integrations/garminconnect/garmi
 // default 'replace' mode because it re-fetches the whole day on every sync.
 import { upsertSamplesByDay } from '../healthMetricSampleWriter.js';
 import {
-  localDateTimeToUtc,
+  MAX_STEP_INTERVAL_SECONDS,
+  workoutClockWindow,
   instantToDay,
   instantForDay,
 } from '@workspace/shared';
@@ -51,7 +52,7 @@ async function loadActivityWindows(
   const client = await getClient(userId, actingUserId);
   try {
     const exerciseRes = await client.query(
-      `SELECT id, entry_date, entry_time, duration_minutes
+      `SELECT id, entry_date, entry_time, duration_minutes, record_timezone
        FROM exercise_entries
        WHERE user_id = $1 AND entry_date BETWEEN $2 AND $3 AND entry_time IS NOT NULL`,
       [userId, startDate, endDate]
@@ -62,15 +63,25 @@ async function loadActivityWindows(
       entry_date: string;
       entry_time: string;
       duration_minutes: number | null;
+      record_timezone: string | null;
     }>) {
-      const start = localDateTimeToUtc(
-        `${row.entry_date}T${row.entry_time}`,
+      // entry_time is wall-clock time in the zone the workout was recorded in;
+      // the profile timezone is only the fallback.
+      const window = workoutClockWindow(
+        {
+          entry_date: row.entry_date,
+          entry_time: row.entry_time,
+          duration_minutes: Math.max(0, row.duration_minutes ?? 0),
+          record_timezone: row.record_timezone,
+        },
         tz
       );
-      const startMs = start.getTime();
-      if (Number.isNaN(startMs)) continue;
-      const endMs = startMs + Math.max(0, row.duration_minutes ?? 0) * 60000;
-      exercise.push({ id: row.id, startMs, endMs });
+      if (!window || Number.isNaN(window.startMs)) continue;
+      exercise.push({
+        id: row.id,
+        startMs: window.startMs,
+        endMs: window.endMs,
+      });
     }
 
     const sleepRes = await client.query(
@@ -115,6 +126,14 @@ export function garminRecoveryMinutesToHours(
  * outside every window must stay unlinked, not get force-attached to the day's
  * first workout or sleep session.
  */
+function matchActivityWindowCovering(
+  windows: ActivityWindow[],
+  startMs: number,
+  endMs: number
+): string | undefined {
+  return windows.find((w) => startMs >= w.startMs && endMs <= w.endMs)?.id;
+}
+
 function matchActivityWindow(
   windows: ActivityWindow[],
   timestampMs: number
@@ -474,10 +493,20 @@ export async function processGarminHealthAndWellnessData(
       startDate,
       endDate
     );
-    const tagActivity = (timestamp: Date) => {
+    const tagActivity = (timestamp: Date, durationSeconds?: number) => {
       const ms = timestamp.getTime();
       return {
-        ex: matchActivityWindow(activityWindows.exercise, ms),
+        // An interval is tied to a workout only when the whole of it lies
+        // inside; one that overlaps partly stays untagged so the part outside
+        // is clipped at report time and not lost.
+        ex:
+          durationSeconds === undefined
+            ? matchActivityWindow(activityWindows.exercise, ms)
+            : matchActivityWindowCovering(
+                activityWindows.exercise,
+                ms,
+                ms + durationSeconds * 1000
+              ),
         sl: matchActivityWindow(activityWindows.sleep, ms),
       };
     };
@@ -566,7 +595,7 @@ export async function processGarminHealthAndWellnessData(
             steps > 100_000 ||
             !Number.isInteger(seconds) ||
             seconds <= 0 ||
-            seconds > 86_400
+            seconds > MAX_STEP_INTERVAL_SECONDS
           ) {
             continue;
           }
@@ -576,7 +605,7 @@ export async function processGarminHealthAndWellnessData(
                 ? item.date
                 : String(block.time).substring(0, 10),
             timestamp,
-            ...tagActivity(timestamp),
+            ...tagActivity(timestamp, seconds),
             device_name: 'Garmin Device',
             steps,
             seconds,
@@ -584,19 +613,30 @@ export async function processGarminHealthAndWellnessData(
         }
       }
     }
-    const stepBuckets = await upsertSamplesByDay(
-      userId,
-      actingUserId,
-      'steps',
-      'garmin',
-      stepSamples
-    );
-    if (stepBuckets > 0) {
-      processedResults.push({
+    // A failed steps write (for example before its migration is applied) is
+    // reported as its own error and must not stop the metrics after it.
+    try {
+      const stepBuckets = await upsertSamplesByDay(
+        userId,
+        actingUserId,
+        'steps',
+        'garmin',
+        stepSamples
+      );
+      if (stepBuckets > 0) {
+        processedResults.push({
+          type: 'health_metric_samples:steps',
+          status: 'success',
+          count: stepSamples.length,
+          buckets: stepBuckets,
+        });
+      }
+    } catch (err) {
+      log('error', `Error storing intraday steps for user ${userId}:`, err);
+      errors.push({
         type: 'health_metric_samples:steps',
-        status: 'success',
-        count: stepSamples.length,
-        buckets: stepBuckets,
+        status: 'error',
+        message: err instanceof Error ? err.message : String(err),
       });
     }
 

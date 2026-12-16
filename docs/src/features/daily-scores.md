@@ -76,7 +76,7 @@ A part with no data drops out and the rest are rescaled, so a source without sle
 ## The formula
 
 ```
-raw load = workout load + all-day heart rate load
+raw load = workout load + all-day load (heart rate or walking)
 strain   = 100 × ln(1 + 4 × raw load / anchor) / ln(1 + 4), at most 100
 ```
 

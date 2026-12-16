@@ -399,7 +399,7 @@ async function syncAllDaySamples(
 ): Promise<HeartRateSamplesResult> {
   const readingName = READING_NAMES[metric];
   let samplesUploaded = 0;
-  let skippedEmptyGlucoseWindow = false;
+  let skippedEmptyWindow = false;
   let error: string | undefined;
   const accountId = heartRateAccountId(account);
   const accountChanged = async (): Promise<boolean> => {
@@ -424,7 +424,15 @@ async function syncAllDaySamples(
       ? coverageKey(accountId)
       : `${cursorPrefix}:${accountId}`;
   const plan = heartRateSyncPlan(start, end, await readCoverage(key));
-  for (const window of heartRateWindows(plan.start, end)) {
+  for (const planned of heartRateWindows(plan.start, end)) {
+    // Steps arrive in whole minutes, so their window starts on a minute mark:
+    // no minute straddles the start, and a resent minute keeps its timestamp.
+    // Never earlier than the readable history, which the plan already limits to.
+    const flooredStart = Math.floor(planned.start.getTime() / 60_000) * 60_000;
+    const window =
+      metric === 'steps' && flooredStart >= end.getTime() - MAX_DAYS * DAY_MS
+        ? { start: new Date(flooredStart), end: planned.end }
+        : planned;
     if (await accountChanged()) {
       stopForAccountChange();
       break;
@@ -495,8 +503,10 @@ async function syncAllDaySamples(
       const clearing = body.samples.length === 0;
       if (clearing && !clearEmptyWindows) {
         // HealthKit hides denied access as an empty read. Do not certify this
-        // glucose window as imported: granting access later must retry history.
-        if (metric === 'blood_glucose') skippedEmptyGlucoseWindow = true;
+        // glucose or steps window as imported: granting access later must retry
+        // history.
+        if (metric === 'blood_glucose' || metric === 'steps')
+          skippedEmptyWindow = true;
         continue;
       }
       // apiFetch's own timeout stops at the response headers; this bounds the
@@ -544,7 +554,7 @@ async function syncAllDaySamples(
       );
     }
   }
-  if (!error && !skippedEmptyGlucoseWindow)
+  if (!error && !skippedEmptyWindow)
     await writeCoverage(account, key, plan.coverage, cursorPrefix);
   return { samplesUploaded, error };
 }

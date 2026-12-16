@@ -141,7 +141,7 @@ export function allDayHeartRateLoad(
     const ms = Date.parse(sample.t);
     return (
       Number.isFinite(ms) &&
-      !workoutWindows.some((w) => ms >= w.startMs && ms <= w.endMs)
+      !workoutWindows.some((w) => ms >= w.startMs && ms < w.endMs)
     );
   });
   const buckets: HrZoneBucket[] = computeTimeInZones(
@@ -196,9 +196,58 @@ export interface AllDayActivityLoad {
 }
 
 const MINUTE_MS = 60_000;
+const CADENCE_EPSILON = 1e-9;
 
 function insideWindow(ms: number, windows: readonly TimeWindow[]): boolean {
-  return windows.some((w) => ms >= w.startMs && ms <= w.endMs);
+  return windows.some((w) => ms >= w.startMs && ms < w.endMs);
+}
+
+/** The parts of [startMs, endMs) that lie outside every window. */
+function outsideWindows(
+  startMs: number,
+  endMs: number,
+  windows: readonly TimeWindow[]
+): Array<[number, number]> {
+  let parts: Array<[number, number]> = [[startMs, endMs]];
+  for (const w of windows) {
+    // A window that does not run forward (a bad duration) takes nothing out.
+    if (!(w.endMs > w.startMs)) continue;
+    const next: Array<[number, number]> = [];
+    for (const [a, b] of parts) {
+      if (w.endMs <= a || w.startMs >= b) {
+        next.push([a, b]);
+        continue;
+      }
+      if (w.startMs > a) next.push([a, w.startMs]);
+      if (w.endMs < b) next.push([w.endMs, b]);
+    }
+    parts = next;
+  }
+  return parts;
+}
+
+/** Steps of the intervals that fall outside every window, shared by time. */
+export function stepsOutsideWindows(
+  steps: readonly StepsIntervalSample[],
+  windows: readonly TimeWindow[]
+): number {
+  let total = 0;
+  for (const sample of steps) {
+    const startMs = Date.parse(sample.t);
+    const seconds = Number(sample.seconds);
+    const count = Number(sample.steps);
+    if (!Number.isFinite(startMs) || !(seconds > 0) || !(count > 0)) continue;
+    const endMs = startMs + seconds * 1000;
+    const overlapping = windows.filter(
+      (w) => w.endMs > startMs && w.startMs < endMs
+    );
+    const outsideMs = outsideWindows(startMs, endMs, overlapping).reduce(
+      (sum, [from, to]) => sum + (to - from),
+      0
+    );
+    total += count * (outsideMs / (endMs - startMs));
+  }
+  return total;
 }
 
 /** Adds `weight` per minute for the part of [startMs, endMs) in each minute, keeping each minute's largest. */
@@ -263,29 +312,35 @@ export function allDayActivityLoad(
 
   const walkByMinute = new Map<number, number>();
   const lightByMinute = new Map<number, number>();
+  // Fraction of each minute covered by slower walking, to total its duration.
+  const lightSeconds = new Map<number, number>();
+  const briskSeconds = new Map<number, number>();
   for (const sample of steps) {
     const startMs = Date.parse(sample.t);
     const seconds = Number(sample.seconds);
     const count = Number(sample.steps);
     if (!Number.isFinite(startMs) || !(seconds > 0) || !(count > 0)) continue;
-    const cadence = count / (seconds / 60);
+    // A hair of tolerance, so a split interval at exactly a threshold keeps its class.
+    const cadence = count / (seconds / 60) + CADENCE_EPSILON;
     if (cadence < LIGHT_WALK_STEPS_PER_MINUTE) continue;
     const brisk = cadence >= BRISK_WALK_STEPS_PER_MINUTE;
     const target = brisk ? walkByMinute : lightByMinute;
     const weight = brisk ? BRISK_WALK_ZONE : cadence / 100;
     const endMs = startMs + seconds * 1000;
-    // Only the minutes of the interval that fall outside every workout.
-    for (let ms = startMs; ms < endMs; ms += MINUTE_MS) {
-      const sliceEnd = Math.min(endMs, ms + MINUTE_MS);
-      if (insideWindow(ms, workoutWindows)) continue;
-      creditSpan(target, ms, sliceEnd, weight);
+    // Only the time of the interval that falls outside every workout.
+    const overlapping = workoutWindows.filter(
+      (w) => w.endMs > startMs && w.startMs < endMs
+    );
+    for (const [from, to] of outsideWindows(startMs, endMs, overlapping)) {
+      creditSpan(target, from, to, weight);
+      creditSpan(brisk ? briskSeconds : lightSeconds, from, to, 1);
     }
   }
 
   let load = 0;
   let walkingLoad = 0;
   let briskWeight = 0;
-  let lightMinutes = 0;
+  let lightMinutes = 0; // minutes of slower walking, summed from durations
   const minutes = new Set([
     ...heartByMinute.keys(),
     ...walkByMinute.keys(),
@@ -294,20 +349,29 @@ export function allDayActivityLoad(
   for (const minute of minutes) {
     const heart = Math.min(heartByMinute.get(minute) ?? 0, 5);
     const brisk = Math.min(walkByMinute.get(minute) ?? 0, BRISK_WALK_ZONE);
-    // A minute with any brisk credit counts as brisk; light walking fills the rest.
-    const walk =
-      brisk > 0 ? brisk : Math.min(lightByMinute.get(minute) ?? 0, 1);
+    // Light walking adds to the brisk credit of the same minute, up to the
+    // brisk zone, so a mixed minute keeps both.
+    const walk = Math.min(
+      brisk + Math.min(lightByMinute.get(minute) ?? 0, 1),
+      BRISK_WALK_ZONE
+    );
     load += Math.max(heart, walk);
     walkingLoad += walk;
     briskWeight += brisk;
-    if (brisk === 0 && walk > 0) lightMinutes += 1;
+    // Slower walking that shares a minute with brisk walking keeps the part
+    // of the minute the brisk walking does not cover.
+    const light = lightSeconds.get(minute) ?? 0;
+    if (light > 0) {
+      const briskTime = briskSeconds.get(minute) ?? 0;
+      lightMinutes += Math.min(light, Math.max(0, 1 - briskTime));
+    }
   }
   return {
     load,
     walkingLoad,
     heartRateLoad: Math.max(0, load - walkingLoad),
     briskWalkingMinutes: Math.round(briskWeight / BRISK_WALK_ZONE),
-    lightWalkingMinutes: lightMinutes,
+    lightWalkingMinutes: Math.round(lightMinutes),
   };
 }
 

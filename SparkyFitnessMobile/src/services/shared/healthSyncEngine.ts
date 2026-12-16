@@ -34,6 +34,7 @@ import { createSerialQueue } from '../../utils/serialQueue';
 import {
   glucoseSamplesQueryKeyRoot,
   glucoseContextQueryKeyRoot,
+  dailyScoresRootQueryKey,
 } from '../../hooks/queryKeys';
 import {
   syncAllDayHeartRate,
@@ -799,6 +800,11 @@ export const runForegroundSync = async (
                 'INFO'
               );
             }
+            // Strain counts these steps, and an emptied window clears stored ones
+            // with no samples sent, so refresh whatever the upload count says.
+            void queryClient.invalidateQueries({
+              queryKey: dailyScoresRootQueryKey,
+            });
           }
         } catch (error) {
           const message =

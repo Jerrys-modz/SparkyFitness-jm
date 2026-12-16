@@ -27,6 +27,8 @@ import type {
   AdjustedGoals,
   CalorieCyclingDay,
   WeeklyCalorieBudgetDay,
+  LactationEnergy,
+  MacroGrams,
 } from '@workspace/shared';
 import {
   resolveSupplementTotals,
@@ -49,6 +51,8 @@ export interface DailySummaryRawData {
   calorieCycling?: CalorieCyclingDay;
   /** The weekly calorie budget on this day; absent when off or on older servers. */
   weeklyCalorieBudget?: WeeklyCalorieBudgetDay;
+  breastfeeding?: LactationEnergy;
+  exerciseMacroAdded?: MacroGrams;
 }
 
 /**
@@ -127,6 +131,8 @@ export function rawFromDailySummaryResponse(
     adjustedGoals: data.adjustedGoals ?? null,
     calorieCycling: data.calorieCycling,
     weeklyCalorieBudget: data.weeklyCalorieBudget,
+    breastfeeding: data.breastfeeding,
+    exerciseMacroAdded: data.exerciseMacroAdded,
   };
 }
 
@@ -167,6 +173,8 @@ export function buildDailySummary(
     adjustedGoals,
     calorieCycling,
     weeklyCalorieBudget,
+    breastfeeding,
+    exerciseMacroAdded,
   } = raw;
 
   const calorieGoal = adjustedGoals?.calories ?? goals.calories ?? 0;
@@ -207,6 +215,8 @@ export function buildDailySummary(
     calorieGoal,
     calorieCycling,
     weeklyCalorieBudget,
+    breastfeeding,
+    exerciseMacroAdded,
     caloriesConsumed,
     caloriesBurned,
     activeCalories,

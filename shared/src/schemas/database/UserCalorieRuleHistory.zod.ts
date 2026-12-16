@@ -31,6 +31,11 @@ export const calorieRulesSchema = userPreferencesSchema.pick({
   // Where the weekly budget's week starts on that day, so changing it later
   // does not regroup a past week.
   first_day_of_week: true,
+  exercise_macro_split_mode: true,
+  exercise_macro_split: true,
+  breastfeeding_mode: true,
+  breastfeeding_baby_birth_date: true,
+  breastfeeding_kcal_override: true,
 });
 
 export const CALORIE_RULE_FIELDS = calorieRulesSchema.keyof().options;
