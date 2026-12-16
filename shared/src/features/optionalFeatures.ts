@@ -112,6 +112,8 @@ export const OPTIONAL_FEATURES = {
   // (`utils/appetiteCheckIn.ts`). On by default: it existed before the switch
   // for GLP-1 users, whose Medications check-in does not follow it.
   appetite: { group: 'nutrition', defaultEnabled: true, storage: 'choices' },
+  // Regional label, rejected or restricted in several countries: off by default.
+  nutriScore: { group: 'nutrition', defaultEnabled: false, storage: 'choices' },
 } as const satisfies Record<string, FeatureDefinition>;
 
 export type FeatureKey = keyof typeof OPTIONAL_FEATURES;

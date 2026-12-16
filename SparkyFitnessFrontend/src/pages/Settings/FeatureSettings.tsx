@@ -2,6 +2,7 @@ import type { ReactElement } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import {
+  Apple,
   Gauge,
   Sparkles,
   Timer,
@@ -338,6 +339,21 @@ function AiCoachesFeatureRow() {
   );
 }
 
+function NutriScoreFeatureRow() {
+  const { t } = useTranslation();
+  return (
+    <ChoiceFeatureRow
+      feature="nutriScore"
+      icon={Apple}
+      label={choiceFeatureLabel(t, 'nutriScore')}
+      description={t(
+        'settings.features.nutriScore.description',
+        'Show the Nutri-Score grade (A to E) on foods. It is a European label, so it is off by default.'
+      )}
+    />
+  );
+}
+
 /** One row per feature. A new registry key needs its own row here. */
 function FeatureRow({ feature }: { feature: FeatureKey }): ReactElement {
   switch (feature) {
@@ -367,6 +383,8 @@ function FeatureRow({ feature }: { feature: FeatureKey }): ReactElement {
       // App-only for now (`platforms: ['mobile']`), so the website never
       // offers it; an empty row keeps this switch total.
       return <></>;
+    case 'nutriScore':
+      return <NutriScoreFeatureRow />;
   }
 }
 

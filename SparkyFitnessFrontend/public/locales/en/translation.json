@@ -165,7 +165,8 @@
     "noDeclaredNutrition": "No declared nutrition",
     "missingNutritionHint": "This recipe has no declared nutrition. Calculate it from matched ingredients.",
     "importAsMeal": "Import ingredients as a meal",
-    "searchMacros": "Protein {{protein}} g · Carbs {{carbs}} g · Fat {{fat}} g"
+    "searchMacros": "Protein {{protein}} g · Carbs {{carbs}} g · Fat {{fat}} g",
+    "syncAddedSugars": "Added sugars"
   },
   "barcodeLookup": {
     "title": "Barcode results",
@@ -438,7 +439,8 @@
     "missingDefaultWarning": "Warning: {{count}} food(s) do not have a default variant set. Please set at least one variant as default (highlighted in yellow below).",
     "missingDefaultValidationError": "At least one variant per food must be set as the default unit.",
     "filterMissingDefault": "Show Missing Default ({{count}})",
-    "showAllRows": "Show All Rows ({{count}})"
+    "showAllRows": "Show All Rows ({{count}})",
+    "categoryUnset": "Not set"
   },
   "foods": {
     "providerVerified": "Verified food",
@@ -482,6 +484,18 @@
       "editMeal": "Edit {{name}}",
       "addMealToPlan": "Add {{name}} to Meal Plan",
       "editQuantityFor": "Edit the quantity for {{name}}."
+    },
+    "healthScore": {
+      "nutriScoreProvider": "Nutri-Score {{grade}} (from Open Food Facts)",
+      "nutriScoreComputed": "Nutri-Score {{grade}} (calculated from nutrients)",
+      "warnings": {
+        "calories": "High in calories",
+        "sugars": "High in sugars",
+        "added_sugars": "High in added sugar",
+        "saturated_fat": "High in saturated fat",
+        "trans_fat": "High in trans fat",
+        "sodium": "High in sodium"
+      }
     }
   },
   "medications": {
@@ -1219,7 +1233,8 @@
     "autoCalculateSelect": "Include in bulk auto-calculate",
     "autoCalculateSelectAll": "Select All",
     "autoCalculateSelectNone": "Select None",
-    "autoCalculateApplySelected": "Auto-calculate Selected ({{count}})"
+    "autoCalculateApplySelected": "Auto-calculate Selected ({{count}})",
+    "addedSugars": "Added Sugars"
   },
   "calculationSettings": {
     "showNetCarbs": "Show net carbs (carbs minus fiber)",
@@ -2132,7 +2147,9 @@
     "syncCompleted_one": "Successfully synchronized {{count}} provider.",
     "syncCompleted_other": "Successfully synchronized {{count}} providers.",
     "syncFailed_one": "Failed to synchronize {{count}} provider.",
-    "syncFailed_other": "Failed to synchronize {{count}} providers."
+    "syncFailed_other": "Failed to synchronize {{count}} providers.",
+    "alreadyRunning": "{{provider}} is already syncing.",
+    "stillRunning": "{{provider}} may still be running on the server. Check back in a few minutes."
   },
   "settings": {
     "foodProviders": {
@@ -2329,7 +2346,12 @@
       "saturday": "Saturday",
       "noLanguageFound": "No language found.",
       "searchLanguages": "Search languages...",
-      "selectLanguage": "Select language..."
+      "selectLanguage": "Select language...",
+      "frontOfPackRegion": "Front-of-pack warnings",
+      "frontOfPackRegionNone": "None",
+      "frontOfPackRegionBrazil": "Brazil (ANVISA)",
+      "frontOfPackRegionChile": "Chile",
+      "frontOfPackRegionMexico": "Mexico"
     },
     "waterTracking": {
       "title": "Water Tracking",
@@ -3869,6 +3891,10 @@
       "appetite": {
         "label": "Hunger and cravings",
         "description": "Log hunger, fullness and cravings in Check-In and follow the trend in Reports."
+      },
+      "nutriScore": {
+        "title": "Nutri-Score",
+        "description": "Show the Nutri-Score grade (A to E) on foods. It is a European label, so it is off by default."
       }
     },
     "weeklyCalorieBudget": {
@@ -6228,7 +6254,8 @@
       "iron": "Iron (mg)",
       "caffeine": "Caffeine (mg)",
       "waterContent": "Water Content (ml)",
-      "alcohol": "Alcohol (g)"
+      "alcohol": "Alcohol (g)",
+      "addedSugars": "Added Sugars (g)"
     },
     "exerciseEntriesExportHeaders": {
       "date": "Date",
@@ -7373,7 +7400,16 @@
     "notesLabel": "Notes",
     "notesHelp": "Details you want to remember every time you log this — how you order it, or a recipe. Supports markdown.",
     "notesPlaceholder": "e.g. White rice, double chicken, mild salsa, no beans",
-    "sharePublicLabel": "Share this food publicly"
+    "sharePublicLabel": "Share this food publicly",
+    "nutriScoreCategoryLabel": "Nutri-Score category",
+    "nutriScoreCategoryGeneral": "General",
+    "nutriScoreCategoryBeverage": "Beverage",
+    "nutriScoreCategoryFatOilNut": "Fat, oil & nut",
+    "nutriScoreCategoryCheese": "Cheese",
+    "nutriScoreCategoryRedMeat": "Red meat",
+    "fruitVegLegumePercentLabel": "Fruit, vegetables & legumes (%)",
+    "unknown": "Unknown",
+    "healthScoreHelp": "Used for the Nutri-Score and front-of-pack warnings. The category picks the scoring table: a drink in ml is only scored as a beverage when you choose Beverage. Added sugars is a nutrient of each serving size above; leave it empty if the label does not state it."
   },
   "customMeasurements": {
     "title": "Custom Measurements - {{date}}",

@@ -236,6 +236,16 @@
       "strengthValue": "{{percent}}% of each new day",
       "saveFailed": "Could not save weight trend smoothing.",
       "loadFailed": "Could not load preference. Tap to retry."
+    },
+    "nutriScore": {
+      "regionTitle": "Front-of-pack warnings",
+      "regionSubtitle": "Warning seals for high sugar, fat, sodium or calories.",
+      "regionNone": "None",
+      "regionBrazil": "Brazil (ANVISA)",
+      "regionChile": "Chile",
+      "regionMexico": "Mexico",
+      "saveFailed": "Could not save food label settings.",
+      "loadFailed": "Could not load preference. Tap to retry."
     }
   },
   "languageSettings": {
@@ -908,7 +918,28 @@
     "oralCare": "Oral care",
     "oralCareHint": "Brush, floss",
     "copyFromYesterday": "Copy from yesterday",
-    "copyFromYesterdayHint": "Repeat meals"
+    "copyFromYesterdayHint": "Repeat meals",
+    "syncAll": "Sync all",
+    "syncProvider": "Sync {{provider}}",
+    "syncing": "Syncing…",
+    "syncedAgo": "Synced {{time}}",
+    "syncNever": "Not synced yet",
+    "syncedPartlyAgo": "Partly synced {{time}}",
+    "syncLastFailed": "Last attempt failed",
+    "syncOffline": "Syncing needs a connection to your server.",
+    "syncDoneTitle": "Sync finished",
+    "syncDoneBody_one": "{{count}} service synced",
+    "syncDoneBody_other": "{{count}} services synced",
+    "syncFailedBody": "Couldn't sync {{providers}}.",
+    "syncPartialGarmin": "Garmin synced, but {{phases}} didn't.",
+    "syncGarminUnreachable": "The Garmin service isn't reachable.",
+    "syncPartialZepp": "Zepp synced with problems ({{failed}} records failed).",
+    "syncBusy": "{{provider}} is already syncing.",
+    "syncReadOnlyKey": "This API key can only read, so it can't sync.",
+    "syncSlow": "Still syncing on the server. Check back in a minute.",
+    "syncPhaseHealth": "health",
+    "syncPhaseActivities": "activities",
+    "syncPhaseNutrition": "nutrition"
   },
   "screens": {
     "foods": "Foods",
@@ -1501,7 +1532,13 @@
     "yesterdayAt": "Yesterday at {{time}}",
     "onDateAt": "{{date}} at {{time}}",
     "today": "Today",
-    "yesterday": "Yesterday"
+    "yesterday": "Yesterday",
+    "minutesAgoShort_one": "{{count}}m ago",
+    "minutesAgoShort_other": "{{count}}m ago",
+    "hoursAgoShort_one": "{{count}}h ago",
+    "hoursAgoShort_other": "{{count}}h ago",
+    "daysAgoShort_one": "{{count}}d ago",
+    "daysAgoShort_other": "{{count}}d ago"
   },
   "calorieSettings": {
     "adaptiveEarnBack": "Adaptive targets already include activity. Remaining calories are Target minus Eaten. Exercise earn-back applies only to Manual targets.",
@@ -3458,6 +3495,10 @@
     "appetite": {
       "title": "Hunger and cravings",
       "description": "Log hunger, fullness and cravings with your check-in and follow the trend in Reports."
+    },
+    "nutriScore": {
+      "title": "Nutri-Score",
+      "description": "Show the Nutri-Score grade (A to E) on foods. It is a European label, so it is off by default."
     }
   },
   "measurements": {
@@ -3867,7 +3908,8 @@
     "glycemicIndexMedium": "Medium",
     "glycemicIndexHigh": "High",
     "glycemicIndexVeryHigh": "Very High",
-    "saturatedFatCompact": "Sat. fat"
+    "saturatedFatCompact": "Sat. fat",
+    "addedSugars": "Added Sugars"
   },
   "foodNutrition": {
     "hideExtra": "Hide extra nutrients ▴",
@@ -3983,7 +4025,15 @@
     "notes": "Notes",
     "notesPlaceholder": "e.g. White rice, double chicken, no beans (supports markdown)",
     "calculateFromMacros": "Calculate from macros",
-    "macroCalorieMismatch": "Entered energy does not match macros (~{{expected}} {{unit}})."
+    "macroCalorieMismatch": "Entered energy does not match macros (~{{expected}} {{unit}}).",
+    "nutriScoreCategory": "Nutri-Score category",
+    "nutriScoreCategoryHint": "Beverages, fats, oils and nuts, cheese and red meat are scored differently from other foods.",
+    "nutriScoreCategoryGeneral": "General",
+    "nutriScoreCategoryBeverage": "Beverage",
+    "nutriScoreCategoryFatOilNut": "Fat, oil & nut",
+    "nutriScoreCategoryCheese": "Cheese",
+    "nutriScoreCategoryRedMeat": "Red meat",
+    "nutriScoreCategoryUnset": "Not set"
   },
   "exerciseEffort": {
     "title": "Effort",
@@ -4747,7 +4797,10 @@
     "chooseCard": "Choose a tile",
     "slotLabel": "Tile {{number}}: {{name}}",
     "emptySlot": "Empty",
-    "slotHint": "Opens a list to choose what goes here"
+    "slotHint": "Opens a list to choose what goes here",
+    "syncTitle": "Sync",
+    "syncDescription": "Sync a connected service from the + menu. Only services you've connected are listed.",
+    "syncEmpty": "Connect Garmin, Strava or another service on the website to sync it from here."
   },
   "mealPlans": {
     "title": "Meal plans",
@@ -5584,7 +5637,17 @@
     "deleteServingTitle": "Delete serving?",
     "deleteServingMessage": "Remove \"{{serving}}\" from this food? Existing diary entries will not be affected.",
     "servingDeleted": "Serving deleted",
-    "servingDeleteFailed": "Could not delete serving"
+    "servingDeleteFailed": "Could not delete serving",
+    "warning": {
+      "calories": "High in calories",
+      "sugars": "High in sugars",
+      "addedSugars": "High in added sugar",
+      "saturatedFat": "High in saturated fat",
+      "transFat": "High in trans fat",
+      "sodium": "High in sodium"
+    },
+    "nutriScoreProvider": "Nutri-Score {{grade}} (from Open Food Facts)",
+    "nutriScoreComputed": "Nutri-Score {{grade}} (calculated from nutrients)"
   },
   "foodEntryView": {
     "saveChanges": "Save food entry changes",
@@ -12653,7 +12716,8 @@
     "missingNutritionHint": "This recipe has no declared nutrition. Calculate it from matched ingredients.",
     "importAsMeal": "Import ingredients as a meal",
     "searchMacros": "Protein {{protein}} g · Carbs {{carbs}} g · Fat {{fat}} g",
-    "searchMacrosNetCarbs": "Protein {{protein}} g · Net Carbs {{carbs}} g · Fat {{fat}} g"
+    "searchMacrosNetCarbs": "Protein {{protein}} g · Net Carbs {{carbs}} g · Fat {{fat}} g",
+    "syncAddedSugars": "Added sugars"
   },
   "measurementTimeline": {
     "glucose": "Blood glucose (CGM)",

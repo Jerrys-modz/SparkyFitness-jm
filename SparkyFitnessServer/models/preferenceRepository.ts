@@ -168,6 +168,7 @@ async function updateUserPreferences(
         variation_suggestions_enabled = COALESCE($75, variation_suggestions_enabled),
         carb_display_basis = COALESCE($80, carb_display_basis),
         default_food_serving_unit = COALESCE($81, default_food_serving_unit),
+        front_of_pack_region = COALESCE($82, front_of_pack_region),
         updated_at = now()
       WHERE user_id = $28
       RETURNING *`,
@@ -253,6 +254,7 @@ async function updateUserPreferences(
         preferenceData.weekly_calorie_budget_max_shift_percent,
         preferenceData.carb_display_basis,
         preferenceData.default_food_serving_unit,
+        preferenceData.front_of_pack_region,
       ]
     );
     return result.rows[0];
@@ -376,6 +378,7 @@ async function upsertUserPreferences(
        weekly_calorie_budget_max_shift_percent,
        carb_display_basis,
        default_food_serving_unit,
+       front_of_pack_region,
        created_at, updated_at
      ) VALUES (
        $1, COALESCE($2, 'yyyy-MM-dd'), COALESCE($44, 'HH:mm'), COALESCE($3, 'lbs'), COALESCE($4, 'in'), COALESCE($5, 'km'),
@@ -440,6 +443,7 @@ async function upsertUserPreferences(
        COALESCE($79::smallint, 20),
        COALESCE($80, 'total'),
        COALESCE($81, 'metric'),
+       COALESCE($82, 'none'),
        now(), now()
      )
      ON CONFLICT (user_id) DO UPDATE SET
@@ -526,6 +530,7 @@ async function upsertUserPreferences(
        variation_suggestions_enabled = COALESCE($75, user_preferences.variation_suggestions_enabled),
        carb_display_basis = COALESCE($80, user_preferences.carb_display_basis),
        default_food_serving_unit = COALESCE($81, user_preferences.default_food_serving_unit),
+       front_of_pack_region = COALESCE($82, user_preferences.front_of_pack_region),
        updated_at = now()
      RETURNING *`,
       [
@@ -610,6 +615,7 @@ async function upsertUserPreferences(
         preferenceData.weekly_calorie_budget_max_shift_percent,
         preferenceData.carb_display_basis,
         preferenceData.default_food_serving_unit,
+        preferenceData.front_of_pack_region,
       ]
     );
     return result.rows[0];
