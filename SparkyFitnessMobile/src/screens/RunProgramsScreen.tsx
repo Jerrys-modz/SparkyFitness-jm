@@ -427,6 +427,7 @@ const RunProgramsScreen: React.FC<Props> = ({ navigation }) => {
             }
             onOpenPaces={() => navigation.navigate('FitnessTest')}
             onChooseProgram={chooseProgram}
+            onBrowse={() => navigation.navigate('RunProgramBrowse')}
             onPickWorkout={(index) => change(() => setProgramPosition(index))}
             onSkip={() => change(skipProgramWorkout)}
             onRestart={() => change(restartProgram)}

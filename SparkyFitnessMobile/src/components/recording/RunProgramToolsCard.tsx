@@ -51,6 +51,8 @@ const RunProgramToolsCard: React.FC<{
   onCustomize?: () => void;
   onOpenPaces: () => void;
   onChooseProgram: (programId: string) => void;
+  /** Opens the browser of every built-in program, which never changes the current one. */
+  onBrowse?: () => void;
   onPickWorkout: (index: number) => void;
   onSkip: () => void;
   onRestart: () => void;
@@ -61,6 +63,7 @@ const RunProgramToolsCard: React.FC<{
   onCustomize,
   onOpenPaces,
   onChooseProgram,
+  onBrowse,
   onPickWorkout,
   onSkip,
   onRestart,
@@ -139,6 +142,21 @@ const RunProgramToolsCard: React.FC<{
             />
           )}
         />
+        {onBrowse ? (
+          <ToolRow
+            icon="book"
+            iconColor={textSecondary}
+            label={t('runPrograms.browse.open', {
+              defaultValue: 'Browse all programs',
+            })}
+            hint={t('runPrograms.browse.openHint', {
+              defaultValue:
+                'Look at any program week by week. Your plan stays as it is.',
+            })}
+            onPress={onBrowse}
+            testID="browse-programs"
+          />
+        ) : null}
         <BottomSheetPicker<number>
           value={Math.min(status.done, status.total - 1)}
           sections={workoutPickerSections(t, status)}
