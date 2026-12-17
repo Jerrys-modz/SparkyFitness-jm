@@ -54,6 +54,30 @@ Every night gets a SparkyFitness score, from any source. A device's own score is
 
 A part with no data drops out and the rest are rescaled, so a source without sleep stages is not marked down. The score is worked out when the night is saved.
 
+## Body signals
+
+An optional part of the card, off until you turn it on in **Settings → Features → Body signals** (on the website and in the app separately). It compares last night with your own usual and says when several vitals moved away from it at once. Feeling ill often starts the same way, a day or two before you notice.
+
+| Vital | Counts as raised when last night is |
+| --- | --- |
+| Resting heart rate | 4 bpm or more above your usual |
+| HRV | 20% or more below your usual |
+| Breathing rate | 1 breath a minute or more above your usual |
+| Skin temperature | 0.5 °C or more above your usual |
+| Blood oxygen | 2 points or more below your usual |
+
+Your usual is the median of up to 60 nights, leaving out the 3 nights just before, so a slow start does not hide itself. A change must also be 1.5 times your normal night-to-night spread. Each vital uses one source, the one with the most nights. It needs two vitals with at least 14 nights each; until then it says **Learning your usual**.
+
+| What you see | When |
+| --- | --- |
+| Like your usual | Fewer than two vitals raised |
+| Different from your usual | Two vitals raised |
+| Clearly different from your usual | Three or more raised, or two raised two nights running |
+| This can also explain it | You logged 14 g of alcohol or more, the day before was a hard training day, or (cycle tracking on) you are in the luteal phase. The alert stays; the reason is listed beside it |
+| Log how you feel | Opens the symptom log for that day |
+| I feel fine | Marks the day symptom-free, so later you can see which alerts came to something |
+| Morning alert (mobile app) | Off by default. Turn it on in **Settings → Notifications → Body signals**. At most one a night, between 5 and 12 in the morning, after a sync; tapping it opens the Dashboard. It still comes when something you logged can explain it, and says so |
+
 ## The formula
 
 ```
@@ -77,6 +101,6 @@ The figures come from `GET /api/reports/daily-scores`, and the app and the websi
 
 ## What it is not
 
-Not a diagnosis, and no way to predict illness or injury. The scores do not compare one person with another, and the training-load ratio is descriptive: nothing says "danger". The figures come from `GET /api/reports/daily-scores`.
+Not a diagnosis, and no way to predict illness or injury: body signals only say your vitals moved, and many things (a late meal, travel, stress) move them. The scores do not compare one person with another, and the training-load ratio is descriptive: nothing says "danger". The figures come from `GET /api/reports/daily-scores`.
 
 Next step: [Reports](/features/reports) to carry on from here.

@@ -1,5 +1,10 @@
 import { z } from 'zod';
 import { readinessSchema } from './FitnessFatigue.api.zod.ts';
+import {
+  BODY_SIGNAL_EXPLANATIONS,
+  BODY_SIGNAL_LEVELS,
+  BODY_SIGNAL_VITALS,
+} from '../../utils/bodySignals.ts';
 
 /**
  * GET /api/reports/daily-scores?date=YYYY-MM-DD (#3776): the day's Recovery,
@@ -59,14 +64,44 @@ export const sleepDayScoreSchema = z.object({
   source: z.string().nullable(),
 });
 
+export const bodySignalSchema = z.object({
+  vital: z.enum(BODY_SIGNAL_VITALS),
+  source: z.string(),
+  current: z.number(),
+  baseline: z.number(),
+  change: z.number(),
+  changePercent: z.number().nullable(),
+  nights: z.number().int().min(0),
+  raised: z.boolean(),
+});
+
+/** Last night's vitals against the usual (`computeBodySignals`). */
+export const bodySignalsSchema = z.object({
+  level: z.enum(BODY_SIGNAL_LEVELS),
+  night: z.string().nullable(),
+  signals: z.array(bodySignalSchema),
+  learning: z.array(z.enum(BODY_SIGNAL_VITALS)),
+  raisedCount: z.number().int().min(0),
+  nightsInARow: z.number().int().min(0),
+  explanations: z.array(
+    z.object({
+      kind: z.enum(BODY_SIGNAL_EXPLANATIONS),
+      grams: z.number().optional(),
+    })
+  ),
+});
+
 export const dailyScoresResponseSchema = z.object({
   date: z.string(),
   recovery: recoveryScoreSchema,
   strain: strainScoreSchema,
   sleep: sleepDayScoreSchema,
+  /** Absent from older servers. */
+  bodySignals: bodySignalsSchema.optional(),
 });
 
 export type DailyScoresResponse = z.infer<typeof dailyScoresResponseSchema>;
 export type RecoveryScore = z.infer<typeof recoveryScoreSchema>;
 export type StrainScore = z.infer<typeof strainScoreSchema>;
 export type SleepDayScore = z.infer<typeof sleepDayScoreSchema>;
+export type BodySignalsResponse = z.infer<typeof bodySignalsSchema>;

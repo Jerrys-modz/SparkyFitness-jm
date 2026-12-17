@@ -23,6 +23,7 @@ import {
 import { initMoodCheckinNotificationResponses } from '../services/moodCheckinNotificationHandler';
 import { initChallengeNotificationResponses } from '../services/challengeNotificationHandler';
 import { initCoachNotificationResponses } from '../services/coachNotificationHandler';
+import { initBodySignalNotificationResponses } from '../services/bodySignalNotificationHandler';
 import { initMedicationNotificationActions } from '../services/medicationNotificationHandler';
 import { initSymptomNotificationActions } from '../services/symptomNotificationHandler';
 import { initQuickActionNotificationHandler } from '../services/quickActionNotificationHandler';
@@ -86,6 +87,7 @@ export function useAppStartup({ shouldYieldObserverSync }: AppStartupArgs) {
     const stopSymptomActions = initSymptomNotificationActions();
     const stopChallengeResponses = initChallengeNotificationResponses();
     const stopCoachResponses = initCoachNotificationResponses();
+    const stopBodySignalResponses = initBodySignalNotificationResponses();
     const stopQuickActions = initQuickActionNotificationHandler();
 
     // Keeps the iOS Live Activity or Android ongoing notification in sync
@@ -190,6 +192,7 @@ export function useAppStartup({ shouldYieldObserverSync }: AppStartupArgs) {
       stopSymptomActions();
       stopChallengeResponses();
       stopCoachResponses();
+      stopBodySignalResponses();
       stopQuickActions();
       if (Platform.OS === 'ios') {
         stopObservers();

@@ -9,6 +9,10 @@ const m = vi.hoisted(() => ({
   getSleepEntries: vi.fn(),
   explainSleepScore: vi.fn(),
   getHealthMetricSamples: vi.fn(),
+  getBodySignalNights: vi.fn(),
+  getAlcoholGrams: vi.fn(),
+  getCycleSettings: vi.fn(),
+  getCycleOverview: vi.fn(),
 }));
 
 vi.mock('../config/logging.js', () => ({ log: vi.fn() }));
@@ -22,7 +26,15 @@ vi.mock('../models/reportRepository.js', () => ({
   default: {
     getTrainingLoadSessions: m.getTrainingLoadSessions,
     getWorkoutClocks: m.getWorkoutClocks,
+    getBodySignalNights: m.getBodySignalNights,
+    getAlcoholGrams: m.getAlcoholGrams,
   },
+}));
+vi.mock('../models/cycleRepository.js', () => ({
+  default: { getSettings: m.getCycleSettings },
+}));
+vi.mock('../services/cycleService.js', () => ({
+  default: { getOverview: m.getCycleOverview },
 }));
 vi.mock('../services/heartRateZoneService.js', () => ({
   default: { resolveZonesForUser: m.resolveZonesForUser },
@@ -60,7 +72,28 @@ beforeEach(() => {
   m.getHealthMetricSamples.mockResolvedValue([]);
   m.getSleepEntries.mockResolvedValue([]);
   m.explainSleepScore.mockResolvedValue(null);
+  m.getBodySignalNights.mockResolvedValue({});
+  m.getAlcoholGrams.mockResolvedValue(0);
+  m.getCycleSettings.mockResolvedValue({ enabled: true });
+  m.getCycleOverview.mockResolvedValue({ phase: 'luteal' });
 });
+
+/** Thirty steady nights, then last night with resting HR up and HRV down. */
+function feverishNights() {
+  const steady = (centre: number, wobble: number) =>
+    Array.from({ length: 30 }, (_, i) => ({
+      day: addDays(DAY, -(i + 4)),
+      source: 'garmin',
+      value: centre + (i % 2 === 0 ? wobble : -wobble),
+    }));
+  return {
+    restingHeartRate: [
+      ...steady(55, 1),
+      { day: DAY, source: 'garmin', value: 63 },
+    ],
+    hrv: [...steady(60, 3), { day: DAY, source: 'garmin', value: 42 }],
+  };
+}
 
 describe('getDailyScores', () => {
   it('has nothing to say about a day with no data', async () => {
@@ -275,5 +308,39 @@ describe('getDailyScores', () => {
     });
     const { recovery } = await getDailyScores('u1', DAY);
     expect(recovery.status).toBe('learning');
+  });
+
+  it('reports body signals, with what was logged the evening before', async () => {
+    m.getBodySignalNights.mockResolvedValue(feverishNights());
+    m.getAlcoholGrams.mockResolvedValue(30);
+    const result = await getDailyScores('u1', DAY, { includeOwnerOnly: true });
+    expect(result.bodySignals?.level).toBe('unusual');
+    expect(m.getAlcoholGrams).toHaveBeenCalledWith('u1', addDays(DAY, -1));
+    expect(result.bodySignals?.explanations).toEqual([
+      { kind: 'alcohol', grams: 30 },
+      { kind: 'lutealPhase' },
+    ]);
+  });
+
+  it('never reads the cycle for someone acting for the person', async () => {
+    m.getBodySignalNights.mockResolvedValue(feverishNights());
+    const result = await getDailyScores('u1', DAY);
+    expect(result.bodySignals?.level).toBe('unusual');
+    expect(m.getCycleSettings).not.toHaveBeenCalled();
+    expect(m.getCycleOverview).not.toHaveBeenCalled();
+    expect(result.bodySignals?.explanations).toEqual([]);
+  });
+
+  it('reads no context for an ordinary night', async () => {
+    const result = await getDailyScores('u1', DAY, { includeOwnerOnly: true });
+    expect(result.bodySignals?.level).toBe('noData');
+    expect(m.getAlcoholGrams).not.toHaveBeenCalled();
+  });
+
+  it('a failing body signals read leaves the other scores', async () => {
+    m.getBodySignalNights.mockRejectedValue(new Error('db down'));
+    const result = await getDailyScores('u1', DAY);
+    expect(result.bodySignals).toBeUndefined();
+    expect(result.recovery.score).toBe(72);
   });
 });
