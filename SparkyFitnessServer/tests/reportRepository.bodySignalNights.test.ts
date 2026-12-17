@@ -6,6 +6,7 @@ import {
 import {
   getAlcoholGrams,
   getBodySignalNights,
+  getSymptomDays,
 } from '../models/reportRepository.js';
 import { getClient } from '../db/poolManager.js';
 
@@ -80,6 +81,20 @@ describe('getAlcoholGrams', () => {
     vi.mocked(getClient).mockResolvedValue(client as never);
     expect(await getAlcoholGrams('u1', '2026-12-15')).toBe(0);
     expect(client.query.mock.calls[0]![1]).toEqual(['u1', '2026-12-15']);
+    expect(client.release).toHaveBeenCalled();
+  });
+});
+
+describe('getSymptomDays', () => {
+  it('reads the days with a symptom, leaving cycle hub symptoms out', async () => {
+    const client = createMockDbClient();
+    vi.mocked(getClient).mockResolvedValue(client as never);
+    client.query.mockResolvedValue({ rows: [{ day: '2026-12-15' }] });
+    const days = await getSymptomDays('u1', '2026-09-18', '2026-12-19');
+    expect(days).toEqual(['2026-12-15']);
+    const [text, params] = client.query.mock.calls[0] as [string, unknown[]];
+    expect(text).toContain("source IS DISTINCT FROM 'cycle'");
+    expect(params).toEqual(['u1', '2026-09-18', '2026-12-19']);
     expect(client.release).toHaveBeenCalled();
   });
 });

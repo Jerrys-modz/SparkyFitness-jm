@@ -16,7 +16,14 @@ import {
   type SleepScienceInput,
 } from './schemas/sleepScience.js';
 import { normalizeActionArgs } from './dates.js';
-import { todayInZone } from '@workspace/shared';
+import {
+  todayInZone,
+  type BodySignal,
+  type BodySignalExplanation,
+  type BodySignals,
+  type BodySignalVital,
+} from '@workspace/shared';
+import { actorUserIdFor } from '../../db/poolManager.js';
 
 const VALID_ACTIONS = [...SLEEP_SCIENCE_ACTIONS];
 
@@ -99,6 +106,89 @@ interface BaselineView {
   basedOnDays?: number;
 }
 
+const VITAL_NAMES: Record<BodySignalVital, string> = {
+  restingHeartRate: 'Resting heart rate',
+  hrv: 'HRV',
+  respiration: 'Breathing rate',
+  skinTemperature: 'Skin temperature',
+  spo2: 'Blood oxygen',
+};
+
+const LEVEL_TEXT: Record<BodySignals['level'], string> = {
+  noData: 'not enough data last night (needs two of the five vitals)',
+  learning: 'still learning the usual range (needs about two weeks of nights)',
+  normal: 'like the usual',
+  unusual: 'different from the usual (two vitals away from it at once)',
+  veryUnusual:
+    'clearly different from the usual (three or more vitals, or two nights running)',
+};
+
+const round1 = (value: number) => Math.round(value * 10) / 10;
+const signedText = (value: number) => `${value > 0 ? '+' : ''}${round1(value)}`;
+
+function bodySignalLine(signal: BodySignal): string {
+  const unit =
+    signal.vital === 'restingHeartRate'
+      ? ' bpm'
+      : signal.vital === 'respiration'
+        ? ' breaths/min'
+        : signal.vital === 'skinTemperature'
+          ? ' °C'
+          : signal.vital === 'spo2'
+            ? '%'
+            : ' ms';
+  const change =
+    signal.vital === 'hrv' && signal.changePercent !== null
+      ? `${signedText(signal.changePercent)}%`
+      : `${signedText(signal.change)}${unit}`;
+  return `- ${VITAL_NAMES[signal.vital]}: ${round1(signal.current)}${unit} against a usual of ${round1(signal.baseline)}${unit} from ${signal.nights} nights (${change})${signal.raised ? ', away from the usual' : ''}`;
+}
+
+function explanationLine(explanation: BodySignalExplanation): string {
+  switch (explanation.kind) {
+    case 'alcohol':
+      return `${explanation.grams ?? 0} g of alcohol logged the evening before`;
+    case 'hardTraining':
+      return 'a hard training day the day before';
+    case 'lutealPhase':
+      return 'the luteal phase of the cycle, which raises temperature and resting heart rate';
+  }
+}
+
+function formatBodySignals(day: string, signals: BodySignals | undefined) {
+  if (!signals) return `No body signals could be worked out for ${day}.`;
+  const lines = [
+    `# Body Signals (${signals.night ? `night ending ${signals.night}` : day})`,
+    '',
+    `Overall: ${LEVEL_TEXT[signals.level]}.`,
+  ];
+  if (signals.signals.length > 0) {
+    lines.push('', ...signals.signals.map(bodySignalLine));
+  }
+  if (signals.learning.length > 0) {
+    lines.push(
+      `Still learning: ${signals.learning.map((v) => VITAL_NAMES[v]).join(', ')}.`
+    );
+  }
+  if (signals.explanations.length > 0) {
+    lines.push(
+      '',
+      `Logged that can also explain it: ${signals.explanations.map(explanationLine).join('; ')}.`
+    );
+  }
+  if (signals.accuracy && signals.accuracy.alerts > 0) {
+    lines.push(
+      '',
+      `Past alerts followed by a logged symptom within 3 days: ${signals.accuracy.followed} of ${signals.accuracy.alerts} (last ${signals.accuracy.windowNights} nights).`
+    );
+  }
+  lines.push(
+    '',
+    'An estimate against the person’s own history, not a diagnosis. It never names an illness; if they feel unwell, they should go by how they feel.'
+  );
+  return lines.join('\n');
+}
+
 function isInsufficient(result: {
   success?: boolean;
 }): result is InsufficientView {
@@ -139,7 +229,7 @@ export function buildSleepScienceTools(userId: string, tz: string) {
   return {
     sparky_get_sleep_science: tool({
       description:
-        'Read sleep-science analytics: sleep debt (sleep_debt), MCTQ chronotype stats (mctq_stats), daily sleep need for a date (daily_need), circadian energy curve (energy_curve), chronotype summary (chronotype), data sufficiency check (data_sufficiency), Recovery, Strain and Sleep scores for a date with what moved them (daily_scores), and recalculate the baseline sleep need (recalculate_baseline). Mostly read-only; recalculate_baseline persists an updated baseline.',
+        'Read sleep-science analytics: sleep debt (sleep_debt), MCTQ chronotype stats (mctq_stats), daily sleep need for a date (daily_need), circadian energy curve (energy_curve), chronotype summary (chronotype), data sufficiency check (data_sufficiency), Recovery, Strain and Sleep scores for a date with what moved them (daily_scores), body signals: last night’s resting heart rate, HRV, breathing, skin temperature and blood oxygen against the person’s usual, an early-warning estimate that is never a diagnosis (body_signals), and recalculate the baseline sleep need (recalculate_baseline). Mostly read-only; recalculate_baseline persists an updated baseline.',
       inputSchema: sleepScienceInput,
       execute: async (rawArgs) => {
         const normalized = normalizeActionArgs(
@@ -329,6 +419,15 @@ export function buildSleepScienceTools(userId: string, tz: string) {
                 'These are estimates against the person’s own history, not medical measurements; a normal score does not rule out illness.'
               );
               return lines.join('\n');
+            }
+            case 'body_signals': {
+              const date = args.date ?? todayInZone(tz);
+              const scores = await dailyScoresService.getDailyScores(
+                userId,
+                date,
+                { includeOwnerOnly: actorUserIdFor(userId) === userId }
+              );
+              return formatBodySignals(scores.date, scores.bodySignals);
             }
             case 'recalculate_baseline': {
               const result = (await sleepScienceService.calculateBaseline(

@@ -98,9 +98,11 @@ const additionalDefinitions: BuiltInSymptomDefinition[] = [
   def('cough', 'Cough', 'respiratory', 'respiratory'),
   def('wheezing', 'Wheezing', 'respiratory', 'respiratory', true),
   def('sore_throat', 'Sore throat', 'respiratory', 'respiratory'),
+  def('congestion', 'Congestion or runny nose', 'respiratory', 'respiratory'),
   def('rash', 'Rash', 'skin', 'skin'),
   def('eczema_flare', 'Eczema flare', 'skin', 'skin', true),
   def('itching', 'Itching', 'skin', 'skin'),
+  def('chills', 'Chills', 'generic', 'general'),
   def('fever', 'Fever', 'generic', 'general', false, [
     { key: 'temperature', label: 'Temperature', type: 'number', unit: '°C' },
   ]),

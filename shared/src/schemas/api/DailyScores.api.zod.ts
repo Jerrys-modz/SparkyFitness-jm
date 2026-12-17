@@ -89,6 +89,21 @@ export const bodySignalsSchema = z.object({
       grams: z.number().optional(),
     })
   ),
+  /** Owner only; absent for someone acting on the person's behalf. */
+  accuracy: z
+    .object({
+      alerts: z.number().int().min(0),
+      followed: z.number().int().min(0),
+      windowNights: z.number().int().min(0),
+      recent: z.array(
+        z.object({
+          night: z.string(),
+          raised: z.array(z.enum(BODY_SIGNAL_VITALS)),
+          followed: z.boolean().nullable(),
+        })
+      ),
+    })
+    .optional(),
 });
 
 export const dailyScoresResponseSchema = z.object({

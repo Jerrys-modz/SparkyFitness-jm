@@ -45,6 +45,9 @@ export const COACH_SIGNALS = {
   focus_habit_done_today: { kind: 'flag' },
   focus_habit_streak_days: { kind: 'days' },
   cycle_phase: { kind: 'phase' },
+  /** Last night's vitals away from the person's usual (body signals); two or
+   * more is an alert. Null without enough nights to judge. */
+  body_signal_count: { kind: 'count' },
   /** The workout an after-workout message is about. */
   workout_is_strength: { kind: 'flag' },
   workout_is_cardio: { kind: 'flag' },

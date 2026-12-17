@@ -120,6 +120,29 @@ export interface BodySignals {
   nightsInARow: number;
   /** Shown with an `unusual` or `veryUnusual` result only. */
   explanations: BodySignalExplanation[];
+  /** How often past alerts were followed by symptoms; the owner only. */
+  accuracy?: BodySignalAccuracy;
+}
+
+/** One past alert: the first night of a run of alert nights. */
+export interface BodySignalAlertNight {
+  night: string;
+  raised: BodySignalVital[];
+}
+
+export interface BodySignalAccuracy {
+  /** Alerts whose follow-up days are over, or that were already followed. */
+  alerts: number;
+  /** Of those, the ones with a symptom logged within the follow-up days. */
+  followed: number;
+  /** The nights looked back over. */
+  windowNights: number;
+  /** The latest alerts, newest first; `followed` is null while still open. */
+  recent: {
+    night: string;
+    raised: BodySignalVital[];
+    followed: boolean | null;
+  }[];
 }
 
 interface VitalRule {
@@ -323,6 +346,80 @@ export function computeBodySignals(input: BodySignalsInput): BodySignals {
     raisedCount,
     nightsInARow,
     explanations: explanationsFor(judged.signals, input.context),
+  };
+}
+
+/** Days after an alert night (the night included) that count as followed. */
+export const BODY_SIGNAL_FOLLOW_DAYS = 3;
+/** Nights looked back over for the accuracy line. */
+export const BODY_SIGNAL_ACCURACY_NIGHTS = 90;
+const RECENT_ALERTS = 5;
+
+/**
+ * Past alerts between `start` and `end` (wake days). Nights in a row, or an
+ * alert within the follow-up days of the last one, are one alert, counted
+ * from its first night.
+ */
+export function bodySignalAlertNights(
+  nights: BodySignalNights,
+  start: string,
+  end: string
+): BodySignalAlertNight[] {
+  const out: BodySignalAlertNight[] = [];
+  let lastAlert: string | null = null;
+  for (let night = start; night <= end; night = addDays(night, 1)) {
+    const judged = judgeNight(nights, night);
+    if (raisedOf(judged) < BODY_SIGNAL_MIN_RAISED) continue;
+    const joinsLast =
+      lastAlert !== null &&
+      addDays(lastAlert, BODY_SIGNAL_FOLLOW_DAYS) >= night;
+    lastAlert = night;
+    if (joinsLast) continue;
+    out.push({
+      night,
+      raised: judged.signals.filter((s) => s.raised).map((s) => s.vital),
+    });
+  }
+  return out;
+}
+
+/**
+ * "X of Y alerts were followed by symptoms within 3 days." An alert whose
+ * follow-up days are not over yet counts once a symptom is logged, and not
+ * before. `symptomDays` are the days with any symptom the person logged.
+ */
+export function bodySignalAccuracy(input: {
+  alerts: readonly BodySignalAlertNight[];
+  symptomDays: Iterable<string>;
+  today: string;
+  windowNights?: number;
+}): BodySignalAccuracy {
+  const days = new Set(input.symptomDays);
+  let alerts = 0;
+  let followed = 0;
+  const recent: BodySignalAccuracy['recent'] = [];
+  for (const alert of input.alerts) {
+    let hit = false;
+    for (let i = 0; i <= BODY_SIGNAL_FOLLOW_DAYS && !hit; i += 1) {
+      hit = days.has(addDays(alert.night, i));
+    }
+    const open = addDays(alert.night, BODY_SIGNAL_FOLLOW_DAYS) > input.today;
+    if (hit || !open) {
+      alerts += 1;
+      if (hit) followed += 1;
+    }
+    recent.push({
+      night: alert.night,
+      raised: alert.raised,
+      followed: hit ? true : open ? null : false,
+    });
+  }
+  recent.sort((a, b) => (a.night < b.night ? 1 : -1));
+  return {
+    alerts,
+    followed,
+    windowNights: input.windowNights ?? BODY_SIGNAL_ACCURACY_NIGHTS,
+    recent: recent.slice(0, RECENT_ALERTS),
   };
 }
 

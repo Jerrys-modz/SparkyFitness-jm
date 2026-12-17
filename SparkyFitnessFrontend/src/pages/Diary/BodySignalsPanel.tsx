@@ -4,7 +4,6 @@ import { Link } from 'react-router-dom';
 import {
   convertTemperatureDelta,
   isBodySignalAlert,
-  type BodySignalVital,
   type BodySignalsResponse,
   type TemperatureUnit,
 } from '@workspace/shared';
@@ -14,26 +13,13 @@ import { cn } from '@/lib/utils';
 import { usePreferences } from '@/contexts/PreferencesContext';
 import { useWebFeatures } from '@/hooks/Settings/useWebFeatures';
 import { useMarkSymptomFreeMutation } from '@/hooks/useSymptoms';
+import { BodySignalsAccuracyLine } from './BodySignalsAccuracy';
+import { bodySignalVitalLabel } from './bodySignalCopy';
 
 type BodySignal = BodySignalsResponse['signals'][number];
 
 const signed = (value: number, digits: number) =>
   `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value).toFixed(digits)}`;
-
-const bodySignalVitalLabel = (t: TFunction, vital: BodySignalVital): string => {
-  switch (vital) {
-    case 'restingHeartRate':
-      return t('bodySignals.vital.restingHeartRate', 'Resting heart rate');
-    case 'hrv':
-      return t('bodySignals.vital.hrv', 'HRV');
-    case 'respiration':
-      return t('bodySignals.vital.respiration', 'Breathing rate');
-    case 'skinTemperature':
-      return t('bodySignals.vital.skinTemperature', 'Skin temperature');
-    case 'spo2':
-      return t('bodySignals.vital.spo2', 'Blood oxygen');
-  }
-};
 
 /** How far last night was from the usual, in the vital's own unit. */
 const bodySignalChangeText = (
@@ -254,6 +240,9 @@ export const BodySignalsPanel = ({ data, date }: BodySignalsPanelProps) => {
                   {t('bodySignals.feelFine', 'I feel fine')}
                 </Button>
               </div>
+              {data.accuracy && (
+                <BodySignalsAccuracyLine accuracy={data.accuracy} />
+              )}
               <p className="text-xs text-muted-foreground">
                 {t(
                   'bodySignals.disclaimer',
