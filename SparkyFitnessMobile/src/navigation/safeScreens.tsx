@@ -121,6 +121,7 @@ import DiarySettingsScreen from '../screens/DiarySettingsScreen';
 import OfflineSettingsScreen from '../screens/OfflineSettingsScreen';
 import WorkoutSettingsScreen from '../screens/WorkoutSettingsScreen';
 import WarmupSettingsScreen from '../screens/WarmupSettingsScreen';
+import NutrientLevelThresholdsScreen from '../screens/NutrientLevelThresholdsScreen';
 import TreadmillSettingsScreen from '../screens/TreadmillSettingsScreen';
 import HeartRateZonesSettingsScreen from '../screens/HeartRateZonesSettingsScreen';
 import ServerSettingsScreen from '../screens/ServerSettingsScreen';
@@ -334,6 +335,7 @@ export const SafeCustomCategories = withErrorBoundary(CustomCategoriesScreen, 'C
 export const SafeCustomCategoryEdit = withErrorBoundary(CustomCategoryEditScreen, 'CustomCategoryEdit', { canGoBack: true });
 export const SafeWorkoutSettings = withErrorBoundary(WorkoutSettingsScreen, 'WorkoutSettings', { canGoBack: true });
 export const SafeTreadmillSettings = withErrorBoundary(TreadmillSettingsScreen, 'TreadmillSettings', { canGoBack: true });
+export const SafeNutrientLevelThresholds = withErrorBoundary(NutrientLevelThresholdsScreen, 'NutrientLevelThresholds', { canGoBack: true });
 export const SafeWarmupSettings = withErrorBoundary(WarmupSettingsScreen, 'WarmupSettings', { canGoBack: true });
 export const SafeHeartRateZonesSettings = withErrorBoundary(HeartRateZonesSettingsScreen, 'HeartRateZonesSettings', { canGoBack: true });
 export const SafeServerSettings = withErrorBoundary(ServerSettingsScreen, 'ServerSettings', { canGoBack: true });

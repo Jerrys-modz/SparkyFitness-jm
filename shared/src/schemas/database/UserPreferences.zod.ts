@@ -10,6 +10,7 @@ import {
   WEEKLY_CALORIE_BUDGET_MIN_SHIFT_PERCENT,
 } from '../../constants/calorieConstants.ts';
 import { CHART_SCALE_MODES } from '../../constants/chartConstants.ts';
+import { nutrientLevelThresholdOverridesSchema } from '../../nutrients/nutrientLevelThresholds.ts';
 import { MAX_GOAL_MODE_WEEKLY_CHANGE_KG } from '../../utils/calorieCalculations.ts';
 import { HR_ZONE_METHODS } from '../../utils/heartRateZones.ts';
 import { GLUCOSE_UNITS } from '../../constants/bloodGlucose.ts';
@@ -173,6 +174,7 @@ export const userPreferencesSchema = z.object({
     .max(MAX_CALORIE_SAFETY_FLOOR),
   chart_scale_mode: z.enum(CHART_SCALE_MODES),
   front_of_pack_region: z.enum(FRONT_OF_PACK_REGIONS),
+  nutrient_level_thresholds: nutrientLevelThresholdOverridesSchema,
   // Manually added (#1560; ts-to-zod precedent: UserWaterContainers.zod.ts).
   adaptive_workout_suggestions: z.boolean(),
   intervals_push_nutrition: z.boolean(),
@@ -320,6 +322,7 @@ export const userPreferencesInitializerSchema = z.object({
   intervals_push_nutrition: z.boolean().optional(),
   garmin_push_weight: z.boolean().optional(),
   front_of_pack_region: z.enum(FRONT_OF_PACK_REGIONS).optional(),
+  nutrient_level_thresholds: nutrientLevelThresholdOverridesSchema.optional(),
   measurement_decimal_places: z.number().int().min(0).optional(),
   use_external_bmr: z.boolean().optional(),
   use_move_ring_active_calories: z.boolean().optional(),
@@ -456,6 +459,7 @@ export const userPreferencesMutatorSchema = z.object({
   intervals_push_nutrition: z.boolean().optional(),
   garmin_push_weight: z.boolean().optional(),
   front_of_pack_region: z.enum(FRONT_OF_PACK_REGIONS).optional(),
+  nutrient_level_thresholds: nutrientLevelThresholdOverridesSchema.optional(),
   measurement_decimal_places: z.number().int().min(0).optional(),
   use_external_bmr: z.boolean().optional(),
   use_move_ring_active_calories: z.boolean().optional(),

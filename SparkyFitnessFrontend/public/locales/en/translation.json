@@ -513,7 +513,8 @@
         "medium": "Med",
         "high": "High",
         "unknown": "Not given"
-      }
+      },
+      "levelsCustom": "(your thresholds)"
     }
   },
   "medications": {
@@ -2417,7 +2418,24 @@
       "frontOfPackRegionChile": "Chile",
       "frontOfPackRegionMexico": "Mexico",
       "frontOfPackRegionUsa": "United States (FDA, proposed)",
-      "frontOfPackRegionUk": "United Kingdom (traffic light)"
+      "frontOfPackRegionUk": "United Kingdom (traffic light)",
+      "thresholds": {
+        "titleUsa": "Your thresholds: US Nutrition Info",
+        "titleUk": "Your thresholds: UK traffic light",
+        "helpUsa": "Rates saturated fat, sodium and added sugars by % Daily Value per serving. The FDA proposal is Low at 5% or less and High at 20% or more.",
+        "helpUk": "Grams per 100 g (food) or 100 ml (drink). Low is at or below, High is above. A portion over 100 g (150 ml for a drink) is also High above its per-portion limit. The published values are the UK guidance.",
+        "reset": "Reset to published",
+        "food": "Food (per 100 g)",
+        "drink": "Drink (per 100 ml)",
+        "lowMax": "Low up to",
+        "highAbove": "High above",
+        "portionHighAbove": "High above per portion",
+        "usa": {
+          "low_max_percent": "Low up to (% DV)",
+          "high_min_percent": "High from (% DV)"
+        },
+        "order": "Each Low must be below its High before this can be saved."
+      }
     },
     "waterTracking": {
       "title": "Water Tracking",

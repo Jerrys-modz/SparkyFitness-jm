@@ -22,7 +22,12 @@ import Button from '../components/ui/Button';
 import Icon from '../components/Icon';
 import BottomSheetPicker from '../components/BottomSheetPicker';
 import FoodNutritionSummary from '../components/FoodNutritionSummary';
-import { isNutrientLevelRegion } from '@workspace/shared';
+import {
+  applyNutrientLevelThresholds,
+  isNutrientLevelRegion,
+  nutrientLevelThresholdsAreCustom,
+  resolveNutrientLevelThresholds,
+} from '@workspace/shared';
 import FrontOfPackWarnings from '../components/FrontOfPackWarnings';
 import NutrientLevelChips from '../components/NutrientLevelChips';
 import NutriScoreBadge from '../components/NutriScoreBadge';
@@ -102,6 +107,24 @@ const FoodDetailScreen: React.FC<FoodDetailScreenProps> = ({
     preferences?.carb_display_basis === 'excluding_fiber';
   const [food, setFood] = useState(item);
 
+  // The server rates with the published thresholds; the person's own apply here.
+  const levelThresholds = resolveNutrientLevelThresholds(
+    preferences?.nutrient_level_thresholds
+  );
+  const serverLevels = isNutrientLevelRegion(frontOfPackRegion)
+    ? (food.healthScore?.nutrient_levels?.[frontOfPackRegion] ?? null)
+    : null;
+  const ratedLevels =
+    serverLevels && isNutrientLevelRegion(frontOfPackRegion)
+      ? applyNutrientLevelThresholds(
+          frontOfPackRegion,
+          serverLevels,
+          levelThresholds
+        )
+      : null;
+  const customThresholds =
+    isNutrientLevelRegion(frontOfPackRegion) &&
+    nutrientLevelThresholdsAreCustom(frontOfPackRegion, levelThresholds);
   const isLocalFood = food.source === 'local';
   const hasExternalVariants = !!(
     food.externalVariants && food.externalVariants.length > 1
@@ -682,10 +705,11 @@ const FoodDetailScreen: React.FC<FoodDetailScreenProps> = ({
         ) : null}
 
         {food.healthScore && isNutrientLevelRegion(frontOfPackRegion) ? (
-          food.healthScore.nutrient_levels?.[frontOfPackRegion] ? (
+          ratedLevels ? (
             <NutrientLevelChips
               region={frontOfPackRegion}
-              levels={food.healthScore.nutrient_levels[frontOfPackRegion]}
+              levels={ratedLevels}
+              custom={customThresholds}
             />
           ) : null
         ) : frontOfPackRegion !== 'none' && food.healthScore ? (

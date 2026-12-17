@@ -1,6 +1,6 @@
 # AGENTS.md
 
-_Last updated: 2026-12-16_
+_Last updated: 2026-12-17_
 
 SparkyFitness Mobile is a React Native 0.88 + Expo SDK 58 app for syncing Apple Health / Health Connect data with the SparkyFitness backend, tracking nutrition, hydration, fasting, measurements, exercise, saved foods, meal templates, custom exercises, workout presets, iOS / Android widgets, the active workout HUD, and the Sparky AI chat.
 
@@ -384,6 +384,7 @@ npx expo prebuild --clean
 - TLS client certificate (mTLS, #123): one certificate for the whole app, imported from a `.p12` in `ClientCertificateSection` (server form and onboarding, under Advanced options) and held by `modules/client-certificate`. It is presented only to the saved servers' hosts. Any new native code that calls the user's server must use it: see [widgets-and-native-config.md](agent-docs/widgets-and-native-config.md#tls-client-certificate-mtls).
 - Prefer `getApiErrorMessage` / API error helpers over ad hoc error parsing in UI.
 - Settings → Features (optional features, #3487; cycle's one switch, the app's own `feature_choices` with medications, lab results, immunizations, blood pressure, oral care, symptoms, fasting, mindfulness, AI coaches and Nutri-Score (the `FoodDetailScreen` badge), the turned-off notice of a feature's own screen (`FeatureOffView`), and what hides while a feature is off): see [auth-networking-and-settings.md](agent-docs/auth-networking-and-settings.md#features-optional-features). Never read `cycle_settings.enabled` or `feature_choices` to show or hide something: ask `useMobileFeatures`.
+- Your thresholds (US/UK front-of-pack levels): `screens/NutrientLevelThresholdsScreen.tsx` (App Settings → Nutri-Score setting → Your thresholds) saves only changed Low/High cut-offs as `nutrient_level_thresholds` through `updatePreferences`; `FoodDetailScreen` re-rates the server's `nutrient_levels` with shared `applyNutrientLevelThresholds` and `NutrientLevelChips` says "(your thresholds)".
 - Medications switch (`medications`; its entry points, the reminders' on/off/unknown state in `MedicationReminderReconciler` and the background task, which reads the choices itself and never writes the `medicationReminder*` prefs): see [auth-networking-and-settings.md](agent-docs/auth-networking-and-settings.md#features-optional-features).
 - Oral care switch (`oralCare`; the + menu row, Dashboard card, Reports entry (`REPORT_FEATURES`), the Notifications group, `OralCareScreen`'s turned-off state, and the brushing reminders' on/off/unknown state in `OralCareReminderReconciler` and the background task): see [auth-networking-and-settings.md](agent-docs/auth-networking-and-settings.md#features-optional-features).
 - Fasting switch (`fasting`; the Dashboard card, the Settings row, the Notifications Fasting Goals row, the app icon quick action, `FastingDetailScreen`'s turned-off state, and the goal alerts' on/off/unknown state in `FastingGoalReconciler` and the background task's cancel-only pass): see [auth-networking-and-settings.md](agent-docs/auth-networking-and-settings.md#features-optional-features).

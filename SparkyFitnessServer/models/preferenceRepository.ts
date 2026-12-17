@@ -171,9 +171,10 @@ async function updateUserPreferences(
         breastfeeding_baby_birth_date = CASE WHEN $82 THEN $81::date ELSE breastfeeding_baby_birth_date END,
         breastfeeding_kcal_override = CASE WHEN $84 THEN $83::smallint ELSE breastfeeding_kcal_override END,
         front_of_pack_region = COALESCE($85, front_of_pack_region),
-        running_critical_power_watts = CASE WHEN $87 THEN $86::integer ELSE running_critical_power_watts END,
-        weekly_calorie_budget_enabled = COALESCE($88, weekly_calorie_budget_enabled),
-        weekly_calorie_budget_max_shift_percent = COALESCE($89, weekly_calorie_budget_max_shift_percent),
+        nutrient_level_thresholds = COALESCE($86::jsonb, nutrient_level_thresholds),
+        running_critical_power_watts = CASE WHEN $88 THEN $87::integer ELSE running_critical_power_watts END,
+        weekly_calorie_budget_enabled = COALESCE($89, weekly_calorie_budget_enabled),
+        weekly_calorie_budget_max_shift_percent = COALESCE($90, weekly_calorie_budget_max_shift_percent),
         updated_at = now()
       WHERE user_id = $28
       RETURNING *`,
@@ -263,6 +264,9 @@ async function updateUserPreferences(
         preferenceData.breastfeeding_kcal_override,
         preferenceData.breastfeeding_kcal_override !== undefined,
         preferenceData.front_of_pack_region,
+        preferenceData.nutrient_level_thresholds === undefined
+          ? null
+          : JSON.stringify(preferenceData.nutrient_level_thresholds),
         preferenceData.running_critical_power_watts ?? null,
         'running_critical_power_watts' in preferenceData,
         preferenceData.weekly_calorie_budget_enabled,
@@ -393,6 +397,7 @@ async function upsertUserPreferences(
        breastfeeding_baby_birth_date,
        breastfeeding_kcal_override,
        front_of_pack_region,
+       nutrient_level_thresholds,
        running_critical_power_watts,
        weekly_calorie_budget_enabled,
        weekly_calorie_budget_max_shift_percent,
@@ -463,9 +468,10 @@ async function upsertUserPreferences(
        $81::date,
        $83::smallint,
        COALESCE($85, 'none'),
-       $86::integer,
-       COALESCE($88, FALSE),
-       COALESCE($89::smallint, 20),
+       COALESCE($86::jsonb, '{}'::jsonb),
+       $87::integer,
+       COALESCE($89, FALSE),
+       COALESCE($90::smallint, 20),
        now(), now()
      )
      ON CONFLICT (user_id) DO UPDATE SET
@@ -555,9 +561,10 @@ async function upsertUserPreferences(
        breastfeeding_baby_birth_date = CASE WHEN $82 THEN EXCLUDED.breastfeeding_baby_birth_date ELSE user_preferences.breastfeeding_baby_birth_date END,
        breastfeeding_kcal_override = CASE WHEN $84 THEN EXCLUDED.breastfeeding_kcal_override ELSE user_preferences.breastfeeding_kcal_override END,
        front_of_pack_region = COALESCE($85, user_preferences.front_of_pack_region),
-       running_critical_power_watts = CASE WHEN $87 THEN $86::integer ELSE user_preferences.running_critical_power_watts END,
-       weekly_calorie_budget_enabled = COALESCE($88, user_preferences.weekly_calorie_budget_enabled),
-       weekly_calorie_budget_max_shift_percent = COALESCE($89, user_preferences.weekly_calorie_budget_max_shift_percent),
+       nutrient_level_thresholds = COALESCE($86::jsonb, user_preferences.nutrient_level_thresholds),
+       running_critical_power_watts = CASE WHEN $88 THEN $87::integer ELSE user_preferences.running_critical_power_watts END,
+       weekly_calorie_budget_enabled = COALESCE($89, user_preferences.weekly_calorie_budget_enabled),
+       weekly_calorie_budget_max_shift_percent = COALESCE($90, user_preferences.weekly_calorie_budget_max_shift_percent),
        updated_at = now()
      RETURNING *`,
       [
@@ -646,6 +653,9 @@ async function upsertUserPreferences(
         preferenceData.breastfeeding_kcal_override,
         preferenceData.breastfeeding_kcal_override !== undefined,
         preferenceData.front_of_pack_region,
+        preferenceData.nutrient_level_thresholds === undefined
+          ? null
+          : JSON.stringify(preferenceData.nutrient_level_thresholds),
         preferenceData.running_critical_power_watts ?? null,
         'running_critical_power_watts' in preferenceData,
         preferenceData.weekly_calorie_budget_enabled,

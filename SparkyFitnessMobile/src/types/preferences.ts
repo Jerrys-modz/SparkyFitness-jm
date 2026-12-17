@@ -10,6 +10,7 @@ import type {
   TemperatureUnit,
   GlucoseUnit,
   FrontOfPackRegion,
+  NutrientLevelThresholdOverrides,
   WeightTrendMethod,
 } from '@workspace/shared';
 
@@ -34,6 +35,8 @@ export interface UserPreferences {
   default_glucose_unit?: GlucoseUnit;
   /** Regional front-of-pack warning style shown on foods; 'none' hides them. */
   front_of_pack_region?: FrontOfPackRegion;
+  /** The person's own US/UK nutrient level cut-offs, a partial override of the published ones. Absent from older servers. */
+  nutrient_level_thresholds?: NutrientLevelThresholdOverrides;
   /** Regional label, off unless the user turns it on. */
   default_temperature_unit?: TemperatureUnit;
   /** How the weight trend on charts is smoothed. Display only; absent from servers older

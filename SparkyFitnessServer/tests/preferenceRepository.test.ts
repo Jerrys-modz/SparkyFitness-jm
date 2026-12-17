@@ -175,6 +175,7 @@ describe('preferenceRepository bootstrapUserTimezoneIfUnset', () => {
         adaptive_activity_separate: true,
         goal_mode_weekly_change_kg: -0.25,
         front_of_pack_region: 'brazil' as const,
+        nutrient_level_thresholds: { usa: { high_min_percent: 15 } },
       };
       if (operation === 'update') {
         await preferenceRepository.updateUserPreferences('user-1', preferences);
@@ -200,7 +201,11 @@ describe('preferenceRepository bootstrapUserTimezoneIfUnset', () => {
         -0.25,
       ]);
       expect(params[84]).toBe('brazil');
-      expect(params).toHaveLength(89);
+      expect(sql).toContain('nutrient_level_thresholds = COALESCE($86::jsonb');
+      expect(params[85]).toBe(
+        JSON.stringify({ usa: { high_min_percent: 15 } })
+      );
+      expect(params).toHaveLength(90);
     }
   );
 

@@ -12,6 +12,8 @@ import type {
 interface NutrientLevelChipsProps {
   region: NutrientLevelRegion;
   levels: NutrientLevels;
+  /** The person's own thresholds rate these, not the published ones. */
+  custom?: boolean;
 }
 
 // The UK label is a traffic light; the FDA box is black and white, so the US
@@ -33,6 +35,7 @@ function formatAmount(entry: NutrientLevelEntry): string {
 const NutrientLevelChips: React.FC<NutrientLevelChipsProps> = ({
   region,
   levels,
+  custom = false,
 }) => {
   const { t } = useTranslation();
 
@@ -71,6 +74,12 @@ const NutrientLevelChips: React.FC<NutrientLevelChipsProps> = ({
     caption = t('foodDetail.levels.captionUk100g', {
       defaultValue: 'UK traffic light, per 100 g',
     });
+  }
+
+  if (custom) {
+    caption = `${caption} ${t('foodDetail.levels.custom', {
+      defaultValue: '(your thresholds)',
+    })}`;
   }
 
   return (

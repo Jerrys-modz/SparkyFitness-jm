@@ -1944,6 +1944,16 @@ const options = {
               description:
                 'Which front-of-pack label food views show: none, Brazil (ANVISA), Chile or Mexico ("high in" warnings), usa (FDA proposed Nutrition Info box) or uk (traffic light). Food responses carry every region in health_score; this only picks the one displayed.',
             },
+            nutrient_level_thresholds: {
+              type: 'object',
+              additionalProperties: false,
+              description:
+                "The person's own cut-offs for the usa and uk nutrient levels, a partial override of the published ones ({} = published). usa: low_max_percent and high_min_percent (whole %DV, 0 to 100). uk: food and drink, each with fat, saturated_fat, sugars and salt, each with low_max, high_above and portion_high_above in grams (0 to 100). Each Low must stay below its High. Send {} to go back to the published thresholds. health_score keeps the published ratings; the apps rate again with these.",
+              example: {
+                usa: { high_min_percent: 15 },
+                uk: { food: { sugars: { high_above: 15 } } },
+              },
+            },
             food_search_all_providers_default: {
               type: 'boolean',
               description:
