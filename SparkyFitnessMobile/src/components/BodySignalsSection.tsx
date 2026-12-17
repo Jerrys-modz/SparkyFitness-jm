@@ -5,7 +5,6 @@ import { Text, TouchableOpacity, View } from 'react-native';
 import {
   convertTemperatureDelta,
   isBodySignalAlert,
-  type BodySignalVital,
   type BodySignalsResponse,
   type TemperatureUnit,
 } from '@workspace/shared';
@@ -14,6 +13,8 @@ import { formatLocalizedNumber } from '../localization';
 import { useMobileFeatures } from '../hooks/useMobileFeatures';
 import { useSymptomActions } from '../hooks/useSymptoms';
 import { useTemperatureUnit } from '../hooks/useTemperatureUnit';
+import { bodySignalVitalLabel as vitalLabel } from '../utils/bodySignalCopy';
+import { BodySignalsAccuracyLine } from './BodySignalsHistoryCard';
 
 type BodySignal = BodySignalsResponse['signals'][number];
 
@@ -23,27 +24,6 @@ const signed = (value: number, digits: number) => {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   })}`;
-};
-
-const vitalLabel = (t: TFunction, vital: BodySignalVital): string => {
-  switch (vital) {
-    case 'restingHeartRate':
-      return t('bodySignals.vital.restingHeartRate', {
-        defaultValue: 'Resting heart rate',
-      });
-    case 'hrv':
-      return t('bodySignals.vital.hrv', { defaultValue: 'HRV' });
-    case 'respiration':
-      return t('bodySignals.vital.respiration', {
-        defaultValue: 'Breathing rate',
-      });
-    case 'skinTemperature':
-      return t('bodySignals.vital.skinTemperature', {
-        defaultValue: 'Skin temperature',
-      });
-    case 'spo2':
-      return t('bodySignals.vital.spo2', { defaultValue: 'Blood oxygen' });
-  }
 };
 
 const changeText = (
@@ -285,6 +265,9 @@ const BodySignalsSection: React.FC<BodySignalsSectionProps> = ({
               </Text>
             </TouchableOpacity>
           </View>
+          {data.accuracy && (
+            <BodySignalsAccuracyLine accuracy={data.accuracy} />
+          )}
           <Text className="text-text-muted text-xs mt-2">
             {t('bodySignals.disclaimer', {
               defaultValue:

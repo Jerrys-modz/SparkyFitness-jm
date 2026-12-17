@@ -10408,9 +10408,11 @@
       "cough": "Cough",
       "wheezing": "Wheezing",
       "soreThroat": "Sore throat",
+      "congestionOrRunnyNose": "Congestion or runny nose",
       "rash": "Rash",
       "eczemaFlare": "Eczema flare",
       "itching": "Itching",
+      "chills": "Chills",
       "fever": "Fever"
     },
     "bristol": {
@@ -13252,6 +13254,7 @@
       "focus_habit_done_today": "Focus habit done today (1 = yes)",
       "focus_habit_streak_days": "Focus habit streak",
       "cycle_phase": "Cycle phase",
+      "body_signal_count": "Overnight vitals away from your usual",
       "workout_is_strength": "Workout is strength (1 = yes)",
       "workout_is_cardio": "Workout is cardio (1 = yes)",
       "workout_duration_min": "Workout length",
@@ -14125,6 +14128,13 @@
     "explanationsTitle": "This can also explain it:",
     "logSymptoms": "Log how you feel",
     "feelFine": "I feel fine",
-    "disclaimer": "An estimate against your own history, not a diagnosis. If you feel unwell, go by how you feel."
+    "disclaimer": "An estimate against your own history, not a diagnosis. If you feel unwell, go by how you feel.",
+    "accuracy": {
+      "line": "Past alerts followed by a symptom you logged within 3 days: {{followed}} of {{alerts}} (last {{nights}} nights).",
+      "title": "Body signals before symptoms",
+      "open": "Still within 3 days",
+      "followed": "A symptom followed",
+      "notFollowed": "No symptom logged"
+    }
   }
 }

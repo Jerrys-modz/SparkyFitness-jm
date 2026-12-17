@@ -96,6 +96,10 @@ Your usual is the median of up to 60 nights, leaving out the 3 nights just befor
 | Log how you feel | Opens the symptom log for that day |
 | I feel fine | Marks the day symptom-free, so later you can see which alerts came to something |
 | Morning alert (mobile app) | Off by default. Turn it on in **Settings → Notifications → Body signals**. At most one a night, between 5 and 12 in the morning, after a sync; tapping it opens the Dashboard. It still comes when something you logged can explain it, and says so |
+| Past alerts followed by a symptom | Under an alert, for you only: of the alerts in the last 90 nights, how many had a symptom logged within 3 days. Nights in a row count as one alert; cycle hub symptoms are left out |
+| Body signals before symptoms | At the top of the Symptoms report (website) and on the symptom history (app): your last five alerts, the vitals that moved, and whether a symptom followed |
+| New symptoms | **Congestion or runny nose** and **Chills** are built-in symptoms, for logging what an alert came to |
+| Coaches and chat | A coach rule can read **Overnight vitals away from your usual** while body signals are on, and Sparky can answer "how do my body signals look?" |
 
 ## The formula
 

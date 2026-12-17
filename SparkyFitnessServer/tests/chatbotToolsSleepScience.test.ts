@@ -114,6 +114,71 @@ describe('sparky_get_sleep_science', () => {
     );
   });
 
+  it('reports body signals with what was logged and past alerts', async () => {
+    vi.mocked(dailyScoresService.getDailyScores).mockResolvedValue({
+      date: '2026-11-02',
+      bodySignals: {
+        level: 'unusual',
+        night: '2026-11-02',
+        signals: [
+          {
+            vital: 'restingHeartRate',
+            source: 'garmin',
+            current: 62,
+            baseline: 55,
+            change: 7,
+            changePercent: 12.7,
+            nights: 40,
+            raised: true,
+          },
+          {
+            vital: 'hrv',
+            source: 'garmin',
+            current: 44,
+            baseline: 60,
+            change: -0.31,
+            changePercent: -26.7,
+            nights: 40,
+            raised: true,
+          },
+        ],
+        learning: ['spo2'],
+        raisedCount: 2,
+        nightsInARow: 1,
+        explanations: [{ kind: 'alcohol', grams: 28 }],
+        accuracy: { alerts: 4, followed: 3, windowNights: 90, recent: [] },
+      },
+    } as unknown as Awaited<
+      ReturnType<typeof dailyScoresService.getDailyScores>
+    >);
+    const result = (await getTool().execute!(
+      { action: 'body_signals', date: '2026-11-02' },
+      opts
+    )) as string;
+    expect(result).toBe(
+      [
+        '# Body Signals (night ending 2026-11-02)',
+        '',
+        'Overall: different from the usual (two vitals away from it at once).',
+        '',
+        '- Resting heart rate: 62 bpm against a usual of 55 bpm from 40 nights (+7 bpm), away from the usual',
+        '- HRV: 44 ms against a usual of 60 ms from 40 nights (-26.7%), away from the usual',
+        'Still learning: Blood oxygen.',
+        '',
+        'Logged that can also explain it: 28 g of alcohol logged the evening before.',
+        '',
+        'Past alerts followed by a logged symptom within 3 days: 3 of 4 (last 90 nights).',
+        '',
+        'An estimate against the person’s own history, not a diagnosis. It never names an illness; if they feel unwell, they should go by how they feel.',
+      ].join('\n')
+    );
+    expect(dailyScoresService.getDailyScores).toHaveBeenCalledWith(
+      'user-1',
+      '2026-11-02',
+      { includeOwnerOnly: true }
+    );
+  });
+
   it('says there is no data instead of a zero', async () => {
     vi.mocked(dailyScoresService.getDailyScores).mockResolvedValue({
       date: '2026-11-02',

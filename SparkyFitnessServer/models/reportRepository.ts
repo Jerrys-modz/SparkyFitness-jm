@@ -1826,6 +1826,31 @@ async function getAlcoholGrams(userId: string, day: string): Promise<number> {
   }
 }
 
+/**
+ * Days with a symptom the person logged themself, for the body signals
+ * accuracy line. Cycle hub symptoms are left out: they are owner-only cycle
+ * data and a cramp says nothing about an infection.
+ */
+async function getSymptomDays(
+  userId: string,
+  start: string,
+  end: string
+): Promise<string[]> {
+  const client = await getClient(userId);
+  try {
+    const result = await client.query(
+      `SELECT DISTINCT to_char(entry_date, 'YYYY-MM-DD') AS day
+       FROM symptom_entries
+       WHERE user_id = $1 AND entry_date BETWEEN $2 AND $3
+         AND source IS DISTINCT FROM 'cycle'`,
+      [userId, start, end]
+    );
+    return result.rows.map((row: { day: string }) => row.day);
+  } finally {
+    client.release();
+  }
+}
+
 /** A logged cardio entry that might be a run, with what sport detection reads. */
 interface RunCandidateRow {
   day: string;
@@ -1991,7 +2016,7 @@ export { getCalendarEntries };
 export { getEntryDays };
 export type { CalendarEntryRow };
 export { getReadinessVitals };
-export { getBodySignalNights, getAlcoholGrams };
+export { getBodySignalNights, getAlcoholGrams, getSymptomDays };
 export { getRunCandidates };
 export type { RunCandidateRow };
 export type { ReadinessVitals };
@@ -2021,6 +2046,7 @@ export default {
   getReadinessVitals,
   getBodySignalNights,
   getAlcoholGrams,
+  getSymptomDays,
   getRunCandidates,
   getBodyWeightReadings,
   getRecoveryReadings,

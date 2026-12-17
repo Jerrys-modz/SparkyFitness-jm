@@ -127,4 +127,16 @@ describe('BodySignalsPanel', () => {
     expect(screen.getByText('Like your usual')).toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
+
+  it('says how often past alerts were followed by symptoms', () => {
+    renderPanel({
+      ...unusual,
+      accuracy: { alerts: 4, followed: 3, windowNights: 90, recent: [] },
+    });
+    expect(
+      screen.getByText(
+        'Past alerts followed by a symptom you logged within 3 days: 3 of 4 (last 90 nights).'
+      )
+    ).toBeInTheDocument();
+  });
 });

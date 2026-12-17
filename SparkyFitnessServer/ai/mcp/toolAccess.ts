@@ -104,6 +104,7 @@ export const MCP_TOOL_READ_ACCESS: Readonly<Record<string, ToolReadAccess>> = {
     'chronotype',
     'data_sufficiency',
     'daily_scores',
+    'body_signals',
   ],
   sparky_manage_symptoms: [
     'list_definitions',

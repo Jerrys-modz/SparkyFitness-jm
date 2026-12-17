@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  getBodySignalNights: vi.fn(),
   getNutritionData: vi.fn(),
   getUserGoalsForRange: vi.fn(),
   resolveWaterTotalsForDate: vi.fn(),
@@ -19,7 +20,10 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../models/reportRepository.js', () => ({
-  default: { getNutritionData: mocks.getNutritionData },
+  default: {
+    getNutritionData: mocks.getNutritionData,
+    getBodySignalNights: mocks.getBodySignalNights,
+  },
 }));
 vi.mock('../services/goalService.js', () => ({
   default: { getUserGoalsForRange: mocks.getUserGoalsForRange },
@@ -513,6 +517,36 @@ describe('optional signals', () => {
     expect(
       (await getCoachSignals('u1', 'UTC', NOW, { includeStalls: true }))
         .stalled_lifts
+    ).toBeNull();
+  });
+
+  it("counts last night's vitals away from the usual, only when asked", async () => {
+    const today = instantToDay(NOW, 'UTC');
+    const steady = (centre: number, wobble: number) =>
+      Array.from({ length: 30 }, (_, i) => ({
+        day: addDays(today, -(i + 4)),
+        source: 'garmin',
+        value: centre + (i % 2 === 0 ? wobble : -wobble),
+      }));
+    mocks.getBodySignalNights.mockResolvedValue({
+      restingHeartRate: [
+        ...steady(55, 1),
+        { day: today, source: 'garmin', value: 63 },
+      ],
+      hrv: [...steady(60, 3), { day: today, source: 'garmin', value: 42 }],
+    });
+    expect(
+      (await getCoachSignals('u1', 'UTC', NOW)).body_signal_count
+    ).toBeUndefined();
+    expect(mocks.getBodySignalNights).not.toHaveBeenCalled();
+    expect(
+      (await getCoachSignals('u1', 'UTC', NOW, { includeBodySignals: true }))
+        .body_signal_count
+    ).toBe(2);
+    mocks.getBodySignalNights.mockResolvedValue({});
+    expect(
+      (await getCoachSignals('u1', 'UTC', NOW, { includeBodySignals: true }))
+        .body_signal_count
     ).toBeNull();
   });
 

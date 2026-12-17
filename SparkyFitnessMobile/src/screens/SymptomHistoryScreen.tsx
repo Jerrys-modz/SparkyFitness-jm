@@ -25,6 +25,7 @@ import {
 } from '../hooks/useSymptoms';
 import { usePreferences } from '../hooks/usePreferences';
 import SymptomCalendar from '../components/symptoms/SymptomCalendar';
+import BodySignalsHistoryCard from '../components/BodySignalsHistoryCard';
 import { useDeviceTimezone, useToday } from '../hooks/useDeviceClock';
 import { addDays } from '../utils/dateUtils';
 import { monthGrid } from '../utils/symptomReport';
@@ -296,6 +297,8 @@ export default function SymptomHistoryScreen({ navigation }: Props) {
           onSelectDate={selectDate}
           timezone={timezone}
         />
+
+        <BodySignalsHistoryCard />
 
         {/* 30-Day Insights Card */}
         <View className="p-3.5 rounded-xl bg-surface border border-border mb-1">

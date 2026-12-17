@@ -25,6 +25,8 @@ jest.mock('../../src/hooks/useSymptoms', () => ({
   useSymptomFreeDays: jest.fn(),
 }));
 
+jest.mock('../../src/components/BodySignalsHistoryCard', () => () => null);
+
 jest.mock('../../src/hooks/usePreferences', () => ({
   usePreferences: jest.fn(),
 }));

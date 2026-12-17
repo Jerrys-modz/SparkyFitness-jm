@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   addDays,
+  bodySignalAccuracy,
+  bodySignalAlertNights,
   computeBodySignals,
   isBodySignalAlert,
   type BodySignalNight,
@@ -193,5 +195,71 @@ describe('computeBodySignals', () => {
     });
     expect(result.level).toBe('unusual');
     expect(result.explanations).toEqual([]);
+  });
+});
+
+describe('bodySignalAlertNights', () => {
+  it('counts nights in a row as one alert, from its first night', () => {
+    const nights = usual();
+    for (const day of [addDays(TODAY, -2), addDays(TODAY, -1)]) {
+      nights.restingHeartRate.push(night(63, day));
+      nights.hrv.push(night(42, day));
+    }
+    const alerts = bodySignalAlertNights(nights, addDays(TODAY, -3), TODAY);
+    expect(alerts).toEqual([
+      { night: addDays(TODAY, -2), raised: ['restingHeartRate', 'hrv'] },
+    ]);
+  });
+
+  it('finds nothing in ordinary nights', () => {
+    const nights = usual();
+    nights.restingHeartRate.push(night(56, addDays(TODAY, -1)));
+    nights.hrv.push(night(58, addDays(TODAY, -1)));
+    expect(bodySignalAlertNights(nights, addDays(TODAY, -3), TODAY)).toEqual(
+      []
+    );
+  });
+});
+
+describe('bodySignalAccuracy', () => {
+  const alert = (daysAgo: number) => ({
+    night: addDays(TODAY, -daysAgo),
+    raised: ['restingHeartRate' as const, 'hrv' as const],
+  });
+
+  it('counts an alert followed by a symptom within three days', () => {
+    const result = bodySignalAccuracy({
+      alerts: [alert(30), alert(10)],
+      symptomDays: [addDays(TODAY, -27)],
+      today: TODAY,
+    });
+    expect(result.alerts).toBe(2);
+    expect(result.followed).toBe(1);
+    expect(result.recent.map((r) => r.followed)).toEqual([false, true]);
+  });
+
+  it('leaves out an alert still within its follow-up days', () => {
+    const open = bodySignalAccuracy({
+      alerts: [alert(1)],
+      symptomDays: [],
+      today: TODAY,
+    });
+    expect(open.alerts).toBe(0);
+    expect(open.recent[0]?.followed).toBeNull();
+    const followed = bodySignalAccuracy({
+      alerts: [alert(1)],
+      symptomDays: [TODAY],
+      today: TODAY,
+    });
+    expect(followed).toMatchObject({ alerts: 1, followed: 1 });
+  });
+
+  it('a symptom four days later does not count', () => {
+    const result = bodySignalAccuracy({
+      alerts: [alert(20)],
+      symptomDays: [addDays(TODAY, -16)],
+      today: TODAY,
+    });
+    expect(result).toMatchObject({ alerts: 1, followed: 0 });
   });
 });

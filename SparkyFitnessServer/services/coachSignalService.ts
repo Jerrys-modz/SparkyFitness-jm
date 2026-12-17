@@ -11,6 +11,9 @@ import {
   type CoachCyclePhase,
   COACH_CYCLE_PHASES,
   type CoachSignalSnapshot,
+  BODY_SIGNAL_BASELINE_NIGHTS,
+  BODY_SIGNAL_GAP_NIGHTS,
+  computeBodySignals,
 } from '@workspace/shared';
 import coachSignalRepository, {
   type RecentExerciseRow,
@@ -301,6 +304,8 @@ export interface CoachSignalOptions {
   includeCycle?: boolean;
   includeStalls?: boolean;
   includeGoalStreaks?: boolean;
+  /** A rule reads `body_signal_count` and body signals are on. */
+  includeBodySignals?: boolean;
 }
 
 async function personalRecordSignal(
@@ -435,6 +440,25 @@ async function cycleSignal(
   return { cycle_phase: known ? (phase as CoachCyclePhase) : null };
 }
 
+/** How many of last night's vitals were away from the usual. */
+async function bodySignalSignal(
+  userId: string,
+  today: string
+): Promise<CoachSignalSnapshot> {
+  const start = addDays(
+    today,
+    -(BODY_SIGNAL_BASELINE_NIGHTS + BODY_SIGNAL_GAP_NIGHTS + 2)
+  );
+  const nights = await reportRepository.getBodySignalNights(
+    userId,
+    start,
+    today
+  );
+  const result = computeBodySignals({ day: today, nights });
+  const judged = result.level !== 'noData' && result.level !== 'learning';
+  return { body_signal_count: judged ? result.raisedCount : null };
+}
+
 /** One part of the snapshot failing leaves its signals null, so a rule that
  * needs them stays quiet instead of the whole check-in failing. */
 async function settle(
@@ -479,6 +503,11 @@ export async function getCoachSignals(
   }
   if (options.includeCycle) {
     optional.push(settle('cycle', userId, cycleSignal(userId, today)));
+  }
+  if (options.includeBodySignals) {
+    optional.push(
+      settle('body signals', userId, bodySignalSignal(userId, today))
+    );
   }
   const parts = await Promise.all([
     ...optional,

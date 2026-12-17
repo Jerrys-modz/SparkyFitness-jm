@@ -9,6 +9,10 @@ import {
   isBodySignalAlert,
   BODY_SIGNAL_BASELINE_NIGHTS,
   BODY_SIGNAL_GAP_NIGHTS,
+  BODY_SIGNAL_ACCURACY_NIGHTS,
+  BODY_SIGNAL_FOLLOW_DAYS,
+  bodySignalAccuracy,
+  bodySignalAlertNights,
   type BodySignalContext,
   type BodySignals,
   mainSleepEntry,
@@ -585,21 +589,44 @@ async function getBodySignals(
   timezone: string,
   includeOwnerOnly: boolean
 ): Promise<BodySignals> {
-  // Two nights judged, each with its gap and baseline before it.
+  // Two nights judged, each with its gap and baseline before it; the owner's
+  // accuracy line also judges every night of the last 90.
+  const lookback = BODY_SIGNAL_BASELINE_NIGHTS + BODY_SIGNAL_GAP_NIGHTS + 2;
   const start = addDays(
     day,
-    -(BODY_SIGNAL_BASELINE_NIGHTS + BODY_SIGNAL_GAP_NIGHTS + 2)
+    -(lookback + (includeOwnerOnly ? BODY_SIGNAL_ACCURACY_NIGHTS : 0))
   );
   const nights = await reportRepository.getBodySignalNights(userId, start, day);
-  const result = computeBodySignals({ day, nights });
-  if (!isBodySignalAlert(result.level) || !result.night) return result;
-  const context = await getBodySignalContext(
+  let result = computeBodySignals({ day, nights });
+  if (isBodySignalAlert(result.level) && result.night) {
+    const context = await getBodySignalContext(
+      userId,
+      result.night,
+      timezone,
+      includeOwnerOnly
+    );
+    result = computeBodySignals({ day, nights, context });
+  }
+  if (!includeOwnerOnly) return result;
+  const accuracy = await settle(
+    'body signal accuracy',
     userId,
-    result.night,
-    timezone,
-    includeOwnerOnly
+    async () => {
+      const from = addDays(day, -(BODY_SIGNAL_ACCURACY_NIGHTS - 1));
+      const alerts = bodySignalAlertNights(nights, from, day);
+      if (alerts.length === 0) {
+        return bodySignalAccuracy({ alerts, symptomDays: [], today: day });
+      }
+      const symptomDays = await reportRepository.getSymptomDays(
+        userId,
+        from,
+        addDays(day, BODY_SIGNAL_FOLLOW_DAYS)
+      );
+      return bodySignalAccuracy({ alerts, symptomDays, today: day });
+    },
+    undefined
   );
-  return computeBodySignals({ day, nights, context });
+  return accuracy ? { ...result, accuracy } : result;
 }
 
 async function settle<T>(

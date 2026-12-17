@@ -52,6 +52,7 @@ import {
 } from '@/hooks/useSymptoms';
 import { cn } from '@/lib/utils';
 import { impactTimelineText, peakImpact } from './impactSummary';
+import { BodySignalsHistoryCard } from '../Diary/BodySignalsAccuracy';
 
 interface SymptomsReportProps {
   startDate: string;
@@ -281,6 +282,7 @@ export default function SymptomsReport({
 
   return (
     <div className="space-y-6">
+      <BodySignalsHistoryCard />
       <div className="flex flex-wrap items-end justify-between gap-3 print:hidden">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="report-symptom">

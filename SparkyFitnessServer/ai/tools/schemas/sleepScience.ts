@@ -9,6 +9,7 @@ export const SLEEP_SCIENCE_ACTIONS = [
   'chronotype',
   'data_sufficiency',
   'daily_scores',
+  'body_signals',
   'recalculate_baseline',
 ] as const;
 
@@ -56,6 +57,13 @@ const dailyScoresSchema = z
   })
   .strict();
 
+const bodySignalsSchema = z
+  .object({
+    action: z.literal('body_signals'),
+    date: optionalDateSchema,
+  })
+  .strict();
+
 const recalculateBaselineSchema = z
   .object({
     action: z.literal('recalculate_baseline'),
@@ -71,6 +79,7 @@ export const sleepScienceSchema = z.discriminatedUnion('action', [
   chronotypeSchema,
   dataSufficiencySchema,
   dailyScoresSchema,
+  bodySignalsSchema,
   recalculateBaselineSchema,
 ]);
 

@@ -11,6 +11,7 @@ const m = vi.hoisted(() => ({
   getHealthMetricSamples: vi.fn(),
   getBodySignalNights: vi.fn(),
   getAlcoholGrams: vi.fn(),
+  getSymptomDays: vi.fn(),
   getCycleSettings: vi.fn(),
   getCycleOverview: vi.fn(),
 }));
@@ -28,6 +29,7 @@ vi.mock('../models/reportRepository.js', () => ({
     getWorkoutClocks: m.getWorkoutClocks,
     getBodySignalNights: m.getBodySignalNights,
     getAlcoholGrams: m.getAlcoholGrams,
+    getSymptomDays: m.getSymptomDays,
   },
 }));
 vi.mock('../models/cycleRepository.js', () => ({
@@ -77,6 +79,7 @@ beforeEach(() => {
   m.explainSleepScore.mockResolvedValue(null);
   m.getBodySignalNights.mockResolvedValue({});
   m.getAlcoholGrams.mockResolvedValue(0);
+  m.getSymptomDays.mockResolvedValue([]);
   m.getCycleSettings.mockResolvedValue({ enabled: true });
   m.getCycleOverview.mockResolvedValue({ phase: 'luteal' });
 });
@@ -368,6 +371,33 @@ describe('getDailyScores', () => {
       { kind: 'alcohol', grams: 30 },
       { kind: 'lutealPhase' },
     ]);
+  });
+
+  it('tells the owner how often alerts were followed by symptoms', async () => {
+    m.getBodySignalNights.mockResolvedValue(feverishNights());
+    m.getSymptomDays.mockResolvedValue([DAY]);
+    const result = await getDailyScores('u1', DAY, { includeOwnerOnly: true });
+    expect(m.getSymptomDays).toHaveBeenCalledWith(
+      'u1',
+      addDays(DAY, -89),
+      addDays(DAY, 3)
+    );
+    expect(result.bodySignals?.accuracy).toMatchObject({
+      alerts: 1,
+      followed: 1,
+      windowNights: 90,
+    });
+    expect(result.bodySignals?.accuracy?.recent[0]).toMatchObject({
+      night: DAY,
+      followed: true,
+    });
+  });
+
+  it('never reads symptoms for someone acting for the person', async () => {
+    m.getBodySignalNights.mockResolvedValue(feverishNights());
+    const result = await getDailyScores('u1', DAY);
+    expect(m.getSymptomDays).not.toHaveBeenCalled();
+    expect(result.bodySignals?.accuracy).toBeUndefined();
   });
 
   it('never reads the cycle for someone acting for the person', async () => {

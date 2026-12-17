@@ -186,7 +186,17 @@ async function signalOptions(
   const habits = coaches.find((coach) => coach.builtin_key === 'habits');
   const focus = habits ? settingsOf(habits).focus_habit_id : null;
   const cycle = await cycleRepository.getSettings(userId).catch(() => null);
+  const readsBodySignals = hasSignal('body_signal_count');
+  const preferences = readsBodySignals
+    ? await preferenceRepository.getUserPreferences(userId).catch(() => null)
+    : null;
   return {
+    includeBodySignals:
+      readsBodySignals &&
+      isFeatureEnabledAnywhere('bodySignals', {
+        choices: preferences?.feature_choices ?? null,
+        cycleEnabled: null,
+      }),
     focusHabitId: typeof focus === 'string' ? focus : null,
     includeStalls: on('training') || hasSignal('stalled_lifts'),
     includeGoalStreaks:
