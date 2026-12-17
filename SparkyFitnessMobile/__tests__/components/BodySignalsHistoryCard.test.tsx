@@ -56,7 +56,7 @@ describe('BodySignalsHistoryCard', () => {
     mockEnabled = false;
     render(<BodySignalsHistoryCard />);
     expect(screen.queryByTestId('body-signals-history')).toBeNull();
-    expect(mockUseDailyScores).toHaveBeenCalledWith(false);
+    expect(mockUseDailyScores).toHaveBeenCalledWith(undefined, false);
   });
 
   it('shows nothing without past alerts', () => {

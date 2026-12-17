@@ -37,7 +37,7 @@ export const BodySignalsAccuracyLine: React.FC<{
 const BodySignalsHistoryCard: React.FC = () => {
   const { t } = useTranslation();
   const shown = useMobileFeatures().isEnabled('bodySignals');
-  const { scores } = useDailyScores(shown);
+  const { scores } = useDailyScores(undefined, shown);
   const accuracy = scores?.bodySignals?.accuracy;
   if (!shown || !accuracy || accuracy.recent.length === 0) return null;
   const locale = getAppLocale();
