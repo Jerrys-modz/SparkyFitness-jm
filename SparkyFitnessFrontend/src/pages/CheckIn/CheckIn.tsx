@@ -184,6 +184,7 @@ const CheckIn = () => {
       id: 'symptoms',
       label: t('checkIn.tabs.symptoms', 'Symptoms'),
       icon: HeartPulse,
+      feature: 'symptoms',
     },
   ];
 
@@ -385,16 +386,18 @@ const CheckIn = () => {
         </TabsContent>
 
         <TabsContent value="symptoms" className="focus-visible:outline-none">
-          <SymptomsPanel
-            selectedDate={selectedDate}
-            onDateChange={(dateString) => {
-              setSelectedDate(dateString);
-              setSearchParams((prev) => {
-                prev.set('date', dateString);
-                return prev;
-              });
-            }}
-          />
+          <FeatureRoute feature="symptoms">
+            <SymptomsPanel
+              selectedDate={selectedDate}
+              onDateChange={(dateString) => {
+                setSelectedDate(dateString);
+                setSearchParams((prev) => {
+                  prev.set('date', dateString);
+                  return prev;
+                });
+              }}
+            />
+          </FeatureRoute>
         </TabsContent>
       </Tabs>
 

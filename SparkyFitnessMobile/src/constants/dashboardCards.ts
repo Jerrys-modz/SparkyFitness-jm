@@ -40,6 +40,7 @@ export const DASHBOARD_CARD_FEATURES: Partial<
   medications: 'medications',
   labResults: 'labResults',
   oralCare: 'oralCare',
+  symptoms: 'symptoms',
   fasting: 'fasting',
   mindfulness: 'mindfulness',
   milestones: 'milestones',
