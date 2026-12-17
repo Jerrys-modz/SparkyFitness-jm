@@ -35,6 +35,7 @@ import {
   type ScoreTone,
 } from './dailyScoreCopy';
 import DailyScoresDialog from './DailyScoresDialog';
+import { BodySignalsPanel } from './BodySignalsPanel';
 import { visibleScores } from './dailyScoresVisibility';
 
 interface DailyScoresCardProps {
@@ -352,6 +353,9 @@ export const DailyScoresView = ({
               ))}
           </div>
         </section>
+        {data.bodySignals && (
+          <BodySignalsPanel data={data.bodySignals} date={data.date} />
+        )}
         <DailyScoresDialog
           data={data}
           tab={tab}

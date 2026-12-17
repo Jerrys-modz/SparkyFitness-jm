@@ -8,6 +8,9 @@ import {
   skinTemperatureReadings,
 } from '@workspace/shared';
 import type {
+  BodySignalNight,
+  BodySignalNights,
+  BodySignalVital,
   SkinTemperatureReading,
   SkinTemperatureSample,
   StrengthSetInput,
@@ -1551,23 +1554,16 @@ function warningReading(
 const OURA_SKIN_TEMPERATURE_CATEGORY = 'Skin Temperature Variation';
 
 /**
- * Last night's skin temperature, the night before it and the same source's
- * nights from `baselineStart` up to `recentStart`.
- *
- * Readings come from `health_metric_samples` (Apple's sleeping wrist
- * temperature, an overnight body temperature mean, Polar) and from Oura's
- * nightly deviation custom measurement. A source and site are never mixed: the
- * newest night picks one, and its baseline uses only that one. When that night
- * carries a deviation (Polar, Oura), deviations are compared; otherwise the
- * temperatures are.
+ * Each night's skin temperature by source (the latest reading wins), from
+ * `health_metric_samples` and Oura's nightly deviation custom measurement,
+ * for wake days `baselineStart` to `today`.
  */
-async function getSkinTemperatureVital(
+async function loadSkinTemperatureNights(
   client: Awaited<ReturnType<typeof getClient>>,
   userId: string,
-  today: string,
-  recentStart: string,
-  baselineStart: string
-): Promise<WarningVitalReading | null> {
+  baselineStart: string,
+  today: string
+): Promise<Map<string, Map<string, SkinTemperatureReading>>> {
   const [samples, oura] = await Promise.all([
     client.query(
       `SELECT TO_CHAR(entry_date, 'YYYY-MM-DD') AS day, source_provider, samples
@@ -1611,6 +1607,34 @@ async function getSkinTemperatureVital(
     if (!Number.isFinite(deviation)) continue;
     put(row.day, { celsius: null, deviation, source: 'Oura' });
   }
+
+  return nights;
+}
+
+/**
+ * Last night's skin temperature, the night before it and the same source's
+ * nights from `baselineStart` up to `recentStart`.
+ *
+ * Readings come from `health_metric_samples` (Apple's sleeping wrist
+ * temperature, an overnight body temperature mean, Polar) and from Oura's
+ * nightly deviation custom measurement. A source and site are never mixed: the
+ * newest night picks one, and its baseline uses only that one. When that night
+ * carries a deviation (Polar, Oura), deviations are compared; otherwise the
+ * temperatures are.
+ */
+async function getSkinTemperatureVital(
+  client: Awaited<ReturnType<typeof getClient>>,
+  userId: string,
+  today: string,
+  recentStart: string,
+  baselineStart: string
+): Promise<WarningVitalReading | null> {
+  const nights = await loadSkinTemperatureNights(
+    client,
+    userId,
+    baselineStart,
+    today
+  );
 
   const yesterday = addDays(today, -1);
   const newestDay = [today, yesterday].find((day) => nights.has(day));
@@ -1706,6 +1730,97 @@ async function getReadinessVitals(
       respiration: warningReading(respiration),
       skinTemperature,
     };
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * Each night's resting heart rate, HRV, breathing, blood oxygen and skin
+ * temperature by source, for wake days `start` to `end`, for the body signals.
+ * A source that gives the skin temperature as a deviation is keyed apart from
+ * one that gives degrees, so the two are never compared.
+ */
+async function getBodySignalNights(
+  userId: string,
+  start: string,
+  end: string
+): Promise<BodySignalNights> {
+  const client = await getClient(userId);
+  try {
+    const sleep = await client.query(
+      `SELECT TO_CHAR(entry_date, 'YYYY-MM-DD') AS day, source,
+              AVG(NULLIF(resting_heart_rate, 0)) AS resting_heart_rate,
+              AVG(NULLIF(avg_overnight_hrv, 0)) AS hrv,
+              AVG(NULLIF(average_respiration_value, 0)) AS respiration,
+              AVG(NULLIF(average_spo2_value, 0)) AS spo2
+       FROM sleep_entries
+       WHERE user_id = $1 AND entry_date BETWEEN $2 AND $3
+       GROUP BY entry_date, source`,
+      [userId, start, end]
+    );
+    const nights: Record<BodySignalVital, BodySignalNight[]> = {
+      restingHeartRate: [],
+      hrv: [],
+      respiration: [],
+      spo2: [],
+      skinTemperature: [],
+    };
+    const columns = {
+      restingHeartRate: 'resting_heart_rate',
+      hrv: 'hrv',
+      respiration: 'respiration',
+      spo2: 'spo2',
+    } as const;
+    for (const row of sleep.rows as Array<Record<string, string | null>>) {
+      for (const [vital, column] of Object.entries(columns) as Array<
+        [keyof typeof columns, (typeof columns)[keyof typeof columns]]
+      >) {
+        const value = toNumberOrNull(row[column]);
+        if (value !== null && value > 0) {
+          nights[vital].push({
+            day: String(row.day),
+            source: String(row.source),
+            value,
+          });
+        }
+      }
+    }
+    const skin = await loadSkinTemperatureNights(client, userId, start, end);
+    for (const [day, bySource] of skin) {
+      for (const reading of bySource.values()) {
+        if (reading.deviation !== null) {
+          nights.skinTemperature.push({
+            day,
+            source: `${reading.source}:deviation`,
+            value: reading.deviation,
+          });
+        } else if (reading.celsius !== null) {
+          nights.skinTemperature.push({
+            day,
+            source: reading.source,
+            value: reading.celsius,
+          });
+        }
+      }
+    }
+    return nights;
+  } finally {
+    client.release();
+  }
+}
+
+/** Grams of alcohol logged on a day, meals included. */
+async function getAlcoholGrams(userId: string, day: string): Promise<number> {
+  const client = await getClient(userId);
+  try {
+    const result = await client.query(
+      `SELECT SUM(COALESCE(alcohol_g, 0) * quantity / NULLIF(serving_size, 0)) AS grams
+       FROM food_entries
+       WHERE user_id = $1 AND entry_date = $2`,
+      [userId, day]
+    );
+    return toNumberOrNull(result.rows[0]?.grams) ?? 0;
   } finally {
     client.release();
   }
@@ -1876,6 +1991,7 @@ export { getCalendarEntries };
 export { getEntryDays };
 export type { CalendarEntryRow };
 export { getReadinessVitals };
+export { getBodySignalNights, getAlcoholGrams };
 export { getRunCandidates };
 export type { RunCandidateRow };
 export type { ReadinessVitals };
@@ -1903,6 +2019,8 @@ export default {
   getCalendarEntries,
   getEntryDays,
   getReadinessVitals,
+  getBodySignalNights,
+  getAlcoholGrams,
   getRunCandidates,
   getBodyWeightReadings,
   getRecoveryReadings,

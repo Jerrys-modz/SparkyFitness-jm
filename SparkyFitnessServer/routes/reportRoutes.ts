@@ -553,8 +553,11 @@ router.get('/daily-scores', authenticate, (req, res, next) => {
       .status(400)
       .json({ error: 'date must be a valid day (YYYY-MM-DD).' });
   }
+  const ownerId = req.authenticatedUserId ?? req.userId;
   return ownReportHandler((_authenticatedUserId, targetUserId) =>
-    dailyScoresService.getDailyScores(targetUserId, date)
+    dailyScoresService.getDailyScores(targetUserId, date, {
+      includeOwnerOnly: ownerId === targetUserId,
+    })
   )(req, res, next);
 });
 /**

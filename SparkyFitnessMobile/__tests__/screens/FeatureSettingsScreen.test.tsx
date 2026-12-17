@@ -219,6 +219,7 @@ describe('FeatureSettingsScreen', () => {
       'feature-row-bloodPressure',
       'feature-row-oralCare',
       'feature-row-symptoms',
+      'feature-row-bodySignals',
       'feature-row-fasting',
       'feature-row-recipesTab',
       'feature-row-appetite',

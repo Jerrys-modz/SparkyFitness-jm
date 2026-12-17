@@ -425,6 +425,23 @@ function RecipesTabFeatureRows() {
   );
 }
 
+function BodySignalsFeatureRows() {
+  const { t } = useTranslation();
+  return (
+    <ChoiceFeatureRows
+      feature="bodySignals"
+      icon="heart-rate"
+      title={t('featureSettings.bodySignals.title', {
+        defaultValue: 'Body signals',
+      })}
+      description={t('featureSettings.bodySignals.description', {
+        defaultValue:
+          "Compare last night's resting heart rate, HRV, breathing, skin temperature and blood oxygen with your usual, and say when several move away at once. Off by default.",
+      })}
+    />
+  );
+}
+
 function NutriScoreFeatureRows() {
   const { t } = useTranslation();
   return (
@@ -474,6 +491,8 @@ function FeatureRows({ feature }: { feature: FeatureKey }): ReactElement {
       return <RecipesTabFeatureRows />;
     case 'nutriScore':
       return <NutriScoreFeatureRows />;
+    case 'bodySignals':
+      return <BodySignalsFeatureRows />;
   }
 }
 

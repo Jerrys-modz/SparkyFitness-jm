@@ -1,6 +1,7 @@
 import * as TaskManager from 'expo-task-manager';
 import { notifyNewCoachMessages } from './coachNotificationService';
 import { notifyNewMilestones } from './milestoneNotificationService';
+import { notifyBodySignals } from './bodySignalNotificationService';
 import * as BackgroundTask from 'expo-background-task';
 import type {
   ChoiceFeatureKey,
@@ -460,6 +461,9 @@ const runBackgroundSync = async (
           'ERROR'
         );
       }
+      // Body signals: one morning notification when last night was an alert,
+      // after the upload above so the night it judges is the synced one.
+      await notifyBodySignals();
     } finally {
       if (runId != null) {
         healthReadProvider.cancelWaterDeletionRun?.(runId);

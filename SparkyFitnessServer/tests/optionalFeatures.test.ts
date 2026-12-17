@@ -46,8 +46,16 @@ describe('optional features registry', () => {
       'recipesTab',
       'appetite',
       'nutriScore',
+      'bodySignals',
     ]);
     expect(featureStorage('nutriScore')).toBe('choices');
+    expect(featureStorage('bodySignals')).toBe('choices');
+    expect(
+      isFeatureEnabled('bodySignals', 'mobile', {
+        choices: null,
+        cycleEnabled: null,
+      })
+    ).toBe(false);
     expect(
       isFeatureEnabled('nutriScore', 'web', {
         choices: null,

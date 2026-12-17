@@ -366,7 +366,8 @@
       "fueling": "Fueling reminders",
       "mealReminders": "Meal reminders",
       "macroAlerts": "Macro alerts",
-      "milestones": "Milestones"
+      "milestones": "Milestones",
+      "bodySignals": "Body signals"
     },
     "moodCheckin": {
       "title": "How are you feeling?",
@@ -460,6 +461,12 @@
       "title": "{{macro}} is at {{percent}}% of your target",
       "bodyGrams": "{{remaining}} g to go today.",
       "bodyCalories": "{{remaining}} kcal to go today."
+    },
+    "bodySignals": {
+      "title": "Your body looks different from usual",
+      "titleVeryUnusual": "Your body looks clearly different from usual",
+      "body": "Several overnight vitals moved away from your usual. How do you feel?",
+      "bodyExplained": "Several overnight vitals moved away from your usual. Something you logged can explain it. Open to see."
     }
   },
   "activeWorkout": {
@@ -1937,7 +1944,10 @@
     "ruleTimeHint": "Opens the time picker",
     "milestones": "Milestones",
     "milestonesSubtitle": "Alert when you earn a milestone.",
-    "milestonesGroup": "Milestones"
+    "milestonesGroup": "Milestones",
+    "bodySignals": "Body signals",
+    "bodySignalsAlerts": "Morning alert",
+    "bodySignalsAlertsSubtitle": "Once in the morning, when several of last night’s vitals moved away from your usual"
   },
   "workoutSettings": {
     "variationSuggestions": "Variation suggestions",
@@ -3553,6 +3563,10 @@
     "symptoms": {
       "title": "Symptoms",
       "description": "Log symptoms and episodes with their severity, triggers and what helped, and see them over time. While it is off, reminders about ongoing episodes stop and come back when you turn it on."
+    },
+    "bodySignals": {
+      "title": "Body signals",
+      "description": "Compare last night's resting heart rate, HRV, breathing, skin temperature and blood oxygen with your usual, and say when several move away at once. Off by default."
     }
   },
   "measurements": {
@@ -14839,5 +14853,47 @@
     "order": "Each Low must be below its High.",
     "reset": "Reset to published",
     "saveFailed": "Could not save your thresholds."
+  },
+  "bodySignals": {
+    "title": "Body signals",
+    "vital": {
+      "restingHeartRate": "Resting heart rate",
+      "hrv": "HRV",
+      "respiration": "Breathing rate",
+      "skinTemperature": "Skin temperature",
+      "spo2": "Blood oxygen"
+    },
+    "change": {
+      "bpm": "{{value}} bpm",
+      "ms": "{{value}} ms",
+      "percent": "{{value}}%",
+      "breaths": "{{value}} breaths/min",
+      "fahrenheit": "{{value}} °F",
+      "celsius": "{{value}} °C",
+      "points": "{{value}} points"
+    },
+    "level": {
+      "veryUnusual": "Clearly different from your usual",
+      "unusual": "Different from your usual",
+      "normal": "Like your usual",
+      "learning": "Learning your usual",
+      "noData": "Not enough data last night"
+    },
+    "tagline": {
+      "learning": "Body signals compare last night with at least two weeks of your own nights. Keep wearing your watch or ring to sleep.",
+      "noData": "Body signals need at least two of resting heart rate, HRV, breathing, skin temperature or blood oxygen from last night.",
+      "normal": "Your overnight vitals look like your usual.",
+      "twoNights": "Several of your overnight vitals have been away from your usual two nights running. This pattern often shows up a day or two before people feel ill.",
+      "unusual": "Several of your overnight vitals moved away from your usual at once. This pattern often shows up a day or two before people feel ill."
+    },
+    "explanation": {
+      "alcohol": "You logged {{grams}} g of alcohol the evening before.",
+      "hardTraining": "The day before was a hard training day.",
+      "lutealPhase": "You are in the luteal phase of your cycle, which raises temperature and resting heart rate."
+    },
+    "explanationsTitle": "This can also explain it:",
+    "logSymptoms": "Log how you feel",
+    "feelFine": "I feel fine",
+    "disclaimer": "An estimate against your own history, not a diagnosis. If you feel unwell, go by how you feel."
   }
 }

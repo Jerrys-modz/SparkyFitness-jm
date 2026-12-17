@@ -87,14 +87,30 @@ describe('GET /api/reports/daily-scores', () => {
     );
     expect(res.status).toBe(200);
     expect(dailyScoresResponseSchema.safeParse(res.body).success).toBe(true);
-    expect(getDailyScores).toHaveBeenCalledWith('test-user-id', '2026-11-02');
+    expect(getDailyScores).toHaveBeenCalledWith('test-user-id', '2026-11-02', {
+      includeOwnerOnly: true,
+    });
     expect(canAccessUserData).not.toHaveBeenCalled();
   });
 
   it('defaults to today when no date is given', async () => {
     getDailyScores.mockResolvedValue(body);
     await request(app).get('/api/reports/daily-scores');
-    expect(getDailyScores).toHaveBeenCalledWith('test-user-id', undefined);
+    expect(getDailyScores).toHaveBeenCalledWith('test-user-id', undefined, {
+      includeOwnerOnly: true,
+    });
+  });
+
+  it('marks a family member reading as not the owner', async () => {
+    getDailyScores.mockResolvedValue(body);
+    canAccessUserData.mockResolvedValue(true);
+    const res = await request(app).get(
+      '/api/reports/daily-scores?userId=other-user'
+    );
+    expect(res.status).toBe(200);
+    expect(getDailyScores).toHaveBeenCalledWith('other-user', undefined, {
+      includeOwnerOnly: false,
+    });
   });
 
   it('refuses a date that is not a day', async () => {

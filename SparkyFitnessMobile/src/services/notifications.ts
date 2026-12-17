@@ -49,6 +49,7 @@ export const MEDICATION_REMINDER_CHANNEL_ID = 'medication-reminders';
 export const CHALLENGES_CHANNEL_ID = 'challenges';
 export const MILESTONES_CHANNEL_ID = 'milestones';
 export const COACHES_CHANNEL_ID = 'coaches';
+export const BODY_SIGNALS_CHANNEL_ID = 'body-signals';
 export const COACH_MESSAGE_KIND = 'coach-message';
 export const MEAL_REMINDER_CHANNEL_ID = 'meal-reminders';
 export const MACRO_ALERT_CHANNEL_ID = 'macro-alerts';
@@ -380,6 +381,17 @@ async function ensureCookingChannel(): Promise<void> {
     name: notificationCopy('notifications.channels.cooking', 'Cooking timers'),
     importance: AndroidImportance.HIGH,
     enableVibrate: true,
+  });
+}
+
+export async function ensureBodySignalsChannel(): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  await Notifications.setNotificationChannelAsync(BODY_SIGNALS_CHANNEL_ID, {
+    name: notificationCopy(
+      'notifications.channels.bodySignals',
+      'Body signals'
+    ),
+    importance: AndroidImportance.DEFAULT,
   });
 }
 

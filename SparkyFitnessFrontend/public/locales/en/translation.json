@@ -3983,6 +3983,9 @@
       "nutriScore": {
         "title": "Nutri-Score",
         "description": "Show the Nutri-Score grade (A to E) on foods. It is a European label, so it is off by default."
+      },
+      "bodySignals": {
+        "description": "On the Daily scores card, compare last night's resting heart rate, HRV, breathing, skin temperature and blood oxygen with your usual, and say when several move at once, as they often do before people feel ill. Not a diagnosis."
       }
     },
     "weeklyCalorieBudget": {
@@ -14081,5 +14084,47 @@
     "save": "Save",
     "skip": "Skip",
     "saveFailed": "Couldn't save the unit"
+  },
+  "bodySignals": {
+    "title": "Body signals",
+    "vital": {
+      "restingHeartRate": "Resting heart rate",
+      "hrv": "HRV",
+      "respiration": "Breathing rate",
+      "skinTemperature": "Skin temperature",
+      "spo2": "Blood oxygen"
+    },
+    "change": {
+      "bpm": "{{value}} bpm",
+      "ms": "{{value}} ms",
+      "percent": "{{value}}%",
+      "breaths": "{{value}} breaths/min",
+      "fahrenheit": "{{value}} °F",
+      "celsius": "{{value}} °C",
+      "points": "{{value}} points"
+    },
+    "level": {
+      "veryUnusual": "Clearly different from your usual",
+      "unusual": "Different from your usual",
+      "normal": "Like your usual",
+      "learning": "Learning your usual",
+      "noData": "Not enough data last night"
+    },
+    "tagline": {
+      "learning": "Body signals compare last night with at least two weeks of your own nights. Keep wearing your watch or ring to sleep.",
+      "noData": "Body signals need at least two of resting heart rate, HRV, breathing, skin temperature or blood oxygen from last night.",
+      "normal": "Your overnight vitals look like your usual.",
+      "twoNights": "Several of your overnight vitals have been away from your usual two nights running. This pattern often shows up a day or two before people feel ill.",
+      "unusual": "Several of your overnight vitals moved away from your usual at once. This pattern often shows up a day or two before people feel ill."
+    },
+    "explanation": {
+      "alcohol": "You logged {{grams}} g of alcohol the evening before.",
+      "hardTraining": "The day before was a hard training day.",
+      "lutealPhase": "You are in the luteal phase of your cycle, which raises temperature and resting heart rate."
+    },
+    "explanationsTitle": "This can also explain it:",
+    "logSymptoms": "Log how you feel",
+    "feelFine": "I feel fine",
+    "disclaimer": "An estimate against your own history, not a diagnosis. If you feel unwell, go by how you feel."
   }
 }

@@ -178,6 +178,7 @@ export const PREFERENCE_DEFAULTS = {
   oralCareRemindersEnabled: false,
   immunizationRemindersEnabled: true,
   coachNotificationsEnabled: true,
+  bodySignalsNotificationsEnabled: false,
   mutedCoachNotificationIds: [] as string[],
   milestoneNotificationsEnabled: true,
   oralCareReminderTimes: [...DEFAULT_ORAL_CARE_REMINDER_TIMES] as string[],
@@ -312,6 +313,8 @@ export type AppPreferencesData = {
   immunizationRemindersEnabled: boolean;
   /** Phone notifications for AI coach messages (#2013). */
   coachNotificationsEnabled: boolean;
+  /** A morning notification when last night's body signals are an alert. Off by default. */
+  bodySignalsNotificationsEnabled: boolean;
   /** Coaches whose messages do not notify; they still arrive in chat. */
   mutedCoachNotificationIds: string[];
   /** Phone notifications for newly earned milestones. */
@@ -542,6 +545,7 @@ export interface AppPreferencesState extends AppPreferencesData {
   setOralCareRemindersEnabled: (enabled: boolean) => void;
   setImmunizationRemindersEnabled: (enabled: boolean) => void;
   setCoachNotificationsEnabled: (enabled: boolean) => void;
+  setBodySignalsNotificationsEnabled: (enabled: boolean) => void;
   setCoachNotificationMuted: (coachId: string, muted: boolean) => void;
   setMilestoneNotificationsEnabled: (enabled: boolean) => void;
   setOralCareReminderTimes: (times: string[]) => void;
@@ -778,6 +782,8 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
         set({ coachNotificationsEnabled: enabled }),
       setMilestoneNotificationsEnabled: (enabled) =>
         set({ milestoneNotificationsEnabled: enabled }),
+      setBodySignalsNotificationsEnabled: (enabled) =>
+        set({ bodySignalsNotificationsEnabled: enabled }),
       setCoachNotificationMuted: (coachId, muted) =>
         set((state) => ({
           mutedCoachNotificationIds: muted
@@ -1105,6 +1111,7 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
         oralCareRemindersEnabled: state.oralCareRemindersEnabled,
         immunizationRemindersEnabled: state.immunizationRemindersEnabled,
         coachNotificationsEnabled: state.coachNotificationsEnabled,
+        bodySignalsNotificationsEnabled: state.bodySignalsNotificationsEnabled,
         mutedCoachNotificationIds: state.mutedCoachNotificationIds,
         milestoneNotificationsEnabled: state.milestoneNotificationsEnabled,
         oralCareReminderTimes: state.oralCareReminderTimes,

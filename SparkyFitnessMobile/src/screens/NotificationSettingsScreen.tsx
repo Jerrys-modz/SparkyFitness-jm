@@ -442,6 +442,25 @@ const NotificationSettingsScreen: React.FC<NotificationSettingsScreenProps> = ({
     openMealTimeSheet(nextUnremindedMeal.id);
   }, [nextUnremindedMeal, mealReminders, setMealReminders, openMealTimeSheet]);
 
+  const bodySignalsNotificationsEnabled = useAppPreferencesStore(
+    (s) => s.bodySignalsNotificationsEnabled
+  );
+  const setBodySignalsNotificationsEnabled = useAppPreferencesStore(
+    (s) => s.setBodySignalsNotificationsEnabled
+  );
+  const handleBodySignalsToggle = useCallback(
+    async (value: boolean) => {
+      if (!value) {
+        setBodySignalsNotificationsEnabled(false);
+        return;
+      }
+      const status = await requestNotificationPermission();
+      bannerRef.current?.refresh();
+      if (status === 'granted') setBodySignalsNotificationsEnabled(true);
+    },
+    [setBodySignalsNotificationsEnabled]
+  );
+
   const oralCareRemindersEnabled = useAppPreferencesStore(
     (s) => s.oralCareRemindersEnabled
   );
@@ -1035,6 +1054,35 @@ const NotificationSettingsScreen: React.FC<NotificationSettingsScreenProps> = ({
                   )}
                   value={immunizationRemindersEnabled}
                   onValueChange={handleImmunizationRemindersToggle}
+                />
+              }
+            />
+          </SettingsRowGroup>
+        )}
+
+        {notificationsEnabled && isFeatureOn('bodySignals') && (
+          <SettingsRowGroup
+            title={t('notificationSettings.bodySignals', {
+              defaultValue: 'Body signals',
+            })}
+          >
+            <SettingsRow
+              title={t('notificationSettings.bodySignalsAlerts', {
+                defaultValue: 'Morning alert',
+              })}
+              subtitle={t('notificationSettings.bodySignalsAlertsSubtitle', {
+                defaultValue:
+                  'Once in the morning, when several of last night’s vitals moved away from your usual',
+              })}
+              subtitleNumberOfLines={0}
+              rightAccessory={
+                <Switch
+                  accessibilityLabel={t(
+                    'notificationSettings.bodySignalsAlerts',
+                    { defaultValue: 'Morning alert' }
+                  )}
+                  value={bodySignalsNotificationsEnabled}
+                  onValueChange={handleBodySignalsToggle}
                 />
               }
             />

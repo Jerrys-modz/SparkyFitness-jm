@@ -24,6 +24,7 @@ Its tab and its cards then leave the app on this website, and the row says the f
 | Fasting | The fasting card. The tab keeps mood |
 | Mindfulness | The Check-In tab and the meditation metrics in Compare |
 | AI coaches | The Coaches section and the check-in job |
+| Body signals | Shows last night's vitals against your usual on the Daily Scores card. Off by default. See [Body signals](/features/daily-scores#body-signals) |
 
 Every switch except Cycle says **Only this website. The mobile app has its own switch.** Turning a feature off only hides it: nothing is deleted, and syncs and imports keep running. A link to a hidden page offers to turn it back on.
 

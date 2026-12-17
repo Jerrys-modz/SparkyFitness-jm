@@ -2,6 +2,7 @@ import type { ReactElement } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import {
+  Activity,
   Apple,
   Gauge,
   HeartPulse,
@@ -370,6 +371,21 @@ function NutriScoreFeatureRow() {
   );
 }
 
+function BodySignalsFeatureRow() {
+  const { t } = useTranslation();
+  return (
+    <ChoiceFeatureRow
+      feature="bodySignals"
+      icon={Activity}
+      label={choiceFeatureLabel(t, 'bodySignals')}
+      description={t(
+        'settings.features.bodySignals.description',
+        "On the Daily scores card, compare last night's resting heart rate, HRV, breathing, skin temperature and blood oxygen with your usual, and say when several move at once, as they often do before people feel ill. Not a diagnosis."
+      )}
+    />
+  );
+}
+
 /** One row per feature. A new registry key needs its own row here. */
 function FeatureRow({ feature }: { feature: FeatureKey }): ReactElement {
   switch (feature) {
@@ -403,6 +419,8 @@ function FeatureRow({ feature }: { feature: FeatureKey }): ReactElement {
       return <></>;
     case 'nutriScore':
       return <NutriScoreFeatureRow />;
+    case 'bodySignals':
+      return <BodySignalsFeatureRow />;
   }
 }
 
