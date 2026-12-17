@@ -2,6 +2,15 @@ import {
   getConversionFactor,
   getUnitCategory,
 } from '../utils/servingSizeConversions.ts';
+import {
+  NUTRIENT_LEVEL_DEFAULTS,
+  UK_PORTION_RULE_ABOVE,
+  ukLevelFor,
+  usaLevelFor,
+  type NutrientLevelThresholds,
+  type UkLevelNutrient,
+  type UkLevelTable,
+} from './nutrientLevelThresholds.ts';
 
 export const NUTRI_SCORE_GRADES = ['a', 'b', 'c', 'd', 'e'] as const;
 export type NutriScoreGrade = (typeof NUTRI_SCORE_GRADES)[number];
@@ -24,9 +33,61 @@ export const FRONT_OF_PACK_REGIONS = [
   'brazil',
   'chile',
   'mexico',
+  'usa',
+  'uk',
 ] as const;
 export type FrontOfPackRegion = (typeof FRONT_OF_PACK_REGIONS)[number];
+/**
+ * Every region keeps a warnings list. The United States and the United Kingdom
+ * rate nutrients as low, medium or high instead, so their lists stay empty;
+ * they are still sent so an older app that indexes warnings by region never
+ * reads undefined.
+ */
 export type FrontOfPackWarningRegion = Exclude<FrontOfPackRegion, 'none'>;
+
+/** Regions whose label rates each nutrient low, medium or high. */
+export const NUTRIENT_LEVEL_REGIONS = ['usa', 'uk'] as const;
+export type NutrientLevelRegion = (typeof NUTRIENT_LEVEL_REGIONS)[number];
+
+export function isNutrientLevelRegion(
+  region: FrontOfPackRegion
+): region is NutrientLevelRegion {
+  return NUTRIENT_LEVEL_REGIONS.some((known) => known === region);
+}
+
+export const NUTRIENT_LEVELS = ['low', 'medium', 'high'] as const;
+export type NutrientLevel = (typeof NUTRIENT_LEVELS)[number];
+
+export const NUTRIENT_LEVEL_NUTRIENTS = [
+  'fat',
+  'saturated_fat',
+  'sugars',
+  'added_sugars',
+  'sodium',
+  'salt',
+] as const;
+export type NutrientLevelNutrient = (typeof NUTRIENT_LEVEL_NUTRIENTS)[number];
+
+export interface NutrientLevelEntry {
+  nutrient: NutrientLevelNutrient;
+  /** Null when the food has no value for the nutrient: unknown, never low. */
+  level: NutrientLevel | null;
+  /** Amount on the label's basis (per serving or per 100 g/ml), in `unit`. */
+  amount: number | null;
+  unit: 'g' | 'mg';
+  /** Whole-number percent of the Daily Value (United States only). */
+  daily_value_percent: number | null;
+}
+
+export interface NutrientLevels {
+  /** What `amount` is measured per. */
+  basis: 'serving' | 'per_100g' | 'per_100ml';
+  entries: NutrientLevelEntry[];
+  /** UK only: which table rated it, so an app can rate again with the person's thresholds. */
+  table?: UkLevelTable;
+  /** UK only: the serving in g or ml, for the per-portion check. */
+  serving_amount?: number | null;
+}
 
 export const FRONT_OF_PACK_WARNINGS = [
   'calories',
@@ -60,8 +121,22 @@ export interface NutriScoreResult {
 
 export interface FoodHealthScore {
   nutri_score: NutriScoreResult | null;
-  /** Every region is computed so clients can switch regions without a refetch. */
-  warnings: Record<FrontOfPackWarningRegion, FrontOfPackWarning[]>;
+  /**
+   * Every region is computed so clients can switch regions without a refetch.
+   * The rating regions' (always empty) lists are optional: older servers do not
+   * send them.
+   */
+  warnings: Record<
+    Exclude<FrontOfPackWarningRegion, NutrientLevelRegion>,
+    FrontOfPackWarning[]
+  > &
+    Partial<Record<NutrientLevelRegion, FrontOfPackWarning[]>>;
+  /**
+   * Low, medium or high per nutrient for the regions whose label works that
+   * way. Null for a region when the food has no basis it can be rated on.
+   * Optional: older servers do not send it.
+   */
+  nutrient_levels?: Record<NutrientLevelRegion, NutrientLevels | null>;
 }
 
 type NumericLike = number | string | null | undefined;
@@ -105,6 +180,8 @@ export interface NutrientsPer100 {
   sodiumMg: number;
   fiber: number;
   protein: number;
+  /** The serving in g (or ml for a volume unit), the basis the values were scaled from. */
+  servingAmount: number;
 }
 
 const KJ_PER_KCAL = 4.184;
@@ -282,6 +359,7 @@ export function nutrientsPer100(
     addedSugars: scaled(variant.added_sugars),
     fat: per100(variant.fat),
     transFat: per100(variant.trans_fat),
+    servingAmount: 100 / scale,
   };
 }
 
@@ -505,6 +583,128 @@ function mexicoWarnings(
   return warnings;
 }
 
+/*
+ * Low / medium / high per nutrient. Unlike the warnings above, every nutrient
+ * the label covers is rated, and a nutrient the food has no value for is
+ * reported as unknown (level null), never as low.
+ */
+
+// United States, FDA proposed rule "Food Labeling: Front-of-Package Nutrition
+// Information" (90 FR 5426, 2025-01-16, docket FDA-2024-N-2910), not final.
+// Each nutrient is rated by its % Daily Value per serving as the Nutrition
+// Facts label declares it (a whole percent): Low at 5% or less, High at 20% or
+// more, Med in between. Daily Values for adults and children 4 years and older,
+// 21 CFR 101.9(c)(8)(iv) and (9).
+// https://www.federalregister.gov/documents/2025/01/16/2025-00778/food-labeling-front-of-package-nutrition-information
+const USA_DAILY_VALUES = {
+  saturated_fat: 20,
+  sodium: 2300,
+  added_sugars: 50,
+} as const;
+/** The FDA box, per the default serving as entered (any unit). */
+export function usaNutrientLevels(
+  variant: HealthScoreVariantInput | null | undefined,
+  thresholds: NutrientLevelThresholds['usa'] = NUTRIENT_LEVEL_DEFAULTS.usa
+): NutrientLevels | null {
+  if (!variant) return null;
+  const entry = (
+    nutrient: keyof typeof USA_DAILY_VALUES,
+    unit: 'g' | 'mg'
+  ): NutrientLevelEntry => {
+    const amount = toNumber(variant[nutrient]);
+    if (amount === null || amount < 0) {
+      return {
+        nutrient,
+        level: null,
+        amount: null,
+        unit,
+        daily_value_percent: null,
+      };
+    }
+    const percent = Math.round(
+      fixed((amount / USA_DAILY_VALUES[nutrient]) * 100)
+    );
+    return {
+      nutrient,
+      level: usaLevelFor(percent, thresholds),
+      amount,
+      unit,
+      daily_value_percent: percent,
+    };
+  };
+  return {
+    basis: 'serving',
+    entries: [
+      entry('saturated_fat', 'g'),
+      entry('sodium', 'mg'),
+      entry('added_sugars', 'g'),
+    ],
+  };
+}
+
+// United Kingdom, "Guide to creating a front of pack (FoP) nutrition label for
+// pre-packed products sold through retail outlets" (Department of Health and
+// Social Care, FSA, updated November 2016), Annex 3, tables 2 (food per 100 g,
+// whether or not sold by volume) and 3 (drinks per 100 ml). Low is "<=", high
+// is ">". A food portion over 100 g, or a drink portion over 150 ml, is also
+// high when the portion itself crosses the per-portion limit. Energy is never
+// coloured.
+// https://assets.publishing.service.gov.uk/media/69b3f02a9d8b52961a62b3c7/fop-guidance_0.pdf
+// The limits are NUTRIENT_LEVEL_DEFAULTS.uk in nutrientLevelThresholds.ts.
+/**
+ * The UK traffic light, per 100 g or 100 ml. Null when the serving has no
+ * weight or volume basis. The drink table applies to foods given the Beverage
+ * category, as the Nutri-Score does; a soup in ml uses the food table.
+ */
+export function ukNutrientLevels(
+  variant: HealthScoreVariantInput | null | undefined,
+  category: NutriScoreCategory = 'general',
+  thresholds: NutrientLevelThresholds['uk'] = NUTRIENT_LEVEL_DEFAULTS.uk
+): NutrientLevels | null {
+  const n = nutrientsPer100(variant, category);
+  if (!n || !variant) return null;
+  const table: UkLevelTable = category === 'beverage' ? 'drink' : 'food';
+  const limits = thresholds[table];
+  const portionRule = n.servingAmount > UK_PORTION_RULE_ABOVE[table];
+  const volume =
+    getUnitCategory(variant.serving_unit?.trim() ?? '') === 'volume';
+
+  const entry = (
+    nutrient: UkLevelNutrient,
+    raw: NumericLike,
+    per100: number | null
+  ): NutrientLevelEntry => {
+    if (toNumber(raw) === null || per100 === null || per100 < 0) {
+      return {
+        nutrient,
+        level: null,
+        amount: null,
+        unit: 'g',
+        daily_value_percent: null,
+      };
+    }
+    const portion = portionRule ? (per100 * n.servingAmount) / 100 : null;
+    return {
+      nutrient,
+      level: ukLevelFor(per100, portion, limits[nutrient]),
+      amount: per100,
+      unit: 'g',
+      daily_value_percent: null,
+    };
+  };
+  return {
+    basis: volume ? 'per_100ml' : 'per_100g',
+    table,
+    serving_amount: n.servingAmount,
+    entries: [
+      entry('fat', variant.fat, n.fat),
+      entry('saturated_fat', variant.saturated_fat, n.saturatedFat),
+      entry('sugars', variant.sugars, n.sugars),
+      entry('salt', variant.sodium, (n.sodiumMg / 1000) * SALT_PER_SODIUM),
+    ],
+  };
+}
+
 export function computeFoodHealthScore(
   food: HealthScoreFoodInput
 ): FoodHealthScore {
@@ -524,16 +724,27 @@ export function computeFoodHealthScore(
     nutriScore = { ...computed, source: 'computed' };
   }
 
+  const nutrientLevels = {
+    usa: usaNutrientLevels(food.default_variant),
+    uk: ukNutrientLevels(
+      food.default_variant,
+      food.nutri_score_category ?? 'general'
+    ),
+  };
   if (!nutrients) {
     return {
       nutri_score: nutriScore,
-      warnings: { brazil: [], chile: [], mexico: [] },
+      warnings: { brazil: [], chile: [], mexico: [], usa: [], uk: [] },
+      nutrient_levels: nutrientLevels,
     };
   }
   const { addedSugars } = nutrients;
   return {
     nutri_score: nutriScore,
+    nutrient_levels: nutrientLevels,
     warnings: {
+      usa: [],
+      uk: [],
       brazil: brazilWarnings(nutrients, addedSugars),
       chile: chileWarnings(nutrients, addedSugars),
       mexico: mexicoWarnings(

@@ -132,6 +132,24 @@ function validateCalorieCycling(
     );
   }
 }
+/** Nutrient level thresholds: a partial override whose result keeps each Low below its High. */
+function validateNutrientLevelThresholds(
+  preferences: Pick<UserPreferencesMutator, 'nutrient_level_thresholds'>
+): void {
+  if (
+    preferences.nutrient_level_thresholds !== undefined &&
+    !userPreferencesMutatorSchema.shape.nutrient_level_thresholds.safeParse(
+      preferences.nutrient_level_thresholds
+    ).success
+  ) {
+    throw Object.assign(
+      new Error(
+        'nutrient_level_thresholds must be known US or UK thresholds, with each Low below its High.'
+      ),
+      { status: 400 }
+    );
+  }
+}
 /** Exercise calorie split (#1955): a known mode and 3 percentages adding to 100. */
 function validateExerciseMacroSplit(
   preferences: Pick<
@@ -529,6 +547,7 @@ function getDefaultPreferences() {
     calorie_safety_floor_value: DEFAULT_CUSTOM_CALORIE_SAFETY_FLOOR,
     chart_scale_mode: DEFAULT_CHART_SCALE_MODE,
     front_of_pack_region: 'none',
+    nutrient_level_thresholds: {},
     default_temperature_unit: DEFAULT_TEMPERATURE_UNIT,
     default_glucose_unit: DEFAULT_GLUCOSE_UNIT,
     goal_mode_weekly_change_kg: 0,
@@ -571,6 +590,7 @@ async function updateUserPreferences(
     await validateGoalMode(preferenceData);
     await validateCalorieSafetyFloor(preferenceData);
     validateCalorieCycling(preferenceData);
+    validateNutrientLevelThresholds(preferenceData);
     validateExerciseMacroSplit(preferenceData);
     await validateBreastfeeding(targetUserId, preferenceData);
     validateBloodAlcoholPreferences(preferenceData);
@@ -705,6 +725,7 @@ async function upsertUserPreferences(
     await validateGoalMode(preferenceData);
     await validateCalorieSafetyFloor(preferenceData);
     validateCalorieCycling(preferenceData);
+    validateNutrientLevelThresholds(preferenceData);
     validateExerciseMacroSplit(preferenceData);
     await validateBreastfeeding(authenticatedUserId, preferenceData);
     validateBloodAlcoholPreferences(preferenceData);

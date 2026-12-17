@@ -1,4 +1,6 @@
 import { LanguageSelect } from './LanguageSelect';
+import NutrientLevelThresholdsEditor from './NutrientLevelThresholdsEditor';
+import { isNutrientLevelRegion } from '@workspace/shared';
 import { useOnChange } from '@/hooks/useOnChange';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -67,6 +69,8 @@ export const PreferenceSettings = () => {
     setChartScaleMode,
     frontOfPackRegion,
     setFrontOfPackRegion,
+    nutrientLevelThresholds,
+    setNutrientLevelThresholds,
     weightTrendSmoothing,
     setWeightTrendSmoothing,
     weightTrendEmaAlpha,
@@ -186,6 +190,7 @@ export const PreferenceSettings = () => {
         measurementDecimalPlaces,
         chartScaleMode,
         frontOfPackRegion,
+        nutrientLevelThresholds,
         weightTrendSmoothing,
         weightTrendEmaAlpha,
         temperatureUnit,
@@ -306,7 +311,7 @@ export const PreferenceSettings = () => {
             <Label htmlFor="front_of_pack_region">
               {t(
                 'settings.preferences.frontOfPackRegion',
-                'Front-of-pack warnings'
+                'Front-of-pack labels'
               )}
             </Label>
             <Select
@@ -334,9 +339,28 @@ export const PreferenceSettings = () => {
                 <SelectItem value="mexico">
                   {t('settings.preferences.frontOfPackRegionMexico', 'Mexico')}
                 </SelectItem>
+                <SelectItem value="usa">
+                  {t(
+                    'settings.preferences.frontOfPackRegionUsa',
+                    'United States (FDA, proposed)'
+                  )}
+                </SelectItem>
+                <SelectItem value="uk">
+                  {t(
+                    'settings.preferences.frontOfPackRegionUk',
+                    'United Kingdom (traffic light)'
+                  )}
+                </SelectItem>
               </SelectContent>
             </Select>
           </div>
+          {isNutrientLevelRegion(frontOfPackRegion) && (
+            <NutrientLevelThresholdsEditor
+              region={frontOfPackRegion}
+              overrides={nutrientLevelThresholds}
+              onChange={setNutrientLevelThresholds}
+            />
+          )}
           <div>
             <Label htmlFor="chart_scale_mode">
               {t('settings.preferences.chartScaleMode', 'Chart Scale Mode')}

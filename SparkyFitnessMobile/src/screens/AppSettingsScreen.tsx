@@ -219,7 +219,11 @@ const AppSettingsScreen: React.FC<AppSettingsScreenProps> = ({
 
         <WeightTrendSmoothingSetting />
 
-        <NutriScoreSetting />
+        <NutriScoreSetting
+          onOpenThresholds={() =>
+            navigation.navigate('NutrientLevelThresholds')
+          }
+        />
 
         {isIOS ? (
           <SettingsRow

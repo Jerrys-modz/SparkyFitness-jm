@@ -131,12 +131,14 @@
       "loadFailed": "Could not load preference. Tap to retry."
     },
     "nutriScore": {
-      "regionTitle": "Front-of-pack warnings",
-      "regionSubtitle": "Warning seals for high sugar, fat, sodium or calories.",
+      "regionTitle": "Front-of-pack labels",
+      "regionSubtitle": "Warning seals or low, medium and high ratings for sugar, fat and salt.",
       "regionNone": "None",
       "regionBrazil": "Brazil (ANVISA)",
       "regionChile": "Chile",
       "regionMexico": "Mexico",
+      "regionUsa": "United States (FDA, proposed)",
+      "regionUk": "United Kingdom (traffic light)",
       "saveFailed": "Could not save food label settings.",
       "loadFailed": "Could not load preference. Tap to retry."
     },
@@ -5553,6 +5555,22 @@
       "saturatedFat": "High in saturated fat",
       "transFat": "High in trans fat",
       "sodium": "High in sodium"
+    },
+    "levels": {
+      "fat": "Fat",
+      "saturatedFat": "Sat fat",
+      "sugars": "Sugars",
+      "addedSugars": "Added sugars",
+      "sodium": "Sodium",
+      "salt": "Salt",
+      "low": "Low",
+      "medium": "Med",
+      "high": "High",
+      "unknown": "Not given",
+      "captionUsa": "Nutrition Info per serving, % Daily Value (FDA proposed rule)",
+      "captionUk100g": "UK traffic light, per 100 g",
+      "captionUk100ml": "UK traffic light, per 100 ml",
+      "custom": "(your thresholds)"
     },
     "sharedPublicly": "Food shared publicly",
     "madePrivate": "Food made private",
@@ -13183,5 +13201,24 @@
     "skip": "Skip",
     "skipHint": "Skip to enter the nutrients for this unit yourself.",
     "saveFailed": "Couldn't save the unit"
+  },
+  "nutrientThresholds": {
+    "title": "Your thresholds",
+    "rowTitle": "Your thresholds",
+    "rowCustom": "Changed from the published values",
+    "rowPublished": "Using the published values",
+    "pickRegion": "Choose the United States or United Kingdom label in App Settings to set your own thresholds.",
+    "helpUsa": "Rates saturated fat, sodium and added sugars by % Daily Value per serving. The FDA proposal is Low at 5% or less and High at 20% or more.",
+    "helpUk": "Grams per 100 g (food) or 100 ml (drink). Low is at or below, High is above. A portion over 100 g (150 ml for a drink) is also High above its per-portion limit. The published values are the UK guidance.",
+    "usaLow": "Low up to (% DV)",
+    "usaHigh": "High from (% DV)",
+    "food": "Food (per 100 g)",
+    "drink": "Drink (per 100 ml)",
+    "lowMax": "Low up to",
+    "highAbove": "High above",
+    "portionHighAbove": "High per portion",
+    "order": "Each Low must be below its High.",
+    "reset": "Reset to published",
+    "saveFailed": "Could not save your thresholds."
   }
 }
