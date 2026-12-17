@@ -8,6 +8,7 @@ const handlers = () => ({
   onCustomize: jest.fn(),
   onOpenPaces: jest.fn(),
   onChooseProgram: jest.fn(),
+  onBrowse: jest.fn(),
   onPickWorkout: jest.fn(),
   onSkip: jest.fn(),
   onRestart: jest.fn(),
@@ -26,11 +27,13 @@ test('lists the tools and runs each one', () => {
   fireEvent.press(screen.getByText('Open the training calendar'));
   fireEvent.press(screen.getByTestId('customize-current'));
   fireEvent.press(screen.getByTestId('run-program-tools-paces'));
+  fireEvent.press(screen.getByTestId('browse-programs'));
   fireEvent.press(screen.getByText('Skip current workout'));
   fireEvent.press(screen.getByText('Start over'));
   expect(h.onOpenCalendar).toHaveBeenCalled();
   expect(h.onCustomize).toHaveBeenCalled();
   expect(h.onOpenPaces).toHaveBeenCalled();
+  expect(h.onBrowse).toHaveBeenCalled();
   expect(h.onSkip).toHaveBeenCalled();
   expect(h.onRestart).toHaveBeenCalled();
   expect(screen.getByText('Change program')).toBeTruthy();
