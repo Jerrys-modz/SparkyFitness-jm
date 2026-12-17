@@ -76,6 +76,10 @@ jest.mock('@/pages/Symptoms/SymptomsPanel', () => ({
 jest.mock('@/pages/Fasting/EditFastDialog', () => ({
   EditFastDialog: () => null,
 }));
+jest.mock('@/pages/CheckIn/AppetiteCheckIn', () => ({
+  __esModule: true,
+  default: () => null,
+}));
 jest.mock('@/pages/CheckIn/MindfulnessSection', () => ({
   MindfulnessSection: () => null,
 }));

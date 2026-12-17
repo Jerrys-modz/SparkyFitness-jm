@@ -13,8 +13,8 @@ jest.mock('../../src/hooks/useMobileFeatures', () => ({
   }),
 }));
 jest.mock('../../src/hooks/useDailyScores', () => ({
-  useDailyScores: (enabled: boolean) => {
-    mockUseDailyScores(enabled);
+  useDailyScores: (date: string | undefined, enabled: boolean) => {
+    mockUseDailyScores(date, enabled);
     return { scores: mockScores, isLoading: false, isError: false };
   },
 }));
