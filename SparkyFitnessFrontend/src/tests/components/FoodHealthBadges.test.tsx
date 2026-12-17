@@ -1,6 +1,10 @@
 import { render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import type { FoodHealthScore, FrontOfPackRegion } from '@workspace/shared';
+import type {
+  FoodHealthScore,
+  FrontOfPackRegion,
+  NutrientLevelThresholdOverrides,
+} from '@workspace/shared';
 import FoodHealthBadges from '@/components/FoodHealthBadges';
 
 jest.mock('react-i18next', () =>
@@ -10,9 +14,11 @@ jest.mock('react-i18next', () =>
 let mockRegion: FrontOfPackRegion = 'none';
 let mockNutriScoreEnabled = true;
 let mockActingOnBehalf = false;
+let mockThresholds: NutrientLevelThresholdOverrides = {};
 jest.mock('@/contexts/PreferencesContext', () => ({
   usePreferences: () => ({
     frontOfPackRegion: mockRegion,
+    nutrientLevelThresholds: mockThresholds,
   }),
 }));
 // Mirrors useWebFeatures.isShown: the owner's switch, ignored for a delegate.
@@ -36,6 +42,7 @@ describe('FoodHealthBadges', () => {
   beforeEach(() => {
     mockNutriScoreEnabled = true;
     mockActingOnBehalf = false;
+    mockThresholds = {};
   });
 
   it("shows the grade to a delegate even while the owner's switch is off", () => {
@@ -133,5 +140,44 @@ describe('FoodHealthBadges', () => {
       <FoodHealthBadges healthScore={healthScore} />
     );
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("rates again with the person's own thresholds and says so", () => {
+    mockRegion = 'usa';
+    mockNutriScoreEnabled = false;
+    const usaScore = (): FoodHealthScore => ({
+      ...healthScore,
+      nutrient_levels: {
+        usa: {
+          basis: 'serving',
+          entries: [
+            {
+              nutrient: 'saturated_fat',
+              level: 'medium',
+              amount: 3,
+              unit: 'g',
+              daily_value_percent: 15,
+            },
+          ],
+        },
+        uk: null,
+      },
+    });
+    const { rerender } = render(<FoodHealthBadges healthScore={usaScore()} />);
+    expect(screen.getByTestId('nutrient-level')).toHaveAttribute(
+      'data-level',
+      'medium'
+    );
+    expect(screen.getByRole('group')).not.toHaveAccessibleName(
+      /your thresholds/
+    );
+
+    mockThresholds = { usa: { high_min_percent: 15 } };
+    rerender(<FoodHealthBadges healthScore={usaScore()} />);
+    expect(screen.getByTestId('nutrient-level')).toHaveAttribute(
+      'data-level',
+      'high'
+    );
+    expect(screen.getByRole('group')).toHaveAccessibleName(/your thresholds/);
   });
 });

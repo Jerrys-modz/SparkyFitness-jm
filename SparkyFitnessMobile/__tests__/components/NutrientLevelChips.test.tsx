@@ -66,3 +66,24 @@ test('shows the UK traffic light per 100 ml for a drink', () => {
   expect(screen.getByText('UK traffic light, per 100 ml')).toBeTruthy();
   expect(screen.getByLabelText('Sugars 4.5 g Med')).toBeTruthy();
 });
+
+test("says when the person's own thresholds rated the chips", () => {
+  const levels = {
+    basis: 'serving' as const,
+    entries: [
+      {
+        nutrient: 'sodium' as const,
+        level: 'high' as const,
+        amount: 600,
+        unit: 'mg' as const,
+        daily_value_percent: 26,
+      },
+    ],
+  };
+  const { rerender } = render(
+    <NutrientLevelChips region="usa" levels={levels} />
+  );
+  expect(screen.queryByText(/your thresholds/)).toBeNull();
+  rerender(<NutrientLevelChips region="usa" levels={levels} custom />);
+  expect(screen.getByText(/your thresholds/)).toBeTruthy();
+});

@@ -6,6 +6,7 @@ import {
   NUTRIENT_LEVEL_NUTRIENTS,
   NUTRIENT_LEVELS,
 } from '../../nutrients/foodHealthScore.ts';
+import { UK_LEVEL_TABLES } from '../../nutrients/nutrientLevelThresholds.ts';
 
 export const FoodVariantSchema = z.object({
   id: z.string().optional(),
@@ -79,6 +80,8 @@ const NutrientLevelsSchema = z.object({
       daily_value_percent: z.number().nullable(),
     })
   ),
+  table: z.enum(UK_LEVEL_TABLES).optional(),
+  serving_amount: z.number().nullable().optional(),
 });
 
 export const FoodHealthScoreSchema = z.object({

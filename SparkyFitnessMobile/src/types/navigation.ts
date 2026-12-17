@@ -600,6 +600,7 @@ export type RootStackParamList = {
   CustomCategoryEdit: { categoryId?: string } | undefined;
   WorkoutSettings: undefined;
   WarmupSettings: undefined;
+  NutrientLevelThresholds: undefined;
   TreadmillSettings: undefined;
   HeartRateZonesSettings: undefined;
   ServerSettings: undefined;

@@ -167,6 +167,7 @@ import {
   SafeCustomCategoryEdit,
   SafeWorkoutSettings,
   SafeWarmupSettings,
+  SafeNutrientLevelThresholds,
   SafeTreadmillSettings,
   SafeHeartRateZonesSettings,
   SafeServerSettings,
@@ -1528,6 +1529,11 @@ function AppContent() {
             name="OfflineSettings"
             component={SafeOfflineSettings}
             options={createStackScreenOptions(t('screens.offlineSettings', { defaultValue: 'Offline' }), { headerBackTitle: t('navigation.settings', { defaultValue: 'Settings' }) })}
+          />
+          <Stack.Screen
+            name="NutrientLevelThresholds"
+            component={SafeNutrientLevelThresholds}
+            options={createStackScreenOptions(t('nutrientThresholds.title', { defaultValue: 'Your thresholds' }), { headerBackTitle: t('settings.app', { defaultValue: 'App Settings' }) })}
           />
           <Stack.Screen
             name="WarmupSettings"

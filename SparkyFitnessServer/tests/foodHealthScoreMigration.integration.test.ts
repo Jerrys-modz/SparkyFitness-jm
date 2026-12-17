@@ -141,6 +141,18 @@ describe.skipIf(!RUN)('20261128120000_add_food_health_score_fields', () => {
     );
   });
 
+  it('stores nutrient level thresholds as a jsonb override, empty by default', async () => {
+    const { rows } = await client.query(
+      `SELECT data_type, column_default, is_nullable FROM information_schema.columns
+        WHERE table_name = 'user_preferences' AND column_name = 'nutrient_level_thresholds'`
+    );
+    expect(rows[0]).toEqual({
+      data_type: 'jsonb',
+      column_default: "'{}'::jsonb",
+      is_nullable: 'NO',
+    });
+  });
+
   describe('graded_nutrients_changed', () => {
     async function insertVariant(foodId: string, isDefault: boolean) {
       const { rows } = await client.query(

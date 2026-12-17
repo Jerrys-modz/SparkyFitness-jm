@@ -72,6 +72,7 @@ import {
   type GlucoseUnit,
   type ChartScaleMode,
   type FrontOfPackRegion,
+  type NutrientLevelThresholdOverrides,
   type TemperatureUnit,
   type UserPreferences as SharedUserPreferences,
 } from '@workspace/shared';
@@ -165,6 +166,11 @@ interface PreferencesContextType {
   setChartScaleMode: (mode: ChartScaleMode) => void;
   frontOfPackRegion: FrontOfPackRegion;
   setFrontOfPackRegion: (region: FrontOfPackRegion) => void;
+  /** The person's own US/UK nutrient level cut-offs, a partial override of the published ones. */
+  nutrientLevelThresholds: NutrientLevelThresholdOverrides;
+  setNutrientLevelThresholds: (
+    thresholds: NutrientLevelThresholdOverrides
+  ) => void;
   /** How the weight trend on charts is smoothed (display only; never reaches a calorie target). */
   weightTrendSmoothing: WeightTrendMethod;
   setWeightTrendSmoothing: (method: WeightTrendMethod) => void;
@@ -330,6 +336,7 @@ export interface DefaultPreferences {
   measurement_decimal_places: number;
   chart_scale_mode: ChartScaleMode;
   front_of_pack_region: FrontOfPackRegion;
+  nutrient_level_thresholds?: NutrientLevelThresholdOverrides;
   weight_trend_smoothing?: WeightTrendMethod;
   weight_trend_ema_alpha?: number;
   // Saved on their own by useFoodLoggingPreferences, never by the Save button.
@@ -472,6 +479,8 @@ export const PreferencesProvider: React.FC<{ children: React.ReactNode }> = ({
     useState<number>(0);
   const [frontOfPackRegion, setFrontOfPackRegionState] =
     useState<FrontOfPackRegion>('none');
+  const [nutrientLevelThresholds, setNutrientLevelThresholdsState] =
+    useState<NutrientLevelThresholdOverrides>({});
   const [chartScaleMode, setChartScaleModeState] = useState<ChartScaleMode>(
     DEFAULT_CHART_SCALE_MODE
   );
@@ -991,6 +1000,10 @@ export const PreferencesProvider: React.FC<{ children: React.ReactNode }> = ({
               data.chart_scale_mode || DEFAULT_CHART_SCALE_MODE
             );
             setFrontOfPackRegionState(data.front_of_pack_region || 'none');
+            // A server older than this setting sends none: the published thresholds.
+            setNutrientLevelThresholdsState(
+              data.nutrient_level_thresholds ?? {}
+            );
             // A server older than this setting sends neither field: the long-standing 7-day average.
             loadedWeightTrendSmoothing.current = isWeightTrendMethod(
               data.weight_trend_smoothing
@@ -1304,6 +1317,8 @@ export const PreferencesProvider: React.FC<{ children: React.ReactNode }> = ({
           edits.measurementDecimalPlaces ?? measurementDecimalPlaces,
         chart_scale_mode: edits.chartScaleMode ?? chartScaleMode,
         front_of_pack_region: edits.frontOfPackRegion ?? frontOfPackRegion,
+        nutrient_level_thresholds:
+          edits.nutrientLevelThresholds ?? nutrientLevelThresholds,
         default_temperature_unit: edits.temperatureUnit ?? temperatureUnit,
         ...((edits.glucoseUnit ?? glucoseUnit) !== loadedGlucoseUnit.current
           ? { default_glucose_unit: edits.glucoseUnit ?? glucoseUnit }
@@ -1456,6 +1471,7 @@ export const PreferencesProvider: React.FC<{ children: React.ReactNode }> = ({
       measurementDecimalPlaces,
       chartScaleMode,
       frontOfPackRegion,
+      nutrientLevelThresholds,
       weightTrendSmoothing,
       weightTrendEmaAlpha,
       temperatureUnit,
@@ -1835,6 +1851,7 @@ export const PreferencesProvider: React.FC<{ children: React.ReactNode }> = ({
       measurementDecimalPlaces,
       chartScaleMode,
       frontOfPackRegion,
+      nutrientLevelThresholds,
       weightTrendSmoothing,
       weightTrendEmaAlpha,
       temperatureUnit,
@@ -1869,6 +1886,7 @@ export const PreferencesProvider: React.FC<{ children: React.ReactNode }> = ({
       setMeasurementDecimalPlaces: setMeasurementDecimalPlacesState,
       setChartScaleMode: setChartScaleModeState,
       setFrontOfPackRegion: setFrontOfPackRegionState,
+      setNutrientLevelThresholds: setNutrientLevelThresholdsState,
       setWeightTrendSmoothing: setWeightTrendSmoothingState,
       setWeightTrendEmaAlpha: setWeightTrendEmaAlphaState,
       setTemperatureUnit: setTemperatureUnitState,
@@ -1973,6 +1991,7 @@ export const PreferencesProvider: React.FC<{ children: React.ReactNode }> = ({
       measurementDecimalPlaces,
       chartScaleMode,
       frontOfPackRegion,
+      nutrientLevelThresholds,
       weightTrendSmoothing,
       weightTrendEmaAlpha,
       temperatureUnit,

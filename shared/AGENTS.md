@@ -1,6 +1,6 @@
 # AGENTS.md
 
-_Last updated: 2026-12-16_
+_Last updated: 2026-12-17_
 
 `@workspace/shared` is a source-first TypeScript workspace library package for schemas, constants, and timezone/day helpers consumed by SparkyFitnessServer, SparkyFitnessFrontend, and SparkyFitnessMobile.
 
@@ -30,7 +30,7 @@ _Last updated: 2026-12-16_
 
 - Cooked weight (#3534): `utils/cookedWeight.ts` holds the weight units the "Weighed it cooked" switch is offered for (`COOKED_WEIGHT_UNITS`, `isCookedWeightUnit`), the batch yield (`cookedYieldFactor`, `entryYieldFactor` = `cooked_quantity / quantity`), the raw portion from the cooked weight eaten (`rawQuantityFromCooked`, rounded to 2 decimals so web and mobile agree) and `isValidCookedQuantity` for the server check. `food_entries.cooked_quantity` is only set on diary entries; the API contract for the last cooked entry of a food is `lastCookedFoodEntry*` in `schemas/api/FoodEntries.api.zod.ts`. Tested in `SparkyFitnessServer/tests/cookedWeight.test.ts`.
 
-- Food health score: `nutrients/foodHealthScore.ts` computes Nutri-Score, the Brazil/Chile/Mexico "high in" warnings and, for `NUTRIENT_LEVEL_REGIONS` (`usa`, `uk`), a low/medium/high rating per nutrient (`nutrient_levels`; FDA proposed %DV thresholds per serving, UK DHSC/FSA traffic-light thresholds per 100 g/ml plus the per-portion rule). Ids only; apps word the chips. Tested in `SparkyFitnessServer/tests/foodHealthScore.test.ts`.
+- Food health score: `nutrients/foodHealthScore.ts` computes Nutri-Score, the Brazil/Chile/Mexico "high in" warnings and, for `NUTRIENT_LEVEL_REGIONS` (`usa`, `uk`), a low/medium/high rating per nutrient (`nutrient_levels`; FDA proposed %DV thresholds per serving, UK DHSC/FSA traffic-light thresholds per 100 g/ml plus the per-portion rule). Ids only; apps word the chips. A person's own Low/High cut-offs live in `nutrients/nutrientLevelThresholds.ts` (`NUTRIENT_LEVEL_DEFAULTS`, the partial override schema `nutrientLevelThresholdOverridesSchema`, `resolveNutrientLevelThresholds`, `applyNutrientLevelThresholds`, `withUsaThreshold`/`withUkThreshold`): the server stores only the changed values (`user_preferences.nutrient_level_thresholds`) and always rates with the published ones; web and mobile re-rate with the person's through `applyNutrientLevelThresholds` (US from `daily_value_percent`, UK from the per-100 `amount` plus `table` and `serving_amount`). Tested in `SparkyFitnessServer/tests/foodHealthScore.test.ts` and `nutrientLevelThresholds.test.ts`.
 
 - Barcode search: `schemas/api/FoodLookup.api.zod.ts` and `BarcodeLookup.api.zod.ts` define normalized foods and source comparison results. `utils/barcodeNutrition.ts` supplies one comparison basis for web and mobile.
 

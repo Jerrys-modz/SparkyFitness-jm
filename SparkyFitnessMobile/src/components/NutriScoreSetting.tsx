@@ -3,6 +3,9 @@ import { useTranslation } from 'react-i18next';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   FRONT_OF_PACK_REGIONS,
+  isNutrientLevelRegion,
+  resolveNutrientLevelThresholds,
+  nutrientLevelThresholdsAreCustom,
   type FrontOfPackRegion,
 } from '@workspace/shared';
 import Toast from 'react-native-toast-message';
@@ -15,7 +18,12 @@ import { updatePreferences } from '../services/api/preferencesApi';
 import type { UserPreferences } from '../types/preferences';
 
 /** Account-level front-of-pack warning region. Nutri-Score itself is the `nutriScore` optional feature. */
-export default function NutriScoreSetting() {
+export default function NutriScoreSetting({
+  onOpenThresholds,
+}: {
+  /** Opens the screen where the person sets their own US/UK cut-offs. */
+  onOpenThresholds?: () => void;
+}) {
   const { t } = useTranslation();
   const { isConnected } = useServerConnection();
   const { preferences, isLoading, isError, refetch } = usePreferences({
@@ -69,33 +77,60 @@ export default function NutriScoreSetting() {
     }),
   };
   const busy = isLoading || mutation.isPending;
+  const region = preferences?.front_of_pack_region ?? 'none';
+  const customThresholds =
+    isNutrientLevelRegion(region) &&
+    nutrientLevelThresholdsAreCustom(
+      region,
+      resolveNutrientLevelThresholds(preferences?.nutrient_level_thresholds)
+    );
 
   return (
-    <SettingsRow
-      title={regionTitle}
-      subtitle={t('settings.nutriScore.regionSubtitle', {
-        defaultValue:
-          'Warning seals or low, medium and high ratings for sugar, fat and salt.',
-      })}
-      subtitleNumberOfLines={0}
-      rightAccessory={
-        busy ? (
-          <ActivityIndicator />
-        ) : (
-          <BottomSheetPicker
-            value={preferences?.front_of_pack_region ?? 'none'}
-            options={FRONT_OF_PACK_REGIONS.map((value) => ({
-              value,
-              label: regionLabels[value],
-            }))}
-            title={regionTitle}
-            onSelect={(value) =>
-              mutation.mutate({ front_of_pack_region: value })
-            }
-            containerStyle={{ flex: 1, maxWidth: 160 }}
-          />
-        )
-      }
-    />
+    <>
+      <SettingsRow
+        title={regionTitle}
+        subtitle={t('settings.nutriScore.regionSubtitle', {
+          defaultValue:
+            'Warning seals or low, medium and high ratings for sugar, fat and salt.',
+        })}
+        subtitleNumberOfLines={0}
+        rightAccessory={
+          busy ? (
+            <ActivityIndicator />
+          ) : (
+            <BottomSheetPicker
+              value={preferences?.front_of_pack_region ?? 'none'}
+              options={FRONT_OF_PACK_REGIONS.map((value) => ({
+                value,
+                label: regionLabels[value],
+              }))}
+              title={regionTitle}
+              onSelect={(value) =>
+                mutation.mutate({ front_of_pack_region: value })
+              }
+              containerStyle={{ flex: 1, maxWidth: 160 }}
+            />
+          )
+        }
+      />
+      {onOpenThresholds && isNutrientLevelRegion(region) ? (
+        <SettingsRow
+          testID="nutrient-thresholds-row"
+          title={t('nutrientThresholds.rowTitle', {
+            defaultValue: 'Your thresholds',
+          })}
+          subtitle={
+            customThresholds
+              ? t('nutrientThresholds.rowCustom', {
+                  defaultValue: 'Changed from the published values',
+                })
+              : t('nutrientThresholds.rowPublished', {
+                  defaultValue: 'Using the published values',
+                })
+          }
+          onPress={onOpenThresholds}
+        />
+      ) : null}
+    </>
   );
 }

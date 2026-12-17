@@ -2,6 +2,15 @@ import {
   getConversionFactor,
   getUnitCategory,
 } from '../utils/servingSizeConversions.ts';
+import {
+  NUTRIENT_LEVEL_DEFAULTS,
+  UK_PORTION_RULE_ABOVE,
+  ukLevelFor,
+  usaLevelFor,
+  type NutrientLevelThresholds,
+  type UkLevelNutrient,
+  type UkLevelTable,
+} from './nutrientLevelThresholds.ts';
 
 export const NUTRI_SCORE_GRADES = ['a', 'b', 'c', 'd', 'e'] as const;
 export type NutriScoreGrade = (typeof NUTRI_SCORE_GRADES)[number];
@@ -74,6 +83,10 @@ export interface NutrientLevels {
   /** What `amount` is measured per. */
   basis: 'serving' | 'per_100g' | 'per_100ml';
   entries: NutrientLevelEntry[];
+  /** UK only: which table rated it, so an app can rate again with the person's thresholds. */
+  table?: UkLevelTable;
+  /** UK only: the serving in g or ml, for the per-portion check. */
+  serving_amount?: number | null;
 }
 
 export const FRONT_OF_PACK_WARNINGS = [
@@ -588,18 +601,10 @@ const USA_DAILY_VALUES = {
   sodium: 2300,
   added_sugars: 50,
 } as const;
-const USA_LOW_MAX_PERCENT = 5;
-const USA_HIGH_MIN_PERCENT = 20;
-
-function usaLevel(dailyValuePercent: number): NutrientLevel {
-  if (dailyValuePercent <= USA_LOW_MAX_PERCENT) return 'low';
-  if (dailyValuePercent >= USA_HIGH_MIN_PERCENT) return 'high';
-  return 'medium';
-}
-
 /** The FDA box, per the default serving as entered (any unit). */
 export function usaNutrientLevels(
-  variant: HealthScoreVariantInput | null | undefined
+  variant: HealthScoreVariantInput | null | undefined,
+  thresholds: NutrientLevelThresholds['usa'] = NUTRIENT_LEVEL_DEFAULTS.usa
 ): NutrientLevels | null {
   if (!variant) return null;
   const entry = (
@@ -621,7 +626,7 @@ export function usaNutrientLevels(
     );
     return {
       nutrient,
-      level: usaLevel(percent),
+      level: usaLevelFor(percent, thresholds),
       amount,
       unit,
       daily_value_percent: percent,
@@ -645,29 +650,7 @@ export function usaNutrientLevels(
 // high when the portion itself crosses the per-portion limit. Energy is never
 // coloured.
 // https://assets.publishing.service.gov.uk/media/69b3f02a9d8b52961a62b3c7/fop-guidance_0.pdf
-interface UkLimits {
-  lowMax: number;
-  highAbove: number;
-  portionHighAbove: number;
-}
-const UK_FOOD_LIMITS: Record<
-  'fat' | 'saturated_fat' | 'sugars' | 'salt',
-  UkLimits
-> = {
-  fat: { lowMax: 3, highAbove: 17.5, portionHighAbove: 21 },
-  saturated_fat: { lowMax: 1.5, highAbove: 5, portionHighAbove: 6 },
-  sugars: { lowMax: 5, highAbove: 22.5, portionHighAbove: 27 },
-  salt: { lowMax: 0.3, highAbove: 1.5, portionHighAbove: 1.8 },
-};
-const UK_DRINK_LIMITS: typeof UK_FOOD_LIMITS = {
-  fat: { lowMax: 1.5, highAbove: 8.75, portionHighAbove: 10.5 },
-  saturated_fat: { lowMax: 0.75, highAbove: 2.5, portionHighAbove: 3 },
-  sugars: { lowMax: 2.5, highAbove: 11.25, portionHighAbove: 13.5 },
-  salt: { lowMax: 0.3, highAbove: 0.75, portionHighAbove: 0.9 },
-};
-const UK_FOOD_PORTION_RULE_ABOVE = 100;
-const UK_DRINK_PORTION_RULE_ABOVE = 150;
-
+// The limits are NUTRIENT_LEVEL_DEFAULTS.uk in nutrientLevelThresholds.ts.
 /**
  * The UK traffic light, per 100 g or 100 ml. Null when the serving has no
  * weight or volume basis. The drink table applies to foods given the Beverage
@@ -675,20 +658,19 @@ const UK_DRINK_PORTION_RULE_ABOVE = 150;
  */
 export function ukNutrientLevels(
   variant: HealthScoreVariantInput | null | undefined,
-  category: NutriScoreCategory = 'general'
+  category: NutriScoreCategory = 'general',
+  thresholds: NutrientLevelThresholds['uk'] = NUTRIENT_LEVEL_DEFAULTS.uk
 ): NutrientLevels | null {
   const n = nutrientsPer100(variant, category);
   if (!n || !variant) return null;
-  const drink = category === 'beverage';
-  const limits = drink ? UK_DRINK_LIMITS : UK_FOOD_LIMITS;
-  const portionRule =
-    n.servingAmount >
-    (drink ? UK_DRINK_PORTION_RULE_ABOVE : UK_FOOD_PORTION_RULE_ABOVE);
+  const table: UkLevelTable = category === 'beverage' ? 'drink' : 'food';
+  const limits = thresholds[table];
+  const portionRule = n.servingAmount > UK_PORTION_RULE_ABOVE[table];
   const volume =
     getUnitCategory(variant.serving_unit?.trim() ?? '') === 'volume';
 
   const entry = (
-    nutrient: keyof typeof UK_FOOD_LIMITS,
+    nutrient: UkLevelNutrient,
     raw: NumericLike,
     per100: number | null
   ): NutrientLevelEntry => {
@@ -701,20 +683,10 @@ export function ukNutrientLevels(
         daily_value_percent: null,
       };
     }
-    const limit = limits[nutrient];
-    const portion = (per100 * n.servingAmount) / 100;
-    let level: NutrientLevel = 'medium';
-    if (
-      above(per100, limit.highAbove) ||
-      (portionRule && above(portion, limit.portionHighAbove))
-    ) {
-      level = 'high';
-    } else if (!above(per100, limit.lowMax)) {
-      level = 'low';
-    }
+    const portion = portionRule ? (per100 * n.servingAmount) / 100 : null;
     return {
       nutrient,
-      level,
+      level: ukLevelFor(per100, portion, limits[nutrient]),
       amount: per100,
       unit: 'g',
       daily_value_percent: null,
@@ -722,6 +694,8 @@ export function ukNutrientLevels(
   };
   return {
     basis: volume ? 'per_100ml' : 'per_100g',
+    table,
+    serving_amount: n.servingAmount,
     entries: [
       entry('fat', variant.fat, n.fat),
       entry('saturated_fat', variant.saturated_fat, n.saturatedFat),

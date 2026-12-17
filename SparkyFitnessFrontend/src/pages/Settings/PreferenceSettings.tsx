@@ -1,4 +1,6 @@
 import { LanguageSelect } from './LanguageSelect';
+import NutrientLevelThresholdsEditor from './NutrientLevelThresholdsEditor';
+import { isNutrientLevelRegion } from '@workspace/shared';
 import { useOnChange } from '@/hooks/useOnChange';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -67,6 +69,8 @@ export const PreferenceSettings = () => {
     setChartScaleMode,
     frontOfPackRegion,
     setFrontOfPackRegion,
+    nutrientLevelThresholds,
+    setNutrientLevelThresholds,
     weightTrendSmoothing,
     setWeightTrendSmoothing,
     weightTrendEmaAlpha,
@@ -186,6 +190,7 @@ export const PreferenceSettings = () => {
         measurementDecimalPlaces,
         chartScaleMode,
         frontOfPackRegion,
+        nutrientLevelThresholds,
         weightTrendSmoothing,
         weightTrendEmaAlpha,
         temperatureUnit,
@@ -349,6 +354,13 @@ export const PreferenceSettings = () => {
               </SelectContent>
             </Select>
           </div>
+          {isNutrientLevelRegion(frontOfPackRegion) && (
+            <NutrientLevelThresholdsEditor
+              region={frontOfPackRegion}
+              overrides={nutrientLevelThresholds}
+              onChange={setNutrientLevelThresholds}
+            />
+          )}
           <div>
             <Label htmlFor="chart_scale_mode">
               {t('settings.preferences.chartScaleMode', 'Chart Scale Mode')}

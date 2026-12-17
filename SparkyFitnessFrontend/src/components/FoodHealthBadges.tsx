@@ -6,6 +6,9 @@ import {
   NUTRI_SCORE_GRADE_COLORS,
   NUTRI_SCORE_GRADES,
   type FoodHealthScore,
+  applyNutrientLevelThresholds,
+  nutrientLevelThresholdsAreCustom,
+  resolveNutrientLevelThresholds,
   type FrontOfPackWarning,
   type FrontOfPackWarningRegion,
   type NutriScoreResult,
@@ -71,12 +74,14 @@ const formatAmount = (entry: NutrientLevelEntry) => {
 const NutrientLevelChips = ({
   region,
   levels,
+  custom,
 }: {
   region: NutrientLevelRegion;
   levels: NutrientLevels;
+  custom: boolean;
 }) => {
   const { t } = useTranslation();
-  const description =
+  const baseDescription =
     region === 'usa'
       ? t(
           'foods.healthScore.levelsUsa',
@@ -85,6 +90,12 @@ const NutrientLevelChips = ({
       : levels.basis === 'per_100ml'
         ? t('foods.healthScore.levelsUk100ml', 'UK traffic light, per 100 ml')
         : t('foods.healthScore.levelsUk100g', 'UK traffic light, per 100 g');
+  const description = custom
+    ? `${baseDescription} ${t(
+        'foods.healthScore.levelsCustom',
+        '(your thresholds)'
+      )}`
+    : baseDescription;
 
   return (
     <span
@@ -207,7 +218,7 @@ const FoodHealthBadges = ({
   className,
 }: FoodHealthBadgesProps) => {
   const { t } = useTranslation();
-  const { frontOfPackRegion } = usePreferences();
+  const { frontOfPackRegion, nutrientLevelThresholds } = usePreferences();
   const { isShown } = useWebFeatures();
   if (!healthScore) return null;
 
@@ -222,9 +233,18 @@ const FoodHealthBadges = ({
   const warnings = warningRegion
     ? (healthScore.warnings[warningRegion] ?? [])
     : [];
-  const levels = levelRegion
+  const serverLevels = levelRegion
     ? (healthScore.nutrient_levels?.[levelRegion] ?? null)
     : null;
+  // The server rates with the published thresholds; the person's own are applied here.
+  const thresholds = resolveNutrientLevelThresholds(nutrientLevelThresholds);
+  const levels =
+    levelRegion && serverLevels
+      ? applyNutrientLevelThresholds(levelRegion, serverLevels, thresholds)
+      : null;
+  const customThresholds =
+    levelRegion !== null &&
+    nutrientLevelThresholdsAreCustom(levelRegion, thresholds);
   const nutriScore = isShown('nutriScore') ? healthScore.nutri_score : null;
   if (!nutriScore && warnings.length === 0 && !levels) return null;
   const WarningIcon = warningRegion ? REGION_ICONS[warningRegion] : null;
@@ -233,7 +253,11 @@ const FoodHealthBadges = ({
     <div className={cn('flex flex-wrap items-center gap-1', className)}>
       {nutriScore && <NutriScoreBadge nutriScore={nutriScore} />}
       {levelRegion && levels && (
-        <NutrientLevelChips region={levelRegion} levels={levels} />
+        <NutrientLevelChips
+          region={levelRegion}
+          levels={levels}
+          custom={customThresholds}
+        />
       )}
       {warnings.map((warning) => (
         <Badge
