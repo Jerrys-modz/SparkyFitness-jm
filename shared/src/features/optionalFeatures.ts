@@ -101,6 +101,8 @@ export const OPTIONAL_FEATURES = {
   },
   // Regional label, rejected or restricted in several countries: off by default.
   nutriScore: { group: 'nutrition', defaultEnabled: false, storage: 'choices' },
+  // Last night's vitals against the usual, on the Recovery card (body signals).
+  bodySignals: { group: 'health', defaultEnabled: false, storage: 'choices' },
 } as const satisfies Record<string, FeatureDefinition>;
 
 export type FeatureKey = keyof typeof OPTIONAL_FEATURES;

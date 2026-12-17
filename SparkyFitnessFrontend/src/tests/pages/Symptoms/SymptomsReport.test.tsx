@@ -43,6 +43,10 @@ jest.mock('@/hooks/Settings/useWebFeatures', () => ({
   useWebFeatures: () => ({ isExplicitlyOff: () => mockCycleOff }),
 }));
 
+jest.mock('@/pages/Diary/BodySignalsAccuracy', () => ({
+  BodySignalsHistoryCard: () => null,
+}));
+
 jest.mock('papaparse', () => ({
   __esModule: true,
   default: {

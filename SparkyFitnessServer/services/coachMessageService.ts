@@ -242,7 +242,7 @@ const CATEGORY_SIGNAL_PREFIXES: Record<string, string[]> = {
     'fatigue',
     'form',
   ],
-  sleep: ['sleep_', 'resting_heart_rate_'],
+  sleep: ['sleep_', 'resting_heart_rate_', 'body_signal_'],
   cycle: ['cycle_phase'],
   habits: ['focus_habit_'],
   wellbeing: ['wellness_', 'mood_', 'energy_', 'focus_'],

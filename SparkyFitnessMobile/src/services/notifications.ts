@@ -40,6 +40,7 @@ const MINDFULNESS_CHANNEL_ID = 'mindfulness';
 export const MEDICATION_REMINDER_CHANNEL_ID = 'medication-reminders';
 export const CHALLENGES_CHANNEL_ID = 'challenges';
 export const COACHES_CHANNEL_ID = 'coaches';
+export const BODY_SIGNALS_CHANNEL_ID = 'body-signals';
 export const COACH_MESSAGE_KIND = 'coach-message';
 const EXACT_ALARM_PROMPT_KEY = '@SparkyFitness/exactAlarmPromptShown';
 
@@ -340,6 +341,17 @@ export async function ensureImmunizationChannel(): Promise<void> {
     name: notificationCopy(
       'notifications.channels.immunizations',
       'Vaccine reminders'
+    ),
+    importance: AndroidImportance.DEFAULT,
+  });
+}
+
+export async function ensureBodySignalsChannel(): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  await Notifications.setNotificationChannelAsync(BODY_SIGNALS_CHANNEL_ID, {
+    name: notificationCopy(
+      'notifications.channels.bodySignals',
+      'Body signals'
     ),
     importance: AndroidImportance.DEFAULT,
   });

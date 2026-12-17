@@ -30,7 +30,7 @@ function keys(count: number, value: boolean | null = true) {
 }
 
 describe('optional features registry', () => {
-  it('lists cycle, stored in cycle_settings, then medications, lab results, immunizations, blood pressure, oral care, fasting, mindfulness, AI coaches and Nutri-Score, chosen per app', () => {
+  it('lists cycle, stored in cycle_settings, then medications, lab results, immunizations, blood pressure, oral care, fasting, mindfulness, AI coaches, Nutri-Score and body signals, chosen per app', () => {
     expect(FEATURE_KEYS).toEqual([
       'cycle',
       'medications',
@@ -42,8 +42,16 @@ describe('optional features registry', () => {
       'mindfulness',
       'aiCoaches',
       'nutriScore',
+      'bodySignals',
     ]);
     expect(featureStorage('nutriScore')).toBe('choices');
+    expect(featureStorage('bodySignals')).toBe('choices');
+    expect(
+      isFeatureEnabled('bodySignals', 'mobile', {
+        choices: null,
+        cycleEnabled: null,
+      })
+    ).toBe(false);
     expect(
       isFeatureEnabled('nutriScore', 'web', {
         choices: null,

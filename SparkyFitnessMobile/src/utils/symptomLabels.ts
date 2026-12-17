@@ -275,11 +275,15 @@ export function getBuiltInSymptomLabels(t: TFunction): Record<string, string> {
     'Sore throat': t('symptoms.builtIn.soreThroat', {
       defaultValue: 'Sore throat',
     }),
+    'Congestion or runny nose': t('symptoms.builtIn.congestionOrRunnyNose', {
+      defaultValue: 'Congestion or runny nose',
+    }),
     Rash: t('symptoms.builtIn.rash', { defaultValue: 'Rash' }),
     'Eczema flare': t('symptoms.builtIn.eczemaFlare', {
       defaultValue: 'Eczema flare',
     }),
     Itching: t('symptoms.builtIn.itching', { defaultValue: 'Itching' }),
+    Chills: t('symptoms.builtIn.chills', { defaultValue: 'Chills' }),
     Fever: t('symptoms.builtIn.fever', { defaultValue: 'Fever' }),
   };
 }
