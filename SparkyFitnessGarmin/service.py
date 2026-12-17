@@ -274,6 +274,42 @@ def project_body_battery_fallback(body_battery_data, current_date):
     return records
 
 
+RACE_PREDICTION_LIST_FIELDS = {
+    "FIVE_K": "race_prediction_5k",
+    "TEN_K": "race_prediction_10k",
+    "HALF_MARATHON": "race_prediction_half_marathon",
+    "MARATHON": "race_prediction_marathon",
+}
+RACE_PREDICTION_TIME_FIELDS = {
+    "time5K": "race_prediction_5k",
+    "time10K": "race_prediction_10k",
+    "timeHalfMarathon": "race_prediction_half_marathon",
+    "timeMarathon": "race_prediction_marathon",
+}
+
+
+def project_race_predictions(race_predictions_data, current_date):
+    """One day's predicted race times in seconds, or None when Garmin gave none.
+
+    The latest-predictions endpoint answers with one time per distance
+    (`time5K`, `time10K`, `timeHalfMarathon`, `timeMarathon`); an older shape
+    listed them under `racePredictionList` with a `raceType` and `predictedTime`.
+    """
+    if not isinstance(race_predictions_data, dict):
+        return None
+    entry = {"date": current_date}
+    for key, field in RACE_PREDICTION_TIME_FIELDS.items():
+        value = race_predictions_data.get(key)
+        if isinstance(value, (int, float)) and value > 0:
+            entry[field] = value
+    for prediction in race_predictions_data.get("racePredictionList") or []:
+        field = RACE_PREDICTION_LIST_FIELDS.get(prediction.get("raceType"))
+        value = prediction.get("predictedTime")
+        if field and field not in entry and isinstance(value, (int, float)) and value > 0:
+            entry[field] = value
+    return entry if len(entry) > 1 else None
+
+
 def safe_convert(value, conversion_func):
     """Safely apply a conversion function to a value, returning None if the value is None."""
     return conversion_func(value) if value is not None else None

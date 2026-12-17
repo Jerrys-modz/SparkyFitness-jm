@@ -38,6 +38,7 @@ from workouts import build_running_workout
 from service import (
     ALL_HEALTH_METRICS,
     body_composition_record,
+    project_race_predictions,
     GARMIN_DATA_SOURCE,
     IS_CN,
     SAVE_MOCK_DATA,
@@ -350,26 +351,11 @@ async def get_health_and_wellness(request_data: HealthAndWellnessRequest):
         if "race_predictions" in metric_types_to_fetch:
             try:
                 race_predictions_data = garmin.get_race_predictions()
-                if race_predictions_data:
-                    # Map Garmin race types to our field names
-                    race_type_map = {
-                        "FIVE_K": "race_prediction_5k",
-                        "TEN_K": "race_prediction_10k",
-                        "HALF_MARATHON": "race_prediction_half_marathon",
-                        "MARATHON": "race_prediction_marathon",
-                    }
-                    race_entry = {"date": start_date}
-                    for prediction in race_predictions_data.get(
-                        "racePredictionList", []
-                    ):
-                        race_type = prediction.get("raceType")
-                        if race_type in race_type_map:
-                            race_entry[race_type_map[race_type]] = prediction.get(
-                                "predictedTime"
-                            )
-                    # Only add if we have at least one prediction
-                    if len(race_entry) > 1:
-                        health_data["race_predictions"].append(race_entry)
+                race_entry = project_race_predictions(
+                    race_predictions_data, start_date
+                )
+                if race_entry:
+                    health_data["race_predictions"].append(race_entry)
             except Exception as e:
                 logger.warning(f"Could not retrieve race predictions data: {e}")
 
