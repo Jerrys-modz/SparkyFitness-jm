@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
 import Toast from 'react-native-toast-message';
 import {
+  activityStreamPace,
   buildActivityStreams,
   withHeartRateSamples,
   classifyActivitySport,
@@ -228,6 +229,7 @@ const CardioSessionScreen: React.FC<CardioSessionScreenProps> = ({
   const sport = classifyActivitySport({
     exerciseName: session.exerciseName,
     category: session.category,
+    notes: session.notes,
   }).sport;
   // Grade-adjusted pace models moving on foot; a ride has none.
   const onFoot = ON_FOOT_SPORTS.has(sport);
@@ -243,7 +245,17 @@ const CardioSessionScreen: React.FC<CardioSessionScreenProps> = ({
   );
   // Pace and heart rate fall back to the older charts when the track lacks
   // them: an indoor session's distance series, or the day's stored samples.
-  const streamPace = streams.available.includes('pace');
+  // Pace counts only when a reading survives the display unit's cutoff.
+  const streamPace =
+    streams.available.includes('pace') &&
+    streams.points.some(
+      (point) => activityStreamPace(point.speed, unitMeters) != null
+    );
+  // Grade-adjusted pace is an overlay on the pace chart, not a chart of its own.
+  const streamMetrics = streams.available.filter(
+    (metric) =>
+      metric !== 'gradeAdjustedPace' && (metric !== 'pace' || streamPace)
+  );
   const streamHeartRate = streams.available.includes('heartRate');
   const bestPaceSeconds =
     paceSeries.length > 0
@@ -370,15 +382,13 @@ const CardioSessionScreen: React.FC<CardioSessionScreenProps> = ({
           />
         ) : null}
 
-        {streams.available.length > 0 ? (
+        {streamMetrics.length > 0 ? (
           <ActivityTelemetryCharts
             streams={streams}
             sport={sport}
             distanceUnit={distanceUnit}
             unitMeters={unitMeters}
-            metrics={streams.available.filter(
-              (metric) => metric !== 'gradeAdjustedPace'
-            )}
+            metrics={streamMetrics}
             bestPaceSeconds={bestPaceSeconds}
             laps={laps}
             selectedLap={selectedLap}
