@@ -23,9 +23,6 @@ import RunProgramRealignCard, {
 } from '../components/recording/RunProgramRealignCard';
 import RunProgramGuide from '../components/recording/RunProgramGuide';
 import Button from '../components/ui/Button';
-import ProgramActionRow, {
-  ProgramActionList,
-} from '../components/recording/ProgramActionRow';
 import CalendarSheet, {
   type CalendarSheetRef,
 } from '../components/CalendarSheet';

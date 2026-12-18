@@ -5,6 +5,7 @@ import RunProgramToolsCard from '../../src/components/recording/RunProgramToolsC
 
 const handlers = () => ({
   onOpenCalendar: jest.fn(),
+  onBrowse: jest.fn(),
   onCustomize: jest.fn(),
   onOpenPaces: jest.fn(),
   onChooseProgram: jest.fn(),
@@ -31,6 +32,7 @@ test('lists the tools and runs each one', () => {
   fireEvent.press(screen.getByText('Skip current workout'));
   fireEvent.press(screen.getByText('Start over'));
   expect(h.onOpenCalendar).toHaveBeenCalled();
+  expect(h.onBrowse).toHaveBeenCalled();
   expect(h.onCustomize).toHaveBeenCalled();
   expect(h.onOpenPaces).toHaveBeenCalled();
   expect(h.onBrowse).toHaveBeenCalled();
