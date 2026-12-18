@@ -9,7 +9,6 @@ const handlers = () => ({
   onCustomize: jest.fn(),
   onOpenPaces: jest.fn(),
   onChooseProgram: jest.fn(),
-  onBrowse: jest.fn(),
   onPickWorkout: jest.fn(),
   onSkip: jest.fn(),
   onRestart: jest.fn(),
@@ -35,7 +34,6 @@ test('lists the tools and runs each one', () => {
   expect(h.onBrowse).toHaveBeenCalled();
   expect(h.onCustomize).toHaveBeenCalled();
   expect(h.onOpenPaces).toHaveBeenCalled();
-  expect(h.onBrowse).toHaveBeenCalled();
   expect(h.onSkip).toHaveBeenCalled();
   expect(h.onRestart).toHaveBeenCalled();
   expect(screen.getByText('Change program')).toBeTruthy();
