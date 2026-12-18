@@ -251,10 +251,8 @@ const CardioSessionScreen: React.FC<CardioSessionScreenProps> = ({
     streams.points.some(
       (point) => activityStreamPace(point.speed, unitMeters) != null
     );
-  // Grade-adjusted pace is an overlay on the pace chart, not a chart of its own.
   const streamMetrics = streams.available.filter(
-    (metric) =>
-      metric !== 'gradeAdjustedPace' && (metric !== 'pace' || streamPace)
+    (metric) => metric !== 'pace' || streamPace
   );
   const streamHeartRate = streams.available.includes('heartRate');
   const bestPaceSeconds =
