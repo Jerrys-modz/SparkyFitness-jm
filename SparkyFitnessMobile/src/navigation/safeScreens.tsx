@@ -56,10 +56,6 @@ import WatchRunLiveScreen from '../screens/WatchRunLiveScreen';
 import MealPlanFormScreen from '../screens/MealPlanFormScreen';
 import FuelingPlanScreen from '../screens/FuelingPlanScreen';
 import WorkoutPlansScreen from '../screens/WorkoutPlansScreen';
-import WorkoutProgramImportScreen from '../screens/WorkoutProgramImportScreen';
-import WorkoutFinderScreen from '../screens/WorkoutFinderScreen';
-import WorkoutSplitImportScreen from '../screens/WorkoutSplitImportScreen';
-import WorkoutSplitsScreen from '../screens/WorkoutSplitsScreen';
 import WorkoutPlanFormScreen from '../screens/WorkoutPlanFormScreen';
 import WorkoutPlanDetailScreen from '../screens/WorkoutPlanDetailScreen';
 import WaterContainersScreen from '../screens/WaterContainersScreen';
@@ -229,7 +225,6 @@ export const SafeWorkoutSplits = withErrorBoundary(WorkoutSplitsScreen, 'Workout
 export const SafeWorkoutFinder = withErrorBoundary(WorkoutFinderScreen, 'WorkoutFinder', { canGoBack: true });
 export const SafeWorkoutSplitImport = withErrorBoundary(WorkoutSplitImportScreen, 'WorkoutSplitImport', { canGoBack: true });
 export const SafeWorkoutProgramImport = withErrorBoundary(WorkoutProgramImportScreen, 'WorkoutProgramImport', { canGoBack: true });
-export const SafeRunProgramBrowse = withErrorBoundary(RunProgramBrowseScreen, 'RunProgramBrowse', { canGoBack: true });
 export const SafeRunProgramRace = withErrorBoundary(RunProgramRaceScreen, 'RunProgramRace', { canGoBack: true });
 export const SafeFitnessTest = withErrorBoundary(FitnessTestScreen, 'FitnessTest', { canGoBack: true });
 export const SafeFitnessTestResult = withErrorBoundary(FitnessTestResultScreen, 'FitnessTestResult', { canGoBack: true });
@@ -241,6 +236,7 @@ export const SafeRunProgramEdit = withErrorBoundary(RunProgramEditScreen, 'RunPr
 export const SafeRunProgramWorkout = withErrorBoundary(RunProgramWorkoutScreen, 'RunProgramWorkout', { canGoBack: true });
 export const SafeMealPlanForm = withErrorBoundary(MealPlanFormScreen, 'MealPlanForm', { canGoBack: true });
 export const SafeWorkoutPlans = withErrorBoundary(WorkoutPlansScreen, 'WorkoutPlans', { canGoBack: true });
+export const SafeFuelingPlan = withErrorBoundary(FuelingPlanScreen, 'FuelingPlan', { canGoBack: true });
 export const SafeWorkoutPlanForm = withErrorBoundary(WorkoutPlanFormScreen, 'WorkoutPlanForm', { canGoBack: true });
 export const SafeWorkoutPlanDetail = withErrorBoundary(WorkoutPlanDetailScreen, 'WorkoutPlanDetail', { canGoBack: true });
 export const SafeWaterContainers = withErrorBoundary(WaterContainersScreen, 'WaterContainers', { canGoBack: true });

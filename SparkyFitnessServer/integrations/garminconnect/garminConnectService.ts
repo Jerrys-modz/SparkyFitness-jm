@@ -1107,6 +1107,8 @@ async function requestGarminMicroserviceHealth(): Promise<boolean> {
 
 export {
   garminLogin,
+  pushWeighIns,
+  fetchGarminGear,
   garminResumeLogin,
   handleGarminTokens,
   getGarminDateChunks,
@@ -1128,6 +1130,8 @@ export {
 
 export default {
   garminLogin,
+  pushWeighIns,
+  fetchGarminGear,
   garminResumeLogin,
   handleGarminTokens,
   getGarminDateChunks,

@@ -7,7 +7,11 @@ import mealTypeRepository from '../models/mealType.js';
 import { log } from '../config/logging.js';
 import { ValidationError } from '../utils/errors.js';
 import { sanitizeNumeric, sanitizeNutrientFields } from '../models/food.js';
-import { roundMealServingValue } from '@workspace/shared';
+import {
+  MEAL_RECIPE_FIELD_KEYS,
+  mealRecipeFieldsSchema,
+  roundMealServingValue,
+} from '@workspace/shared';
 import type { MealTypes } from '@workspace/shared';
 
 interface ServingFields {

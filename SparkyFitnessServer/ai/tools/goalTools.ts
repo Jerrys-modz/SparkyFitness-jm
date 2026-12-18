@@ -10,6 +10,7 @@ import {
 } from '@workspace/shared';
 import { log } from '../../config/logging.js';
 import goalService from '../../services/goalService.js';
+import { getDietPhaseOverview } from '../../services/dietPhaseService.js';
 import goalRepository from '../../models/goalRepository.js';
 import onboardingService from '../../services/onboardingService.js';
 import preferenceService from '../../services/preferenceService.js';
@@ -190,6 +191,54 @@ function isChosenDirection(
 
 const isGoalPreferenceValidationError = (error: unknown): error is Error =>
   error instanceof Error && error.name === 'GoalPreferenceValidationError';
+
+/** One line per diet phase: dates, type, weekly rate (kg) and target. */
+function describeDietPhase(phase: DietPhase): string {
+  const end = phase.effective_end_date
+    ? `to ${phase.effective_end_date}`
+    : 'until the target weight is reached';
+  const rate =
+    phase.phase_type === 'maintenance'
+      ? 'maintenance'
+      : `${phase.phase_type} ${phase.weekly_change_kg} kg/week`;
+  const label = phase.label ? ` "${phase.label}"` : '';
+  const target =
+    phase.target_weight_kg !== null
+      ? `, target ${phase.target_weight_kg} kg${phase.target_reached_on ? ` (reached ${phase.target_reached_on})` : ''}`
+      : '';
+  return `- ${phase.start_date} ${end}:${label} ${rate}${target}`;
+}
+
+/** The diet phase plan as chat text: today's phase, what comes next, every phase. */
+export function formatDietPhases(overview: DietPhasesResponse): string {
+  if (overview.phases.length === 0) {
+    return 'No diet phases are planned. Every day uses the Goal Mode from Calculation Settings.';
+  }
+  const { status } = overview;
+  const lines = [`**Diet phases** (today ${overview.today})`];
+  if (status.current) {
+    lines.push(
+      `Current phase: ${describeDietPhase(status.current).slice(2)}` +
+        (status.days_left !== null ? ` (${status.days_left} days left)` : '')
+    );
+  } else {
+    lines.push(
+      'No phase today: the Goal Mode from Calculation Settings applies.'
+    );
+  }
+  if (status.next) {
+    lines.push(`Next phase: ${describeDietPhase(status.next).slice(2)}`);
+  }
+  if (status.change_soon && status.change_on) {
+    lines.push(`Goal Mode changes on ${status.change_on}.`);
+  }
+  lines.push('', 'All phases:', ...overview.phases.map(describeDietPhase));
+  lines.push(
+    '',
+    'During a phase its weekly weight change replaces Goal Mode; other settings and calorie cycling still apply. Phases are edited on the Goals page.'
+  );
+  return lines.join('\n');
+}
 
 function roundGoalValue(value: unknown): unknown {
   const num = Number(value);

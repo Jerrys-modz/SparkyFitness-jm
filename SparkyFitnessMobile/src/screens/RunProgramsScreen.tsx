@@ -400,52 +400,12 @@ const RunProgramsScreen: React.FC<Props> = ({ navigation }) => {
             }
           />
         ) : null}
-        <View className="bg-surface rounded-xl px-4 mt-4">
-          <ProgramActionList>
-            <ProgramActionRow
-              label={t('runPrograms.browse.open', {
-                defaultValue: 'Browse all programs',
-              })}
-              hint={t('runPrograms.browse.openHint', {
-                defaultValue:
-                  'Look at any program week by week. Your plan stays as it is.',
-              })}
-              onPress={() => navigation.navigate('RunProgramBrowse')}
-              testID="browse-programs"
-            />
-            <ProgramActionRow
-              label={t('runPrograms.openCalendar', {
-                defaultValue: 'Open the training calendar',
-              })}
-              hint={t('runPrograms.openCalendarHint', {
-                defaultValue: 'Program and plan workouts, done and to come',
-              })}
-              onPress={() => navigation.navigate('TrainingCalendar')}
-            />
-            {status.program.custom ? null : (
-              <ProgramActionRow
-                label={t('runPrograms.custom.customize', {
-                  defaultValue: 'Customize this program',
-                })}
-                hint={t('runPrograms.custom.customizeHint', {
-                  defaultValue: 'Copy it as a plan you can edit',
-                })}
-                onPress={() =>
-                  navigation.navigate('RunProgramEdit', {
-                    fromProgramId: status.program.id,
-                  })
-                }
-                testID="customize-current"
-              />
-            )}
-          </ProgramActionList>
-        </View>
+        {active ? goalTiles : null}
         <RunProgramCalendar
           status={status}
           schedule={schedule}
           doneDay={doneDay}
           today={today}
-          enabled={enabled}
           onCatchUp={
             realignOffered
               ? undefined

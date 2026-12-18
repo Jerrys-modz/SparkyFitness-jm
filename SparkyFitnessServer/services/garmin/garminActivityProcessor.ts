@@ -1250,7 +1250,6 @@ export async function processGarminSimpleActivity(
     );
   }
 
-  const gpsPoints = extractGarminGpsPoints(activityData);
   const hasRoute = gpsPoints.some((pt) =>
     isValidCoordinate(pt.latitude, pt.longitude)
   );

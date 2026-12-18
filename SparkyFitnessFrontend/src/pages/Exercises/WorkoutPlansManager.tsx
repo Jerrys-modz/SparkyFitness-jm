@@ -53,6 +53,7 @@ import { DataTable } from '@/components/ui/DataTable';
 import { ColumnDef, RowSelectionState } from '@tanstack/react-table';
 import { type DataTableFeatures } from '@/components/ui/dataTableFeatures';
 import { useIsMobile } from '@/hooks/use-mobile';
+import { useActiveUser } from '@/contexts/ActiveUserContext';
 import { Badge } from '@/components/ui/badge';
 
 const WorkoutPlansManager = () => {
@@ -61,6 +62,7 @@ const WorkoutPlansManager = () => {
     useExportWorkoutProgramMutation();
   const [isImportDialogOpen, setIsImportDialogOpen] = useState(false);
   const { user } = useAuth();
+  const { isActingOnBehalf } = useActiveUser();
   const garminLinked = useGarminLinked(!isActingOnBehalf);
   const { mutate: pushPlanToGarmin, isPending: isPushingToGarmin } =
     usePushStrengthPlanToGarminMutation();

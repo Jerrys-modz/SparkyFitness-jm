@@ -152,11 +152,6 @@ export type RootStackParamList = {
     | undefined;
   WorkoutPlanDetail: { template: WorkoutPlanTemplate };
   RunPrograms: undefined;
-  WorkoutSplits: undefined;
-  WorkoutFinder: undefined;
-  WorkoutSplitImport: { splitId: string; trainer?: TrainerOptions };
-  /** A shared workout file, already checked against the shared schema. */
-  WorkoutProgramImport: { program: WorkoutProgramFile };
   /** Every built-in program to look through without changing the current one. */
   RunProgramBrowse: undefined;
   /** `programId` is the program the row was shown for; a different active program is "not in your program any more". */

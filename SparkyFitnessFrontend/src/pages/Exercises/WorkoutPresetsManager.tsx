@@ -81,6 +81,7 @@ const WorkoutPresetsManager = () => {
   const location = useLocation();
   const { user } = useAuth();
   const { activeUserId } = useActiveUser();
+  const { isActingOnBehalf } = useActiveUser();
   const garminLinked = useGarminLinked(!isActingOnBehalf);
   const { mutate: pushPresetToGarmin, isPending: isPushingToGarmin } =
     usePushStrengthWorkoutToGarminMutation();
