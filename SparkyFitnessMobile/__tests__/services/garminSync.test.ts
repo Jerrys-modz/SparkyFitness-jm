@@ -29,6 +29,10 @@ jest.mock('../../modules/watch-connectivity', () => ({
   },
 }));
 jest.mock('../../src/services/LogService', () => ({ addLog: jest.fn() }));
+// The shared sync records the signed-in account before it reads the cache.
+jest.mock('../../src/services/watchServerCredentials', () => ({
+  recordSignedInWatchAccount: jest.fn(() => Promise.resolve('server-1')),
+}));
 jest.mock('../../src/constants/garmin', () => ({
   isGarminWatchEnabled: jest.fn(() => true),
 }));
@@ -87,6 +91,15 @@ const snapshot = (
   },
 });
 
+/**
+ * A snapshot with no topic at all. The type always has Goals, but the watch
+ * protocol allows the envelope alone, so the tests reach it through one cast.
+ */
+const envelopeOnly = (pushedAt = 1_000): GarminSnapshotPayload => ({
+  ...snapshot({ pushedAt }),
+  topics: {} as GarminSnapshotTopics,
+});
+
 const device = (
   id: string,
   overrides: Partial<GarminDevice> = {}
@@ -110,6 +123,8 @@ interface Harness {
   >;
   setCache: jest.Mock<Promise<void>, [GarminSnapshotMessage | null]>;
   getCache: jest.Mock<Promise<GarminSnapshotMessage | null>, []>;
+  recordAccount: jest.Mock<Promise<string | null>, []>;
+  fits: jest.Mock<boolean, [GarminPhoneMessage]>;
   start: jest.Mock<Promise<GarminStatus>, []>;
   getStatus: jest.Mock<Promise<GarminStatus>, []>;
   log: jest.Mock<void, [string]>;
@@ -133,6 +148,10 @@ function harness(devices: GarminDevice[] | null = [device('1')]): Harness {
   const getCache = jest.fn<Promise<GarminSnapshotMessage | null>, []>(() =>
     Promise.resolve(null)
   );
+  const recordAccount = jest.fn<Promise<string | null>, []>(() =>
+    Promise.resolve('server-1')
+  );
+  const fits = jest.fn<boolean, [GarminPhoneMessage]>(() => true);
   const start = jest.fn<Promise<GarminStatus>, []>(() =>
     Promise.resolve({ state: 'ready', devices: devices ?? [] })
   );
@@ -144,6 +163,8 @@ function harness(devices: GarminDevice[] | null = [device('1')]): Harness {
     sendMessage,
     setCache,
     getCache,
+    recordAccount,
+    fits,
     start,
     getStatus,
     log,
@@ -155,6 +176,8 @@ function harness(devices: GarminDevice[] | null = [device('1')]): Harness {
     sendMessage,
     setCache,
     getCache,
+    recordAccount,
+    fits,
     start,
     getStatus,
     log,
@@ -250,23 +273,38 @@ describe('createGarminSync', () => {
     const unchanged = (pushedAt: number) =>
       snapshot({ pushedAt, water: { ml: 500 } });
 
-    test('an unchanged snapshot goes out as a bare envelope once its pushedAt is five minutes newer than the watch has', async () => {
+    test('an unchanged snapshot goes out again with every topic once its pushedAt is five minutes newer than the watch has', async () => {
       const h = harness();
       await h.publish(unchanged(1_000));
 
       await h.publish(unchanged(1_000 + GARMIN_PUSHED_AT_REFRESH_MS - 1));
       expect(h.sendMessage).toHaveBeenCalledTimes(1);
 
+      // 'sent' did not prove the watch stored them: a topic it lost comes
+      // back with the refresh, which also moves its "as of" time.
       await h.publish(unchanged(1_000 + GARMIN_PUSHED_AT_REFRESH_MS));
       expect(h.sendMessage).toHaveBeenCalledTimes(2);
-      expect(h.sendMessage).toHaveBeenLastCalledWith('1', {
-        type: 'snapshot',
-        v: 1,
-        pushedAt: 1_000 + GARMIN_PUSHED_AT_REFRESH_MS,
-        today: '2026-11-19',
-        owner: 'server-1',
-        topics: {},
-      });
+      expect(h.sendMessage).toHaveBeenLastCalledWith(
+        '1',
+        expect.objectContaining({
+          type: 'snapshot',
+          pushedAt: 1_000 + GARMIN_PUSHED_AT_REFRESH_MS,
+          topics: { goals: goals(1200), water: { ml: 500 } },
+        })
+      );
+    });
+
+    test('a snapshot with no topics refreshes with the envelope alone', async () => {
+      const h = harness();
+      await h.publish(envelopeOnly(1_000));
+
+      await h.publish(envelopeOnly(1_000 + GARMIN_PUSHED_AT_REFRESH_MS - 1));
+      await h.publish(envelopeOnly(1_000 + GARMIN_PUSHED_AT_REFRESH_MS));
+
+      expect(h.sentTopics()).toEqual([
+        ['1', []],
+        ['1', []],
+      ]);
     });
 
     test('counts from the last pushedAt the watch confirmed, a changed topic included', async () => {
@@ -292,10 +330,10 @@ describe('createGarminSync', () => {
         })
       );
       expect(h.sendMessage).toHaveBeenCalledTimes(3);
-      expect(h.sentTopics()[2]).toEqual(['1', []]);
+      expect(h.sentTopics()[2]).toEqual(['1', ['goals', 'water']]);
     });
 
-    test('an envelope that did not arrive does not count, so the next publish is in full', async () => {
+    test('a refresh that did not arrive does not count, so the next publish is in full', async () => {
       const h = harness();
       await h.publish(unchanged(1_000));
       h.sendMessage.mockResolvedValueOnce('notConnected');
@@ -305,7 +343,7 @@ describe('createGarminSync', () => {
 
       expect(h.sentTopics()).toEqual([
         ['1', ['goals', 'water']],
-        ['1', []],
+        ['1', ['goals', 'water']],
         ['1', ['goals', 'water']],
       ]);
     });
@@ -393,6 +431,47 @@ describe('createGarminSync', () => {
       expect(h.sendMessage).toHaveBeenCalledWith('1', cachedMessage);
     });
 
+    test("another server's copy, left by a delete that failed, is not replayed: the watch is emptied", async () => {
+      // The account moved to server-2 (or to no server), the native delete
+      // failed and the app started again before server-2 published.
+      for (const owner of ['server-2', null]) {
+        const h = harness();
+        h.getCache.mockResolvedValue(cachedMessage);
+        h.recordAccount.mockResolvedValue(owner);
+
+        await h.sync.resync('1');
+
+        expect(h.sendMessage.mock.calls).toEqual([['1', ACCOUNT_CLEARED]]);
+        // Signed out, the cache is not even read.
+        if (owner === null) expect(h.getCache).not.toHaveBeenCalled();
+      }
+    });
+
+    test('records the current account natively before it reads the cache', async () => {
+      const h = harness();
+      h.getCache.mockResolvedValue(cachedMessage);
+
+      await h.sync.resync('1');
+
+      expect(h.recordAccount).toHaveBeenCalledTimes(1);
+      expect(h.recordAccount.mock.invocationCallOrder[0]).toBeLessThan(
+        h.getCache.mock.invocationCallOrder[0]
+      );
+    });
+
+    test('a failed read of the active server says nothing: the watch keeps what it shows', async () => {
+      const h = harness();
+      h.getCache.mockResolvedValue(cachedMessage);
+      h.recordAccount.mockRejectedValue(new Error('storage unavailable'));
+
+      await h.sync.resync('1');
+
+      expect(h.sendMessage).not.toHaveBeenCalled();
+      expect(h.log).toHaveBeenCalledWith(
+        expect.stringContaining('Garmin snapshot cache read failed')
+      );
+    });
+
     test('the replay is not recorded, so the first publish is in full', async () => {
       const h = harness();
       h.getCache.mockResolvedValue({
@@ -470,17 +549,28 @@ describe('createGarminSync', () => {
     test('reads the cache only after a write queued before it', async () => {
       const h = harness();
       const order: string[] = [];
-      h.setCache.mockImplementation(async () => {
-        order.push('write');
-      });
+      let finishWrite: () => void = () => {};
+      h.setCache.mockImplementation(
+        () =>
+          new Promise<void>((resolve) => {
+            finishWrite = () => {
+              order.push('write');
+              resolve();
+            };
+          })
+      );
       h.getCache.mockImplementation(async () => {
         order.push('read');
         return null;
       });
 
       const cleared = h.sync.clearAccount();
-      await h.sync.resync('1');
-      await cleared;
+      const resynced = h.sync.resync('1');
+      await flush();
+      // The delete is still being written, so nothing is read yet.
+      expect(order).toEqual([]);
+      finishWrite();
+      await Promise.all([cleared, resynced]);
 
       expect(order).toEqual(['write', 'read']);
     });
@@ -543,12 +633,126 @@ describe('createGarminSync', () => {
     });
   });
 
+  describe('clearStaleWatches', () => {
+    const cachedMessage: GarminSnapshotMessage = {
+      type: 'snapshot',
+      v: 1,
+      pushedAt: 500,
+      today: '2026-11-19',
+      owner: 'server-1',
+      topics: { goals: goals(900) },
+    };
+
+    test('signed out, each connected watch gets accountCleared once', async () => {
+      const h = harness([device('1'), device('2', { connected: false })]);
+      h.recordAccount.mockResolvedValue(null);
+
+      await expect(h.sync.clearStaleWatches()).resolves.toBe(true);
+
+      expect(h.sendMessage.mock.calls).toEqual([['1', ACCOUNT_CLEARED]]);
+    });
+
+    test("only another account's copy cached: the watch is emptied", async () => {
+      const h = harness();
+      h.getCache.mockResolvedValue({ ...cachedMessage, owner: 'server-2' });
+
+      await h.sync.clearStaleWatches();
+
+      expect(h.sendMessage.mock.calls).toEqual([['1', ACCOUNT_CLEARED]]);
+    });
+
+    test("this account's copy, or one that cannot be read, sends nothing", async () => {
+      const own = harness();
+      own.getCache.mockResolvedValue(cachedMessage);
+      await expect(own.sync.clearStaleWatches()).resolves.toBe(true);
+      expect(own.sendMessage).not.toHaveBeenCalled();
+
+      const unreadable = harness();
+      unreadable.getCache.mockRejectedValue(new Error('unusable'));
+      // Not concluded: the caller tries again later.
+      await expect(unreadable.sync.clearStaleWatches()).resolves.toBe(false);
+      expect(unreadable.sendMessage).not.toHaveBeenCalled();
+    });
+
+    test('a sweep that could not read the cache concludes on a later try', async () => {
+      const h = harness();
+      h.getCache.mockRejectedValueOnce(new Error('prefs gone'));
+      await expect(h.sync.clearStaleWatches()).resolves.toBe(false);
+      expect(h.sendMessage).not.toHaveBeenCalled();
+
+      h.getCache.mockResolvedValueOnce(null);
+      await expect(h.sync.clearStaleWatches()).resolves.toBe(true);
+
+      expect(h.sendMessage.mock.calls).toEqual([['1', ACCOUNT_CLEARED]]);
+    });
+
+    test('a clear that failed to send is tried again by the next sweep', async () => {
+      const h = harness();
+      h.recordAccount.mockResolvedValue(null);
+      h.sendMessage.mockResolvedValueOnce('failed');
+
+      await expect(h.sync.clearStaleWatches()).resolves.toBe(false);
+      await expect(h.sync.clearStaleWatches()).resolves.toBe(true);
+
+      expect(h.sendMessage.mock.calls).toEqual([
+        ['1', ACCOUNT_CLEARED],
+        ['1', ACCOUNT_CLEARED],
+      ]);
+    });
+
+    test('a watch that went away during the clear does not hold the sweep back', async () => {
+      // It gets the clear from the resync when it reconnects.
+      const h = harness();
+      h.recordAccount.mockResolvedValue(null);
+      h.sendMessage.mockResolvedValueOnce('notConnected');
+
+      await expect(h.sync.clearStaleWatches()).resolves.toBe(true);
+    });
+
+    test('before the watch list is known, nothing is concluded', async () => {
+      const h = harness(null);
+
+      await expect(h.sync.clearStaleWatches()).resolves.toBe(false);
+
+      expect(h.recordAccount).not.toHaveBeenCalled();
+      expect(h.sendMessage).not.toHaveBeenCalled();
+    });
+
+    test('after a publish it sends nothing more', async () => {
+      const h = harness();
+      h.recordAccount.mockResolvedValue(null);
+      await h.publish(snapshot());
+      h.sendMessage.mockClear();
+
+      await expect(h.sync.clearStaleWatches()).resolves.toBe(true);
+
+      expect(h.sendMessage).not.toHaveBeenCalled();
+      expect(h.recordAccount).not.toHaveBeenCalled();
+    });
+
+    test('an account clear while the cache is read turns it away', async () => {
+      const h = harness();
+      let answer: (owner: string | null) => void = () => {};
+      h.recordAccount.mockImplementation(
+        () =>
+          new Promise<string | null>((resolve) => {
+            answer = resolve;
+          })
+      );
+
+      const clearing = h.sync.clearStaleWatches();
+      await flush();
+      await h.sync.clearAccount();
+      answer(null);
+      await clearing;
+
+      expect(h.sendMessage).not.toHaveBeenCalled();
+    });
+  });
+
   test('a snapshot without topics still sends its envelope in full, so the owner arrives', async () => {
     const h = harness();
-    const bare: GarminSnapshotPayload = {
-      ...snapshot(),
-      topics: {} as GarminSnapshotTopics,
-    };
+    const bare = envelopeOnly();
 
     await h.publish(bare);
     // Known to hold nothing for this owner now, so a repeat is not a change.
@@ -620,7 +824,11 @@ describe('createGarminSync', () => {
   test('a single topic over the cap is logged and skipped, not recorded', async () => {
     const h = harness();
     h.sendMessage.mockImplementation((_deviceId, message) =>
-      Promise.resolve('water' in message.topics ? 'tooLarge' : 'sent')
+      Promise.resolve(
+        message.type === 'snapshot' && 'water' in message.topics
+          ? 'tooLarge'
+          : 'sent'
+      )
     );
 
     await h.publish(snapshot({ water: { ml: 500 } }));
@@ -670,6 +878,24 @@ describe('createGarminSync', () => {
       expect(h.log).toHaveBeenCalledWith(
         'Garmin topic goals is too large for 1; sent without its nutrient rows'
       );
+    });
+
+    test('a refresh trims it again without logging it again', async () => {
+      const h = harness();
+      h.sendMessage.mockImplementation(overWithRows);
+
+      await h.publish(snapshot());
+      await h.publish(
+        snapshot({ pushedAt: 1_000 + GARMIN_PUSHED_AT_REFRESH_MS })
+      );
+
+      expect(h.sendMessage).toHaveBeenLastCalledWith(
+        '1',
+        expect.objectContaining({
+          topics: { goals: { ...goals(1200), nutrients: [] } },
+        })
+      );
+      expect(h.log).toHaveBeenCalledTimes(1);
     });
 
     test('that send is recorded: the same topic is not tried again, a changed one is sent in full', async () => {
@@ -900,6 +1126,34 @@ describe('createGarminSync', () => {
   });
 
   describe('cache', () => {
+    test('caches the message without its nutrient rows when the whole one would not fit, so the link can replay it', async () => {
+      const h = harness();
+      h.fits.mockReturnValue(false);
+
+      await h.publish(snapshot());
+
+      expect(h.setCache).toHaveBeenCalledWith(
+        expect.objectContaining({
+          topics: { goals: { ...goals(1200), nutrients: [] } },
+        })
+      );
+      // The live send is unchanged: in full first, trimmed only if refused.
+      expect(h.sendMessage).toHaveBeenCalledWith(
+        '1',
+        expect.objectContaining({ topics: { goals: goals(1200) } })
+      );
+    });
+
+    test('caches the whole message when it fits', async () => {
+      const h = harness();
+
+      await h.publish(snapshot());
+
+      expect(h.fits).toHaveBeenCalledTimes(1);
+      expect(h.setCache).toHaveBeenCalledWith(
+        expect.objectContaining({ topics: { goals: goals(1200) } })
+      );
+    });
     test('gets the full message for a signed-in owner', async () => {
       const h = harness();
       const payload = snapshot({ water: { ml: 500 } });
