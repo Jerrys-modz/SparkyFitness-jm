@@ -25,6 +25,7 @@ import {
   useSendRunWeekToGarmin,
   useSendRunWorkoutToGarmin,
 } from '../../hooks/useGarminWorkoutPush';
+import { useGarminProgramSentThrough } from '../../hooks/useGarminProgramSent';
 import { useTrainingLoad } from '../../hooks/useTrainingLoad';
 import { useFitnessFatigue } from '../../hooks/useFitnessFatigue';
 import { useRefetchOnFocus } from '../../hooks/useRefetchOnFocus';
@@ -126,6 +127,7 @@ const RunProgramBanner: React.FC<{
   const garminLinked = useGarminLinked();
   const sendToGarmin = useSendRunWorkoutToGarmin();
   const sendWeekToGarmin = useSendRunWeekToGarmin();
+  const sentThrough = useGarminProgramSentThrough();
   // The program may have changed on another device or through Sparky.
   useRefetchOnFocus(refetch, true);
 
@@ -150,6 +152,13 @@ const RunProgramBanner: React.FC<{
 
   const minutes = planMinutes(workout.plan);
   const isToday = date === today;
+  // The whole program was already sent, so it is on Garmin's calendar.
+  const alreadySent = sentThrough !== null && today <= sentThrough;
+  // The server sends the program's next workout, so only offer it for that one.
+  const offerSend =
+    isToday && garminLinked && !alreadySent && run.index === status.done;
+  // A week needs run days; without them the server would send only today's.
+  const offerWeek = offerSend && schedule.days.length > 0;
   const logged = isToday
     ? findLoggedRun(exerciseEntries, minutes, status.program.activity)
     : null;
@@ -307,8 +316,7 @@ const RunProgramBanner: React.FC<{
       {isToday ? (
         <ZoneCheckNote program={status.program} workout={workout} />
       ) : null}
-      {/* The server sends the program's next workout, so only offer it for that one. */}
-      {isToday && garminLinked && run.index === status.done ? (
+      {offerSend ? (
         <Button
           variant="outline"
           className="mt-3"
@@ -321,7 +329,7 @@ const RunProgramBanner: React.FC<{
             : t('garminPush.send', { defaultValue: 'Send to Garmin' })}
         </Button>
       ) : null}
-      {isToday && garminLinked && run.index === status.done ? (
+      {offerSend ? (
         <Button
           variant="outline"
           className="mt-2"
@@ -330,11 +338,11 @@ const RunProgramBanner: React.FC<{
           testID="run-program-send-to-garmin-treadmill"
         >
           {t('garminPush.sendTreadmill', {
-            defaultValue: 'Send for treadmill',
+            defaultValue: 'Send indoor run to Garmin',
           })}
         </Button>
       ) : null}
-      {isToday && garminLinked && run.index === status.done ? (
+      {offerWeek ? (
         <Button
           variant="outline"
           className="mt-2"
@@ -344,6 +352,16 @@ const RunProgramBanner: React.FC<{
         >
           {t('garminPush.sendWeek', { defaultValue: 'Send week to Garmin' })}
         </Button>
+      ) : null}
+      {isToday && garminLinked && alreadySent ? (
+        <Text
+          className="text-text-muted text-xs mt-3"
+          testID="run-program-already-sent"
+        >
+          {t('garminPush.alreadySent', {
+            defaultValue: 'This program is already on your Garmin calendar.',
+          })}
+        </Text>
       ) : null}
       {ease ? (
         <View className="mt-3 pt-3 border-t border-border-subtle">

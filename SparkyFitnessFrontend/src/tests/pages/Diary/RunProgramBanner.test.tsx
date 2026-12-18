@@ -33,6 +33,11 @@ jest.mock('@/hooks/Integrations/useGarminWorkoutPush', () => ({
   usePushRunWeekToGarminMutation: () => ({ mutate: pushWeekToGarmin }),
 }));
 
+let mockSentThrough: string | null = null;
+jest.mock('@/hooks/Integrations/useGarminProgramSent', () => ({
+  useGarminProgramSentThrough: () => mockSentThrough,
+}));
+
 let mockActingOnBehalf = false;
 jest.mock('@/contexts/ActiveUserContext', () => ({
   useActiveUser: () => ({ isActingOnBehalf: mockActingOnBehalf }),
@@ -77,6 +82,7 @@ describe('Diary RunProgramBanner', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockActingOnBehalf = false;
+    mockSentThrough = null;
     mockHiddenTabs = new Set();
     (useGarminLinked as jest.Mock).mockReturnValue(false);
     (usePushRunWorkoutToGarminMutation as jest.Mock).mockReturnValue({
@@ -119,13 +125,36 @@ describe('Diary RunProgramBanner', () => {
   it('sends a treadmill version with heart-rate targets only', () => {
     (useGarminLinked as jest.Mock).mockReturnValue(true);
     setup(makeRunProgram({ next_index: 1 }));
-    fireEvent.click(screen.getByRole('button', { name: 'Send for treadmill' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Send indoor run to Garmin' })
+    );
     expect(pushToGarmin).toHaveBeenCalledWith({ date: today, indoor: true });
+  });
+
+  it('hides the Garmin buttons once the whole program was sent', () => {
+    (useGarminLinked as jest.Mock).mockReturnValue(true);
+    mockSentThrough = today;
+    setup(makeRunProgram({ next_index: 1, run_days: [0, 1, 2, 3, 4, 5, 6] }));
+    expect(
+      screen.queryByRole('button', { name: 'Send to Garmin' })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Send week to Garmin' })
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId('run-program-already-sent')).toBeInTheDocument();
+  });
+
+  it('offers the week only when run days are chosen', () => {
+    (useGarminLinked as jest.Mock).mockReturnValue(true);
+    setup(makeRunProgram({ next_index: 1 }));
+    expect(
+      screen.queryByRole('button', { name: 'Send week to Garmin' })
+    ).not.toBeInTheDocument();
   });
 
   it('sends the coming week to Garmin from the banner', () => {
     (useGarminLinked as jest.Mock).mockReturnValue(true);
-    setup(makeRunProgram({ next_index: 1 }));
+    setup(makeRunProgram({ next_index: 1, run_days: [0, 1, 2, 3, 4, 5, 6] }));
     fireEvent.click(
       screen.getByRole('button', { name: 'Send week to Garmin' })
     );

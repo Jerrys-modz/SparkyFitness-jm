@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useOnChange } from '@/hooks/useOnChange';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { todayInZone } from '@workspace/shared';
 import { formatDateToYYYYMMDD } from '@/lib/utils';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -79,12 +80,12 @@ const WorkoutPresetsManager = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { user } = useAuth();
-  const { activeUserId, isActingOnBehalf } = useActiveUser();
+  const { activeUserId } = useActiveUser();
   const garminLinked = useGarminLinked(!isActingOnBehalf);
   const { mutate: pushPresetToGarmin, isPending: isPushingToGarmin } =
     usePushStrengthWorkoutToGarminMutation();
   const isMobile = useIsMobile();
-  const { weightUnit } = usePreferences();
+  const { weightUnit, timezone } = usePreferences();
 
   const [isAddPresetDialogOpen, setIsAddPresetDialogOpen] = useState(false);
   const [isStartWorkoutDialogOpen, setIsStartWorkoutDialogOpen] =
@@ -428,7 +429,7 @@ const WorkoutPresetsManager = () => {
                     onClick={() =>
                       pushPresetToGarmin({
                         presetId: preset.id,
-                        date: formatDateToYYYYMMDD(new Date()),
+                        date: todayInZone(timezone),
                       })
                     }
                   >
@@ -484,6 +485,7 @@ const WorkoutPresetsManager = () => {
       isExporting,
       user?.id,
       weightUnit,
+      timezone,
       garminLinked,
       isActingOnBehalf,
       isPushingToGarmin,

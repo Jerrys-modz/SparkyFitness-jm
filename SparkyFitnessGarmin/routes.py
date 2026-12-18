@@ -68,6 +68,8 @@ router = APIRouter()
 
 MAX_CONCURRENT_GARMIN_REQUESTS = int(os.getenv("GARMIN_MAX_CONCURRENCY", "4"))
 garmin_concurrency_semaphore = asyncio.Semaphore(MAX_CONCURRENT_GARMIN_REQUESTS)
+# Shorter than the phone's 30 s request timeout, so a queued send gives up first.
+COURSE_QUEUE_WAIT_SECONDS = 20
 
 
 def _metric_counts(data) -> dict:
@@ -262,11 +264,36 @@ async def get_gear(request_data: GearRequest):
     try:
         garmin = Garmin(is_cn=IS_CN)
         await asyncio.to_thread(garmin.login, request_data.tokens)
-        gear = await safe_garmin_call(garmin.get_gear_list, 0, 100)
+        route = {
+            "name": request_data.name,
+            "activity": request_data.activity,
+            "points": [point.model_dump() for point in request_data.points],
+        }
+        # Wait for a slot no longer than the caller will, and give up before
+        # starting: a send that starts after the caller has stopped waiting
+        # would create a course the person was told did not happen.
+        try:
+            await asyncio.wait_for(
+                garmin_concurrency_semaphore.acquire(), timeout=COURSE_QUEUE_WAIT_SECONDS
+            )
+        except asyncio.TimeoutError:
+            raise HTTPException(
+                status_code=503, detail="Garmin service is busy. Try again in a moment."
+            )
+        try:
+            course_id = await asyncio.to_thread(push_course, garmin, route)
+        finally:
+            garmin_concurrency_semaphore.release()
+        # The course exists now: never let refreshed-token handling turn the
+        # answer into an error.
+        try:
+            new_tokens = json.loads(garmin.client.dumps())
+        except Exception:
+            new_tokens = None
         return {
             "status": "success",
-            "gear": gear or [],
-            "new_tokens": json.loads(garmin.client.dumps()),
+            "course_id": course_id,
+            "new_tokens": new_tokens,
         }
     except GarminConnectAuthenticationError as error:
         raise HTTPException(status_code=401, detail=f"Garmin authentication failed: {error}")
@@ -2130,7 +2157,9 @@ async def push_strength_workout(request_data: PushStrengthWorkoutRequest):
             status_code=400, detail="Missing tokens, date or exercises."
         )
     try:
-        workout, unmatched = build_strength_workout(
+        # Matching exercise names is CPU work: keep it off the event loop.
+        workout, unmatched = await asyncio.to_thread(
+            build_strength_workout,
             request_data.name,
             [exercise.model_dump() for exercise in request_data.exercises],
         )
@@ -2161,6 +2190,7 @@ async def push_strength_workout(request_data: PushStrengthWorkoutRequest):
 
 MAX_PLAN_WORKOUTS = 20
 MAX_PLAN_DATES = 120
+MAX_PLAN_SETS = 1500
 
 
 @router.post("/workouts/push_strength_plan")
@@ -2183,13 +2213,23 @@ async def push_strength_plan(request_data: PushStrengthPlanRequest):
             status_code=400,
             detail=f"At most {MAX_PLAN_DATES} scheduled days at a time.",
         )
+    total_sets = sum(
+        len(exercise.sets) for item in request_data.workouts for exercise in item.exercises
+    )
+    if total_sets > MAX_PLAN_SETS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"At most {MAX_PLAN_SETS} sets at a time.",
+        )
     try:
         built = []
         for item in request_data.workouts:
             if not item.dates or not item.exercises:
                 raise ValueError("Each workout needs days and exercises.")
-            workout, unmatched = build_strength_workout(
-                item.name, [exercise.model_dump() for exercise in item.exercises]
+            workout, unmatched = await asyncio.to_thread(
+                build_strength_workout,
+                item.name,
+                [exercise.model_dump() for exercise in item.exercises],
             )
             built.append((item, workout, unmatched))
     except ValueError as error:

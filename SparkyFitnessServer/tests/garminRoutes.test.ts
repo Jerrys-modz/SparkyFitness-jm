@@ -125,7 +125,7 @@ beforeEach(() => {
   permissionState.allow = true;
   (
     externalProviderRepository.getExternalDataProviderByUserIdAndProviderName as any
-  ).mockResolvedValue({ id: 'provider-1' });
+  ).mockResolvedValue({ id: 'provider-1', user_id: 'user-123' });
   (externalProviderRepository.updateProviderLastSync as any).mockResolvedValue(
     true
   );
@@ -377,7 +377,7 @@ describe('POST /integrations/garmin/push-run-workout', () => {
   it('sends the next run workout and answers with what Garmin stored', async () => {
     (
       externalProviderRepository.getExternalDataProviderByUserIdAndProviderName as any
-    ).mockResolvedValue({ id: 'provider-1' });
+    ).mockResolvedValue({ id: 'provider-1', user_id: 'user-123' });
     const pushed = {
       status: 'pushed' as const,
       workoutId: 7,
@@ -404,7 +404,7 @@ describe('POST /integrations/garmin/push-run-workout', () => {
   it('passes the treadmill option through and refuses a non-boolean', async () => {
     (
       externalProviderRepository.getExternalDataProviderByUserIdAndProviderName as any
-    ).mockResolvedValue({ id: 'provider-1' });
+    ).mockResolvedValue({ id: 'provider-1', user_id: 'user-123' });
     vi.mocked(pushNextRunWorkoutToGarmin).mockResolvedValue({
       status: 'no_workout',
     });
@@ -444,7 +444,7 @@ describe('POST /integrations/garmin/push-run-week', () => {
   it('sends the week and passes the treadmill option through', async () => {
     (
       externalProviderRepository.getExternalDataProviderByUserIdAndProviderName as any
-    ).mockResolvedValue({ id: 'provider-1' });
+    ).mockResolvedValue({ id: 'provider-1', user_id: 'user-123' });
     vi.mocked(pushRunProgramWeekToGarmin).mockResolvedValue({
       status: 'no_workout',
     });
@@ -493,7 +493,7 @@ describe('POST /integrations/garmin/push-strength-workout', () => {
   beforeEach(() => {
     (
       externalProviderRepository.getExternalDataProviderByUserIdAndProviderName as any
-    ).mockResolvedValue({ id: 'provider-1' });
+    ).mockResolvedValue({ id: 'provider-1', user_id: 'user-123' });
   });
 
   it('sends the saved workout and reports unmatched exercises', async () => {
@@ -539,7 +539,7 @@ describe('POST /integrations/garmin/push-strength-plan', () => {
   beforeEach(() => {
     (
       externalProviderRepository.getExternalDataProviderByUserIdAndProviderName as any
-    ).mockResolvedValue({ id: 'provider-1' });
+    ).mockResolvedValue({ id: 'provider-1', user_id: 'user-123' });
   });
   const send = (body: object) =>
     request(app).post('/integrations/garmin/push-strength-plan').send(body);

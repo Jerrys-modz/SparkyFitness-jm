@@ -19,6 +19,7 @@ import {
   heartRateDaySleepQueryKeyRoot,
   shoesQueryKey,
   mobilitySessionsRootQueryKey,
+  watchTrainingRootQueryKey,
 } from './queryKeys';
 
 const dailySummaryQueryFamily = ['dailySummary'] as const;
@@ -74,6 +75,7 @@ export function refreshHealthSyncCache(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ queryKey: heartRateRangeQueryKeyRoot });
   void queryClient.invalidateQueries({ queryKey: heartRateReportQueryKeyRoot });
   void queryClient.invalidateQueries({ queryKey: exerciseStatsQueryKeyRoot });
+  void queryClient.invalidateQueries({ queryKey: watchTrainingRootQueryKey });
   void queryClient.invalidateQueries({
     queryKey: mobilitySessionsRootQueryKey,
   });

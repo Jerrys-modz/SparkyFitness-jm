@@ -26,7 +26,6 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { toast } from '@/hooks/use-toast';
 import { useAuth } from '@/hooks/useAuth';
-import { useActiveUser } from '@/contexts/ActiveUserContext';
 import {
   useGarminLinked,
   usePushStrengthPlanToGarminMutation,
@@ -62,7 +61,6 @@ const WorkoutPlansManager = () => {
     useExportWorkoutProgramMutation();
   const [isImportDialogOpen, setIsImportDialogOpen] = useState(false);
   const { user } = useAuth();
-  const { isActingOnBehalf } = useActiveUser();
   const garminLinked = useGarminLinked(!isActingOnBehalf);
   const { mutate: pushPlanToGarmin, isPending: isPushingToGarmin } =
     usePushStrengthPlanToGarminMutation();
@@ -432,6 +430,8 @@ const WorkoutPlansManager = () => {
       t,
       handleTogglePlanActive,
       handleDeletePlan,
+      exportProgram,
+      isExporting,
       garminLinked,
       isActingOnBehalf,
       isPushingToGarmin,

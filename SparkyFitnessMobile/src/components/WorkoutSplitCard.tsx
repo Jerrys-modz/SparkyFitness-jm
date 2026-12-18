@@ -37,7 +37,7 @@ const WorkoutSplitCard: React.FC<WorkoutSplitCardProps> = ({
   const { t } = useTranslation();
   return (
     <View
-      className="bg-surface rounded-xl p-4 mb-4 shadow-sm"
+      className="bg-surface rounded-xl p-4 mt-4"
       testID={`workout-split-${split.id}`}
     >
       <Text className="text-text-primary text-base font-semibold">
@@ -80,10 +80,7 @@ const WorkoutSplitCard: React.FC<WorkoutSplitCardProps> = ({
                   key={exercise.exerciseId}
                   className="flex-row justify-between mt-0.5"
                 >
-                  <Text
-                    className="text-text-secondary text-sm flex-1 mr-3"
-                    numberOfLines={1}
-                  >
+                  <Text className="text-text-secondary text-sm flex-1 mr-3">
                     {exerciseLabel(exercise.exerciseId)}
                   </Text>
                   <Text className="text-text-secondary text-sm">

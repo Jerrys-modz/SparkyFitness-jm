@@ -1131,14 +1131,9 @@
     "immunizationAdd": "Add immunization",
     "immunizationEdit": "Edit immunization",
     "immunizationImport": "Import record",
-    "runProgramBrowse": "All programs",
-    "aiServiceForm": "AI service",
-    "goalSetup": "Goal Setup",
-    "widgets": "Widgets",
-    "widgetEditor": "Widget",
     "workoutSplits": "Workout programs",
-    "fuelingPlan": "Fueling plan",
-    "customReports": "Custom charts"
+    "customReports": "Custom charts",
+    "runProgramBrowse": "All programs"
   },
   "activityShare": {
     "title": "Share Activity",
@@ -8269,7 +8264,8 @@
     "customCharts": "Custom charts",
     "moveEarlier": "Move {{name}} earlier",
     "moveLater": "Move {{name}} later",
-    "customChartsHint": "Your custom charts, shown after the graphs above in the order pinned. Pin up to {{max}}."
+    "customChartsHint": "Your custom charts, shown after the graphs above in the order pinned. Pin up to {{max}}.",
+    "customChartInactive": "Not shown: {{max}} other charts are already on the Dashboard."
   },
   "quickActions": {
     "scanFood": "Scan food",
@@ -8983,6 +8979,7 @@
       "intensity": "Intensity minutes",
       "intensityDetail": "Last 7 days, goal {{goal}}",
       "noChange": "No change in 4 weeks",
+      "noComparison": "Not enough history to compare",
       "up": "Up {{value}} in 4 weeks",
       "down": "Down {{value}} in 4 weeks"
     },
@@ -11143,42 +11140,6 @@
       "lower": "Plan a {{distance}} instead",
       "continue": "Continue anyway"
     },
-    "hero": {
-      "active": "Active program",
-      "today": "Today's workout",
-      "next": "Next workout",
-      "weekOf": "Week {{week}} of {{weeks}}",
-      "duration": "Duration",
-      "minutes": "{{minutes}} min",
-      "done": "Completed",
-      "doneOf": "{{done}} / {{total}}",
-      "effort": "Effort",
-      "zone": "Zone {{zone}}",
-      "completion": "Program completion",
-      "left_one": "({{count}} left)",
-      "left_other": "({{count}} left)",
-      "daysAWeek_one": "{{count}} day a week",
-      "daysAWeek_other": "{{count}} days a week",
-      "everyDay": "Every day"
-    },
-    "focus": {
-      "easy": "Easy run",
-      "long": "Long run",
-      "tempo": "Tempo run",
-      "marathon": "Marathon pace",
-      "hills": "Hill repeats",
-      "strides": "Easy run with strides",
-      "intervals": "Intervals",
-      "runWalk": "Run/walk intervals",
-      "briskWalk": "Brisk walk"
-    },
-    "tools": {
-      "title": "Tools & plan actions",
-      "pacesHint": "Guided fitness test and pace ranges",
-      "changeHint": "Pick another built-in program",
-      "pickHint": "Jump ahead or go back in the program",
-      "skip": "Skip current workout"
-    },
     "browse": {
       "open": "Browse all programs",
       "openHint": "Look at any program week by week. Your plan stays as it is.",
@@ -11704,7 +11665,7 @@
     "renameFailed": "Could not rename",
     "shareGpx": "Share as GPX",
     "sendToGarmin": "Send to Garmin",
-    "sentToGarmin": "Sent to Garmin. Sync your watch to get it.",
+    "sentToGarmin": "Sent to Garmin. In Garmin Connect, choose Send to Device for the course, then sync your watch.",
     "sendToGarminFailed": "Could not send the route to Garmin",
     "shareFailed": "Could not share the route",
     "deleteTitle": "Delete this route?",
@@ -11877,6 +11838,19 @@
     "perDay": "per day",
     "perWeek": "per week",
     "perMonth": "per month",
+    "units": {
+      "days": "days",
+      "sessions": "sessions",
+      "workouts": "workouts",
+      "episodes": "episodes",
+      "doses": "doses",
+      "floors": "floors",
+      "points": "points",
+      "count": "count",
+      "score": "score",
+      "severity": "severity",
+      "ratio": "ratio"
+    },
     "low": "Low {{value}}",
     "high": "High {{value}}",
     "change": "Change {{value}}",
@@ -11889,6 +11863,7 @@
     "summary": "Summary",
     "pin": "Show on Dashboard",
     "pinHint": "Adds this chart to your Health Trends. Up to {{max}}.",
+    "pinInactive": "Not shown: {{max}} other charts are already on the Dashboard.",
     "new": "New report",
     "edit": {
       "chartLine": "Line",
@@ -13836,509 +13811,20 @@
       "tooLarge": "That PDF is too large to read (limit 14 MB)."
     }
   },
-  "aiServices": {
-    "saveFailed": "Could not save the AI service.",
-    "deleteTitle": "Delete this AI service?",
-    "deleteDescription": "Its API key is deleted too. If it was the service in use, AI features use the one set by your admin, if any.",
-    "deleteFailed": "Could not delete the AI service.",
-    "test": {
-      "apiKeyMissing": "The API key is missing or not valid. Add a valid key and try again.",
-      "customUrlMissing": "This service type needs a URL.",
-      "upstreamError": "The AI service returned an error. Check the API key, model and URL.",
-      "timeout": "The AI service did not answer in time. Check the URL and that the server can be reached.",
-      "unsupported": "This service type is not supported.",
-      "unknown": "The connection test failed. Check the settings and try again.",
-      "running": "Testing…",
-      "button": "Test connection",
-      "ok": "Connected. The service answered.",
-      "requestFailed": "Could not run the test. Check your connection."
-    },
-    "model": {
-      "recommended": "{{model}} (recommended)",
-      "other": "Other model…",
-      "default": "Service default",
-      "placeholder": "Model name"
-    },
-    "problem": {
-      "name": "Give the service a name.",
-      "apiKey": "Enter the API key.",
-      "customUrl": "Enter the server URL.",
-      "model": "Enter the model name."
-    },
-    "fields": {
-      "name": "Name",
-      "namePlaceholder": "My AI service",
-      "type": "Service type",
-      "apiKey": "API key",
-      "apiKeyEditHint": "Leave blank to keep the saved key. A new key is stored encrypted.",
-      "apiKeyOptional": "Not needed for most self-hosted servers.",
-      "customUrl": "Server URL",
-      "model": "Model",
-      "reasoningEffort": "Reasoning effort",
-      "reasoningEffortHint": "More effort gives food and meal questions more thinking time, and can be slower and cost more.",
-      "toolProfile": "Chat tools",
-      "toolProfileHint": "Core keeps only the food, exercise and measurement logging tools, for local or slower models.",
-      "voice": "Offer for voice input",
-      "voiceHint": "Turn on only if the model accepts audio. It then appears in Voice settings.",
-      "systemPrompt": "Extra instructions",
-      "systemPromptHint": "Optional. Added to what Sparky is told.",
-      "enabled": "Enabled",
-      "enabledHint": "Only enabled services can be picked for chat and other AI features."
-    },
-    "toolProfile": {
-      "full": "Full (all tools)",
-      "core": "Core (faster, fewer tools)"
-    },
-    "ollama": {
-      "contextTitle": "Raise Ollama's context window",
-      "contextBody": "Ollama uses a 4096-token context by default and silently cuts off anything longer, which breaks tool calls. Set a larger context (for example 16384) on the Ollama server."
-    },
-    "editTitle": "Edit AI service",
-    "addTitle": "Add AI service",
-    "loadFailed": "Could not load your AI services.",
-    "notFound": "AI service not found.",
-    "updateFailed": "Could not change the AI service.",
-    "sharedName": "{{name}} (from your admin)",
-    "loading": "Loading AI services…",
-    "title": "AI services",
-    "noneEnabled": "No AI service is set up yet. Add one below to use chat, photo logging and label scans.",
-    "noneShared": "Your admin has not set up an AI service for this server yet.",
-    "activeLabel": "Used for chat and AI features",
-    "pickOne": "Pick a service",
-    "visionLabel": "Used for photos and labels",
-    "sameAsActive": "Same as above",
-    "enableNamed": "Enable {{name}}",
-    "add": "Add AI service",
-    "perUserOff": "Your admin manages the AI services on this server, so you cannot add your own.",
-    "sharedTitle": "From your admin",
-    "sharedOff": "{{details}} · turned off by your admin",
-    "types": {
-      "openai": "OpenAI",
-      "openaiCompatible": "OpenAI compatible",
-      "anthropic": "Anthropic",
-      "google": "Google Gemini",
-      "mistral": "Mistral AI",
-      "groq": "Groq",
-      "ollama": "Ollama",
-      "openrouter": "OpenRouter",
-      "xai": "xAI (Grok)",
-      "perplexity": "Perplexity AI",
-      "meta": "Meta",
-      "opencodeGo": "OpenCode Go",
-      "custom": "Custom"
-    },
-    "effort": {
-      "low": "Low",
-      "medium": "Medium (recommended)",
-      "high": "High",
-      "xhigh": "Extra high",
-      "max": "Maximum"
-    }
-  },
-  "goalSetup": {
-    "stepTitle": "Step {{step}} of {{total}}",
-    "skip": "Skip",
-    "saved": "Your goals are set.",
-    "saveFailed": "Could not save your goals. Please try again.",
-    "units": {
-      "kg": "kg",
-      "lbs": "lbs",
-      "cm": "cm",
-      "ft": "ft",
-      "in": "in"
-    },
-    "sex": {
-      "title": "What is your sex?",
-      "description": "Used to estimate how much energy you burn.",
-      "male": "Male",
-      "female": "Female"
-    },
-    "goal": {
-      "title": "What is your main goal?",
-      "lose": "Lose weight",
-      "maintain": "Maintain weight",
-      "gain": "Gain weight"
-    },
-    "weight": {
-      "title": "What is your current weight?"
-    },
-    "height": {
-      "title": "How tall are you?",
-      "feetInches": "ft / in"
-    },
-    "birthDate": {
-      "title": "When were you born?",
-      "description": "Age changes how much energy you burn.",
-      "pick": "Pick a date"
-    },
-    "bodyFat": {
-      "title": "Estimate your body fat",
-      "description": "A rough guess is fine.",
-      "low": "Low (under 15%)",
-      "medium": "Medium (15-25%)",
-      "high": "High (25-35%)",
-      "veryHigh": "Very high (over 35%)"
-    },
-    "targetWeight": {
-      "title": "What is your goal weight?"
-    },
-    "meals": {
-      "title": "How many meals do you eat in a day?",
-      "option_one": "{{count}} meal a day",
-      "option_other": "{{count}} meals a day"
-    },
-    "activity": {
-      "title": "How often do you exercise?",
-      "notMuch": "Not much",
-      "notMuchDesc": "Little or no exercise.",
-      "light": "Light (1-2 days a week)",
-      "lightDesc": "Light exercise or sports.",
-      "moderate": "Moderate (3-5 days a week)",
-      "moderateDesc": "Moderate exercise or sports.",
-      "heavy": "Heavy (6-7 days a week)",
-      "heavyDesc": "Hard exercise or sports."
-    },
-    "burned": {
-      "title": "Add exercise calories to your budget?",
-      "description": "When you exercise, the calories you burn can be added to what you can eat that day."
-    },
-    "diet": {
-      "balanced": "Balanced",
-      "mediterranean": "Mediterranean",
-      "dash": "DASH",
-      "atkins": "Atkins",
-      "lowFat": "Low fat",
-      "lowCarb": "Low carb / keto"
-    },
-    "plan": {
-      "title": "Your plan",
-      "incomplete": "Some answers are missing. Go back and fill them in to see your plan.",
-      "suggested": "Suggested daily goals for your answers. You can change any of them later in Goals.",
-      "calories": "Daily calories",
-      "protein": "Protein",
-      "carbs": "Carbs",
-      "fat": "Fat",
-      "fiber": "Fiber",
-      "water": "Water",
-      "grams": "{{value}} g",
-      "millilitres": "{{value}} ml",
-      "dietTitle": "Eating style",
-      "split": "Carbs {{carbs}}% · Protein {{protein}}% · Fat {{fat}}%",
-      "disclaimerTitle": "Not medical advice",
-      "disclaimer": "These goals are estimates for information only. Talk to your doctor or a dietitian before making big changes to what you eat or how you exercise.",
-      "start": "Start my plan"
-    }
-  },
-  "widgets": {
-    "metrics": {
-      "calories_remaining": "Calories left",
-      "calories_eaten": "Calories eaten",
-      "calories_burned": "Calories burned",
-      "calorie_goal": "Calorie goal",
-      "protein": "Protein",
-      "carbs": "Carbs",
-      "fat": "Fat",
-      "water": "Water",
-      "weight": "Weight",
-      "steps": "Steps",
-      "sleep_duration": "Sleep",
-      "resting_heart_rate": "Resting heart rate",
-      "heart_rate": "Average heart rate",
-      "exercise_minutes": "Exercise minutes",
-      "fasting_elapsed": "Fasting timer",
-      "logging_streak": "Logging streak"
-    },
-    "families": {
-      "small": "Small",
-      "medium": "Medium",
-      "large": "Large",
-      "lockCircular": "Lock Screen circle",
-      "lockRectangular": "Lock Screen rectangle",
-      "lockInline": "Lock Screen line"
-    },
-    "styles": {
-      "ring": "Ring",
-      "rings": "Rings",
-      "bars": "Bars",
-      "list": "List",
-      "grid": "Grid",
-      "value": "Big number"
-    },
-    "accents": {
-      "blue": "Blue",
-      "green": "Green",
-      "orange": "Orange",
-      "red": "Red",
-      "purple": "Purple",
-      "teal": "Teal",
-      "pink": "Pink",
-      "gray": "Gray"
-    },
-    "title": "Widgets",
-    "add": "New widget",
-    "deleteTitle": "Delete widget?",
-    "deleteMessage": "\"{{name}}\" will stop showing on any Home Screen or Lock Screen widget that uses it.",
-    "editNamed": "Edit {{name}}",
-    "deleteNamed": "Delete {{name}}",
-    "emptyTitle": "No widgets yet",
-    "emptySubtitle": "Choose the numbers, the size and the look of your own Home Screen or Lock Screen widget.",
-    "editor": {
-      "nameRequired": "Name your widget",
-      "nameRequiredHelp": "It is how you find it when you place the widget.",
-      "limitReached": "You have reached the widget limit",
-      "limitReachedHelp": "Delete one you no longer use to make room.",
-      "saved": "Widget saved",
-      "editTitle": "Edit widget",
-      "createTitle": "New widget",
-      "previewNote": "A preview with sample numbers. Your real widget uses your data.",
-      "name": "Name",
-      "namePlaceholder": "e.g. Morning macros",
-      "size": "Designed for",
-      "style": "Style",
-      "numbers": "Numbers",
-      "numbersHelp": "Pick up to {{max}} for this size. {{selected}} chosen.",
-      "color": "Color",
-      "showTitle": "Show name",
-      "standBy": "Easy to read in StandBy",
-      "standByHelp": "Larger numbers and no name, for a charging iPhone on its side.",
-      "labels": "Number names",
-      "labelsHelp": "Optional. Rename a number to fit your widget, for example \"Protein\" to \"P\".",
-      "labelFor": "Name for {{metric}}",
-      "template": "Start from a template",
-      "sizeHelp": "You pick the size when you add the widget, and it adapts. This sets the preview, the styles offered and how many numbers fit.",
-      "savedHint": "Add \"Custom widget\" to your screen, then choose this one in Edit Widget."
-    },
-    "preview": {
-      "untitled": "New widget",
-      "a11y": "Widget preview: {{summary}}"
-    },
-    "copyName": "{{name}} copy",
-    "duplicateNamed": "Duplicate {{name}}",
-    "templates": {
-      "caloriesLeft": "Calories ring",
-      "macros": "Macros",
-      "macroRings": "Macro rings",
-      "fitnessRings": "Fitness rings",
-      "dailySummary": "Daily summary",
-      "hydration": "Hydration",
-      "fasting": "Fasting clock",
-      "activity": "Activity",
-      "lockCalories": "Lock Screen calories",
-      "lockGlance": "Lock Screen glance"
-    },
-    "howToTitle": "Add a widget to your screen",
-    "howToStep1": "1. Touch and hold your Home Screen or Lock Screen, tap Add, and choose SparkyFitness.",
-    "howToStep2": "2. Add \"Custom widget\". It shows your first widget until you choose.",
-    "howToStep3": "3. Touch and hold it, tap Edit Widget, and pick the widget you want. Add it again to show another.",
-    "reloaded": "Widgets reloaded",
-    "reloadFailed": "Could not reload the widgets",
-    "reloadFailedHelp": "Try again. Settings > View Logs shows what went wrong.",
-    "reload": "Reload widgets",
-    "reloadHelp": "Use this if a widget is blank or not showing your latest widgets."
-  },
-  "recipes": {
-    "title": "Recipe",
-    "prepTime": "Prep time (min)",
-    "cookTime": "Cook time (min)",
-    "tags": "Tags",
-    "sourceUrl": "Source link",
-    "steps": "Steps",
-    "stepNumber": "Step {{number}}",
-    "editor": {
-      "title": "Recipe (optional)",
-      "description": "Add steps, times and tags to keep this meal as a recipe. Nutrition still comes from the ingredients above.",
-      "tagsPlaceholder": "e.g., dinner, vegetarian, quick",
-      "noSteps": "No steps yet.",
-      "moveUp": "Move step up",
-      "moveDown": "Move step down",
-      "removeStep": "Remove step",
-      "stepPlaceholder": "What to do in this step",
-      "section": "Section",
-      "sectionShortPlaceholder": "Section (optional)",
-      "timer": "Timer (min)",
-      "addStep": "Add step"
-    },
-    "view": {
-      "prep": "Prep {{minutes}} min",
-      "cook": "Cook {{minutes}} min",
-      "total": "Total {{minutes}} min",
-      "timer": "{{minutes}} min {{seconds}} s",
-      "timerMinutes": "{{minutes}} min",
-      "openSource": "Open the original recipe"
-    },
-    "errors": {
-      "title": "Check the recipe",
-      "prepMinutes": "Prep time must be a whole number of minutes, up to a week.",
-      "cookMinutes": "Cook time must be a whole number of minutes, up to a week.",
-      "sourceUrl": "The source link must start with http:// or https://.",
-      "timer": "A step timer must be a number of minutes, up to a day.",
-      "steps": "One of the recipe steps is too long, or there are too many steps."
-    },
-    "tab": {
-      "title": "Recipes",
-      "newRecipe": "New recipe",
-      "openLibrary": "Open Library"
-    },
-    "library": {
-      "minutes": "{{minutes}} min",
-      "servings_one": "{{servings}} serv",
-      "servings_other": "{{servings}} serv",
-      "protein": "P {{grams}}g",
-      "carbs": "C {{grams}}g",
-      "fat": "F {{grams}}g",
-      "filterAll": "All",
-      "filterQuick": "Quick (20 min or less)",
-      "filterHighProtein": "High protein",
-      "importTitle": "Import a recipe",
-      "noFilterMatch": "No recipes match this filter",
-      "showAll": "Show all",
-      "importBodySources": "Paste a recipe link, text or a photo, or bring one in from your Mealie server, and match its ingredients to your foods.",
-      "importSource": "Link, text or photo"
-    },
-    "scaler": {
-      "title": "Cook for",
-      "fewer": "Fewer servings",
-      "more": "More servings",
-      "servings_one": "{{servings}} serving",
-      "servings_other": "{{servings}} servings",
-      "note": "Amounts for cooking only. The saved recipe and its nutrition per serving do not change."
-    },
-    "import": {
-      "title": "Import a recipe",
-      "description": "Read a recipe from a web page, text or a photo. You then match each ingredient to a food before saving.",
-      "tabUrl": "Web link",
-      "tabText": "Paste text",
-      "tabPhoto": "Photo",
-      "urlLabel": "Recipe web address",
-      "urlHint": "Your server opens the page, so the recipe site sees your server rather than your browser. Pages without recipe data are read by your AI service, if one is set up.",
-      "textLabel": "Recipe text",
-      "textPlaceholder": "Paste the ingredients and steps",
-      "aiHint": "Read by your AI service.",
-      "photoLabel": "Photo of a recipe",
-      "takePhoto": "Take photo",
-      "choosePhoto": "Choose photo",
-      "cameraDenied": "Allow camera access in Settings to take a photo.",
-      "photoTooLarge": "That photo is larger than 10 MB.",
-      "photoFailed": "That photo could not be opened.",
-      "submit": "Read recipe",
-      "matchTitle_one": "Ingredients to match ({{count}})",
-      "matchTitle_other": "Ingredients to match ({{count}})",
-      "matchDescription": "Find the food for each line from the recipe. Nutrition comes from the foods you choose; lines you skip are not counted.",
-      "findFood": "Find food",
-      "findFoodFor": "Find food for {{line}}",
-      "skipLine": "Skip {{line}}",
-      "errors": {
-        "INVALID_URL": "Enter a web address starting with http:// or https://.",
-        "URL_BLOCKED": "That address is on a private network and cannot be read.",
-        "FETCH_FAILED": "The page could not be reached. Check the address and try again.",
-        "NOT_HTML": "That address is not a web page.",
-        "TOO_LARGE": "That page is too large to read.",
-        "NO_RECIPE_FOUND": "No recipe could be found there.",
-        "AI_UNAVAILABLE": "Set up an AI service in Settings to read recipes from text or photos.",
-        "AI_FAILED": "The AI service could not read the recipe. Try again.",
-        "generic": "The recipe could not be read. Try again."
-      },
-      "autoMatching": "Matching ingredients to your foods…",
-      "autoMatched": "Matched {{number}} of the ingredients to your foods. Check the foods and amounts above.",
-      "autoMatchedNone": "None of the ingredients matched your foods closely enough. Find each one below."
-    },
-    "addIngredient": {
-      "title": "Add ingredient",
-      "fromRecipe": "From the recipe: {{line}}",
-      "change": "Choose another food",
-      "portion": "Portion",
-      "amount": "Amount in {{unit}}",
-      "addToMeal": "Add to meal",
-      "searchPlaceholder": "Search your foods",
-      "search": "Search your foods",
-      "scan": "Scan a barcode",
-      "matching": "Matching foods",
-      "recent": "Recent foods",
-      "addFood": "Add {{name}}",
-      "noMatches": "None of your foods match.",
-      "moreSources": "Search online sources or create a food",
-      "protein": "P: {{value}} g",
-      "carbs": "C: {{value}} g",
-      "fat": "F: {{value}} g"
-    },
-    "cook": {
-      "title": "Cook",
-      "start": "Start cooking",
-      "loading": "Loading recipe...",
-      "loadError": "The recipe could not be loaded",
-      "stepsTab": "Steps",
-      "ingredientsTab": "Ingredients",
-      "noSteps": "This recipe has no steps yet.",
-      "stepOf": "Step {{step}} of {{total}}",
-      "startTimer": "Start timer",
-      "stopTimer": "Stop timer",
-      "timerDone": "Time is up",
-      "timerChip": "Step {{step}} timer, {{time}} left",
-      "timerChipShort": "Step {{step}} · {{time}}",
-      "previous": "Previous",
-      "next": "Next",
-      "finish": "Done cooking"
-    }
-  },
-  "shoppingList": {
-    "title": "Shopping list",
-    "addPlaceholder": "Add an item, e.g. 2 l milk",
-    "addLabel": "Add an item",
-    "add": "Add",
-    "loadError": "The shopping list could not be loaded",
-    "empty": "Nothing to buy. Add items here, or add a recipe from its page.",
-    "inBasket": "In the basket ({{number}})",
-    "clearTicked": "Clear ticked",
-    "clearAll": "Clear list",
-    "clearAllTitle": "Clear the list?",
-    "clearAllMessage": "Every line is removed, ticked or not.",
-    "fromRecipe": "For {{recipe}}",
-    "remove": "Remove {{name}}",
-    "addRecipe": "Add ingredients to shopping list",
-    "addedRecipe": "Added to your shopping list",
-    "errors": {
-      "full": "Your shopping list is full.",
-      "generic": "The shopping list could not be changed."
-    }
-  },
-  "mealPlanner": {
-    "tabPlanner": "Planner",
-    "tabRepeating": "Repeating",
-    "previousWeek": "Previous week",
-    "nextWeek": "Next week",
-    "thisWeek": "This week",
-    "weekOf": "{{start}} to {{end}}",
-    "plannedOfGoal": "{{planned}} of {{goal}} {{unit}}",
-    "planned": "{{planned}} {{unit}} planned",
-    "addToMeal": "Add to {{meal}}",
-    "unavailable": "No longer available",
-    "isLogged": "Logged",
-    "log": "Log",
-    "logDay": "Log day",
-    "remove": "Remove {{name}}",
-    "copyLastWeek": "Copy last week",
-    "fillFrom": "Fill from a repeating plan",
-    "shopWeek": "Add week to shopping list",
-    "logged": "Logged to your diary",
-    "loggedDay": "Logged {{number}} to your diary",
-    "loadError": "The meal planner could not be loaded.",
-    "errors": {
-      "alreadyLogged": "Already logged.",
-      "targetNotFound": "That meal or food is no longer available.",
-      "templateNotFound": "That repeating plan was not found.",
-      "generic": "The meal planner could not be changed."
-    }
-  },
   "garminPush": {
+    "alreadySent": "This program is already on your Garmin calendar.",
+    "sentThrough": "Sent to Garmin through {{date}}. Sending again replaces them.",
     "error": "Could not send the workout to Garmin Connect",
     "nothing": "No workout to send",
-    "planSentHint": "{{days}} workouts from {{from}} to {{to}} are on your Garmin calendar and will reach your watch with its next sync.",
-    "planSentUnmatched": "{{days}} workouts from {{from}} to {{to}} are on your Garmin calendar. Garmin has no exact match for: {{exercises}}. They are sent as generic steps with their names as notes.",
+    "planSentHint_one": "{{count}} workout from {{from}} to {{to}} is on your Garmin calendar and will reach your watch with its next sync.",
+    "planSentHint_other": "{{count}} workouts from {{from}} to {{to}} are on your Garmin calendar and will reach your watch with its next sync.",
+    "planSentUnmatched_one": "{{count}} workout from {{from}} to {{to}} is on your Garmin calendar. Garmin has no exact match for: {{exercises}}. They are sent as generic steps with their names as notes.",
+    "planSentUnmatched_other": "{{count}} workouts from {{from}} to {{to}} are on your Garmin calendar. Garmin has no exact match for: {{exercises}}. They are sent as generic steps with their names as notes.",
     "send": "Send to Garmin",
     "sendPlan": "Send next 4 weeks to Garmin",
     "sendAll": "Send all to Garmin",
-    "sendAllTreadmill": "Send all for treadmill",
-    "sendTreadmill": "Send for treadmill",
+    "sendAllTreadmill": "Send all indoor runs to Garmin",
+    "sendTreadmill": "Send indoor run to Garmin",
     "sendWeek": "Send week to Garmin",
     "sending": "Sending…",
     "sent": "Sent to Garmin Connect",
@@ -14842,73 +14328,5 @@
     "skip": "Skip",
     "skipHint": "Skip to enter the nutrients for this unit yourself.",
     "saveFailed": "Couldn't save the unit"
-  },
-  "nutrientThresholds": {
-    "title": "Your thresholds",
-    "rowTitle": "Your thresholds",
-    "rowCustom": "Changed from the published values",
-    "rowPublished": "Using the published values",
-    "pickRegion": "Choose the United States or United Kingdom label in App Settings to set your own thresholds.",
-    "helpUsa": "Rates saturated fat, sodium and added sugars by % Daily Value per serving. The FDA proposal is Low at 5% or less and High at 20% or more.",
-    "helpUk": "Grams per 100 g (food) or 100 ml (drink). Low is at or below, High is above. A portion over 100 g (150 ml for a drink) is also High above its per-portion limit. The published values are the UK guidance.",
-    "usaLow": "Low up to (% DV)",
-    "usaHigh": "High from (% DV)",
-    "food": "Food (per 100 g)",
-    "drink": "Drink (per 100 ml)",
-    "lowMax": "Low up to",
-    "highAbove": "High above",
-    "portionHighAbove": "High per portion",
-    "order": "Each Low must be below its High.",
-    "reset": "Reset to published",
-    "saveFailed": "Could not save your thresholds."
-  },
-  "bodySignals": {
-    "title": "Body signals",
-    "vital": {
-      "restingHeartRate": "Resting heart rate",
-      "hrv": "HRV",
-      "respiration": "Breathing rate",
-      "skinTemperature": "Skin temperature",
-      "spo2": "Blood oxygen"
-    },
-    "change": {
-      "bpm": "{{value}} bpm",
-      "ms": "{{value}} ms",
-      "percent": "{{value}}%",
-      "breaths": "{{value}} breaths/min",
-      "fahrenheit": "{{value}} °F",
-      "celsius": "{{value}} °C",
-      "points": "{{value}} points"
-    },
-    "level": {
-      "veryUnusual": "Clearly different from your usual",
-      "unusual": "Different from your usual",
-      "normal": "Like your usual",
-      "learning": "Learning your usual",
-      "noData": "Not enough data last night"
-    },
-    "tagline": {
-      "learning": "Body signals compare last night with at least two weeks of your own nights. Keep wearing your watch or ring to sleep.",
-      "noData": "Body signals need at least two of resting heart rate, HRV, breathing, skin temperature or blood oxygen from last night.",
-      "normal": "Your overnight vitals look like your usual.",
-      "twoNights": "Several of your overnight vitals have been away from your usual two nights running. This pattern often shows up a day or two before people feel ill.",
-      "unusual": "Several of your overnight vitals moved away from your usual at once. This pattern often shows up a day or two before people feel ill."
-    },
-    "explanation": {
-      "alcohol": "You logged {{grams}} g of alcohol the evening before.",
-      "hardTraining": "The day before was a hard training day.",
-      "lutealPhase": "You are in the luteal phase of your cycle, which raises temperature and resting heart rate."
-    },
-    "explanationsTitle": "This can also explain it:",
-    "logSymptoms": "Log how you feel",
-    "feelFine": "I feel fine",
-    "disclaimer": "An estimate against your own history, not a diagnosis. If you feel unwell, go by how you feel.",
-    "accuracy": {
-      "line": "Past alerts followed by a symptom you logged within 3 days: {{followed}} of {{alerts}} (last {{nights}} nights).",
-      "title": "Body signals before symptoms",
-      "open": "Still within 3 days",
-      "followed": "A symptom followed",
-      "notFollowed": "No symptom logged"
-    }
   }
 }

@@ -122,6 +122,8 @@ import {
   milestonesQueryKey,
   dailyScoresRootQueryKey,
   waterContainersQueryKey,
+  customReportsQueryKey,
+  customReportDataQueryKeyRoot,
   externalProvidersQueryKey,
 } from '../hooks/queryKeys';
 import { refreshCycleSettings } from '../hooks/useCycleSettings';
@@ -716,6 +718,9 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
       invalidateIntakeKinetics(queryClient),
       // HydrationCard water containers / quick-add drinks can change on web or another device.
       queryClient.invalidateQueries({ queryKey: waterContainersQueryKey }),
+      // Pinned custom charts read saved reports and their data, which can change on the web.
+      queryClient.invalidateQueries({ queryKey: customReportsQueryKey }),
+      queryClient.invalidateQueries({ queryKey: customReportDataQueryKeyRoot }),
       // The + sheet's Sync items follow the connected providers, which can be
       // connected or removed on the website.
       queryClient.invalidateQueries({ queryKey: externalProvidersQueryKey }),

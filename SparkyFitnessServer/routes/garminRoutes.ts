@@ -862,7 +862,7 @@ router.post(
           req.userId,
           'garmin'
         );
-      if (!provider) {
+      if (!provider || provider.user_id !== req.userId) {
         return res
           .status(400)
           .json({ error: 'Garmin Connect account not found for this user.' });
@@ -924,7 +924,7 @@ router.post(
           req.userId,
           'garmin'
         );
-      if (!provider) {
+      if (!provider || provider.user_id !== req.userId) {
         return res
           .status(400)
           .json({ error: 'Garmin Connect account not found for this user.' });
@@ -994,7 +994,7 @@ router.post(
           req.userId,
           'garmin'
         );
-      if (!provider) {
+      if (!provider || provider.user_id !== req.userId) {
         return res
           .status(400)
           .json({ error: 'Garmin Connect account not found for this user.' });
@@ -1007,6 +1007,12 @@ router.post(
         return res
           .status(400)
           .json({ error: 'The workout has no exercises to send.' });
+      }
+      if (result.status === 'unsupported') {
+        return res.status(400).json({
+          error:
+            'This workout cannot be sent: it has distance-based sets or is too large for Garmin.',
+        });
       }
       res.status(200).json(result);
     } catch (error) {
@@ -1073,7 +1079,7 @@ router.post(
           req.userId,
           'garmin'
         );
-      if (!provider) {
+      if (!provider || provider.user_id !== req.userId) {
         return res
           .status(400)
           .json({ error: 'Garmin Connect account not found for this user.' });
@@ -1090,6 +1096,12 @@ router.post(
         return res.status(400).json({
           error:
             'Only a weekly plan can be sent: a sequential plan has no weekdays.',
+        });
+      }
+      if (result.status === 'too_large') {
+        return res.status(400).json({
+          error:
+            'This plan has too many workouts or days to send at once. Send a shorter span or remove workouts.',
         });
       }
       res.status(200).json(result);

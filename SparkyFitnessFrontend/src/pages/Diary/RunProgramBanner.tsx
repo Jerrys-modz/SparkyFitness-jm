@@ -11,6 +11,7 @@ import {
   usePushRunWeekToGarminMutation,
   usePushRunWorkoutToGarminMutation,
 } from '@/hooks/Integrations/useGarminWorkoutPush';
+import { useGarminProgramSentThrough } from '@/hooks/Integrations/useGarminProgramSent';
 import { usePreferences } from '@/contexts/PreferencesContext';
 import {
   useCompleteRunProgramWorkoutMutation,
@@ -44,6 +45,7 @@ const RunProgramBanner = ({ date }: RunProgramBannerProps) => {
   const garminLinked = useGarminLinked(!isActingOnBehalf);
   const pushToGarmin = usePushRunWorkoutToGarminMutation();
   const pushWeekToGarmin = usePushRunWeekToGarminMutation();
+  const sentThrough = useGarminProgramSentThrough();
   const today = todayInZone(timezone);
 
   if (isActingOnBehalf || !program || !status || !enabled) return null;
@@ -64,6 +66,13 @@ const RunProgramBanner = ({ date }: RunProgramBannerProps) => {
   if (!run || !workout) return null;
 
   const isToday = date === today;
+  // The whole program was already sent, so it is on Garmin's calendar.
+  const alreadySent = sentThrough !== null && today <= sentThrough;
+  // The server sends the program's next workout, so only offer it for that one.
+  const offerSend =
+    isToday && garminLinked && !alreadySent && run.index === status.done;
+  // A week needs run days; without them the server would send only today's.
+  const offerWeek = offerSend && schedule.days.length > 0;
   const minutes = planMinutes(workout.plan);
   const title = status.program.custom
     ? customWorkoutTitle(t, workout)
@@ -110,37 +119,39 @@ const RunProgramBanner = ({ date }: RunProgramBannerProps) => {
         </p>
       </div>
       <div className="flex shrink-0 flex-wrap gap-2">
-        {/* The server sends the program's next workout, so only offer it for that one. */}
-        {isToday && garminLinked && run.index === status.done ? (
+        {offerSend ? (
           <Button
             size="sm"
             variant="outline"
-            disabled={pushToGarmin.isPending}
+            disabled={pushToGarmin.isPending || complete.isPending}
             onClick={() => pushToGarmin.mutate({ date: today })}
           >
             <Watch className="mr-1.5 h-3.5 w-3.5" />
             {t('trainingPrograms.banner.sendToGarmin', 'Send to Garmin')}
           </Button>
         ) : null}
-        {isToday && garminLinked && run.index === status.done ? (
+        {offerSend ? (
           <Button
             size="sm"
             variant="outline"
-            disabled={pushToGarmin.isPending}
+            disabled={pushToGarmin.isPending || complete.isPending}
             title={t(
               'trainingPrograms.banner.sendTreadmillHint',
               'Leaves pace targets off and keeps heart-rate targets. Indoors the watch estimates pace from its accelerometer, which is rough until it has calibrated on a few outdoor runs, and less accurate if you hold the handrails.'
             )}
             onClick={() => pushToGarmin.mutate({ date: today, indoor: true })}
           >
-            {t('trainingPrograms.banner.sendTreadmill', 'Send for treadmill')}
+            {t(
+              'trainingPrograms.banner.sendTreadmill',
+              'Send indoor run to Garmin'
+            )}
           </Button>
         ) : null}
-        {isToday && garminLinked && run.index === status.done ? (
+        {offerWeek ? (
           <Button
             size="sm"
             variant="outline"
-            disabled={pushWeekToGarmin.isPending}
+            disabled={pushWeekToGarmin.isPending || complete.isPending}
             title={t(
               'trainingPrograms.banner.sendWeekHint',
               'Puts the workouts your program schedules in the next 7 days on your Garmin calendar. Sending again replaces them instead of adding copies.'
@@ -150,11 +161,26 @@ const RunProgramBanner = ({ date }: RunProgramBannerProps) => {
             {t('trainingPrograms.banner.sendWeek', 'Send week to Garmin')}
           </Button>
         ) : null}
+        {isToday && garminLinked && alreadySent ? (
+          <p
+            className="self-center text-xs text-muted-foreground"
+            data-testid="run-program-already-sent"
+          >
+            {t(
+              'trainingPrograms.banner.alreadySent',
+              'This program is already on your Garmin calendar.'
+            )}
+          </p>
+        ) : null}
         {isToday ? (
           <Button
             size="sm"
             variant="outline"
-            disabled={complete.isPending}
+            disabled={
+              complete.isPending ||
+              pushToGarmin.isPending ||
+              pushWeekToGarmin.isPending
+            }
             onClick={() =>
               complete.mutate({
                 index: run.index,

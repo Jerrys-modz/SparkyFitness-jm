@@ -28,7 +28,10 @@ def find_workout_id(garmin: Any, name: str) -> int | str | None:
                 return workout["workoutId"]
         if not workouts or len(workouts) < PAGE:
             return None
-    return None
+    # Never report "not found" past the pages we read: that would upload a copy.
+    raise ValueError(
+        f"Could not tell whether the workout already exists: more than {MAX_PAGES * PAGE} workouts on Garmin Connect."
+    )
 
 
 def is_scheduled(garmin: Any, workout_id: int | str, day: str) -> bool:
@@ -71,11 +74,18 @@ def publish_workout_on_days(
     first = publish_workout(garmin, workout, days[0])
     workout_id = first["workout_id"]
     scheduled = [days[0]] if not first["already_scheduled"] else []
-    for day in days[1:]:
-        if is_scheduled(garmin, workout_id, day):
-            continue
-        garmin.schedule_workout(workout_id, day)
-        scheduled.append(day)
+    if len(days) > 1:
+        # One calendar read for the whole range instead of one per day.
+        on_calendar = {
+            (str(entry.get("workoutId")), entry.get("date"))
+            for entry in garmin.get_scheduled_workouts_by_period(min(days), max(days))
+            or []
+        }
+        for day in days[1:]:
+            if (str(workout_id), day) in on_calendar:
+                continue
+            garmin.schedule_workout(workout_id, day)
+            scheduled.append(day)
     return {
         "workout_id": workout_id,
         "replaced": first["replaced"],

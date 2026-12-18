@@ -14,7 +14,6 @@ import { useActiveWorkoutBarPadding } from '../components/ActiveWorkoutBar';
 import SegmentedControl, { type Segment } from '../components/SegmentedControl';
 import Button from '../components/ui/Button';
 import WorkoutSplitCard from '../components/WorkoutSplitCard';
-import { useNavigationActionGuard } from '../hooks/useNavigationActionGuard';
 import { useScreenHeader } from '../hooks/useScreenHeader';
 import { usePickWorkoutProgramFile } from '../hooks/useWorkoutProgramSharing';
 import { useNativeIOSHeadersActive } from '../services/nativeTabBarPreference';
@@ -169,15 +168,14 @@ const WorkoutSplitsScreen: React.FC<Props> = ({ navigation }) => {
         <View className="mt-3">
           <Button
             variant="outline"
-            onPress={() =>
-              runNavigationAction(() => navigation.navigate('WorkoutFinder'))
-            }
+            onPress={() => navigation.navigate('WorkoutFinder')}
           >
             {t('workoutSplits.page.finder', {
               defaultValue: 'Find my program',
             })}
           </Button>
         </View>
+
         {filters.map((filter) => (
           <View key={filter.id} className="mt-4" testID={`filter-${filter.id}`}>
             <Text className="text-sm font-medium text-text-secondary mb-1">
@@ -190,34 +188,31 @@ const WorkoutSplitsScreen: React.FC<Props> = ({ navigation }) => {
             />
           </View>
         ))}
-        <View className="mt-4">
-          {visible.length === 0 ? (
-            <Text className="text-text-secondary text-sm mt-6">
-              {t('workoutSplits.page.none', {
-                defaultValue:
-                  'No program matches those filters. Try a different one.',
-              })}
-            </Text>
-          ) : (
-            visible.map((split) => (
-              <WorkoutSplitCard
-                key={split.id}
-                split={split}
-                expanded={expandedId === split.id}
-                onToggle={() =>
-                  setExpandedId(expandedId === split.id ? null : split.id)
-                }
-                onAdd={() =>
-                  runNavigationAction(() =>
-                    navigation.navigate('WorkoutSplitImport', {
-                      splitId: split.id,
-                    })
-                  )
-                }
-              />
-            ))
-          )}
-        </View>
+
+        {visible.length === 0 ? (
+          <Text className="text-text-secondary text-sm mt-6">
+            {t('workoutSplits.page.none', {
+              defaultValue:
+                'No program matches those filters. Try a different one.',
+            })}
+          </Text>
+        ) : (
+          visible.map((split) => (
+            <WorkoutSplitCard
+              key={split.id}
+              split={split}
+              expanded={expandedId === split.id}
+              onToggle={() =>
+                setExpandedId(expandedId === split.id ? null : split.id)
+              }
+              onAdd={() =>
+                navigation.navigate('WorkoutSplitImport', {
+                  splitId: split.id,
+                })
+              }
+            />
+          ))
+        )}
       </ScrollView>
     </View>
   );

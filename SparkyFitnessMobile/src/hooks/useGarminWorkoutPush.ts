@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import Toast from 'react-native-toast-message';
 import {
@@ -10,6 +10,9 @@ import {
 } from '../services/api/garminApi';
 import { addLog } from '../services/LogService';
 import { garminLinkedQueryKey } from './queryKeys';
+import { useRefetchOnFocus } from './useRefetchOnFocus';
+import { formatDateWithYear } from '../utils/dayLabel';
+import { rememberProgramSentToGarmin } from './useGarminProgramSent';
 
 /**
  * Whether Garmin Connect is linked on the server. A server that cannot say
@@ -23,6 +26,8 @@ export function useGarminLinked(): boolean {
     retry: false,
     staleTime: 5 * 60 * 1000,
   });
+  // Linking Garmin elsewhere (the web) should show here when the person returns.
+  useRefetchOnFocus(query.refetch, true);
   return query.data === true;
 }
 
@@ -74,9 +79,23 @@ export function useSendRunWorkoutToGarmin() {
 export function useSendRunWeekToGarmin(scope: 'week' | 'program' = 'week') {
   const { t } = useTranslation();
   const failed = useSendFailedToast();
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (indoor: boolean) => pushRunWeekToGarmin(indoor, scope),
     onSuccess: (result) => {
+      if (scope === 'program' && result.status === 'pushed') {
+        const lastDay = result.workouts
+          .map((w) => w.date)
+          .reduce((a, b) => (a > b ? a : b), '');
+        if (lastDay) {
+          rememberProgramSentToGarmin(queryClient, lastDay).catch((error) =>
+            addLog(
+              `[Garmin] Could not remember the sent program: ${error}`,
+              'WARNING'
+            )
+          );
+        }
+      }
       Toast.show({
         type: 'success',
         text1:
@@ -153,19 +172,19 @@ export function useSendStrengthPlanToGarmin() {
         text2:
           unmatched.length > 0
             ? t('garminPush.planSentUnmatched', {
-                days,
-                from: result.from,
-                to: result.to,
+                count: days,
+                from: formatDateWithYear(result.from),
+                to: formatDateWithYear(result.to),
                 exercises: unmatched.join(', '),
                 defaultValue:
-                  '{{days}} workouts from {{from}} to {{to}} are on your Garmin calendar. Garmin has no exact match for: {{exercises}}. They are sent as generic steps with their names as notes.',
+                  '{{count}} workouts from {{from}} to {{to}} are on your Garmin calendar. Garmin has no exact match for: {{exercises}}. They are sent as generic steps with their names as notes.',
               })
             : t('garminPush.planSentHint', {
-                days,
-                from: result.from,
-                to: result.to,
+                count: days,
+                from: formatDateWithYear(result.from),
+                to: formatDateWithYear(result.to),
                 defaultValue:
-                  '{{days}} workouts from {{from}} to {{to}} are on your Garmin calendar and will reach your watch with its next sync.',
+                  '{{count}} workouts from {{from}} to {{to}} are on your Garmin calendar and will reach your watch with its next sync.',
               }),
       });
     },

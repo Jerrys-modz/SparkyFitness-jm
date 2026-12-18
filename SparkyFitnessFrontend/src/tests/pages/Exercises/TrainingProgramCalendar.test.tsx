@@ -22,8 +22,14 @@ jest.mock('@/hooks/Integrations/useGarminWorkoutPush', () => ({
   }),
 }));
 
+let mockSentThrough: string | null = null;
+jest.mock('@/hooks/Integrations/useGarminProgramSent', () => ({
+  useGarminProgramSentThrough: () => mockSentThrough,
+}));
+
 beforeEach(() => {
   mockGarminLinked = false;
+  mockSentThrough = null;
   mockSendProgram.mockClear();
 });
 
@@ -152,8 +158,18 @@ describe('TrainingProgramCalendar', () => {
     setup({ run_days: [1, 3, 5] });
     fireEvent.click(screen.getByText('Send all to Garmin'));
     expect(mockSendProgram).toHaveBeenLastCalledWith(false);
-    fireEvent.click(screen.getByText('Send all for treadmill'));
+    fireEvent.click(screen.getByText('Send all indoor runs to Garmin'));
     expect(mockSendProgram).toHaveBeenLastCalledWith(true);
+  });
+
+  it('says when the program was already sent to Garmin', () => {
+    mockGarminLinked = true;
+    mockSentThrough = '2026-11-20';
+    setup({ run_days: [1, 3, 5] });
+    expect(
+      screen.getByTestId('training-program-sent-through')
+    ).toBeInTheDocument();
+    expect(screen.getByText('Send all to Garmin')).toBeInTheDocument();
   });
 
   it('leaves the send buttons out when Garmin is not linked or no days are chosen', () => {

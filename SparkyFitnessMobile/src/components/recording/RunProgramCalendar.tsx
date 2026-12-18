@@ -22,6 +22,7 @@ import {
   useGarminLinked,
   useSendRunWeekToGarmin,
 } from '../../hooks/useGarminWorkoutPush';
+import { useGarminProgramSentThrough } from '../../hooks/useGarminProgramSent';
 
 /** Runs listed before "Show all". */
 const PREVIEW_RUNS = 4;
@@ -45,14 +46,17 @@ const RunProgramCalendar: React.FC<{
   doneDay: string | null;
   /** Today, YYYY-MM-DD. */
   today: string;
+  /** False while the program is switched off: the server sends nothing then. */
+  enabled?: boolean;
   /** Moves the place in the program to this workout (a catch-up). */
   onCatchUp?: (next: number) => void;
-}> = ({ status, schedule, doneDay, today, onCatchUp }) => {
+}> = ({ status, schedule, doneDay, today, enabled = true, onCatchUp }) => {
   const { t } = useTranslation();
   const accent = useCSSVariable('--color-accent-primary') as string;
   const [showAll, setShowAll] = useState(false);
   const garminLinked = useGarminLinked();
   const sendProgram = useSendRunWeekToGarmin('program');
+  const sentThrough = useGarminProgramSentThrough();
   if (status.finished) return null;
 
   const base = {
@@ -228,8 +232,20 @@ const RunProgramCalendar: React.FC<{
                 'A workout you miss is not skipped: the dates after it move along.',
             })}
           </Text>
-          {garminLinked && schedule.days.length > 0 ? (
+          {garminLinked && enabled && schedule.days.length > 0 ? (
             <View className="mt-3">
+              {sentThrough ? (
+                <Text
+                  className="text-text-muted text-xs mb-2"
+                  testID="run-program-sent-through"
+                >
+                  {t('garminPush.sentThrough', {
+                    date: dayText(sentThrough, 'short'),
+                    defaultValue:
+                      'Sent to Garmin through {{date}}. Sending again replaces them.',
+                  })}
+                </Text>
+              ) : null}
               <Button
                 variant="outline"
                 onPress={() => sendProgram.mutate(false)}
@@ -250,7 +266,7 @@ const RunProgramCalendar: React.FC<{
                 testID="run-program-send-all-to-garmin-treadmill"
               >
                 {t('garminPush.sendAllTreadmill', {
-                  defaultValue: 'Send all for treadmill',
+                  defaultValue: 'Send all indoor runs to Garmin',
                 })}
               </Button>
             </View>
