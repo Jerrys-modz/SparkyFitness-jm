@@ -1550,7 +1550,7 @@ export type WatchConnectivityEvents = {
   onRunFinished: (payload: WatchRunFinishedPayload) => void;
   onRunEffort: (payload: WatchRunEffortPayload) => void;
   onRouteLibrary: (payload: WatchRouteLibraryPayload) => void;
-  /** The Garmin link or one of its watches changed. Android only. */
+  /** The Garmin link or one of its watches changed. */
   onGarminStatusChange: (payload: GarminStatus) => void;
   /**
    * A Garmin watch needs the latest snapshot in full. Only sent while JS
@@ -1848,6 +1848,13 @@ declare class WatchConnectivityModuleType extends NativeModule<WatchConnectivity
    * side may add one.
    */
   openGarminApp?(deviceId: string): Promise<string>;
+  /**
+   * Opens Garmin Connect's device picker so the wearer chooses which watches
+   * this app may talk to; Garmin Connect returns to the app when done and the
+   * watches arrive through `onGarminStatusChange`. iOS only: the Connect IQ
+   * SDK for iOS cannot list watches by itself, where Android's can.
+   */
+  pickGarminDevices?(): Promise<void>;
 }
 
 const WatchConnectivityModule: WatchConnectivityModuleType | null =
