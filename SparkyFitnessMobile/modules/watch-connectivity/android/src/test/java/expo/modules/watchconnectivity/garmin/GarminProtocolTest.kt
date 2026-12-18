@@ -141,6 +141,39 @@ class GarminProtocolTest {
   }
 
   @Test
+  fun aCacheThatSaysNothingAboutTheAccountIsNeitherReplayedNorCleared() {
+    // Unreadable at start, or written under credentials that have changed
+    // since: without JS the watch is answered by the next push.
+    for (jsHasListened in listOf(true, false)) {
+      for (reason in GarminResyncReason.entries) {
+        for (hasCache in listOf(true, false)) {
+          assertEquals(
+            GarminResyncAction.NOTHING,
+            GarminResyncPolicy.decide(
+              jsListening = false,
+              jsHasListened = jsHasListened,
+              reason = reason,
+              hasCache = hasCache,
+              cacheUnusable = true
+            )
+          )
+        }
+      }
+    }
+    // JS still decides while it listens.
+    assertEquals(
+      GarminResyncAction.EMIT_TO_JS,
+      GarminResyncPolicy.decide(
+        jsListening = true,
+        jsHasListened = true,
+        reason = GarminResyncReason.REQUESTED,
+        hasCache = true,
+        cacheUnusable = true
+      )
+    )
+  }
+
+  @Test
   fun appStateWireStringsMatchTheJsContract() {
     assertEquals(listOf("installed", "notInstalled", "unknown"), GarminAppState.entries.map { it.wire })
   }
@@ -207,6 +240,33 @@ class GarminProtocolTest {
     // under the watch app's 8 KB mailbox.
     val sent = outbound.sentAs(1_795_133_805_469L, GarminSendSequence.newOrigin())
     assertTrue(Serializer.serialize(sent).size < 6 * 1024)
+  }
+
+  @Test
+  fun aGoalsTopicWithoutItsNutrientRowsAlwaysFits() {
+    // What JS caches when the whole message does not fit: the envelope and the
+    // calorie figures only. Every field left is a number, a fixed word or a
+    // day, plus the owner (a server configuration id, 13 digits today), so
+    // even with an owner twenty times longer and the widest numbers the
+    // message stays a fraction of the cap.
+    val trimmed = snapshotFromJs(nutrients = 0).apply {
+      put("owner", "9".repeat(256))
+      put("pushedAt", Double.MAX_VALUE)
+      put("topics", hashMapOf<String, Any?>(
+        "goals" to hashMapOf<String, Any?>(
+          "energyUnit" to "kJ",
+          "day" to "2026-11-19",
+          "consumed" to -Double.MAX_VALUE,
+          "burned" to -Double.MAX_VALUE,
+          "remaining" to -Double.MAX_VALUE,
+          "progress" to -Double.MAX_VALUE,
+          "nutrients" to ArrayList<Any?>()
+        )
+      ))
+    }
+    val outbound = GarminOutboundMessage.prepare(trimmed)
+    assertTrue(outbound.fits())
+    assertTrue(outbound.estimatedBytes < 1024)
   }
 
   @Test
@@ -311,5 +371,86 @@ class GarminProtocolTest {
         "waterIntake", "checkIn", "fastStart", "fastEnd", "medicationTaken"),
       GARMIN_INBOUND_TYPES
     )
+  }
+
+  private fun storedSnapshotJson(owner: String = "server-1"): String =
+    GarminOutboundMessage.prepare(snapshotFromJs().apply { put("owner", owner) }).toJson()
+
+  private fun evaluate(
+    json: String? = storedSnapshotJson(),
+    storedInstall: Long = 1_000L,
+    ownInstall: Long? = 1_000L,
+    storedGeneration: Long? = 7L,
+    currentOwner: String = "server-1",
+    currentGeneration: Long = 7L
+  ) = GarminSnapshotCache.evaluate(
+    json, storedInstall, ownInstall, storedGeneration, currentOwner, currentGeneration
+  )
+
+  @Test
+  fun theStoredSnapshotIsUsedForTheAccountThatWroteIt() {
+    val stored = evaluate()
+    assertTrue(stored is GarminStoredSnapshot.Use)
+    assertEquals("server-1", (stored as GarminStoredSnapshot.Use).message.owner)
+  }
+
+  @Test
+  fun nothingStoredReadsAsEmptyAndDropsNothing() {
+    val stored = evaluate(json = null)
+    assertTrue(stored is GarminStoredSnapshot.Empty)
+    assertFalse((stored as GarminStoredSnapshot.Empty).drop)
+  }
+
+  @Test
+  fun aCopyFromAnotherInstallReadsAsEmptyAndGoes() {
+    val stored = evaluate(storedInstall = 1_000L, ownInstall = 2_000L)
+    assertTrue(stored is GarminStoredSnapshot.Empty)
+    assertTrue((stored as GarminStoredSnapshot.Empty).drop)
+  }
+
+  @Test
+  fun anotherOwnersCopyReadsAsEmptyAndGoes() {
+    // A server switch or removal, or no server any more.
+    for (currentOwner in listOf("server-2", "")) {
+      val stored = evaluate(currentOwner = currentOwner, currentGeneration = 8L)
+      assertTrue(stored is GarminStoredSnapshot.Empty)
+      assertTrue((stored as GarminStoredSnapshot.Empty).drop)
+    }
+    // A copy with no owner is never used.
+    assertTrue(evaluate(json = storedSnapshotJson(owner = "")) is GarminStoredSnapshot.Empty)
+  }
+
+  @Test
+  fun aCopyFromBeforeTheCurrentSignInIsNeitherUsedNorTakenForSignedOut() {
+    // Signed in again, or out, on the same server configuration.
+    assertTrue(evaluate(currentGeneration = 8L) is GarminStoredSnapshot.Unusable)
+    // Written before the stamp existed.
+    assertTrue(evaluate(storedGeneration = null) is GarminStoredSnapshot.Unusable)
+    // Not JSON at all.
+    assertTrue(evaluate(json = "not json") is GarminStoredSnapshot.Unusable)
+  }
+
+  @Test
+  fun aCopyAFailedDeleteLeftIsNotReplayedAfterARestart() {
+    // server-1's account was left for server-2 and the snapshot delete
+    // failed, so server-1's copy is still stored when the process starts
+    // again, and the hub has recorded the new owner (the credential sync
+    // that follows the change, or JS before it reads the cache). A watch
+    // asks before any JS runs.
+    val stored = evaluate(currentOwner = "server-2", currentGeneration = 8L)
+    assertTrue(stored is GarminStoredSnapshot.Empty)
+    assertEquals(
+      GarminResyncAction.SEND_ACCOUNT_CLEARED,
+      GarminResyncPolicy.decide(
+        jsListening = false,
+        jsHasListened = false,
+        reason = GarminResyncReason.REQUESTED,
+        hasCache = stored is GarminStoredSnapshot.Use
+      )
+    )
+    // Signed in again on the same server instead: nothing is replayed, and
+    // the watch is not emptied either (the link answers nothing for a copy
+    // it cannot use) until the next publish replaces it.
+    assertTrue(evaluate(currentGeneration = 8L) is GarminStoredSnapshot.Unusable)
   }
 }

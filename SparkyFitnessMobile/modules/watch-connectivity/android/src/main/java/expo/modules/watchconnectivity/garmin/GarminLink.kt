@@ -12,6 +12,7 @@ import android.util.Log
 import com.garmin.android.connectiq.ConnectIQ
 import com.garmin.android.connectiq.IQApp
 import com.garmin.android.connectiq.IQDevice
+import com.garmin.android.connectiq.adb.AdbConnection
 import com.garmin.android.connectiq.exception.InvalidStateException
 import com.garmin.android.connectiq.exception.ServiceUnavailableException
 import expo.modules.watchconnectivity.PREFS_NAME
@@ -20,6 +21,7 @@ import expo.modules.watchconnectivity.WatchConnectivityModule
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Connect IQ app id of `targets/garmin`; it is the `id` in its manifest.xml, change both together. */
 internal const val GARMIN_APP_ID = "e3c1758fa6d74590a5d47005e5806904"
@@ -37,6 +39,16 @@ private const val OPEN_APP_TIMEOUT_MS = 30_000L
 private const val RETRY_BASE_MS = 2_000L
 private const val RETRY_MAX_MS = 5 * 60_000L
 private const val STATUS_REFRESH_MIN_MS = 10_000L
+
+/** The SDK's ADB port (`AdbConnection.DEFAULT_PORT`), should reading it fail. */
+private const val GARMIN_SIMULATOR_PORT = 7381
+
+/**
+ * Attempts to hold the simulator's port, [SIMULATOR_PORT_RETRY_MS] apart:
+ * the SDK reopens it a moment after a client leaves.
+ */
+private const val SIMULATOR_PORT_ATTEMPTS = 20
+private const val SIMULATOR_PORT_RETRY_MS = 250L
 
 /**
  * How long `initialize` may wait for the SDK's bind to Garmin Connect before
@@ -202,8 +214,12 @@ internal object GarminLink {
    * The mode the first start of this process chose; later starts keep it.
    * The SDK cannot close its ADB connection (its server thread outlives
    * `shutdown` and would call into the old instance), so the link never
-   * leaves the simulator mode, nor enters it, within one process: a change of
-   * the switch takes effect when the app starts again.
+   * shuts the simulator's SDK down, nor starts one, within a process:
+   * entering the mode takes effect when the app starts again. Leaving it
+   * takes effect at once: the link hands the SDK nothing more (a message
+   * already handed to it can still arrive, up to about 13 s later) and,
+   * once no simulator is connected, holds the port ([GarminSimulatorPort]);
+   * turning the switch back on lets go of it.
    */
   private var simulatorChosen: Boolean? = null
 
@@ -211,6 +227,23 @@ internal object GarminLink {
   private val simulatorSender by lazy {
     java.util.concurrent.Executors.newSingleThreadExecutor { runnable -> Thread(runnable, "SparkyGarminSim") }
   }
+
+  /** Holds the simulator's port while the switch is off; its network work runs on [simulatorPortWorker]. */
+  private val simulatorPort = GarminSimulatorPort()
+  private val simulatorPortWorker by lazy {
+    java.util.concurrent.Executors.newSingleThreadExecutor { runnable -> Thread(runnable, "SparkyGarminSimPort") }
+  }
+
+  /** Bumped by every change of what the port should be, so an older attempt to hold it stops. */
+  private val simulatorPortRequest = AtomicInteger(0)
+
+  /**
+   * The simulator's SDK has this link's own connection (the held port) as its
+   * client, so its "Simulator" device reads as connected without being one
+   * ([reachable]). Main thread only: set when a hold succeeds, cleared when
+   * the SDK's client leaves ([onDeviceStatus]).
+   */
+  private var simulatorOwnClient = false
 
   /** What the last binder attempt showed; read when the link starts. */
   private var binderRecord: GarminBinderRecord? = null
@@ -279,6 +312,14 @@ internal object GarminLink {
    */
   private var cached: GarminOutboundMessage? = null
 
+  /**
+   * The credentials generation [cached] was written or read under. A resync
+   * without JS uses the copy only while it is still the current one, as the
+   * read at start does ([GarminSnapshotCache]): a new sign-in, or new
+   * headers, since then make it a copy from before the current sign-in.
+   */
+  private var cachedGeneration: Long? = null
+
   // The stored snapshot could not be read at start (unreadable prefs, a format
   // fromJson rejects). Until JS writes or clears it, "nothing cached" is not
   // known to mean signed out, so a watch is not sent accountCleared for it.
@@ -336,7 +377,8 @@ internal object GarminLink {
       val stored = readCache(appCtx)
       main.post {
         cached = stored.message
-        cacheUnreadable = stored.failed
+        cachedGeneration = stored.generation
+        cacheUnreadable = stored.unusable != null
         markCacheLoaded()
       }
     }
@@ -359,8 +401,10 @@ internal object GarminLink {
    * JS was `startGarmin` rather than `stopGarmin` and Garmin Connect is
    * installed (`WatchConnectivityPackage`). A process Garmin Connect started
    * to deliver a message then has the SDK and its listener in place; while JS
-   * is not running, a request is answered from the cache and other messages
-   * go to the hub's inbound queue, as for any message without JS. Nothing is
+   * is not running, a request is answered from the cache. No other type is
+   * accepted yet ([GARMIN_INBOUND_TYPES]) and nothing is queued for JS, so a
+   * later write type needs its own handling, owner check and persistence in
+   * `WatchConnectivityHub.handleGarminPayload`. Nothing is
    * pushed to a watch that did not ask until JS has listened, so a background
    * start (a widget, an alarm, a job) leaves the watches alone. Never throws:
    * it runs inside Application.onCreate.
@@ -417,9 +461,13 @@ internal object GarminLink {
         return@post
       }
       if (simulator) {
-        // The ADB connection cannot be closed (see simulatorChosen); with the
-        // flags cleared it is gone at the next start of the app.
-        Log.i(TAG, "Garmin link stays on the simulator until the app starts again")
+        // The simulator's SDK is never shut down (see simulatorChosen); with
+        // the switch cleared nothing more is sent to it (serves), and its
+        // port is held (updateSimulatorPort).
+        Log.i(TAG, "Garmin link stops sending to the simulator and holds its port")
+        publishStatus()
+        pump()
+        updateSimulatorPort()
         onDone()
         return@post
       }
@@ -489,30 +537,139 @@ internal object GarminLink {
   }
 
   /**
-   * Turns the simulator switch on or off, then answers like [startFromJs]. A
-   * link that already runs keeps its mode until the app starts again
-   * ([simulatorChosen]); one not started yet in this process starts in the
-   * new mode.
+   * Turns the simulator switch on or off, then answers like [startFromJs],
+   * or calls [onError] when it could not be stored (the switch is then as it
+   * was). A link that runs through Garmin Connect moves to the simulator
+   * only when the app starts again ([simulatorChosen]); one on the
+   * simulator's SDK stops sending to it at once when the switch goes off and
+   * talks to it again when it comes back on; one not started yet in this
+   * process starts in the new mode.
    */
-  fun setSimulator(context: Context, on: Boolean, onStatus: (Map<String, Any?>) -> Unit) {
+  fun setSimulator(
+    context: Context,
+    on: Boolean,
+    onStatus: (Map<String, Any?>) -> Unit,
+    onError: (String) -> Unit
+  ) {
     val appCtx = context.applicationContext
     main.post {
-      saveSimulator(appCtx, on)
-      val running = simulatorChosen
-      if (running != null && running != isSimulatorOn(appCtx)) {
+      val wasOn = isSimulatorOn(appCtx)
+      if (!saveSimulator(appCtx, on)) {
+        // commit() changes the value in memory before it writes, so put the
+        // previous one back: this run and the next start then agree, and
+        // nothing else changes.
+        saveSimulator(appCtx, wasOn)
+        onError("The Garmin simulator switch could not be saved")
+        return@post
+      }
+      val nowOn = isSimulatorOn(appCtx)
+      if (simulatorChosen == false && nowOn) {
         Log.i(TAG, "Garmin simulator switch saved; it takes effect when the app starts again")
+      }
+      // A link on the simulator's SDK stops sending and holds the port at
+      // once when the switch goes off, and lets go of it when it comes back.
+      if (simulator) {
+        val ownBefore = simulatorOwnClient || simulatorPort.isHeld
+        publishStatus()
+        pump()
+        updateSimulatorPort()
+        // A simulator that stayed connected while the switch was off got
+        // nothing meanwhile, so it gets everything again; one that connects
+        // once the port is let go is resynced as it connects.
+        if (nowOn && !wasOn && !ownBefore) {
+          for (entry in devices.values.toList()) {
+            if (entry.connected) resync(entry, GarminResyncReason.CONNECTED)
+          }
+        }
       }
       startFromJs(appCtx, onStatus)
     }
   }
 
-  private fun saveSimulator(context: Context, on: Boolean) {
-    try {
+  /**
+   * For a link on the simulator's SDK: with the switch off, holds its port so
+   * the SDK stops listening ([GarminSimulatorPort]); with it on, lets go so
+   * the simulator can connect. While another client is connected the port is
+   * closed already, and that client leaving ([onDeviceStatus]) tries again.
+   */
+  private fun updateSimulatorPort() {
+    if (!simulator) return
+    val request = simulatorPortRequest.incrementAndGet()
+    val hold = !simulatorSwitchOn()
+    simulatorPortWorker.execute {
+      if (!hold) {
+        simulatorPort.release()
+        return@execute
+      }
+      val port = try {
+        AdbConnection.getInstance().port
+      } catch (_: Throwable) {
+        GARMIN_SIMULATOR_PORT
+      }
+      repeat(SIMULATOR_PORT_ATTEMPTS) {
+        if (request != simulatorPortRequest.get()) return@execute
+        if (simulatorPort.hold(port)) {
+          Log.i(TAG, "Holding the Connect IQ simulator port while the switch is off")
+          main.post {
+            if (simulatorPort.isHeld) {
+              simulatorOwnClient = true
+              publishStatus()
+            }
+          }
+          return@execute
+        }
+        try {
+          Thread.sleep(SIMULATOR_PORT_RETRY_MS)
+        } catch (_: InterruptedException) {
+          return@execute
+        }
+        // Refused while another client is connected: the port is closed
+        // already, and that client leaving tries again (onDeviceStatus).
+        // Read after the pause: the SDK reports a client gone before it
+        // forgets it and listens again.
+        if (simulatorHasClient()) return@execute
+      }
+      Log.w(TAG, "Could not hold the Connect IQ simulator port; nothing is sent to it")
+    }
+  }
+
+  /** Whether the simulator's SDK has a client connected (its port is then closed). */
+  private fun simulatorHasClient(): Boolean = try {
+    AdbConnection.getInstance().isConnected
+  } catch (_: Throwable) {
+    false
+  }
+
+  /**
+   * Whether [entry] is a watch the link may send to now: connected, served
+   * ([serves]) and not the link's own connection to the simulator's port,
+   * which the SDK may report before the hold has finished
+   * ([GarminSimulatorPort.isHeld]) and which a switch turned back on lets go
+   * of a moment later.
+   */
+  private fun reachable(entry: DeviceEntry): Boolean =
+    entry.connected && serves() && !(simulator && (simulatorOwnClient || simulatorPort.isHeld))
+
+  /** The saved simulator switch, as this process reads it now. */
+  private fun simulatorSwitchOn(): Boolean {
+    val ctx = appContext ?: return false
+    return isSimulatorOn(ctx)
+  }
+
+  /** Whether the link sends to its watches (see [GarminSimulatorPolicy]). */
+  private fun serves(): Boolean = GarminSimulatorPolicy.serves(simulator, simulator && simulatorSwitchOn())
+
+  /** Stores the simulator switch; answers whether it was written to disk. */
+  private fun saveSimulator(context: Context, on: Boolean): Boolean {
+    return try {
       val editor = linkPrefs(context).edit()
       if (on) editor.putBoolean(SIMULATOR_KEY, true) else editor.remove(SIMULATOR_KEY)
-      editor.commit()
+      val written = editor.commit()
+      if (!written) Log.w(TAG, "Failed to store the Garmin simulator switch")
+      written
     } catch (e: Throwable) {
       Log.w(TAG, "Failed to store the Garmin simulator switch: ${e.message}")
+      false
     }
   }
 
@@ -594,8 +751,8 @@ internal object GarminLink {
    * Keeps [raw], the latest full `snapshot` message, for replays while
    * nothing in JS listens for resyncs; null deletes it. It is stored as given
    * (values cleaned) and the link never reads its content; JS can read it back
-   * with `getGarminSnapshotCache`. [onDone] gets null, or what went wrong, on
-   * the worker thread.
+   * with `getGarminSnapshotCache`. [onDone] gets null, or what went wrong (a
+   * write that did not reach the disk included), on the worker thread.
    */
   fun setSnapshotCache(context: Context, raw: Map<String, Any?>?, onDone: (Throwable?) -> Unit) {
     val appCtx = context.applicationContext
@@ -608,9 +765,10 @@ internal object GarminLink {
         return@execute
       }
       var failure: Throwable? = null
+      val generation = outbound?.let { WatchConnectivityHub.getCredentialsGeneration(appCtx) }
       try {
         val editor = prefs(appCtx).edit()
-        if (outbound != null) {
+        if (outbound != null && generation != null) {
           editor.putString(GARMIN_SNAPSHOT_CACHE_KEY, outbound.toJson())
           val install = ownInstallTime(appCtx)
           if (install != null) {
@@ -618,11 +776,21 @@ internal object GarminLink {
           } else {
             editor.remove(GARMIN_SNAPSHOT_INSTALL_KEY)
           }
+          // Whose it is, for a restart after a delete that failed
+          // (GarminSnapshotCache); the owner is in the message.
+          editor.putLong(GARMIN_SNAPSHOT_CREDENTIALS_KEY, generation)
         } else {
           editor.remove(GARMIN_SNAPSHOT_CACHE_KEY)
           editor.remove(GARMIN_SNAPSHOT_INSTALL_KEY)
+          editor.remove(GARMIN_SNAPSHOT_CREDENTIALS_KEY)
         }
-        editor.apply()
+        // Written at once, so a write that fails is reported (JS logs it)
+        // rather than leaving the previous copy for a later process while
+        // answering success.
+        if (!editor.commit()) {
+          failure = IllegalStateException("The Garmin snapshot could not be stored")
+          Log.w(TAG, "Failed to store the Garmin snapshot")
+        }
       } catch (e: Throwable) {
         Log.w(TAG, "Failed to store the Garmin snapshot: ${e.message}")
         failure = e
@@ -630,6 +798,7 @@ internal object GarminLink {
       // The copy in memory is still the latest one if the write failed.
       main.post {
         cached = outbound
+        cachedGeneration = generation
         cacheUnreadable = false
         markCacheLoaded()
       }
@@ -639,16 +808,16 @@ internal object GarminLink {
 
   /**
    * The cached snapshot message as stored (values cleaned), or null when
-   * nothing is stored, to [onResult] on the worker thread, with `failed` true
-   * when the stored copy could not be read (JS must not take that for signed
-   * out). Read there so it follows every earlier [setSnapshotCache] and
-   * [clearAccount].
+   * nothing is stored for this account, to [onResult] on the worker thread,
+   * with why when the stored copy cannot be used (unreadable, or from before
+   * the current sign-in; JS must not take that for signed out). Read there so
+   * it follows every earlier [setSnapshotCache] and [clearAccount].
    */
-  fun readSnapshotCache(context: Context, onResult: (Map<String, Any>?, Boolean) -> Unit) {
+  fun readSnapshotCache(context: Context, onResult: (Map<String, Any>?, String?) -> Unit) {
     val appCtx = context.applicationContext
     worker.execute {
       val read = readCache(appCtx)
-      onResult(read.message?.message, read.failed)
+      onResult(read.message?.message, read.unusable)
     }
   }
 
@@ -656,18 +825,29 @@ internal object GarminLink {
    * Part of an account change (`clearGarminAccount`, `clearServerCredentials`,
    * and an owner change in `setTelemetryOwner`):
    * forget the cached snapshot, answer waiting sends `failed` and empty every
-   * connected watch. [onDone] runs on the main thread once that is queued.
+   * connected watch. The delete is written at once (`commit`), as the Wear OS
+   * credentials are on an account change, so the previous account's snapshot
+   * cannot come back from disk when the process ends right after. [onDone]
+   * runs on the main thread once that is queued, with what went wrong when
+   * the delete could not be written; the watches are emptied either way.
    */
-  fun clearAccount(context: Context, onDone: () -> Unit = {}) {
+  fun clearAccount(context: Context, onDone: (Throwable?) -> Unit = {}) {
     val appCtx = context.applicationContext
     worker.execute {
-      try {
-        prefs(appCtx).edit().remove(GARMIN_SNAPSHOT_CACHE_KEY).remove(GARMIN_SNAPSHOT_INSTALL_KEY).apply()
+      val failure = try {
+        val written = prefs(appCtx).edit()
+          .remove(GARMIN_SNAPSHOT_CACHE_KEY)
+          .remove(GARMIN_SNAPSHOT_INSTALL_KEY)
+          .remove(GARMIN_SNAPSHOT_CREDENTIALS_KEY)
+          .commit()
+        if (written) null else IllegalStateException("The stored Garmin snapshot could not be deleted")
       } catch (e: Throwable) {
-        Log.w(TAG, "Failed to delete the Garmin snapshot: ${e.message}")
+        e
       }
+      if (failure != null) Log.w(TAG, "Failed to delete the Garmin snapshot: ${failure.message}")
       main.post {
         cached = null
+        cachedGeneration = null
         cacheUnreadable = false
         markCacheLoaded()
         // Whatever still waits carries the previous account's data.
@@ -678,7 +858,7 @@ internal object GarminLink {
           }
         }
         pump()
-        onDone()
+        onDone(failure)
       }
     }
   }
@@ -696,7 +876,7 @@ internal object GarminLink {
       }
       val entry = deviceId.toLongOrNull()?.let { devices[it] }
       val ciq = connectIQ
-      if (entry == null || !entry.connected) {
+      if (entry == null || !reachable(entry)) {
         onResult("noDevice")
         return@post
       }
@@ -1028,6 +1208,8 @@ internal object GarminLink {
     Log.w(TAG, "Connect IQ initialize error: $status")
     sdkReady = false
     sdkBound = false
+    // A cache read that finishes later must not finish a ready that failed.
+    readyAwaitingCache = false
     cancelInitWatchdog()
     cancelBinderProbe()
     // A stop waiting to unregister goes ahead without it.
@@ -1057,6 +1239,9 @@ internal object GarminLink {
     }
     sdkReady = false
     sdkBound = false
+    // A cache read that finishes later must not finish the ready of a binding
+    // that is gone: the rebind, or the retry, waits for it again.
+    readyAwaitingCache = false
     // A probe cut short says nothing about approval; the next ready tries again.
     cancelBinderProbe()
     markAllDisconnected()
@@ -1383,9 +1568,15 @@ internal object GarminLink {
     val entry = devices[device.deviceIdentifier] ?: return
     entry.device = device
     device.friendlyName?.takeIf { it.isNotBlank() }?.let { entry.name = it }
-    val justConnected = updateConnection(entry, status == IQDevice.IQDeviceStatus.CONNECTED)
+    val connected = status == IQDevice.IQDeviceStatus.CONNECTED
+    // The SDK has one client at a time: whichever left, it was the one.
+    if (!connected && simulator) simulatorOwnClient = false
+    val justConnected = updateConnection(entry, connected)
     publishStatus()
     if (justConnected) resync(entry, GarminResyncReason.CONNECTED)
+    // A client of the simulator's port left while the switch is off: the SDK
+    // listens again, so the port is held again.
+    if (!connected && !serves()) updateSimulatorPort()
     pump()
   }
 
@@ -1453,7 +1644,11 @@ internal object GarminLink {
   }
 
   private fun onInbound(device: IQDevice, payloads: List<Map<String, Any>>) {
-    val ctx = appContext ?: return
+    if (appContext == null) return
+    // A simulator still connected while its switch is off is not served
+    // either way: what it sends is dropped, so it cannot log anything or
+    // make JS push to a watch that gets nothing.
+    if (!serves()) return
     val id = device.deviceIdentifier
     var requested = false
     for (payload in payloads) {
@@ -1463,7 +1658,7 @@ internal object GarminLink {
         continue
       }
       if (type == GARMIN_TYPE_REQUEST_CONTEXT) requested = true
-      WatchConnectivityHub.handleGarminPayload(ctx, payload)
+      WatchConnectivityHub.handleGarminPayload(payload)
     }
     if (!sdkReady) {
       // Only the binder service delivers this early: Garmin Connect hands the
@@ -1504,20 +1699,24 @@ internal object GarminLink {
    */
   private fun resync(entry: DeviceEntry, reason: GarminResyncReason) {
     // A watch that is away, or a service that is not ready, gets its turn
-    // when it connects or the service is ready (`connected` / `ready`).
-    if (!sdkReady || !entry.connected) return
+    // when it connects or the service is ready (`connected` / `ready`). A
+    // simulator the switch turned off, or the link's own connection to its
+    // port, gets nothing (reachable).
+    if (!sdkReady || !reachable(entry)) return
     // A listener on a module that is no longer the active one (destroyed
     // before OnStopObserving ran) counts as none.
     val listener = resyncListener?.takeIf { it === WatchConnectivityHub.activeModule }
     val cache = cached
-    // An unreadable cache says nothing about the account: replay nothing and
-    // send no accountCleared; the next push, or JS once it listens, answers.
-    if (listener == null && cache == null && cacheUnreadable) return
+    val generationNow = appContext?.let { WatchConnectivityHub.getCredentialsGeneration(it) }
     val action = GarminResyncPolicy.decide(
       jsListening = listener != null,
       jsHasListened = jsHasListened,
       reason = reason,
-      hasCache = cache != null
+      hasCache = cache != null,
+      // Unreadable at start, or written under credentials that have changed
+      // since (cachedGeneration): it says nothing about the account.
+      cacheUnusable = (cache == null && cacheUnreadable) ||
+        (cache != null && cachedGeneration != generationNow)
     )
     when (action) {
       GarminResyncAction.EMIT_TO_JS -> listener?.emitEvent(
@@ -1597,6 +1796,9 @@ internal object GarminLink {
    * sign-out still answers them at once.
    */
   private fun pump() {
+    // A simulator the switch turned off gets nothing more: everything queued
+    // is answered at once, even while a send is in flight.
+    if (!serves()) failQueued(GarminSendResult.NOT_CONNECTED) { true }
     while (inFlight == null) {
       if (queue.isEmpty()) return
       val ciq = connectIQ
@@ -1615,7 +1817,7 @@ internal object GarminLink {
       if (index < 0) return
       val job = queue.removeAt(index)
       val entry = devices[job.deviceId]
-      if (entry == null || !entry.connected) {
+      if (entry == null || !reachable(entry)) {
         complete(job, GarminSendResult.NOT_CONNECTED)
         continue
       }
@@ -1774,16 +1976,13 @@ internal object GarminLink {
       mapOf(
         "id" to entry.id.toString(),
         "name" to entry.name,
-        "connected" to entry.connected,
+        // A simulator the switch turned off, or the link's own connection
+        // holding its port, reads as away, so nothing is sent to it.
+        "connected" to reachable(entry),
         "app" to entry.app.wire
       )
     }
-    val delivery = when {
-      !sdkReady -> GarminDelivery.NONE
-      simulator -> GarminDelivery.SIMULATOR
-      binderMode -> GarminDelivery.BINDER
-      else -> GarminDelivery.BROADCAST
-    }
+    val delivery = GarminSimulatorPolicy.delivery(sdkReady, simulator, simulatorSwitchOn(), binderMode)
     val next = statusMap(state, error, deviceList, delivery)
     if (next == currentStatus) return
     currentStatus = next
@@ -1945,28 +2144,53 @@ internal object GarminLink {
     null
   }
 
-  /** What the stored snapshot read gave: a message, nothing stored, or a failure. */
-  private class CacheRead(val message: GarminOutboundMessage?, val failed: Boolean)
+  /**
+   * What the stored snapshot read gave: a message for this account, nothing
+   * (`unusable` null), or why the copy cannot be used.
+   */
+  private class CacheRead(
+    val message: GarminOutboundMessage?,
+    val unusable: String?,
+    /** The credentials generation a usable [message] was checked against. */
+    val generation: Long? = null
+  )
 
   private fun readCache(context: Context): CacheRead {
     return try {
       val prefs = prefs(context)
-      val json = prefs.getString(GARMIN_SNAPSHOT_CACHE_KEY, null)
-        ?: return CacheRead(null, failed = false)
-      // Written by another install (restored from a backup or copied from
-      // another phone): no account here has published it, so it reads as
-      // empty, and goes.
-      val install = ownInstallTime(context)
-      if (install != null && prefs.getLong(GARMIN_SNAPSHOT_INSTALL_KEY, 0L) != install) {
-        prefs.edit().remove(GARMIN_SNAPSHOT_CACHE_KEY).remove(GARMIN_SNAPSHOT_INSTALL_KEY).apply()
-        return CacheRead(null, failed = false)
+      val currentGeneration = WatchConnectivityHub.getCredentialsGeneration(context)
+      val stored = GarminSnapshotCache.evaluate(
+        json = prefs.getString(GARMIN_SNAPSHOT_CACHE_KEY, null),
+        storedInstall = prefs.getLong(GARMIN_SNAPSHOT_INSTALL_KEY, 0L),
+        ownInstall = ownInstallTime(context),
+        storedGeneration = if (prefs.contains(GARMIN_SNAPSHOT_CREDENTIALS_KEY)) {
+          prefs.getLong(GARMIN_SNAPSHOT_CREDENTIALS_KEY, 0L)
+        } else {
+          null
+        },
+        currentOwner = WatchConnectivityHub.getTelemetryOwner(context),
+        currentGeneration = currentGeneration
+      )
+      when (stored) {
+        is GarminStoredSnapshot.Use -> CacheRead(stored.message, unusable = null, generation = currentGeneration)
+        is GarminStoredSnapshot.Empty -> {
+          if (stored.drop) {
+            prefs.edit()
+              .remove(GARMIN_SNAPSHOT_CACHE_KEY)
+              .remove(GARMIN_SNAPSHOT_INSTALL_KEY)
+              .remove(GARMIN_SNAPSHOT_CREDENTIALS_KEY)
+              .apply()
+          }
+          CacheRead(null, unusable = null)
+        }
+        is GarminStoredSnapshot.Unusable -> {
+          Log.w(TAG, "The stored Garmin snapshot is not used: ${stored.why}")
+          CacheRead(null, unusable = stored.why)
+        }
       }
-      val message = GarminOutboundMessage.fromJson(json)
-      if (message == null) Log.w(TAG, "The stored Garmin snapshot could not be parsed")
-      CacheRead(message, failed = message == null)
     } catch (e: Throwable) {
       Log.w(TAG, "Failed to read the Garmin snapshot: ${e.message}")
-      CacheRead(null, failed = true)
+      CacheRead(null, unusable = "it could not be read")
     }
   }
 }

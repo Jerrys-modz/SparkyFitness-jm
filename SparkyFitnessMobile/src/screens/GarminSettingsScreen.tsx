@@ -173,6 +173,12 @@ function deliveryHint(
       defaultValue: 'Talking to the Connect IQ simulator over ADB.',
     });
   }
+  if (delivery === 'simulatorStopped') {
+    return t('garminSettings.deliverySimulatorStopped', {
+      defaultValue:
+        'Not sending to the Connect IQ simulator, and the phone stops listening for it on port 7381. Turn the switch back on to reconnect it, or force stop and reopen the app to use your watch.',
+    });
+  }
   return null;
 }
 
@@ -180,10 +186,12 @@ function deliveryHint(
  * Development builds only: points the Garmin link at the Connect IQ simulator
  * on a computer, over ADB, instead of watches through Garmin Connect. The
  * native side honours it only in a debuggable build. A link already running
- * keeps its mode until the app starts again (the SDK cannot close its ADB
- * connection); one not started yet starts in the new mode, so the sync is
- * linked again at once, since turning it on can be what makes Garmin
- * available here (an emulator without Garmin Connect).
+ * through Garmin Connect moves to the simulator only when the app starts
+ * again (the SDK cannot close its ADB connection), while one on the simulator
+ * stops sending to it at once when the switch goes off; one not started yet
+ * starts in the new mode, so the sync is linked again at once, since turning
+ * it on can be what makes Garmin available here (an emulator without Garmin
+ * Connect).
  */
 function SimulatorSwitch() {
   const { t } = useTranslation();
@@ -203,7 +211,8 @@ function SimulatorSwitch() {
       .setGarminSimulator(next)
       .then(() => relinkGarminSync())
       .catch((error: unknown) => {
-        setOn(!next);
+        // Show what is stored: a save that failed leaves the switch as it was.
+        setOn(watch.isGarminSimulator?.() === true);
         setFailed(true);
         addLog(`Garmin simulator switch failed: ${String(error)}`, 'WARNING');
       });
@@ -231,7 +240,10 @@ function SimulatorSwitch() {
           />
         }
       />
-      {changed && !failed && (
+      {/* Turning it off stops the simulator at once; turning it on only
+          switches a link that already runs through Garmin Connect at the
+          next start. */}
+      {changed && on && !failed && (
         <Text
           testID="garmin-simulator-restart"
           className="text-text-secondary text-sm mt-1"
@@ -239,7 +251,7 @@ function SimulatorSwitch() {
         >
           {t('garminSettings.simulatorRestart', {
             defaultValue:
-              'If the Garmin link was already running, force stop the app from its App info screen in Android settings, then open it again to switch.',
+              'If the Garmin link was already running through Garmin Connect, force stop the app from its App info screen in Android settings, then open it again to switch to the simulator.',
           })}
         </Text>
       )}
