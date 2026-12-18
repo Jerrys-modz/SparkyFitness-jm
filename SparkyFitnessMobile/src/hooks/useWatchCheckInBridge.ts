@@ -89,6 +89,7 @@ import {
 } from '../utils/watchWater';
 import { useAppPreferencesStore } from '../stores/appPreferencesStore';
 import { useDailySummary, type DailySummaryRawData } from './useDailySummary';
+import { currentGarminPages } from '../services/garminPages';
 import { WATCH_PAGE_KEYS } from '../constants/watchPages';
 import {
   watchHiddenPagesForContext,
@@ -265,7 +266,11 @@ export async function sendContextToWatches(
     void sendLoggingFailure(
       () =>
         garmin.publish(
-          buildGarminSnapshot(context, getGarminWorkoutTopic()),
+          buildGarminSnapshot(
+            context,
+            getGarminWorkoutTopic(),
+            currentGarminPages(context.offFeatures)
+          ),
           garminEpoch
         ),
       'Garmin snapshot push failed'

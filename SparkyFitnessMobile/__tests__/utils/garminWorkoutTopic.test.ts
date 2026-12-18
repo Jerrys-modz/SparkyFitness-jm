@@ -111,6 +111,92 @@ describe('buildGarminWorkoutTopic', () => {
     expect(topic.order).toEqual(['1', '3', '2']);
   });
 
+  test('carries the superset run of each member and leaves it out of the rest', () => {
+    const base = plan();
+    const topic = buildGarminWorkoutTopic(
+      plan({
+        exercises: [
+          { ...base.exercises[0], supersetRun: 0 },
+          { ...base.exercises[1], supersetRun: 0 },
+        ],
+        setOrder: ['1', '3', '2'],
+      })
+    );
+    expect(topic.exercises?.map((e) => e.ss)).toEqual([0, 0]);
+    expect(topic.order).toEqual(['1', '3', '2']);
+    expect(
+      buildGarminWorkoutTopic(plan()).exercises?.every((e) => !('ss' in e))
+    ).toBe(true);
+  });
+
+  test('sends no rest between partners of a round, and the rest after the round', () => {
+    const set = (setId: string, rest: number) => ({
+      setId,
+      targetReps: 8,
+      targetWeightKg: 50,
+      restSeconds: rest,
+      restAfterSeconds: 90,
+    });
+    const topic = buildGarminWorkoutTopic(
+      plan({
+        exercises: [
+          {
+            exerciseEntryId: 'a',
+            name: 'Bench',
+            supersetRun: 0,
+            sets: [set('a1', 90), set('a2', 0)],
+          },
+          {
+            exerciseEntryId: 'b',
+            name: 'Row',
+            supersetRun: 0,
+            sets: [set('b1', 0), set('b2', 0)],
+          },
+        ],
+        setOrder: ['a1', 'b1', 'a2', 'b2'],
+      })
+    );
+    const rests = topic.exercises?.flatMap((e) =>
+      e.sets.map((s) => [s.id, s.restSec])
+    );
+    expect(rests).toEqual([
+      ['a1', 0],
+      ['a2', 0],
+      ['b1', 90],
+      ['b2', 90],
+    ]);
+  });
+
+  test('marks a bodyweight exercise and keeps its signed weight', () => {
+    const topic = buildGarminWorkoutTopic(
+      plan({
+        exercises: [
+          {
+            exerciseEntryId: 'pu',
+            name: 'Assisted pull-up',
+            supersetRun: null,
+            bodyweight: true,
+            sets: [
+              {
+                setId: 'pu1',
+                targetReps: 6,
+                targetWeightKg: -40.8,
+                restSeconds: 90,
+              },
+            ],
+          },
+          { exerciseEntryId: 'e', name: 'Row', supersetRun: null, sets: [] },
+        ],
+        setOrder: ['pu1'],
+      })
+    );
+    expect(topic.exercises?.[0].bw).toBe(true);
+    expect(topic.exercises?.[0].sets[0].weightKg).toBe(-40.8);
+    expect(
+      buildGarminWorkoutTopic(plan()).exercises?.every((e) => !('bw' in e))
+    ).toBe(true);
+  });
+
   test('cuts long names', () => {
     const topic = buildGarminWorkoutTopic(
       plan({ workoutName: 'A very long workout name that will not fit' })

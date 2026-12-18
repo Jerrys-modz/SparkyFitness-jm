@@ -16,12 +16,20 @@ class SparkyFitnessApp extends Application.AppBase {
     private var _fullApp as Boolean;
     // The phone link of the full app; null in the glance and the background.
     private var _link as Link?;
+    // The page loop of the full app, so a swipe can move it.
+    private var _loop as WatchUi.ViewLoop?;
 
     function initialize() {
         AppBase.initialize();
         _showing = false;
         _fullApp = false;
         _link = null;
+        _loop = null;
+    }
+
+    (:typecheck([disableBackgroundCheck, disableGlanceCheck]))
+    function loop() as WatchUi.ViewLoop? {
+        return _loop;
     }
 
     // The workout page writes through it (sets done or undone).
@@ -59,12 +67,30 @@ class SparkyFitnessApp extends Application.AppBase {
     function getInitialView() as [Views] or [Views, InputDelegates] {
         _showing = true;
         _fullApp = true;
+        enableTouch();
         var link = new Link();
         _link = link;
         link.start();
 
         var loop = new WatchUi.ViewLoop(new PageFactory(), {:page => 0, :wrap => false});
+        _loop = loop;
         return [loop, new WatchUi.ViewLoopDelegate(loop)];
+    }
+
+    // On a watch with buttons and a touch screen the firmware can keep touch
+    // events from an app (it follows the watch's own Touch setting), so a tap
+    // arrived as a bare select press and a swipe never arrived at all. Ask for
+    // them: foreground only, API 5.2.0 and up.
+    (:typecheck([disableBackgroundCheck, disableGlanceCheck]))
+    private function enableTouch() as Void {
+        if (!(WatchUi has :configureTouchEvents)) {
+            return;
+        }
+        try {
+            WatchUi.configureTouchEvents({:enabled => true});
+        } catch (e) {
+            // The buttons still run everything.
+        }
     }
 
     (:typecheck(disableBackgroundCheck))
@@ -87,6 +113,7 @@ class SparkyFitnessApp extends Application.AppBase {
     function onStorageChanged() as Void {
         if (_fullApp) {
             NutrientList.refresh();
+            WorkoutActions.reconcileWithPhone();
         }
         if (_showing) {
             WatchUi.requestUpdate();

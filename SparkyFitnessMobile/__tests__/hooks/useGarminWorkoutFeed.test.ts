@@ -113,6 +113,27 @@ describe('useGarminWorkoutFeed', () => {
     expect(snapshot.topics.workout).toEqual({ active: false });
   });
 
+  it('tells the watch to drop its recording when the workout is discarded', () => {
+    renderHook(() => useGarminWorkoutFeed(true));
+    act(() => {
+      useActiveWorkoutStore.getState().startWorkout(makeSession());
+    });
+    mockPublish.mockClear();
+
+    act(() => {
+      useActiveWorkoutStore.getState().clearWorkout({ discarded: true });
+    });
+
+    expect(mockPublish).toHaveBeenCalledTimes(1);
+    const [snapshot] = mockPublish.mock.calls[0] as unknown as [
+      { topics: { workout?: unknown } },
+    ];
+    expect(snapshot.topics.workout).toEqual({
+      active: false,
+      discarded: true,
+    });
+  });
+
   it('does nothing while Garmin is off', () => {
     renderHook(() => useGarminWorkoutFeed(false));
     act(() => {

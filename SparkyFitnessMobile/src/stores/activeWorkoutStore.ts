@@ -256,6 +256,14 @@ export function consumeWorkoutDiscarded(sessionId: string): boolean {
   return discardedWorkoutIds.delete(sessionId);
 }
 
+/** The same fact for the Garmin feed, which has its own copy so the order the
+ * two listeners run in does not matter. */
+const discardedForGarmin = new Set<string>();
+
+export function consumeGarminWorkoutDiscarded(sessionId: string): boolean {
+  return discardedForGarmin.delete(sessionId);
+}
+
 /**
  * Non-destructive check for whether a specific live workout run (`runId` /
  * `activeWorkoutRunKey`) ended via discard, preserved even if the same diary
@@ -2583,6 +2591,7 @@ export const useActiveWorkoutStore = create<ActiveWorkoutState>()(
         }
         if (options?.discarded && endingSessionId != null) {
           discardedWorkoutIds.add(endingSessionId);
+          discardedForGarmin.add(endingSessionId);
         }
         cancelCurrentRestNotification(get().rest);
         const existingStops = get().pendingSettledWatchStops;

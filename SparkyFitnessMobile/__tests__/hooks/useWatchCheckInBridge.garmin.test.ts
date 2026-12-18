@@ -167,7 +167,10 @@ import {
   type GarminSync,
 } from '../../src/services/garminSync';
 import { syncWatchServerCredentials } from '../../src/services/watchServerCredentials';
+import { GARMIN_PAGE_KEYS } from '../../src/constants/garminPages';
 import { buildGarminSnapshot } from '../../src/utils/garminSnapshot';
+import { currentGarminPages } from '../../src/services/garminPages';
+import { getGarminWorkoutTopic } from '../../src/services/garminWorkoutFeed';
 import { addLog } from '../../src/services/LogService';
 import { isGarminWatchEnabled } from '../../src/constants/garmin';
 import { bumpAccountGeneration } from '../../src/offline/accountGeneration';
@@ -246,8 +249,12 @@ describe('sendContextToWatches', () => {
     await expect(sendContextToWatches(context, 2, true)).resolves.toBe(true);
 
     expect(watch.updateContext).toHaveBeenCalledWith(context);
+    // The snapshot carries the Garmin page order and hidden pages too.
     expect(garmin.publish).toHaveBeenCalledWith(
-      buildGarminSnapshot(context),
+      buildGarminSnapshot(context, undefined, {
+        order: [...GARMIN_PAGE_KEYS],
+        hidden: [],
+      }),
       2
     );
   });
@@ -344,7 +351,11 @@ describe('sendContextToWatches', () => {
 
     expect(watch.updateContext).not.toHaveBeenCalled();
     expect(garmin.publish).toHaveBeenCalledWith(
-      buildGarminSnapshot(context),
+      buildGarminSnapshot(
+        context,
+        getGarminWorkoutTopic(),
+        currentGarminPages(context.offFeatures)
+      ),
       0
     );
   });
@@ -817,12 +828,12 @@ describe('useWatchCheckInBridge outbound gate with Garmin', () => {
     expect(garmin.publish).toHaveBeenCalledTimes(1);
     expect(garmin.publish).toHaveBeenCalledWith(
       expect.objectContaining({
-        topics: {
+        topics: expect.objectContaining({
           goals: expect.objectContaining({
             day: expect.any(String),
             consumed: 1200,
           }),
-        },
+        }),
       }),
       0
     );
