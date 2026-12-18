@@ -322,6 +322,10 @@ describe('GarminSettingsScreen', () => {
       'Keep SparkyFitness open in the background to receive from your watch.',
     ],
     ['simulator', 'Talking to the Connect IQ simulator over ADB.'],
+    [
+      'simulatorStopped',
+      'Not sending to the Connect IQ simulator, and the phone stops listening for it on port 7381. Turn the switch back on to reconnect it, or force stop and reopen the app to use your watch.',
+    ],
   ] as const)(
     "a ready link with '%s' delivery says what it means",
     async (delivery, note) => {
@@ -514,8 +518,24 @@ describe('GarminSettingsScreen', () => {
       expect(switchIsOn(screen.getByTestId('garmin-simulator-switch'))).toBe(
         true
       );
-      // A link already running keeps its mode until the app starts again.
+      // A link already running through Garmin Connect switches at the next start.
       expect(screen.getByTestId('garmin-simulator-restart')).toBeTruthy();
+    });
+
+    test('turning it off asks for no restart: the simulator stops at once', async () => {
+      watch.isGarminSimulator = jest.fn(() => true);
+      renderScreen();
+      await screen.findByText('fenix 8');
+
+      fireEvent(
+        screen.getByTestId('garmin-simulator-switch'),
+        'valueChange',
+        false
+      );
+
+      await waitFor(() => expect(relinkGarminSync).toHaveBeenCalledTimes(1));
+      expect(watch.setGarminSimulator).toHaveBeenCalledWith(false);
+      expect(screen.queryByTestId('garmin-simulator-restart')).toBeNull();
     });
 
     test('a failed switch goes back and says so', async () => {
@@ -543,6 +563,33 @@ describe('GarminSettingsScreen', () => {
         expect.stringContaining('Garmin simulator switch failed'),
         'WARNING'
       );
+    });
+
+    test('after a failure the switch shows what the phone has stored', async () => {
+      // The save failed and so did putting the old value back, so the phone
+      // now reads the switch as on: the screen shows that, not a guess.
+      let stored = false;
+      watch.isGarminSimulator = jest.fn(() => stored);
+      watch.setGarminSimulator = jest.fn(() => {
+        stored = true;
+        return Promise.reject(new Error('not saved'));
+      });
+      renderScreen();
+      await screen.findByText('fenix 8');
+
+      fireEvent(
+        screen.getByTestId('garmin-simulator-switch'),
+        'valueChange',
+        true
+      );
+
+      expect(
+        await screen.findByText('Could not switch the Garmin link. Try again.')
+      ).toBeTruthy();
+      expect(switchIsOn(screen.getByTestId('garmin-simulator-switch'))).toBe(
+        true
+      );
+      expect(screen.queryByTestId('garmin-simulator-restart')).toBeNull();
     });
   });
 });

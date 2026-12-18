@@ -40,10 +40,14 @@ class Link {
 
     private var _queue as Array<OutboundMessage>;
     private var _sending as Boolean;
+    // Asked for everything again after a message that could not be stored,
+    // and nothing has been stored since.
+    private var _askedAfterFailure as Boolean;
 
     function initialize() {
         _queue = [] as Array<OutboundMessage>;
         _sending = false;
+        _askedAfterFailure = false;
     }
 
     // Registering also delivers whatever waited in the mailbox; then the
@@ -57,16 +61,17 @@ class Link {
     }
 
     // One request waiting in the line is enough: the phone answers each one
-    // with its whole snapshot.
-    function requestContext() as Void {
+    // with its whole snapshot. Answers whether a request is now waiting to go
+    // out (false when the line was full and it was dropped).
+    function requestContext() as Boolean {
         for (var i = 0; i < _queue.size(); i++) {
             var queuedType = _queue[i].get(Protocol.KEY_TYPE);
             if (queuedType instanceof Lang.String && queuedType.equals(Protocol.TYPE_REQUEST_CONTEXT)) {
-                return;
+                return true;
             }
         }
         SyncRequest.markRequested();
-        send({
+        return send({
             Protocol.KEY_TYPE => Protocol.TYPE_REQUEST_CONTEXT,
             Protocol.KEY_VERSION => Protocol.VERSION
         } as OutboundMessage);
@@ -190,22 +195,35 @@ class Link {
     // applied is dropped (Inbound.apply).
     function onPhoneMessage(msg as Communications.PhoneAppMessage) as Void {
         var result = Inbound.apply(msg.data);
-        if (result == Inbound.SNAPSHOT || result == Inbound.ACCOUNT_CLEARED) {
+        var stored = result == Inbound.SNAPSHOT || result == Inbound.ACCOUNT_CLEARED;
+        if (stored || result == Inbound.STORAGE_FAILED) {
             // The phone answers a request with one whole message, so the page
             // stops saying it is waiting.
             SyncRequest.clear();
             NutrientList.refresh();
             WatchUi.requestUpdate();
         }
+        if (stored) {
+            _askedAfterFailure = false;
+        } else if (result == Inbound.STORAGE_FAILED && !_askedAfterFailure) {
+            // The phone counts the message as delivered and does not resend
+            // a topic it thinks the watch has, so the watch asks for
+            // everything again; once until something is stored, so a store
+            // that stays full does not answer each resend with a request. Only
+            // a request that is waiting to go out counts (onTransmitDone).
+            _askedAfterFailure = requestContext();
+        }
     }
 
-    private function send(message as OutboundMessage) as Void {
+    // Answers whether the message joined the line.
+    private function send(message as OutboundMessage) as Boolean {
         if (_queue.size() >= MAX_QUEUED) {
             System.println("Link: send queue full, dropping a message");
-            return;
+            return false;
         }
         _queue.add(message);
         transmitNext();
+        return true;
     }
 
     private function transmitNext() as Void {
@@ -228,6 +246,9 @@ class Link {
             if (type instanceof Lang.String && type.equals(Protocol.TYPE_REQUEST_CONTEXT)) {
                 SyncRequest.clear();
                 WatchUi.requestUpdate();
+                // Whichever failure it answered, the phone never heard it, so
+                // the next one may ask again.
+                _askedAfterFailure = false;
             }
         }
         var sentId = _queue[0].get("clientId");
