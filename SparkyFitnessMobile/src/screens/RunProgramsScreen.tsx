@@ -16,6 +16,9 @@ import RunGoalsCard from '../components/recording/RunGoalsCard';
 import PaceReferenceCard from '../components/recording/PaceReferenceCard';
 import FitnessTestPanel from '../components/recording/FitnessTestPanel';
 import RunProgramCalendar from '../components/recording/RunProgramCalendar';
+import ProgramActionRow, {
+  ProgramActionList,
+} from '../components/recording/ProgramActionRow';
 import RunProgramToolsCard from '../components/recording/RunProgramToolsCard';
 import RunProgramRealignCard, {
   realignIsOffered,
@@ -368,6 +371,7 @@ const RunProgramsScreen: React.FC<Props> = ({ navigation }) => {
           status={status}
           loaded={loaded}
           selected={false}
+          doneDay={doneDay}
           enabled={enabled}
           onToggle={(on) =>
             change(() => setProgramEnabled(on, storedId ?? chosenId))
@@ -409,7 +413,7 @@ const RunProgramsScreen: React.FC<Props> = ({ navigation }) => {
               : (next) => change(() => setProgramPosition(next))
           }
         />
-        {active ? (
+        {active || storedId ? (
           <RunProgramToolsCard
             status={status}
             programId={storedId ?? chosenId}
@@ -428,6 +432,7 @@ const RunProgramsScreen: React.FC<Props> = ({ navigation }) => {
             onPickWorkout={(index) => change(() => setProgramPosition(index))}
             onSkip={() => change(skipProgramWorkout)}
             onRestart={() => change(restartProgram)}
+            navigationOnly={!active}
           />
         ) : null}
         {active && latestTest !== null ? (
