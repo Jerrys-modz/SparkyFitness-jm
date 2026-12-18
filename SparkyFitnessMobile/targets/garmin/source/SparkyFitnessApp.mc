@@ -14,11 +14,20 @@ class SparkyFitnessApp extends Application.AppBase {
     private var _showing as Boolean;
     // Set once this process is the full app (pages, the nutrient list).
     private var _fullApp as Boolean;
+    // The phone link of the full app; null in the glance and the background.
+    private var _link as Link?;
 
     function initialize() {
         AppBase.initialize();
         _showing = false;
         _fullApp = false;
+        _link = null;
+    }
+
+    // The workout page writes through it (sets done or undone).
+    (:typecheck([disableBackgroundCheck, disableGlanceCheck]))
+    function link() as Link? {
+        return _link;
     }
 
     // onStart also runs for the glance and the background service, which must
@@ -50,7 +59,9 @@ class SparkyFitnessApp extends Application.AppBase {
     function getInitialView() as [Views] or [Views, InputDelegates] {
         _showing = true;
         _fullApp = true;
-        new Link().start();
+        var link = new Link();
+        _link = link;
+        link.start();
 
         var loop = new WatchUi.ViewLoop(new PageFactory(), {:page => 0, :wrap => false});
         return [loop, new WatchUi.ViewLoopDelegate(loop)];

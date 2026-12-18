@@ -365,8 +365,11 @@ class GarminProtocolTest {
   }
 
   @Test
-  fun onlyRequestContextIsAcceptedFromTheWatch() {
-    assertEquals(setOf("requestContext"), GARMIN_INBOUND_TYPES)
+  fun onlyTheContextRequestAndTheWorkoutWritesAreAcceptedFromTheWatch() {
+    assertEquals(
+      setOf("requestContext", "setCompleted", "setUncompleted", "workoutStop", "workoutDiscard"),
+      GARMIN_INBOUND_TYPES
+    )
   }
 
   private fun storedSnapshotJson(owner: String = "server-1"): String =

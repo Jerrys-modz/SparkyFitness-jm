@@ -711,5 +711,73 @@ async function clearCalorieLink(
   }
 }
 
-export { getCalorieLinkSuggestions, setCalorieLink, clearCalorieLink };
-export default { getCalorieLinkSuggestions, setCalorieLink, clearCalorieLink };
+/**
+ * Links each workout logged in SparkyFitness to the Garmin activity recorded
+ * on the wrist while it was done, so the session's calories count once. Only a
+ * sure match is linked: every set's completion time falls inside exactly one
+ * Garmin entry (`sets_within`), and the workout is not linked yet. The link is
+ * the same one the person can set by hand and can clear again; nothing is
+ * deleted. Anything less certain stays for the person to decide.
+ */
+async function autoLinkSyncedWorkouts(
+  userId: string,
+  startDate: string,
+  endDate: string,
+  syncedSource: string
+): Promise<number> {
+  const client = await getClient(userId, userId);
+  let anchors: string[];
+  try {
+    const result: { rows: { id: string }[] } = await client.query(
+      `SELECT DISTINCT ON (COALESCE(exercise_preset_entry_id::text, id::text)) id
+       FROM exercise_entries
+       WHERE user_id = $1
+         AND entry_date BETWEEN $2::date AND $3::date
+         AND lower(trim(COALESCE(source, ''))) IN ('', 'manual', 'sparky')
+         AND calorie_link_id IS NULL
+       ORDER BY COALESCE(exercise_preset_entry_id::text, id::text), created_at ASC`,
+      [userId, startDate, endDate]
+    );
+    anchors = result.rows.map((row) => row.id);
+  } finally {
+    client.release();
+  }
+
+  let linked = 0;
+  for (const anchorId of anchors) {
+    try {
+      const suggestions = await getCalorieLinkSuggestions(
+        userId,
+        userId,
+        anchorId
+      );
+      const sure = suggestions.candidates.filter(
+        (candidate) =>
+          candidate.match === 'sets_within' &&
+          candidate.source.trim().toLowerCase() === syncedSource
+      );
+      if (sure.length !== 1 || suggestions.link) continue;
+      await setCalorieLink(userId, userId, anchorId, {
+        synced_entry_id: sure[0]!.id,
+        resolution: 'synced',
+      });
+      linked += 1;
+    } catch {
+      // One workout that cannot be linked must not stop the others, or the sync.
+    }
+  }
+  return linked;
+}
+
+export {
+  getCalorieLinkSuggestions,
+  setCalorieLink,
+  clearCalorieLink,
+  autoLinkSyncedWorkouts,
+};
+export default {
+  getCalorieLinkSuggestions,
+  setCalorieLink,
+  clearCalorieLink,
+  autoLinkSyncedWorkouts,
+};
