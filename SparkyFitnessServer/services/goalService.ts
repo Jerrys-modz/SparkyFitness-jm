@@ -92,18 +92,20 @@ async function getUserGoalsForRange(
     ReturnType<typeof preferenceRepository.getUserPreferences>
   >;
   let budgetPreferences: PreferencesRow | null = null;
-  let rulesOn: ((day: string) => PreferencesRow | null) | null = null;
+  let rulesLoaded: {
+    preferencesOn: (day: string) => PreferencesRow | null;
+    candidateDays: string[];
+  } | null = null;
   if (adjust) {
     budgetPreferences = await preferenceRepository.getUserPreferences(userId);
     const lookbackStart = addDayStrings(requestedStartDate, -6);
-    rulesOn = (
-      await loadPreferencesByDay(
-        userId,
-        budgetPreferences,
-        lookbackStart,
-        endDate
-      )
-    ).preferencesOn;
+    rulesLoaded = await loadPreferencesByDay(
+      userId,
+      budgetPreferences,
+      lookbackStart,
+      endDate
+    );
+    const rulesOn = rulesLoaded.preferencesOn;
     for (
       let day = requestedStartDate;
       day <= endDate;
@@ -212,9 +214,15 @@ async function getUserGoalsForRange(
     );
   }
 
-  const { preferencesOn, candidateDays } = adjust
-    ? await loadPreferencesByDay(userId, userPreferences, startDate, endDate)
-    : { preferencesOn: () => null, candidateDays: [startDate] };
+  // The rules were loaded from six days before the requested start, which
+  // covers the loop's start either way.
+  const { preferencesOn, candidateDays } =
+    adjust && rulesLoaded
+      ? rulesLoaded
+      : {
+          preferencesOn: (): PreferencesRow | null => null,
+          candidateDays: [startDate],
+        };
 
   let waterEstimatedMap: Record<string, number> = {};
   let adaptiveTdeeMap: Record<string, AdaptiveTdeeResult> = {};
