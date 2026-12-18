@@ -7,6 +7,7 @@ import {
   VitalsEntriesInitializer,
   DailyHealthMetrics,
   DailyHealthMetricsInitializer,
+  MAX_STEP_INTERVAL_SECONDS,
 } from '@workspace/shared';
 import { log } from '../config/logging.js';
 import { isUniqueViolationOn } from '../utils/uniqueViolation.js';
@@ -87,6 +88,9 @@ export async function getHealthMetricSamples(
   }
 }
 
+/** Most intervals read from one stored day row, as in Strain's step reader, so the work per request has a fixed bound. */
+const MAX_WALKING_STEP_SAMPLES_PER_DAY = 5000;
+
 /** One day's walking steps outside workouts, from the provider that counted the most steps. */
 export interface DayWalkingSteps {
   /** The person's local day, YYYY-MM-DD. */
@@ -100,11 +104,10 @@ export interface DayWalkingSteps {
 /**
  * Per-interval `steps` samples for a range of days, reduced in SQL to what a
  * walking load needs, so a 90-day report does not load every minute of every
- * day. For each day only the provider that counted the most steps outside
- * workouts is used (a phone and a Garmin watch syncing the same walk would
- * otherwise both count it, the rule Strain uses), samples linked to a workout
- * (`ex`) are left out, and of that provider's samples only those at
- * `minCadence` steps a minute or faster come back (slower ones earn no walking
+ * day. For each day only the provider that counted the most steps is used (a
+ * phone and a Garmin watch syncing the same walk would otherwise both count
+ * it), and of that provider's samples only those at `minCadence` steps a
+ * minute or faster come back (slower ones earn no walking
  * load). Days with no steps are absent.
  */
 export async function getWalkingStepsByDay(
@@ -123,17 +126,21 @@ export async function getWalkingStepsByDay(
            AND entry_date BETWEEN $2 AND $3
        ),
        interval_samples AS (
-         SELECT r.day, r.source_provider,
-                s->>'t' AS t,
-                (s->>'steps')::float8 AS steps,
-                (s->>'seconds')::float8 AS seconds
+         SELECT r.day, r.source_provider, x.t, x.steps, x.seconds
          FROM day_rows r
-         CROSS JOIN LATERAL jsonb_array_elements(r.samples) s
-         WHERE jsonb_typeof(s) = 'object'
-           AND s->>'ex' IS NULL
-           AND jsonb_typeof(s->'steps') = 'number'
-           AND jsonb_typeof(s->'seconds') = 'number'
-           AND s->>'t' IS NOT NULL
+         CROSS JOIN LATERAL (
+           SELECT s->>'t' AS t,
+                  (s->>'steps')::float8 AS steps,
+                  (s->>'seconds')::float8 AS seconds
+           FROM jsonb_array_elements(r.samples) s
+           WHERE jsonb_typeof(s) = 'object'
+             AND jsonb_typeof(s->'steps') = 'number'
+             AND jsonb_typeof(s->'seconds') = 'number'
+             AND (s->>'seconds')::float8 <= ${MAX_STEP_INTERVAL_SECONDS}
+             AND s->>'t' IS NOT NULL
+             AND s->>'ex' IS NULL
+           LIMIT ${MAX_WALKING_STEP_SAMPLES_PER_DAY}
+         ) x
        ),
        best AS (
          SELECT DISTINCT ON (day) day, source_provider, SUM(steps) AS total

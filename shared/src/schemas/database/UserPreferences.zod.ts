@@ -41,6 +41,7 @@ import {
   BREASTFEEDING_KCAL_OVERRIDE_MAX,
   BREASTFEEDING_MODES,
 } from '../../utils/lactationEnergy.ts';
+import { CALORIE_BURN_DEDUP_MODES } from '../../utils/calorieBurnDeduplication.ts';
 
 export const SUPPORTED_TIME_FORMATS = ['HH:mm', 'h:mm A', 'h:mm a'] as const;
 export const SUPPORTED_DATE_FORMATS = [
@@ -164,6 +165,8 @@ export const userPreferencesSchema = z.object({
   weekly_calorie_budget_max_shift_percent: weeklyCalorieBudgetShiftSchema,
   exercise_macro_split_mode: z.enum(EXERCISE_MACRO_SPLIT_MODES),
   exercise_macro_split: exerciseMacroSplitSchema,
+  // Off by default (#2613): only explicit opt-in suppresses overlapping burns.
+  calorie_burn_dedup_mode: z.enum(CALORIE_BURN_DEDUP_MODES),
   breastfeeding_mode: z.enum(BREASTFEEDING_MODES),
   breastfeeding_baby_birth_date: breastfeedingBirthDateSchema,
   breastfeeding_kcal_override: breastfeedingKcalOverrideSchema,
@@ -308,6 +311,7 @@ export const userPreferencesInitializerSchema = z.object({
     weeklyCalorieBudgetShiftSchema.optional(),
   exercise_macro_split_mode: z.enum(EXERCISE_MACRO_SPLIT_MODES).optional(),
   exercise_macro_split: exerciseMacroSplitSchema.optional(),
+  calorie_burn_dedup_mode: z.enum(CALORIE_BURN_DEDUP_MODES).optional(),
   breastfeeding_mode: z.enum(BREASTFEEDING_MODES).optional(),
   breastfeeding_baby_birth_date: breastfeedingBirthDateSchema.optional(),
   breastfeeding_kcal_override: breastfeedingKcalOverrideSchema.optional(),
@@ -445,6 +449,7 @@ export const userPreferencesMutatorSchema = z.object({
     weeklyCalorieBudgetShiftSchema.optional(),
   exercise_macro_split_mode: z.enum(EXERCISE_MACRO_SPLIT_MODES).optional(),
   exercise_macro_split: exerciseMacroSplitSchema.optional(),
+  calorie_burn_dedup_mode: z.enum(CALORIE_BURN_DEDUP_MODES).optional(),
   breastfeeding_mode: z.enum(BREASTFEEDING_MODES).optional(),
   breastfeeding_baby_birth_date: breastfeedingBirthDateSchema.optional(),
   breastfeeding_kcal_override: breastfeedingKcalOverrideSchema.optional(),

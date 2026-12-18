@@ -8,6 +8,7 @@ import {
   WEEKLY_CALORIE_BUDGET_MAX_SHIFT_PERCENT,
   WEEKLY_CALORIE_BUDGET_MIN_SHIFT_PERCENT,
   CALORIE_CYCLING_MODES,
+  CALORIE_BURN_DEDUP_MODES,
   CHART_SCALE_MODES,
   FRONT_OF_PACK_REGIONS,
   FRONT_OF_PACK_WARNINGS,
@@ -1937,6 +1938,12 @@ const options = {
               enum: [...CHART_SCALE_MODES],
               description:
                 'Date-axis layout for report charts. Time spaces points by elapsed time so gaps stay visible; point spaces entries evenly.',
+            },
+            calorie_burn_dedup_mode: {
+              type: 'string',
+              enum: [...CALORIE_BURN_DEDUP_MODES],
+              description:
+                'Which source counts when a SparkyFitness-logged workout and a synced wearable workout overlap: off (default, both count), prefer_wearable or prefer_sparky.',
             },
             front_of_pack_region: {
               type: 'string',

@@ -143,6 +143,7 @@ import {
   SafeProgressPhotoTimelapse,
   SafeChat,
   SafeChatSettings,
+  SafeJournal,
   SafeCalorieSettings,
   SafeGoals,
   SafeWeeklyGoalPlanEdit,
@@ -497,6 +498,7 @@ function AppContent() {
     handleCopyFromYesterday,
     handleRecordActivity,
     handleAskSparky,
+    handleAddJournal,
     handleOpenCycle,
     handleSyncHealthData,
     handleAddSheetDismissWithoutAction,
@@ -1177,6 +1179,11 @@ function AppContent() {
             name="Chat"
             component={SafeChat}
             options={createStackScreenOptions(t('screens.sparky', { defaultValue: 'Sparky' }), { headerBackButtonDisplayMode: 'minimal' })}
+          />
+          <Stack.Screen
+            name="Journal"
+            component={SafeJournal}
+            options={createStackScreenOptions(t('navigation.journal', { defaultValue: 'Journal' }), { headerBackButtonDisplayMode: 'minimal' })}
           />
           <Stack.Screen
             name="MealAdd"
@@ -1924,6 +1931,7 @@ function AppContent() {
           onCopyFromYesterday={handleCopyFromYesterday}
           onRecordActivity={handleRecordActivity}
           onAskSparky={handleAskSparky}
+          onAddJournal={handleAddJournal}
           onStartCheckIn={handleStartCheckIn}
           onOpenCycle={handleOpenCycle}
           cycleLabel={cycleSheetLabel}

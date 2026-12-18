@@ -19,6 +19,7 @@ import WeightProgressCard from '@/pages/Reports/WeightProgressCard';
 import { useProfileQuery } from '@/hooks/Settings/useProfile';
 import MealCard from './MealCard';
 import ExerciseCard from './ExerciseCard';
+import DailyCompletenessBar from './DailyCompletenessBar';
 import DiaryWidgetGrid, { type DiaryWidget } from './DiaryWidgetGrid';
 import { mealWidgetKey } from '@/utils/dashboardLayout';
 import {
@@ -682,6 +683,8 @@ const Diary = () => {
           />
         </div>
       </div>
+
+      <DailyCompletenessBar date={selectedDate} />
 
       {effectiveGoals && (
         <DiaryWidgetGrid

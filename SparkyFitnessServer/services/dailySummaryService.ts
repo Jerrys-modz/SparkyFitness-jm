@@ -7,6 +7,7 @@ import foodRepository from '../models/foodMisc.js';
 import userRepository from '../models/userRepository.js';
 import preferenceRepository from '../models/preferenceRepository.js';
 import {
+  calorieBurnDedupModeOnDay,
   loadCalorieRuleTimeline,
   preferencesOnTimelineDay,
 } from './calorieRuleHistoryService.js';
@@ -14,7 +15,7 @@ import * as genericHealthRepository from '../models/genericHealthRepository.js';
 import { log } from '../config/logging.js';
 import {
   computeCalorieBalance,
-  extractExerciseStats,
+  applyExerciseCalorieBurnDedup,
   projectionExtraKcal,
   resolveBmrInputs,
   resolveDeviceProjectionSnapshot,
@@ -158,9 +159,18 @@ export async function getDailySummary({
   // Split once and reuse: the step-calorie query needs `activitySteps` to work out which
   // steps a logged workout already charged for, and the balance needs all three sums.
   // Deriving them twice from the same session tree is how the two drift apart.
-  const exerciseStats = extractExerciseStats(
-    exerciseSessions as ExerciseSessionResponse[]
+  // Overlapping cross-source workouts are deduplicated only when the user opted in
+  // (#2613); the returned sessions carry the per-entry status for the Diary badge.
+  const dedupMode = calorieBurnDedupModeOnDay(
+    userPreferences,
+    calorieRuleTimeline.history,
+    date
   );
+  const exerciseBurn = applyExerciseCalorieBurnDedup(
+    exerciseSessions as ExerciseSessionResponse[],
+    dedupMode
+  );
+  const exerciseStats = exerciseBurn.stats;
 
   const stepCalories = includeCheckin
     ? await measurementRepository.getStepCaloriesForDate(
@@ -245,7 +255,7 @@ export async function getDailySummary({
   return {
     goals,
     foodEntries,
-    exerciseSessions,
+    exerciseSessions: exerciseBurn.sessions,
     waterIntake: parseFloat(String(waterResult?.water_ml)) || 0,
     // Present only when includeCheckin fetched water at all, so a caller that
     // opted out of checkin data doesn't get a misleading all-zero breakdown.

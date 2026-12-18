@@ -1,8 +1,12 @@
 import {
   applyDietPhaseToRules,
+  resolveCalorieBurnDedupMode,
   withCalorieRuleDefaults,
+  type CalorieBurnDedupMode,
+  type DietPhaseLike,
+  addDays,
+  dietPhaseEnd,
 } from '@workspace/shared';
-import type { DietPhaseLike } from '@workspace/shared';
 import calorieRuleHistoryRepository from '../models/calorieRuleHistoryRepository.js';
 import type { CalorieRuleHistoryRow } from '../models/calorieRuleHistoryRepository.js';
 import { loadDietPhasesForCalories } from './dietPhaseService.js';
@@ -33,6 +37,21 @@ export function calorieRulesOnDay(
 }
 
 /**
+ * The calorie-burn deduplication mode in force on `day` from the dated rule
+ * history, falling back to the current preference only before any history.
+ */
+export function calorieBurnDedupModeOnDay(
+  preferences: { calorie_burn_dedup_mode?: unknown } | null | undefined,
+  history: readonly CalorieRuleHistoryRow[],
+  day: string
+): CalorieBurnDedupMode {
+  const rules = calorieRulesOnDay(history, day);
+  return resolveCalorieBurnDedupMode(
+    rules?.calorie_burn_dedup_mode ?? preferences?.calorie_burn_dedup_mode
+  );
+}
+
+/**
  * `preferences` with the calorie settings replaced by those in force on `day`,
  * and an unset one by its default: the same values the Diary is shown. When a
  * diet phase covers `day`, its Goal Mode and weekly rate replace the recorded
@@ -53,22 +72,6 @@ export function preferencesOnDay<T extends object>(
       day
     ),
   };
-}
-
-/**
- * Loads the history for a range and returns a lookup of each day's
- * preferences, so a past day keeps the calorie target it was logged against
- * (#1795), with the person's diet phases applied. Null preferences stay null.
- */
-export async function loadPreferencesByDay<T extends object>(
-  userId: string,
-  preferences: T | null | undefined,
-  startDate: string,
-  endDate: string
-): Promise<(day: string) => T | null> {
-  if (!preferences) return () => null;
-  const timeline = await loadCalorieRuleTimeline(userId, startDate, endDate);
-  return (day) => preferencesOnTimelineDay(preferences, timeline, day);
 }
 
 /** The recorded calorie settings of a range and the diet phases over them. */
@@ -103,10 +106,72 @@ export function preferencesOnTimelineDay<T extends object>(
   return preferencesOnDay(preferences, timeline.history, day, timeline.phases);
 }
 
+/**
+ * Loads the history for a range and returns a lookup of each day's
+ * preferences, so a past day keeps the calorie target it was logged against
+ * (#1795). Null preferences stay null.
+ */
+/**
+ * Days in `[startDate, endDate]` where the dated rule history can change the
+ * effective settings: the range start plus each history effective date inside
+ * the range. Checking only these days avoids walking every calendar day of a
+ * wide range while still catching mid-range rule changes.
+ */
+export function calorieRuleChangeDays(
+  history: readonly CalorieRuleHistoryRow[],
+  startDate: string,
+  endDate: string
+): string[] {
+  const days = new Set<string>([startDate]);
+  for (const row of history) {
+    if (
+      row.effective_date !== '-infinity' &&
+      row.effective_date > startDate &&
+      row.effective_date <= endDate
+    ) {
+      days.add(row.effective_date);
+    }
+  }
+  return [...days].sort();
+}
+
+export async function loadPreferencesByDay<T extends object>(
+  userId: string,
+  preferences: T | null | undefined,
+  startDate: string,
+  endDate: string
+): Promise<{
+  preferencesOn: (day: string) => T | null;
+  candidateDays: string[];
+}> {
+  if (!preferences) {
+    return { preferencesOn: () => null, candidateDays: [startDate] };
+  }
+  const timeline = await loadCalorieRuleTimeline(userId, startDate, endDate);
+  // A diet phase changes the effective settings on its first day and the day
+  // after its last, as a history row does on its effective date.
+  const phaseDays = timeline.phases.flatMap((phase) => {
+    const end = dietPhaseEnd(phase);
+    return [phase.start_date, ...(end ? [addDays(end, 1)] : [])];
+  });
+  const candidateDays = new Set(
+    calorieRuleChangeDays(timeline.history, startDate, endDate)
+  );
+  for (const day of phaseDays) {
+    if (day > startDate && day <= endDate) candidateDays.add(day);
+  }
+  return {
+    preferencesOn: (day) =>
+      preferencesOnTimelineDay(preferences, timeline, day),
+    candidateDays: [...candidateDays].sort(),
+  };
+}
+
 export default {
+  calorieRulesOnDay,
+  calorieRuleChangeDays,
+  preferencesOnDay,
   loadCalorieRuleTimeline,
   preferencesOnTimelineDay,
-  calorieRulesOnDay,
-  preferencesOnDay,
   loadPreferencesByDay,
 };

@@ -201,11 +201,12 @@ describe('preferenceRepository bootstrapUserTimezoneIfUnset', () => {
         -0.25,
       ]);
       expect(params[84]).toBe('brazil');
-      expect(sql).toContain('nutrient_level_thresholds = COALESCE($86::jsonb');
-      expect(params[85]).toBe(
+      expect(params[85]).toBeUndefined();
+      expect(sql).toContain('nutrient_level_thresholds = COALESCE($87::jsonb');
+      expect(params[86]).toBe(
         JSON.stringify({ usa: { high_min_percent: 15 } })
       );
-      expect(params).toHaveLength(90);
+      expect(params).toHaveLength(91);
     }
   );
 

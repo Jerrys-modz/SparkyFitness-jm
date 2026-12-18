@@ -55,6 +55,7 @@ import {
   attachProjectionExtraKcal,
   computeExerciseMacroCredit,
   projectionExtraKcal,
+  resolveCalorieBurnDedupMode,
   resolveDeviceProjectionSnapshot,
   type DeviceProjectionTotal,
 } from './calorieBalanceService.js';
@@ -95,12 +96,14 @@ async function getUserGoalsForRange(
   if (adjust) {
     budgetPreferences = await preferenceRepository.getUserPreferences(userId);
     const lookbackStart = addDayStrings(requestedStartDate, -6);
-    rulesOn = await loadPreferencesByDay(
-      userId,
-      budgetPreferences,
-      lookbackStart,
-      endDate
-    );
+    rulesOn = (
+      await loadPreferencesByDay(
+        userId,
+        budgetPreferences,
+        lookbackStart,
+        endDate
+      )
+    ).preferencesOn;
     for (
       let day = requestedStartDate;
       day <= endDate;
@@ -209,9 +212,9 @@ async function getUserGoalsForRange(
     );
   }
 
-  // The rules were loaded from six days before the requested start, which
-  // covers the loop's start either way.
-  const preferencesOn = adjust && rulesOn ? rulesOn : (_day: string) => null;
+  const { preferencesOn, candidateDays } = adjust
+    ? await loadPreferencesByDay(userId, userPreferences, startDate, endDate)
+    : { preferencesOn: () => null, candidateDays: [startDate] };
 
   let waterEstimatedMap: Record<string, number> = {};
   let adaptiveTdeeMap: Record<string, AdaptiveTdeeResult> = {};
@@ -277,7 +280,12 @@ async function getUserGoalsForRange(
         startDate,
         endDate,
         allMeasurements,
-        includeMacroCheckin
+        includeMacroCheckin,
+        (day) =>
+          resolveCalorieBurnDedupMode(
+            preferencesOn(day)?.calorie_burn_dedup_mode
+          ),
+        candidateDays
       );
       if (includeMacroCheckin && anyDeviceProjectionDay) {
         const totals =

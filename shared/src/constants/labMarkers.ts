@@ -7,7 +7,8 @@
 // `labPresetRange` prefers when the profile's sex is known. Markers with no
 // sensible single default have no range. Age is not used. `aliases` are the
 // other names a lab report may print, used to match scanned results to a
-// marker.
+// marker. Matching folds case and diacritics, so "Acid uric" and "acid uric"
+// are the same name.
 export interface LabMarkerPreset {
   /** Stable key. Built-in markers store it in `lab_results.marker_key`. */
   key: string;
@@ -44,6 +45,10 @@ export const LAB_MARKER_PRESETS: readonly LabMarkerPreset[] = [
       'fasting blood glucose',
       'fasting blood sugar',
       'fbs',
+      'đường huyết đói',
+      'đường máu đói',
+      'glucose máu đói',
+      'glucose đói',
     ],
   },
   {
@@ -70,7 +75,14 @@ export const LAB_MARKER_PRESETS: readonly LabMarkerPreset[] = [
     unit: 'mg/dL',
     refRangeLow: null,
     refRangeHigh: 200,
-    aliases: ['cholesterol', 'cholesterol, total'],
+    aliases: [
+      'cholesterol',
+      'cholesterol, total',
+      'cholesterol total',
+      'cholesterol total (tc)',
+      'cholesterol toàn phần',
+      'cholesterol tp',
+    ],
   },
   {
     key: 'hdl',
@@ -78,7 +90,14 @@ export const LAB_MARKER_PRESETS: readonly LabMarkerPreset[] = [
     unit: 'mg/dL',
     refRangeLow: 40,
     refRangeHigh: null,
-    aliases: ['hdl', 'hdl-c', 'hdl cholesterol'],
+    aliases: [
+      'hdl',
+      'hdl-c',
+      'hdl cholesterol',
+      'hdl-cholesterol',
+      'hdl-cholesterol (hdl)',
+      'cholesterol hdl',
+    ],
   },
   {
     key: 'ldl',
@@ -86,7 +105,15 @@ export const LAB_MARKER_PRESETS: readonly LabMarkerPreset[] = [
     unit: 'mg/dL',
     refRangeLow: null,
     refRangeHigh: 100,
-    aliases: ['ldl', 'ldl-c', 'ldl cholesterol', 'ldl cholesterol calc'],
+    aliases: [
+      'ldl',
+      'ldl-c',
+      'ldl cholesterol',
+      'ldl cholesterol calc',
+      'ldl-cholesterol',
+      'ldl-cholesterol (ldl)',
+      'cholesterol ldl',
+    ],
   },
   {
     key: 'triglycerides',
@@ -94,7 +121,13 @@ export const LAB_MARKER_PRESETS: readonly LabMarkerPreset[] = [
     unit: 'mg/dL',
     refRangeLow: null,
     refRangeHigh: 150,
-    aliases: ['trigs', 'tg'],
+    aliases: [
+      'trigs',
+      'tg',
+      'triglyceride',
+      'triglycerid',
+      'triglycerides (tg)',
+    ],
   },
   {
     key: 'vitamin_d',
@@ -134,7 +167,7 @@ export const LAB_MARKER_PRESETS: readonly LabMarkerPreset[] = [
     unit: 'mg/dL',
     refRangeLow: 0.6,
     refRangeHigh: 1.3,
-    aliases: [],
+    aliases: ['creatinin'],
   },
   {
     key: 'egfr',
@@ -142,7 +175,13 @@ export const LAB_MARKER_PRESETS: readonly LabMarkerPreset[] = [
     unit: 'mL/min/1.73m²',
     refRangeLow: 60,
     refRangeHigh: null,
-    aliases: ['estimated gfr', 'gfr'],
+    aliases: [
+      'estimated gfr',
+      'gfr',
+      'egfr (ckd-epi)',
+      'độ lọc cầu thận',
+      'mức lọc cầu thận',
+    ],
   },
   {
     key: 'alt',
@@ -150,7 +189,13 @@ export const LAB_MARKER_PRESETS: readonly LabMarkerPreset[] = [
     unit: 'U/L',
     refRangeLow: 7,
     refRangeHigh: 56,
-    aliases: ['alanine aminotransferase', 'sgpt'],
+    aliases: [
+      'alanine aminotransferase',
+      'sgpt',
+      'alt (sgpt)',
+      'gpt',
+      'men gan alt',
+    ],
   },
   {
     key: 'ast',
@@ -158,7 +203,13 @@ export const LAB_MARKER_PRESETS: readonly LabMarkerPreset[] = [
     unit: 'U/L',
     refRangeLow: 10,
     refRangeHigh: 40,
-    aliases: ['aspartate aminotransferase', 'sgot'],
+    aliases: [
+      'aspartate aminotransferase',
+      'sgot',
+      'ast (sgot)',
+      'got',
+      'men gan ast',
+    ],
   },
   {
     key: 'non_hdl',
@@ -198,7 +249,13 @@ export const LAB_MARKER_PRESETS: readonly LabMarkerPreset[] = [
     unit: '10³/µL',
     refRangeLow: 4.0,
     refRangeHigh: 11.0,
-    aliases: ['wbc', 'white blood cell count', 'leukocytes'],
+    aliases: [
+      'wbc',
+      'white blood cell count',
+      'leukocytes',
+      'bạch cầu',
+      'số lượng bạch cầu',
+    ],
   },
   {
     key: 'rbc',
@@ -206,7 +263,13 @@ export const LAB_MARKER_PRESETS: readonly LabMarkerPreset[] = [
     unit: '10⁶/µL',
     refRangeLow: 4.2,
     refRangeHigh: 5.9,
-    aliases: ['rbc', 'red blood cell count', 'erythrocytes'],
+    aliases: [
+      'rbc',
+      'red blood cell count',
+      'erythrocytes',
+      'hồng cầu',
+      'số lượng hồng cầu',
+    ],
   },
   {
     key: 'hemoglobin',
@@ -214,7 +277,7 @@ export const LAB_MARKER_PRESETS: readonly LabMarkerPreset[] = [
     unit: 'g/dL',
     refRangeLow: 12.0,
     refRangeHigh: 17.5,
-    aliases: ['hgb', 'hb'],
+    aliases: ['hgb', 'hb', 'huyết sắc tố'],
   },
   {
     key: 'hematocrit',
@@ -238,7 +301,7 @@ export const LAB_MARKER_PRESETS: readonly LabMarkerPreset[] = [
     unit: '10³/µL',
     refRangeLow: 150,
     refRangeHigh: 450,
-    aliases: ['plt', 'platelet count'],
+    aliases: ['plt', 'platelet count', 'tiểu cầu', 'số lượng tiểu cầu'],
   },
   {
     key: 'sodium',
@@ -246,7 +309,7 @@ export const LAB_MARKER_PRESETS: readonly LabMarkerPreset[] = [
     unit: 'mmol/L',
     refRangeLow: 135,
     refRangeHigh: 145,
-    aliases: ['na'],
+    aliases: ['na', 'natri'],
   },
   {
     key: 'potassium',
@@ -254,7 +317,7 @@ export const LAB_MARKER_PRESETS: readonly LabMarkerPreset[] = [
     unit: 'mmol/L',
     refRangeLow: 3.5,
     refRangeHigh: 5.1,
-    aliases: ['k'],
+    aliases: ['k', 'kali'],
   },
   {
     key: 'chloride',
@@ -262,7 +325,7 @@ export const LAB_MARKER_PRESETS: readonly LabMarkerPreset[] = [
     unit: 'mmol/L',
     refRangeLow: 98,
     refRangeHigh: 107,
-    aliases: ['cl'],
+    aliases: ['cl', 'clo'],
   },
   {
     key: 'bicarbonate',
@@ -278,7 +341,7 @@ export const LAB_MARKER_PRESETS: readonly LabMarkerPreset[] = [
     unit: 'mg/dL',
     refRangeLow: 8.5,
     refRangeHigh: 10.5,
-    aliases: ['ca'],
+    aliases: ['ca', 'calcium (ca)', 'calci', 'canxi'],
   },
   {
     key: 'magnesium',
@@ -310,7 +373,7 @@ export const LAB_MARKER_PRESETS: readonly LabMarkerPreset[] = [
     unit: 'mg/dL',
     refRangeLow: 3.5,
     refRangeHigh: 7.2,
-    aliases: ['urate'],
+    aliases: ['urate', 'acid uric', 'axit uric'],
   },
   {
     key: 'albumin',
@@ -334,7 +397,7 @@ export const LAB_MARKER_PRESETS: readonly LabMarkerPreset[] = [
     unit: 'U/L',
     refRangeLow: 44,
     refRangeHigh: 147,
-    aliases: ['alp', 'alk phos', 'alkaline phosphatase'],
+    aliases: ['alp', 'alk phos', 'alkaline phosphatase', 'phosphatase kiềm'],
   },
   {
     key: 'total_bilirubin',
@@ -342,7 +405,12 @@ export const LAB_MARKER_PRESETS: readonly LabMarkerPreset[] = [
     unit: 'mg/dL',
     refRangeLow: 0.1,
     refRangeHigh: 1.2,
-    aliases: ['bilirubin', 'bilirubin, total'],
+    aliases: [
+      'bilirubin',
+      'bilirubin, total',
+      'bilirubin toàn phần',
+      'bilirubin tp',
+    ],
   },
   {
     key: 'ggt',
@@ -350,7 +418,13 @@ export const LAB_MARKER_PRESETS: readonly LabMarkerPreset[] = [
     unit: 'U/L',
     refRangeLow: 9,
     refRangeHigh: 60,
-    aliases: ['gamma-glutamyl transferase', 'gamma gt'],
+    aliases: [
+      'gamma-glutamyl transferase',
+      'gamma gt',
+      'gamma-gt',
+      'gamma gt (ggt)',
+      'ggt (gamma gt)',
+    ],
   },
   {
     key: 'free_t4',
@@ -442,7 +516,12 @@ export const LAB_MARKER_PRESETS: readonly LabMarkerPreset[] = [
     unit: 'ng/mL',
     refRangeLow: null,
     refRangeHigh: 4.0,
-    aliases: ['prostate specific antigen', 'psa, total'],
+    aliases: [
+      'prostate specific antigen',
+      'psa, total',
+      'psa total',
+      'psa toàn phần',
+    ],
   },
   {
     key: 'testosterone',
@@ -570,7 +649,11 @@ export const LAB_MARKER_PRESETS: readonly LabMarkerPreset[] = [
     unit: 'mg/dL',
     refRangeLow: null,
     refRangeHigh: 0.3,
-    aliases: ['bilirubin, direct', 'conjugated bilirubin'],
+    aliases: [
+      'bilirubin, direct',
+      'conjugated bilirubin',
+      'bilirubin trực tiếp',
+    ],
   },
   {
     key: 'anion_gap',
@@ -848,14 +931,27 @@ export function labRangeStatus(
   return 'in_range';
 }
 
-/** Finds the preset a printed marker name refers to (case-insensitive). */
+/**
+ * Lowercases a printed marker name and strips diacritics so Vietnamese names
+ * match with or without diacritics. `đ` is its own letter, not an accented `d`.
+ */
+export function foldLabMarkerName(name: string): string {
+  return name
+    .trim()
+    .toLowerCase()
+    .replaceAll('đ', 'd')
+    .normalize('NFD')
+    .replace(/\p{M}+/gu, '');
+}
+
+/** Finds the preset a printed marker name refers to (case- and diacritic-insensitive). */
 export function findLabMarkerPreset(name: string): LabMarkerPreset | undefined {
-  const needle = name.trim().toLowerCase();
+  const needle = foldLabMarkerName(name);
   return LAB_MARKER_PRESETS.find(
     (p) =>
-      p.key === needle ||
-      p.displayName.toLowerCase() === needle ||
-      p.aliases.includes(needle)
+      foldLabMarkerName(p.key) === needle ||
+      foldLabMarkerName(p.displayName) === needle ||
+      p.aliases.some((alias) => foldLabMarkerName(alias) === needle)
   );
 }
 
