@@ -141,8 +141,15 @@ describe('SettingsScreen Garmin row', () => {
     expect(renderScreen().queryByText('settings.rows.garmin')).toBeNull();
   });
 
-  test('is hidden on iOS, whatever the module says', () => {
+  test('shows on iOS when the module reports Garmin Connect', () => {
     Platform.OS = 'ios';
+
+    expect(renderScreen().getByText('settings.rows.garmin')).toBeTruthy();
+  });
+
+  test('is hidden on iOS without Garmin Connect', () => {
+    Platform.OS = 'ios';
+    isGarminAvailable.mockReturnValue(false);
 
     expect(renderScreen().queryByText('settings.rows.garmin')).toBeNull();
   });
@@ -176,7 +183,7 @@ describe('SettingsScreen Garmin row', () => {
       expect(navigation.navigate).toHaveBeenCalledWith('GarminSettings');
     });
 
-    test('never in a release build or on iOS', () => {
+    test('never in a release build or on iOS (no Garmin Connect there)', () => {
       isGarminAvailable.mockReturnValue(false);
       globals.__DEV__ = false;
       expect(renderScreen().queryByText('settings.rows.garmin')).toBeNull();
