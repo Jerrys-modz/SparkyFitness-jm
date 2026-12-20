@@ -985,26 +985,6 @@ function AppContent() {
             options={createStackScreenOptions(t('screens.fuelingPlan', { defaultValue: 'Fueling plan' }), { headerBackTitle: t('navigation.library', { defaultValue: 'Library' }) })}
           />
           <Stack.Screen
-            name="WorkoutSplits"
-            component={SafeWorkoutSplits}
-            options={createStackScreenOptions(t('screens.workoutSplits', { defaultValue: 'Workout programs' }), { headerBackTitle: t('navigation.library', { defaultValue: 'Library' }) })}
-          />
-          <Stack.Screen
-            name="WorkoutFinder"
-            component={SafeWorkoutFinder}
-            options={createStackScreenOptions(t('workoutSplits.finder.title', { defaultValue: 'Find my program' }), { headerBackTitle: t('screens.workoutSplits', { defaultValue: 'Workout programs' }) })}
-          />
-          <Stack.Screen
-            name="WorkoutSplitImport"
-            component={SafeWorkoutSplitImport}
-            options={createStackScreenOptions(t('workoutSplits.import.screenTitle', { defaultValue: 'Add program' }), { headerBackTitle: t('screens.workoutSplits', { defaultValue: 'Workout programs' }) })}
-          />
-          <Stack.Screen
-            name="WorkoutProgramImport"
-            component={SafeWorkoutProgramImport}
-            options={createStackScreenOptions(t('workoutPrograms.import.screenTitle', { defaultValue: 'Add workouts' }), { headerBackButtonDisplayMode: 'minimal' })}
-          />
-          <Stack.Screen
             name="WorkoutPlanForm"
             component={SafeWorkoutPlanForm}
             options={createStackScreenOptions(t('workoutPlans.title', { defaultValue: 'Workout plans' }), { headerBackTitle: t('common.back', { defaultValue: 'Back' }) })}
