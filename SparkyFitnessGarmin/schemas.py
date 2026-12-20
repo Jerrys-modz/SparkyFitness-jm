@@ -12,6 +12,11 @@ class HeartRateZonesRequest(BaseModel):
     tokens: str
 
 
+class GearRequest(BaseModel):
+    user_id: str
+    tokens: str
+
+
 class WeighInItem(BaseModel):
     date: str
     weight_kg: float
@@ -24,16 +29,6 @@ class PushWeightRequest(BaseModel):
     user_id: str
     tokens: str
     entries: list[WeighInItem]
-
-
-class HeartRateZonesRequest(BaseModel):
-    user_id: str
-    tokens: str
-
-
-class GearRequest(BaseModel):
-    user_id: str
-    tokens: str
 
 
 class HealthAndWellnessRequest(BaseModel):

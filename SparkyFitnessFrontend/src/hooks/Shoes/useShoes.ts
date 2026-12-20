@@ -34,6 +34,8 @@ export const useCreateShoeMutation = () => {
     mutationFn: (data: CreateShoeBody) => createShoe(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: shoeKeys.all });
+      // Linking a Garmin gear also links its runs, so refresh the diary.
+      queryClient.invalidateQueries({ queryKey: exerciseEntryKeys.all });
     },
     meta: {
       successMessage: i18n.t('shoes.added', 'Shoe added.'),
@@ -49,6 +51,7 @@ export const useUpdateShoeMutation = () => {
       updateShoe(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: shoeKeys.all });
+      queryClient.invalidateQueries({ queryKey: exerciseEntryKeys.all });
     },
     meta: {
       successMessage: i18n.t('shoes.updated', 'Shoe updated.'),
@@ -109,10 +112,12 @@ export const useGarminGear = (enabled: boolean) => {
     queryFn: fetchGarminStatus,
     enabled: !!user && enabled,
   });
-  return useQuery({
+  const gear = useQuery({
     queryKey: shoeKeys.garminGear(),
     queryFn: fetchGarminGear,
     enabled: enabled && Boolean(status?.isLinked),
     retry: false,
   });
+  // Cached gear from before an unlink must not be offered again.
+  return status?.isLinked ? gear : { ...gear, data: undefined };
 };

@@ -11509,6 +11509,7 @@
     "garminGear": "Garmin gear",
     "garminGearHint": "Garmin runs that used this gear are linked to this pair.",
     "garminGearNone": "Not linked",
+    "garminGearLinked": "Linked Garmin gear",
     "title": "Shoes",
     "subtitle": "Keep track of the mileage on your running shoes and the distance on your bikes.",
     "shoe": "Shoe",
