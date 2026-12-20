@@ -341,6 +341,7 @@ export default defineConfig({
             { text: 'COROS', link: '/features/settings/coros' },
             { text: 'Garmin weight', link: '/features/settings/garmin-weight-push' },
             { text: 'ZeppBridge (Amazfit / Zepp)', link: '/features/settings/zeppbridge' },
+            { text: 'Garmin', link: '/features/settings/garmin' },
             { text: 'Intervals.icu', link: '/features/settings/intervals' },
             { text: 'Liftosaur', link: '/features/settings/liftosaur' },
             { text: 'Hevy', link: '/features/settings/hevy' },
