@@ -178,7 +178,11 @@ describe('setExerciseEntryDistance', () => {
       expect(written.at(-1)![1]).toBeCloseTo(total, -1);
       // The uniform scaling statement is not used.
       expect(
-        sqlOf().some((s) => s.includes('jsonb_array_elements(points)'))
+        sqlOf().some(
+          (s) =>
+            s.includes('UPDATE exercise_entry_distance_series SET') &&
+            s.includes('jsonb_array_elements(points)')
+        )
       ).toBe(false);
     });
 

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import type { NutrientLevelThresholdOverrides } from '@workspace/shared';
@@ -17,7 +17,9 @@ const Harness = ({
   initial?: NutrientLevelThresholdOverrides;
 }) => {
   const [overrides, setOverrides] = useState(initial);
-  latest = overrides;
+  useEffect(() => {
+    latest = overrides;
+  });
   return (
     <NutrientLevelThresholdsEditor
       region={region}

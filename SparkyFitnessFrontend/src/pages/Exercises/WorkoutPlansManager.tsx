@@ -438,8 +438,6 @@ const WorkoutPlansManager = () => {
       isActingOnBehalf,
       isPushingToGarmin,
       pushPlanToGarmin,
-      exportProgram,
-      isExporting,
     ]
   );
 

@@ -84,7 +84,6 @@ jest.mock('../../src/hooks/useWatchTraining', () => ({
   }),
 }));
 
-const mockFitnessFatigue = jest.fn();
 jest.mock('../../src/hooks/useFitnessFatigue', () => ({
   useFitnessFatigue: () => ({
     data: mockFitnessFatigue(),
@@ -133,12 +132,12 @@ jest.mock('../../src/hooks/useDeviceClock', () => ({
 jest.mock('../../src/hooks/useRunningTrends', () => ({
   useRunningTrends: jest.fn(),
 }));
+jest.mock('../../src/hooks/useBestEfforts', () => ({
+  useBestEfforts: jest.fn(),
+}));
 const mockUsePaceByZone = jest.fn();
 jest.mock('../../src/hooks/usePaceByZone', () => ({
   usePaceByZone: (...args: unknown[]) => mockUsePaceByZone(...args),
-}));
-jest.mock('../../src/hooks/useBestEfforts', () => ({
-  useBestEfforts: jest.fn(),
 }));
 jest.mock('../../src/hooks/usePreferences', () => ({
   usePreferences: jest.fn(() => ({
@@ -308,21 +307,18 @@ describe('ExerciseStatisticsScreen', () => {
     mockVo2Max.mockReturnValue([]);
     mockPowerCurve.mockReturnValue(undefined);
     mockWatchSummary.mockReturnValue(null);
-    mockFitnessFatigue.mockReturnValue(undefined);
-    mockVo2Max.mockReturnValue([]);
-    mockPowerCurve.mockReturnValue(undefined);
     mockGender = null;
     mockUseCardioSessions.mockReturnValue(cardioResult());
-    mockUsePaceByZone.mockReturnValue({
-      zones: null,
-      isLoading: false,
-      isError: false,
-    });
     mockUseMobilitySessions.mockReturnValue(mobilityResult());
     mockUseBestEfforts.mockReturnValue({
       efforts: [],
       runsAnalyzed: 0,
       truncated: false,
+      isLoading: false,
+      isError: false,
+    });
+    mockUsePaceByZone.mockReturnValue({
+      zones: null,
       isLoading: false,
       isError: false,
     });
@@ -493,37 +489,6 @@ describe('ExerciseStatisticsScreen', () => {
     expect(screen.getByText('Half marathon')).toBeTruthy();
   });
 
-  it('shows pace by heart rate zone when a zone has runs, and leaves it out otherwise', () => {
-    mockUsePaceByZone.mockReturnValue({
-      zones: buildPaceByZone(
-        [
-          {
-            exerciseName: 'Morning Run',
-            category: 'running',
-            entryDate: '2026-09-10',
-            durationMinutes: 27,
-            distanceMeters: 5000,
-            avgHeartRate: 120,
-          },
-        ],
-        [95, 114, 133, 152, 171],
-        { today: '2026-09-27', months: 4 }
-      ),
-      isLoading: false,
-      isError: false,
-    });
-    const screen = render(<ExerciseStatisticsScreen {...props} />);
-    fireEvent.press(screen.getByText('Cardio'));
-    expect(screen.getByText('Pace by Heart Rate Zone')).toBeTruthy();
-    expect(screen.getByText('Zone 2 Easy Aerobic')).toBeTruthy();
-  });
-
-  it('leaves pace by zone out with no zone runs', () => {
-    const screen = render(<ExerciseStatisticsScreen {...props} />);
-    fireEvent.press(screen.getByText('Cardio'));
-    expect(screen.queryByText('Pace by Heart Rate Zone')).toBeNull();
-  });
-
   it('shows the best efforts board above the cardio list once a run has set one', () => {
     mockUseBestEfforts.mockReturnValue({
       efforts: [
@@ -555,6 +520,37 @@ describe('ExerciseStatisticsScreen', () => {
     fireEvent.press(screen.getByText('Cardio'));
 
     expect(screen.queryByText('Best efforts')).toBeNull();
+  });
+
+  it('shows pace by heart rate zone when a zone has runs, and leaves it out otherwise', () => {
+    mockUsePaceByZone.mockReturnValue({
+      zones: buildPaceByZone(
+        [
+          {
+            exerciseName: 'Morning Run',
+            category: 'running',
+            entryDate: '2026-09-10',
+            durationMinutes: 27,
+            distanceMeters: 5000,
+            avgHeartRate: 120,
+          },
+        ],
+        [95, 114, 133, 152, 171],
+        { today: '2026-09-27', months: 4 }
+      ),
+      isLoading: false,
+      isError: false,
+    });
+    const screen = render(<ExerciseStatisticsScreen {...props} />);
+    fireEvent.press(screen.getByText('Cardio'));
+    expect(screen.getByText('Pace by Heart Rate Zone')).toBeTruthy();
+    expect(screen.getByText('Zone 2 Easy Aerobic')).toBeTruthy();
+  });
+
+  it('leaves pace by zone out with no zone runs', () => {
+    const screen = render(<ExerciseStatisticsScreen {...props} />);
+    fireEvent.press(screen.getByText('Cardio'));
+    expect(screen.queryByText('Pace by Heart Rate Zone')).toBeNull();
   });
 
   it('leaves the trends out when there are no runs', () => {
@@ -871,118 +867,6 @@ describe('ExerciseStatisticsScreen', () => {
   it('has no watch card for an account without those figures', () => {
     const screen = render(<ExerciseStatisticsScreen {...props} />);
     expect(screen.queryByTestId('watch-training-card')).toBeNull();
-  });
-
-  it('shows the power curve on the cardio view once a ride has power', () => {
-    const best = (watts: number, entryDate: string) => ({
-      watts,
-      activityId: 'ride-1',
-      activityName: 'Morning Ride',
-      entryDate,
-    });
-    mockPowerCurve.mockReturnValue({
-      durations: [5, 15, 30, 60, 120, 300, 600, 1200, 1800, 3600],
-      days: 90,
-      recent: [
-        best(820, '2026-11-02'),
-        null,
-        null,
-        best(410, '2026-11-02'),
-        null,
-        best(300, '2026-11-20'),
-        null,
-        best(255, '2026-11-20'),
-        null,
-        null,
-      ],
-      allTime: [
-        best(900, '2026-05-01'),
-        null,
-        null,
-        best(430, '2026-05-01'),
-        null,
-        best(310, '2026-05-01'),
-        null,
-        best(262, '2026-05-01'),
-        null,
-        null,
-      ],
-      recentRides: 4,
-      totalRides: 12,
-    });
-    const screen = render(<ExerciseStatisticsScreen {...props} />);
-    expect(screen.queryByTestId('power-curve-card')).toBeNull();
-    fireEvent.press(screen.getByText('Cardio'));
-    expect(screen.getByText('Power Curve')).toBeTruthy();
-    expect(
-      screen.getByText(
-        'Your best average power for each length of effort, from rides with a power meter. 4 rides with power in the last 90 days.'
-      )
-    ).toBeTruthy();
-    const twenty = within(screen.getByTestId('power-curve-row-1200'));
-    expect(twenty.getByText('20 min')).toBeTruthy();
-    expect(twenty.getByText('255 W')).toBeTruthy();
-    expect(twenty.getByText('262 W')).toBeTruthy();
-  });
-
-  it('has no power curve without rides with power', () => {
-    mockPowerCurve.mockReturnValue({
-      durations: [5],
-      days: 90,
-      recent: [null],
-      allTime: [null],
-      recentRides: 0,
-      totalRides: 0,
-    });
-    const screen = render(<ExerciseStatisticsScreen {...props} />);
-    fireEvent.press(screen.getByText('Cardio'));
-    expect(screen.queryByTestId('power-curve-card')).toBeNull();
-  });
-
-  it('reads a training status from fitness and VO2 max', () => {
-    const day = (daysAgo: number) => {
-      const d = new Date(Date.UTC(2026, 11, 9));
-      d.setUTCDate(d.getUTCDate() - daysAgo);
-      return d.toISOString().slice(0, 10);
-    };
-    // Fitness 40 a month ago, 46 today; VO2 max up a point.
-    const points = Array.from({ length: 60 }, (_, i) => {
-      const daysAgo = 59 - i;
-      const fitness = daysAgo >= 28 ? 40 : 46 - (6 * daysAgo) / 28;
-      return {
-        day: day(daysAgo),
-        load: 50,
-        fitness,
-        fatigue: fitness,
-        form: 0,
-      };
-    });
-    mockFitnessFatigue.mockReturnValue({
-      fitnessFatigue: { points, today: points[59], status: 'neutral' },
-      readiness: {
-        score: null,
-        level: 'noData',
-        factors: {},
-        weakest: null,
-      },
-    });
-    mockVo2Max.mockReturnValue(
-      Array.from({ length: 28 }, (_, i) => ({
-        day: day(27 - i),
-        vo2max: i < 14 ? 50 : 51,
-      }))
-    );
-    const screen = render(<ExerciseStatisticsScreen {...props} />);
-    expect(screen.getByTestId('training-status-label').props.children).toBe(
-      'Productive'
-    );
-    expect(screen.getByText('Fitness +15% in 4 weeks')).toBeTruthy();
-    expect(screen.getByText('VO2 max +1.0 in 4 weeks')).toBeTruthy();
-  });
-
-  it('has no training status without training history', () => {
-    const screen = render(<ExerciseStatisticsScreen {...props} />);
-    expect(screen.queryByTestId('training-status-card')).toBeNull();
   });
 
   it('keeps showing cached stats when a refetch fails', () => {

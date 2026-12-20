@@ -224,7 +224,8 @@ const Reports = () => {
   } = reportsData || {};
   // The reproductive Health categories leave the charts and tables while
   // cycle is turned off (Settings > Features); their data is kept.
-  const { hiddenCustomCategories, isEnabled, isExplicitlyOff } = useWebFeatures();
+  const { hiddenCustomCategories, isEnabled, isExplicitlyOff } =
+    useWebFeatures();
   // Symptom logs shown in the Medications report leave it only while Symptoms
   // is turned off on purpose, never while the choices load or for someone
   // acting on the owner's behalf; their data is kept.
