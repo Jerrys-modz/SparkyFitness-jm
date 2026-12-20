@@ -706,10 +706,6 @@ export const bloodPressureRangeQueryKey = (
   endDate: string
 ) => [...bloodPressureRootQueryKey, 'range', startDate, endDate] as const;
 
-/** Coordinates are rounded to two decimals, as the server sends them on. */
-export const weatherConditionsQueryKey = (lat: number, lon: number) =>
-  ['weatherConditions', lat.toFixed(2), lon.toFixed(2)] as const;
-
 /** The person's shopping list. */
 export const shoppingListQueryKey = ['shoppingList'] as const;
 

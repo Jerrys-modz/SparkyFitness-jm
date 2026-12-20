@@ -266,8 +266,6 @@ interface UseMeasurementChartWidgetsArgs {
   endDate?: string;
   customCategories?: CustomCategoriesResponse[];
   customMeasurementsData?: CustomMeasurementsResponse[];
-  /** Profile body fat goal in percent; draws the Body Fat % goal line. */
-  targetBodyFatPercent?: number | null;
 }
 
 /**
@@ -284,7 +282,6 @@ export function useMeasurementChartWidgets({
   endDate = '',
   customCategories = EMPTY_CUSTOM_CATEGORIES,
   customMeasurementsData = EMPTY_CUSTOM_MEASUREMENTS,
-  targetBodyFatPercent = null,
   medicationMarks = EMPTY_MEDICATION_MARKS,
 }: UseMeasurementChartWidgetsArgs): Widget[] {
   const { t } = useTranslation();

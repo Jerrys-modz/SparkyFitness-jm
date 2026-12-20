@@ -74,10 +74,6 @@ export const readinessSchema = z.object({
   warnings: z.array(readinessWarningVitalSchema).optional(),
   /** HRV above, resting heart rate below the usual and training heavy at once. */
   overreachingPattern: z.boolean().optional(),
-  /** Last night's sleep and the need it was scored against; absent from older servers. */
-  sleep: z
-    .object({ hours: z.number().min(0), needHours: z.number().positive() })
-    .optional(),
   weakest: readinessFactorSchema.nullable(),
 });
 

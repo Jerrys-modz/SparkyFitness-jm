@@ -5,6 +5,16 @@ import {
   instantToDay,
   computeDayStrain,
   daysInRange,
+  computeBodySignals,
+  isBodySignalAlert,
+  BODY_SIGNAL_BASELINE_NIGHTS,
+  BODY_SIGNAL_GAP_NIGHTS,
+  BODY_SIGNAL_ACCURACY_NIGHTS,
+  BODY_SIGNAL_FOLLOW_DAYS,
+  bodySignalAccuracy,
+  bodySignalAlertNights,
+  type BodySignalContext,
+  type BodySignals,
   mainSleepEntry,
   keepMostDetailedSleepEntries,
   sessionLoadParts,
@@ -29,6 +39,8 @@ import { explainSleepScore } from '../models/sleepScoreRepository.js';
 import { getHealthMetricSamples } from '../models/genericHealthRepository.js';
 import heartRateZoneService from './heartRateZoneService.js';
 import { loadUserTimezone } from '../utils/timezoneLoader.js';
+import cycleRepository from '../models/cycleRepository.js';
+import cycleService from './cycleService.js';
 
 /**
  * Daily scores (#3776): Recovery, Strain and Sleep for one day, each 0 to 100
@@ -517,6 +529,112 @@ async function getRecoveryRange(
   return result;
 }
 
+/** Strain levels that count as a hard day for the body signals. */
+const HARD_STRAIN_LEVELS = new Set(['hard', 'veryHard']);
+
+/**
+ * What was logged around a night that can move the same vitals: alcohol the
+ * evening before, a hard Strain day before it and, for the owner only (cycle
+ * data is never shown to someone acting for them), the luteal phase.
+ */
+async function getBodySignalContext(
+  userId: string,
+  night: string,
+  timezone: string,
+  includeOwnerOnly: boolean
+): Promise<BodySignalContext> {
+  const evening = addDays(night, -1);
+  const [alcoholGrams, strain, lutealPhase] = await Promise.all([
+    settle(
+      'body signals alcohol',
+      userId,
+      () => reportRepository.getAlcoholGrams(userId, evening),
+      null
+    ),
+    settle(
+      'body signals strain',
+      userId,
+      () => getStrain(userId, evening, timezone),
+      null
+    ),
+    includeOwnerOnly
+      ? settle(
+          'body signals cycle',
+          userId,
+          async () => {
+            const settings = (await cycleRepository.getSettings(userId)) as {
+              enabled?: boolean;
+            } | null;
+            if (!settings?.enabled) return false;
+            const overview = (await cycleService.getOverview(
+              userId,
+              night
+            )) as {
+              phase?: string;
+            } | null;
+            return overview?.phase === 'luteal';
+          },
+          false
+        )
+      : false,
+  ]);
+  return {
+    alcoholGrams,
+    hardTraining: strain ? HARD_STRAIN_LEVELS.has(strain.level) : false,
+    lutealPhase,
+  };
+}
+
+/**
+ * Last night's vitals against the usual. The context queries run only when
+ * two or more signals are raised, the only time it is shown.
+ */
+async function getBodySignals(
+  userId: string,
+  day: string,
+  timezone: string,
+  includeOwnerOnly: boolean
+): Promise<BodySignals> {
+  // Two nights judged, each with its gap and baseline before it; the owner's
+  // accuracy line also judges every night of the last 90.
+  const lookback = BODY_SIGNAL_BASELINE_NIGHTS + BODY_SIGNAL_GAP_NIGHTS + 2;
+  const start = addDays(
+    day,
+    -(lookback + (includeOwnerOnly ? BODY_SIGNAL_ACCURACY_NIGHTS : 0))
+  );
+  const nights = await reportRepository.getBodySignalNights(userId, start, day);
+  let result = computeBodySignals({ day, nights });
+  if (isBodySignalAlert(result.level) && result.night) {
+    const context = await getBodySignalContext(
+      userId,
+      result.night,
+      timezone,
+      includeOwnerOnly
+    );
+    result = computeBodySignals({ day, nights, context });
+  }
+  if (!includeOwnerOnly) return result;
+  const accuracy = await settle(
+    'body signal accuracy',
+    userId,
+    async () => {
+      const from = addDays(day, -(BODY_SIGNAL_ACCURACY_NIGHTS - 1));
+      const alerts = bodySignalAlertNights(nights, from, day);
+      if (alerts.length === 0) {
+        return bodySignalAccuracy({ alerts, symptomDays: [], today: day });
+      }
+      const symptomDays = await reportRepository.getSymptomDays(
+        userId,
+        from,
+        addDays(day, BODY_SIGNAL_FOLLOW_DAYS)
+      );
+      return bodySignalAccuracy({ alerts, symptomDays, today: day });
+    },
+    undefined
+  );
+  return accuracy ? { ...result, accuracy } : result;
+}
+
 async function settle<T>(
   label: string,
   userId: string,
@@ -531,13 +649,19 @@ async function settle<T>(
   }
 }
 
+interface DailyScoresOptions {
+  /** The caller is the person themself, not someone acting for them. */
+  includeOwnerOnly?: boolean;
+}
+
 async function getDailyScores(
   userId: string,
-  date?: string
+  date?: string,
+  options: DailyScoresOptions = {}
 ): Promise<DailyScoresResponse> {
   const timezone = await loadUserTimezone(userId);
   const day = date ?? todayInZone(timezone);
-  const [recovery, strain, sleep] = await Promise.all([
+  const [recovery, strain, sleep, bodySignals] = await Promise.all([
     settle('recovery', userId, () => getRecovery(userId, day), {
       score: null,
       status: 'noData' as const,
@@ -567,8 +691,26 @@ async function getDailyScores(
       deviceScore: null,
       source: null,
     }),
+    settle(
+      'body signals',
+      userId,
+      () =>
+        getBodySignals(
+          userId,
+          day,
+          timezone,
+          options.includeOwnerOnly === true
+        ),
+      undefined
+    ),
   ]);
-  return { date: day, recovery, strain, sleep };
+  return {
+    date: day,
+    recovery,
+    strain,
+    sleep,
+    ...(bodySignals ? { bodySignals } : {}),
+  };
 }
 
 /**

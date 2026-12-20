@@ -15,7 +15,6 @@ vi.mock('../services/exerciseStatsService.js', () => ({
     getBestEfforts: vi.fn(),
     getPowerCurve: vi.fn(),
     queryExerciseActivities: vi.fn(),
-    getPowerCurve: vi.fn(),
   },
 }));
 vi.mock('../utils/permissionUtils.js', () => ({

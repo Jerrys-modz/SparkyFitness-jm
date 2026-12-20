@@ -267,7 +267,6 @@ const Reports = () => {
     endDate,
     customCategories,
     customMeasurementsData,
-    targetBodyFatPercent: parseBodyFatGoal(profile?.target_body_fat_percentage),
     medicationMarks: medicationMarks.marks,
   });
 
