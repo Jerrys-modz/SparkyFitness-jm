@@ -5,12 +5,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
 import Toast from 'react-native-toast-message';
 import {
+  POWER_CURVE_DURATIONS,
   activityStreamPace,
   buildActivityStreams,
   withHeartRateSamples,
   classifyActivitySport,
   type ActivitySport,
-  POWER_CURVE_DURATIONS,
   powerCurve,
   trackHasPower,
   type ExerciseEntryResponse,
@@ -31,8 +31,8 @@ import {
   paceSeriesFromTrack,
   splitsFromTrack,
 } from '../utils/cardioSession';
-import { useTemperatureUnit } from '../hooks/useTemperatureUnit';
 import { isRunSession, runBestEfforts } from '../utils/bestEfforts';
+import { useTemperatureUnit } from '../hooks/useTemperatureUnit';
 import { bpmText, sessionStats } from '../utils/cardioSessionStats';
 import Button from '../components/ui/Button';
 import { shareRouteAsGpx } from '../services/gpxExport';
@@ -42,12 +42,10 @@ import HeartRateChart from '../components/exerciseStats/HeartRateChart';
 import PaceChart from '../components/exerciseStats/PaceChart';
 import ActivityTelemetryCharts from '../components/exerciseStats/ActivityTelemetryCharts';
 import SplitsTable from '../components/recording/SplitsTable';
-import RunBestEfforts from '../components/exerciseStats/RunBestEfforts';
 import LapsTable from '../components/exerciseStats/LapsTable';
 import { lapRows } from '../utils/activityLaps';
+import RunBestEfforts from '../components/exerciseStats/RunBestEfforts';
 import HeartRateZones from '../components/exerciseStats/HeartRateZones';
-import RunningPowerCard from '../components/exerciseStats/RunningPowerCard';
-import RunningDynamicsCard from '../components/exerciseStats/RunningDynamicsCard';
 import ProgramWorkoutBadge from '../components/recording/ProgramWorkoutBadge';
 import FitnessTestBadge from '../components/recording/FitnessTestBadge';
 import ShoePickerCard from '../components/ShoePickerCard';
@@ -205,6 +203,7 @@ const CardioSessionScreen: React.FC<CardioSessionScreenProps> = ({
     [isRun, detail.route]
   );
   const board = useBestEfforts(isRun && runEfforts.length > 0);
+
   // A ride with power in its track gets its power curve, set against the
   // person's recent bests. The session item has no sport; its name and
   // category decide, as on the other cardio screens.
@@ -212,6 +211,7 @@ const CardioSessionScreen: React.FC<CardioSessionScreenProps> = ({
     classifyActivitySport({
       exerciseName: session.exerciseName,
       category: session.category,
+      notes: session.notes,
     }).sport === 'cycling';
   const rideCurve = React.useMemo(
     () =>
@@ -255,10 +255,14 @@ const CardioSessionScreen: React.FC<CardioSessionScreenProps> = ({
     (metric) => metric !== 'pace' || streamPace
   );
   const streamHeartRate = streams.available.includes('heartRate');
-  const bestPaceSeconds =
-    paceSeries.length > 0
-      ? Math.min(...paceSeries.map((p) => p.paceSeconds))
-      : null;
+  // "Best" on the telemetry pace chart comes from the points it plots.
+  const bestPaceSeconds = streams.points.reduce<number | null>(
+    (best, point) => {
+      const pace = activityStreamPace(point.speed, unitMeters);
+      return pace != null && (best == null || pace < best) ? pace : best;
+    },
+    null
+  );
   const laps = React.useMemo(() => lapRows(detail.laps), [detail.laps]);
   const [selectedLap, setSelectedLap] = React.useState<number | null>(null);
   // The point under a finger on the charts, marked on the route.
@@ -371,26 +375,29 @@ const CardioSessionScreen: React.FC<CardioSessionScreenProps> = ({
           </Card>
         ) : null}
 
-        {runEfforts.length > 0 ? (
-          <RunBestEfforts
-            efforts={runEfforts}
-            distanceUnit={distanceUnit}
-            board={board.efforts}
-            activityId={session.id}
-          />
-        ) : null}
-
         {streamMetrics.length > 0 ? (
           <ActivityTelemetryCharts
             streams={streams}
             sport={sport}
             distanceUnit={distanceUnit}
             unitMeters={unitMeters}
-            metrics={streamMetrics}
+            metrics={streamMetrics.filter(
+              (metric) => metric !== 'gradeAdjustedPace'
+            )}
+            overlayMetrics={streamMetrics}
             bestPaceSeconds={bestPaceSeconds}
             laps={laps}
             selectedLap={selectedLap}
             onScrub={setRouteHighlight}
+          />
+        ) : null}
+
+        {runEfforts.length > 0 ? (
+          <RunBestEfforts
+            efforts={runEfforts}
+            distanceUnit={distanceUnit}
+            board={board.efforts}
+            activityId={session.id}
           />
         ) : null}
 
@@ -533,9 +540,6 @@ const CardioSessionScreen: React.FC<CardioSessionScreenProps> = ({
             <HeartRateZones zones={detail.zones} />
           </Card>
         ) : null}
-
-        <RunningPowerCard points={detail.route} />
-        <RunningDynamicsCard points={detail.route} />
       </ScrollView>
     </View>
   );

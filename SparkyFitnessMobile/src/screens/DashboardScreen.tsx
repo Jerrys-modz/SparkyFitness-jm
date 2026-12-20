@@ -125,6 +125,7 @@ import {
   customReportsQueryKey,
   customReportDataQueryKeyRoot,
   externalProvidersQueryKey,
+  familyUsersQueryKey,
 } from '../hooks/queryKeys';
 import { refreshCycleSettings } from '../hooks/useCycleSettings';
 import { useDateColumnCollapsed } from '../hooks/useDateColumnCollapsed';
@@ -279,7 +280,10 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
   const [viewingFamilyUserId, setViewingFamilyUserId] = useState<string | null>(
     null
   );
-  const { data: familyUsers = [] } = useFamilyUsers({ enabled: isConnected });
+  const { data: familyUsers = [] } = useFamilyUsers({
+    enabled: isConnected,
+    refetchOnFocus: true,
+  });
   const hasFamilyUsers = isConnected && familyUsers.length > 0;
   // Derived from the live member list, so a member whose access was revoked
   // drops out of the toggle without an effect.
@@ -309,14 +313,14 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
   // One member: the button toggles straight between you and them, like the
   // web. Several: it asks which profile to show.
   const toggleFamilyDashboard = useCallback(() => {
-    if (viewingFamilyUserId) {
+    if (viewingFamilyUser) {
       setViewingFamilyUserId(null);
     } else if (familyUsers.length === 1) {
       setViewingFamilyUserId(familyUsers[0].userId);
     } else {
       familySheetRef.current?.present();
     }
-  }, [familyUsers, viewingFamilyUserId]);
+  }, [familyUsers, viewingFamilyUser]);
 
   const syncNativeHeaderDatePicker = useCallback(() => {
     if (!usesNativeTabs) return;
@@ -718,6 +722,8 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
       invalidateIntakeKinetics(queryClient),
       // HydrationCard water containers / quick-add drinks can change on web or another device.
       queryClient.invalidateQueries({ queryKey: waterContainersQueryKey }),
+      // Sharing can be granted on the website: rediscover family members.
+      queryClient.invalidateQueries({ queryKey: familyUsersQueryKey }),
       // Pinned custom charts read saved reports and their data, which can change on the web.
       queryClient.invalidateQueries({ queryKey: customReportsQueryKey }),
       queryClient.invalidateQueries({ queryKey: customReportDataQueryKeyRoot }),
@@ -885,6 +891,7 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
       return (
         <FamilyDashboardView
           familyUser={viewingFamilyUser}
+          scrollRef={scrollViewRef}
           date={selectedDate}
           bottomPadding={80 + activeWorkoutBarPadding}
         />

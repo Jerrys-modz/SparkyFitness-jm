@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, ScrollView, Text, View } from 'react-native';
+import { createInFlightGuard } from '../utils/duplicatePress';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 import {
@@ -16,6 +17,7 @@ import Switch from '../components/ui/Switch';
 import Button from '../components/ui/Button';
 import { useActiveWorkoutBarPadding } from '../components/ActiveWorkoutBar';
 import {
+  useAccountChangeGuard,
   useAiServices,
   useDeleteAiService,
   useSaveAiService,
@@ -23,7 +25,8 @@ import {
 } from '../hooks/useAiServices';
 import { useScreenHeader } from '../hooks/useScreenHeader';
 import { addLog } from '../services/LogService';
-import { getApiErrorMessage } from '../services/api/errors';
+import { useServerConfigs } from '../hooks/useServerConfigs';
+import { ApiError, getApiErrorMessage } from '../services/api/errors';
 import type { RootStackScreenProps } from '../types/navigation';
 import {
   NEW_AI_SERVICE_DRAFT,
@@ -86,7 +89,12 @@ const AiServiceForm: React.FC<{
     testMutation.reset();
   };
 
+  const resetDraft = useCallback(() => {
+    setDraft(service ? draftFromService(service) : NEW_AI_SERVICE_DRAFT);
+  }, [service]);
+  const accountChanged = useAccountChangeGuard(resetDraft);
   const saveMutation = useSaveAiService();
+  const saveGuard = useRef(createInFlightGuard()).current;
   const deleteMutation = useDeleteAiService();
   const testMutation = useTestAiService();
   const busy = saveMutation.isPending || deleteMutation.isPending;
@@ -94,7 +102,11 @@ const AiServiceForm: React.FC<{
   const problem = aiServiceDraftProblem(draft, isEdit);
 
   const showError = (error: unknown, fallback: string) => {
-    addLog('AI service change failed', 'ERROR', [String(error)]);
+    // An ApiError's message embeds the response body, which can echo secrets,
+    // so only its status is logged.
+    const detail =
+      error instanceof ApiError ? `HTTP ${error.statusCode}` : 'request failed';
+    addLog('AI service change failed', 'ERROR', [detail]);
     Toast.show({
       type: 'error',
       text1: t('common.error', { defaultValue: 'Error' }),
@@ -103,9 +115,14 @@ const AiServiceForm: React.FC<{
   };
 
   const handleSave = () => {
-    if (problem || busy) return;
+    if (accountChanged()) {
+      resetDraft();
+      return;
+    }
+    if (problem || busy || !saveGuard.tryEnter()) return;
     saveMutation.mutate(aiServiceSaveRequest(draft, service?.id), {
       onSuccess: onDone,
+      onSettled: saveGuard.leave,
       onError: (error) =>
         showError(
           error,
@@ -122,7 +139,7 @@ const AiServiceForm: React.FC<{
       t('aiServices.deleteTitle', { defaultValue: 'Delete this AI service?' }),
       t('aiServices.deleteDescription', {
         defaultValue:
-          'Its API key is deleted too. If it was the service in use, AI features use the one set by your admin, if any.',
+          'Its API key is deleted too. If it was the service in use, AI features switch to another service you can use, if any.',
       }),
       [
         {
@@ -256,19 +273,29 @@ const AiServiceForm: React.FC<{
               defaultValue: 'Service type',
             })}
           />
-          <BottomSheetPicker
-            value={draft.serviceType}
-            options={AI_SERVICE_TYPES.map((type) => ({
-              label: typeLabel(type),
-              value: type,
-            }))}
-            onSelect={(serviceType) =>
-              update({ serviceType, modelName: '', customModel: false })
-            }
-            title={t('aiServices.fields.type', {
-              defaultValue: 'Service type',
-            })}
-          />
+          {isEdit ? (
+            // A saved key belongs to its provider, so the type is fixed.
+            <Text
+              className="text-text-primary text-base"
+              testID="ai-service-type-fixed"
+            >
+              {typeLabel(draft.serviceType)}
+            </Text>
+          ) : (
+            <BottomSheetPicker
+              value={draft.serviceType}
+              options={AI_SERVICE_TYPES.map((type) => ({
+                label: typeLabel(type),
+                value: type,
+              }))}
+              onSelect={(serviceType) =>
+                update({ serviceType, modelName: '', customModel: false })
+              }
+              title={t('aiServices.fields.type', {
+                defaultValue: 'Service type',
+              })}
+            />
+          )}
         </View>
         <View>
           <FieldLabel
@@ -501,9 +528,13 @@ const AiServiceForm: React.FC<{
       <View className="gap-2">
         <Button
           variant="outline"
-          onPress={() =>
-            testMutation.mutate(aiServiceTestRequest(draft, service?.id))
-          }
+          onPress={() => {
+            if (accountChanged()) {
+              resetDraft();
+              return;
+            }
+            testMutation.mutate(aiServiceTestRequest(draft, service?.id));
+          }}
           disabled={testMutation.isPending || busy}
           testID="ai-service-test"
         >
@@ -576,6 +607,10 @@ const AiServiceForm: React.FC<{
 const AiServiceFormScreen: React.FC<Props> = ({ navigation, route }) => {
   const { t } = useTranslation();
   const serviceId = route.params?.serviceId;
+  const { activeConfig } = useServerConfigs();
+  // A typed key must not outlive the account or server it was typed for, and
+  // the navigator stays mounted when the identity changes.
+  const identity = `${activeConfig?.id ?? ''}:${activeConfig?.sessionToken ?? ''}`;
   const { data: services = [], isLoading, isError, refetch } = useAiServices();
   // Only the person's own services can be edited here.
   const service = serviceId
@@ -598,7 +633,7 @@ const AiServiceFormScreen: React.FC<Props> = ({ navigation, route }) => {
       {header}
       {ready ? (
         <AiServiceForm
-          key={service?.id ?? 'new-ai-service'}
+          key={`${identity}:${service?.id ?? 'new-ai-service'}`}
           service={service}
           onDone={() => navigation.goBack()}
         />

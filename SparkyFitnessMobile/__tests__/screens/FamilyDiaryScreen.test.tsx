@@ -47,6 +47,8 @@ const navigation = {
 };
 
 const mockInvalidateQueries = jest.fn();
+const mockRemoveQueries = jest.fn();
+const mockCancelQueries = jest.fn();
 
 jest.mock('../../src/hooks', () => ({
   useFamilyDailySummary: jest.fn(),
@@ -143,7 +145,11 @@ jest.mock('../../src/components/CalendarSheet', () => {
 });
 
 jest.mock('@tanstack/react-query', () => ({
-  useQueryClient: () => ({ invalidateQueries: mockInvalidateQueries }),
+  useQueryClient: () => ({
+    invalidateQueries: mockInvalidateQueries,
+    cancelQueries: mockCancelQueries,
+    removeQueries: mockRemoveQueries,
+  }),
 }));
 
 jest.mock('react-i18next', () => ({
@@ -223,6 +229,7 @@ describe('FamilyDiaryScreen', () => {
     expect(mockUseFamilyDailySummary).toHaveBeenLastCalledWith({
       familyUserId: 'family-user-id',
       date: '2026-08-26',
+      refetchOnFocus: true,
     });
   });
 
@@ -238,11 +245,13 @@ describe('FamilyDiaryScreen', () => {
     expect(mockUseFamilyDailySummary).toHaveBeenLastCalledWith({
       familyUserId: 'family-user-id',
       date: '2026-08-25',
+      refetchOnFocus: true,
     });
     screen.rerender(familyDiaryElement('2026-08-24'));
     expect(mockUseFamilyDailySummary).toHaveBeenLastCalledWith({
       familyUserId: 'family-user-id',
       date: '2026-08-24',
+      refetchOnFocus: true,
     });
   });
 
@@ -271,6 +280,7 @@ describe('FamilyDiaryScreen', () => {
     expect(mockUseFamilyDailySummary).toHaveBeenLastCalledWith({
       familyUserId: 'family-user-id',
       date: '2026-08-23',
+      refetchOnFocus: true,
     });
   });
 
@@ -288,12 +298,14 @@ describe('FamilyDiaryScreen', () => {
     expect(mockUseFamilyDailySummary).toHaveBeenLastCalledWith({
       familyUserId: 'family-user-id',
       date: '2026-08-22',
+      refetchOnFocus: true,
     });
 
     fireEvent.press(screen.getByLabelText('Next day'));
     expect(mockUseFamilyDailySummary).toHaveBeenLastCalledWith({
       familyUserId: 'family-user-id',
       date: '2026-08-23',
+      refetchOnFocus: true,
     });
 
     fireEvent.press(screen.getByLabelText('Open calendar'));
@@ -301,6 +313,7 @@ describe('FamilyDiaryScreen', () => {
     expect(mockUseFamilyDailySummary).toHaveBeenLastCalledWith({
       familyUserId: 'family-user-id',
       date: '2026-08-24',
+      refetchOnFocus: true,
     });
   });
 
@@ -355,6 +368,12 @@ describe('FamilyDiaryScreen', () => {
     expect(mockInvalidateQueries).toHaveBeenCalledWith({
       queryKey: ['familyDiaryUsers'],
     });
+    expect(mockCancelQueries).toHaveBeenCalled();
+    expect(mockRemoveQueries).toHaveBeenCalledWith(
+      expect.objectContaining({
+        queryKey: ['familyDailySummary', expect.any(String)],
+      })
+    );
     fireEvent.press(screen.getByText('Retry'));
     fireEvent.press(screen.getByText('Back'));
     expect(refetch).toHaveBeenCalledTimes(1);

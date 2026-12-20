@@ -1,4 +1,10 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { View, Text, TouchableOpacity } from 'react-native';
 import { useCSSVariable } from 'uniwind';
@@ -43,6 +49,8 @@ interface ActivityTelemetryChartsProps {
   unitMeters: number;
   /** Charts to draw, in order; each must be in `streams.available`; overlays are offered from the same list. */
   metrics: readonly ActivityStreamMetric[];
+  /** Metrics an overlay may draw, when wider than the charts drawn (grade-adjusted pace is an overlay only); defaults to `metrics`. */
+  overlayMetrics?: readonly ActivityStreamMetric[];
   /** Best pace in seconds per unit, from the pace windows the splits use. */
   bestPaceSeconds: number | null;
   /** The workout's laps, shaded behind the charts. */
@@ -74,6 +82,7 @@ const ActivityTelemetryCharts: React.FC<ActivityTelemetryChartsProps> = ({
   distanceUnit,
   unitMeters,
   metrics,
+  overlayMetrics = metrics,
   bestPaceSeconds,
   laps,
   selectedLap,
@@ -150,6 +159,14 @@ const ActivityTelemetryCharts: React.FC<ActivityTelemetryChartsProps> = ({
     setScrubPoints(points);
     setScrubIndex(null);
   }
+  // The reset above clears the crosshairs; tell the route map too, after the
+  // commit rather than by updating the parent during render.
+  const lastPointsRef = useRef(points);
+  useEffect(() => {
+    if (lastPointsRef.current === points) return;
+    lastPointsRef.current = points;
+    onScrub?.(null);
+  }, [points, onScrub]);
   const handleScrub = useCallback(
     (index: number | null) => {
       setScrubIndex(index);
@@ -486,155 +503,154 @@ const ActivityTelemetryCharts: React.FC<ActivityTelemetryChartsProps> = ({
           />
         </View>
       ) : null}
-      {/* Grade-adjusted pace is an overlay on the pace chart, not a chart of its own. */}
-      {metrics
-        .filter((metric) => metric !== 'gradeAdjustedPace')
-        .map((metric) => {
-          const descriptor = descriptors[metric];
-          const overlay = activityChartOverlay(
-            overlays,
-            sport,
-            metric,
-            metrics
-          );
-          const choices = metrics.filter((candidate) => candidate !== metric);
-          return (
-            <View
-              key={metric}
-              className="bg-surface rounded-xl p-4 mb-4 shadow-sm"
-              testID={`activity-chart-${metric}`}
-            >
-              <View className="flex-row items-center justify-between mb-3">
-                <Text className="text-text-primary text-base font-bold">
-                  {descriptor.label}
-                </Text>
-                {choices.length > 0 ? (
-                  <TouchableOpacity
-                    onPress={() =>
-                      setPicking((current) =>
-                        current === metric ? null : metric
-                      )
+      {metrics.map((metric) => {
+        const descriptor = descriptors[metric];
+        const overlay = activityChartOverlay(
+          overlays,
+          sport,
+          metric,
+          overlayMetrics
+        );
+        const choices = overlayMetrics.filter(
+          (candidate) => candidate !== metric
+        );
+        return (
+          <View
+            key={metric}
+            className="bg-surface rounded-xl p-4 mb-4 shadow-sm"
+            testID={`activity-chart-${metric}`}
+          >
+            <View className="flex-row items-center justify-between mb-3">
+              <Text className="text-text-primary text-base font-bold">
+                {descriptor.label}
+              </Text>
+              {choices.length > 0 ? (
+                <TouchableOpacity
+                  onPress={() =>
+                    setPicking((current) =>
+                      current === metric ? null : metric
+                    )
+                  }
+                  accessibilityRole="button"
+                  accessibilityLabel={t(
+                    'exerciseStatistics.cardio.overlayA11y',
+                    {
+                      defaultValue:
+                        'Lay another metric over the {{metric}} chart',
+                      metric: descriptor.label,
                     }
-                    accessibilityRole="button"
-                    accessibilityLabel={t(
-                      'exerciseStatistics.cardio.overlayA11y',
-                      {
-                        defaultValue:
-                          'Lay another metric over the {{metric}} chart',
-                        metric: descriptor.label,
-                      }
-                    )}
-                    testID={`overlay-button-${metric}`}
-                  >
-                    <Text className="text-text-link text-sm">
-                      {overlay
-                        ? t('exerciseStatistics.cardio.overlayWith', {
-                            defaultValue: 'Overlay: {{metric}}',
-                            metric: descriptors[overlay].label,
-                          })
-                        : t('exerciseStatistics.cardio.addOverlay', {
-                            defaultValue: 'Add overlay',
-                          })}
-                    </Text>
-                  </TouchableOpacity>
-                ) : null}
-              </View>
-              {picking === metric ? (
-                <View className="flex-row flex-wrap mb-3">
-                  {[null, ...choices].map((choice) => {
-                    const selected = choice === overlay;
-                    return (
-                      <TouchableOpacity
-                        key={choice ?? 'none'}
-                        onPress={() => {
-                          setOverlay(sport, metric, choice);
-                          setPicking(null);
-                        }}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected }}
-                        testID={`overlay-choice-${metric}-${choice ?? 'none'}`}
-                        className={`flex-row items-center rounded-full px-3 py-1.5 mr-2 mb-2 ${
-                          selected ? 'bg-raised' : 'border border-border-subtle'
-                        }`}
-                      >
-                        {choice ? (
-                          <View
-                            style={{
-                              width: 8,
-                              height: 8,
-                              borderRadius: 4,
-                              backgroundColor: descriptors[choice].color,
-                              marginRight: 6,
-                            }}
-                          />
-                        ) : null}
-                        <Text className="text-text-primary text-sm">
-                          {choice
-                            ? descriptors[choice].label
-                            : t('exerciseStatistics.cardio.overlayNone', {
-                                defaultValue: 'None',
-                              })}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              ) : null}
-              {scrubPoint ? (
-                <View
-                  className="flex-row flex-wrap mb-2"
-                  testID={`activity-chart-readout-${metric}`}
+                  )}
+                  testID={`overlay-button-${metric}`}
                 >
-                  {scrubLine(metric, overlay).map((text, i) => (
-                    <Text
-                      key={`${i}-${text}`}
-                      className={`text-sm mr-4 ${
-                        i === 0
-                          ? 'text-text-primary font-semibold'
-                          : 'text-text-secondary'
+                  <Text className="text-text-link text-sm">
+                    {overlay
+                      ? t('exerciseStatistics.cardio.overlayWith', {
+                          defaultValue: 'Overlay: {{metric}}',
+                          metric: descriptors[overlay].label,
+                        })
+                      : t('exerciseStatistics.cardio.addOverlay', {
+                          defaultValue: 'Add overlay',
+                        })}
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+            {picking === metric ? (
+              <View className="flex-row flex-wrap mb-3">
+                {[null, ...choices].map((choice) => {
+                  const selected = choice === overlay;
+                  return (
+                    <TouchableOpacity
+                      key={choice ?? 'none'}
+                      onPress={() => {
+                        setOverlay(sport, metric, choice);
+                        setPicking(null);
+                      }}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected }}
+                      testID={`overlay-choice-${metric}-${choice ?? 'none'}`}
+                      className={`flex-row items-center rounded-full px-3 py-1.5 mr-2 mb-2 ${
+                        selected ? 'bg-raised' : 'border border-border-subtle'
                       }`}
+                    >
+                      {choice ? (
+                        <View
+                          style={{
+                            width: 8,
+                            height: 8,
+                            borderRadius: 4,
+                            backgroundColor: descriptors[choice].color,
+                            marginRight: 6,
+                          }}
+                        />
+                      ) : null}
+                      <Text className="text-text-primary text-sm">
+                        {choice
+                          ? descriptors[choice].label
+                          : t('exerciseStatistics.cardio.overlayNone', {
+                              defaultValue: 'None',
+                            })}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            ) : null}
+            {scrubPoint ? (
+              <View
+                className="flex-row flex-wrap mb-2"
+                testID={`activity-chart-readout-${metric}`}
+              >
+                {scrubLine(metric, overlay).map((text, i) => (
+                  <Text
+                    key={`${i}-${text}`}
+                    className={`text-sm mr-4 ${
+                      i === 0
+                        ? 'text-text-primary font-semibold'
+                        : 'text-text-secondary'
+                    }`}
+                  >
+                    {text}
+                  </Text>
+                ))}
+              </View>
+            ) : descriptor.summary.length > 0 ? (
+              <View
+                className="mb-2"
+                testID={`activity-chart-summary-${metric}`}
+              >
+                <View className="flex-row flex-wrap">
+                  {descriptor.summary.map((text) => (
+                    <Text
+                      key={text}
+                      className="text-text-secondary text-sm mr-4"
                     >
                       {text}
                     </Text>
                   ))}
                 </View>
-              ) : descriptor.summary.length > 0 ? (
-                <View
-                  className="mb-2"
-                  testID={`activity-chart-summary-${metric}`}
-                >
-                  <View className="flex-row flex-wrap">
-                    {descriptor.summary.map((text) => (
-                      <Text
-                        key={text}
-                        className="text-text-secondary text-sm mr-4"
-                      >
-                        {text}
-                      </Text>
-                    ))}
-                  </View>
-                  {descriptor.note ? (
-                    <Text className="text-text-muted text-xs mt-1">
-                      {descriptor.note}
-                    </Text>
-                  ) : null}
-                </View>
-              ) : null}
-              <ActivityMetricChart
-                x={x}
-                formatX={formatX}
-                xAxisCaption={xAxisCaption}
-                labelColor={textMuted}
-                primary={series(metric)}
-                overlay={overlay ? series(overlay) : null}
-                bands={bands}
-                markColor={textSecondary}
-                selectedIndex={scrubIndex}
-                onSelectIndex={handleScrub}
-              />
-            </View>
-          );
-        })}
+                {descriptor.note ? (
+                  <Text className="text-text-muted text-xs mt-1">
+                    {descriptor.note}
+                  </Text>
+                ) : null}
+              </View>
+            ) : null}
+            <ActivityMetricChart
+              x={x}
+              formatX={formatX}
+              xAxisCaption={xAxisCaption}
+              labelColor={textMuted}
+              primary={series(metric)}
+              overlay={overlay ? series(overlay) : null}
+              bands={bands}
+              markColor={textSecondary}
+              selectedIndex={scrubIndex}
+              onSelectIndex={handleScrub}
+            />
+          </View>
+        );
+      })}
     </View>
   );
 };

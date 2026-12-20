@@ -15,6 +15,7 @@ vi.mock('../services/exerciseStatsService.js', () => ({
     getBestEfforts: vi.fn(),
     getPowerCurve: vi.fn(),
     queryExerciseActivities: vi.fn(),
+    getPowerCurve: vi.fn(),
   },
 }));
 vi.mock('../utils/permissionUtils.js', () => ({
@@ -218,6 +219,7 @@ describe('switched-context delegate reports permission enforcement', () => {
     ['get', '/exercise-stats/prs', undefined],
     ['get', '/exercise-stats/best-efforts', undefined],
     ['get', '/exercise-stats/matched-courses', undefined],
+    ['get', '/exercise-stats/power-curve', undefined],
   ] as const)(
     '%s %s returns 403 for a switched-context delegate lacking reports permission',
     async (method, path, body) => {

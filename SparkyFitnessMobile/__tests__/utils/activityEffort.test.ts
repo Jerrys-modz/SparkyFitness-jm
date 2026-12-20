@@ -153,6 +153,46 @@ describe('heartRateDrift', () => {
     expect(drift?.percent).toBeCloseTo(4.76, 1);
   });
 
+  it('counts the recorded span of raw samples, not an extra interval', () => {
+    const every60 = (last: number) =>
+      Array.from({ length: last / 60 + 1 }, (_, i) => point(i * 60));
+    expect(heartRateDrift(every60(1140), speed)).toBeNull();
+    expect(heartRateDrift(every60(1200), speed)).not.toBeNull();
+  });
+
+  it('counts exactly 20 minutes of one-second samples after averaging', () => {
+    const { points } = buildActivityStreams(track(20 * 60));
+    expect(heartRateDrift(points, speed)).not.toBeNull();
+  });
+
+  it('adds up two separate 10-minute stretches', () => {
+    const first = track(600);
+    const second = track(600).map((sample, i) => ({
+      ...sample,
+      t: at(720 + i),
+    }));
+    const { points } = buildActivityStreams([...first, ...second]);
+    expect(heartRateDrift(points, speed)).not.toBeNull();
+  });
+
+  it('does not count the interval around a stop separator', () => {
+    // 21 readings 120 s apart, each pair split by an empty stop point.
+    const points: ActivityStreamPoint[] = [];
+    for (let i = 0; i < 21; i++) {
+      if (i > 0) {
+        points.push(
+          point(i * 120 - 60, {
+            speed: null,
+            heartRate: null,
+            elevation: null,
+          })
+        );
+      }
+      points.push(point(i * 120));
+    }
+    expect(heartRateDrift(points, speed)).toBeNull();
+  });
+
   it('needs 20 minutes with both readings', () => {
     const { points } = buildActivityStreams(track(19 * 60));
     expect(heartRateDrift(points, speed)).toBeNull();

@@ -8,6 +8,7 @@ import {
   suggestedExercisesQueryKey,
   bikesQueryKey,
   dailySummaryQueryKey,
+  dailySummaryRangeRootQueryKey,
   workoutSessionQueryKeyRoot,
   workoutLocationsQueryKey,
   strengthVolumeRootQueryKey,
@@ -16,6 +17,7 @@ import {
   fitnessFatigueRootQueryKey,
   dailyScoresRootQueryKey,
   mobilitySessionsRootQueryKey,
+  powerCurveRootQueryKey,
 } from './queryKeys';
 
 export function invalidateExerciseCache(
@@ -49,6 +51,10 @@ export function invalidateExerciseCache(
   void queryClient.invalidateQueries({
     queryKey: dailySummaryQueryKey(entryDate),
   });
+  // Burned calories change the day's budget in reports over a range of days.
+  void queryClient.invalidateQueries({
+    queryKey: [...dailySummaryRangeRootQueryKey],
+  });
   void queryClient.invalidateQueries({ queryKey: ['goalsRange'] });
   // Every cached single-session read, by prefix. Watch telemetry lands on an
   // entry AFTER the workout is saved, so a screen already showing that session
@@ -80,6 +86,7 @@ export function invalidateExerciseCache(
     fitnessFatigueRootQueryKey,
     dailyScoresRootQueryKey,
     trainingCalendarRootQueryKey,
+    powerCurveRootQueryKey,
   ]) {
     void queryClient.invalidateQueries({ queryKey: [...queryKey] });
   }

@@ -22,12 +22,6 @@ import { BAND_HALF_WIDTH_SD, BAND_MIN_NIGHTS } from './baselineBand.ts';
  */
 export const DEFAULT_SLEEP_NEED_HOURS = 8.25;
 
-/** The raw numbers behind the sleep factor, in hours. */
-export interface ReadinessSleep {
-  hours: number;
-  needHours: number;
-}
-
 export type ReadinessLevel = 'noData' | 'low' | 'moderate' | 'high';
 
 /** The weighted factors. `form` stays in the type for older clients. */
@@ -58,6 +52,12 @@ export interface ReadinessVital {
   aboveUsual?: boolean;
   /** Below the usual range: worth a note, never a penalty for resting HR. */
   belowUsual?: boolean;
+}
+
+/** The raw numbers behind the sleep factor, in hours. */
+export interface ReadinessSleep {
+  hours: number;
+  needHours: number;
 }
 
 /** One watch measure as the server reads it: recent nights and a baseline. */
@@ -115,6 +115,8 @@ export interface Readiness {
   level: ReadinessLevel;
   /** Each weighted factor's 0 to 100 sub-score, only for the ones with data. */
   factors: Partial<Record<ReadinessFactor, number>>;
+  /** Recent average sleep and the need it was scored against, when scored. */
+  sleep?: ReadinessSleep;
   /** The numbers behind the watch measures. */
   vitals?: Partial<
     Record<'restingHeartRate' | 'hrv' | ReadinessWarningVital, ReadinessVital>
@@ -132,8 +134,6 @@ export interface Readiness {
    * so a high score should not be read as an all-clear.
    */
   overreachingPattern?: boolean;
-  /** Last night's sleep and the need it was scored against, when sleep was scored. */
-  sleep?: ReadinessSleep;
   /** The factor pulling the score down the most; null when all are high. */
   weakest: ReadinessFactor | null;
 }
@@ -156,18 +156,6 @@ const VITAL_FACTORS = ['restingHeartRate', 'hrv'] as const;
 const VITAL_WARNING_BELOW = 40;
 
 /**
- * A clearly raised resting heart rate or a low HRV: a warning sign that good
- * sleep and a fresh training form should not average away.
- */
-export function hasVitalWarning(
-  factors: Partial<Record<ReadinessFactor, number>>
-): boolean {
-  return VITAL_FACTORS.some(
-    (key) => (factors[key] ?? 100) < VITAL_WARNING_BELOW
-  );
-}
-
-/**
  * The smallest standard deviation the band is built from: ln units for HRV
  * (about 5%), bpm for resting heart rate. Wearables measure resting heart rate
  * to within 1 to 1.8 bpm (Dial 2025), so a narrower band would be noise.
@@ -188,6 +176,19 @@ const WARNING_MIN_RISE: Record<ReadinessWarningVital, number> = {
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * A clearly raised resting heart rate or a low HRV: a warning sign that good
+ * sleep and a fresh training form should not average away.
+ */
+export function hasVitalWarning(
+  factors: Partial<Record<ReadinessFactor, number>>
+): boolean {
+  return VITAL_FACTORS.some(
+    (key) => (factors[key] ?? 100) < VITAL_WARNING_BELOW
+  );
+}
+
 const clamp = (n: number, low = 0, high = 100) =>
   Math.min(high, Math.max(low, n));
 const present = (n: number | null | undefined): n is number =>
@@ -369,10 +370,10 @@ export function computeReadiness(input: ReadinessInput): Readiness {
     hrvAbove && rhrBelow && input.fitnessFatigue.status === 'tired';
   const extras = {
     ...(Object.keys(vitals).length > 0 ? { vitals } : {}),
+    ...(sleep ? { sleep } : {}),
     ...(learning.length > 0 ? { learning } : {}),
     ...(warnings.length > 0 ? { warnings } : {}),
     ...(overreachingPattern ? { overreachingPattern: true } : {}),
-    ...(sleep ? { sleep } : {}),
   };
 
   // Recovery is about the body: without a watch measure there is no score.

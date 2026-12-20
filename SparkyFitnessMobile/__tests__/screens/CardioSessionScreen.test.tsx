@@ -49,30 +49,6 @@ jest.mock('../../src/components/recording/ProgramWorkoutBadge', () => ({
   __esModule: true,
   default: () => null,
 }));
-// The power and dynamics cards read preferences and have their own tests; here
-// they only prove the screen hands them the stored trackpoints.
-jest.mock('../../src/components/exerciseStats/RunningPowerCard', () => {
-  const { Text } = require('react-native');
-  return {
-    __esModule: true,
-    default: ({ points }: { points: unknown[] }) => (
-      <Text>{`power card: ${points.length} points`}</Text>
-    ),
-  };
-});
-jest.mock('../../src/components/exerciseStats/RunningDynamicsCard', () => {
-  const { Text } = require('react-native');
-  return {
-    __esModule: true,
-    default: ({ points }: { points: unknown[] }) => (
-      <Text>{`dynamics card: ${points.length} points`}</Text>
-    ),
-  };
-});
-const mockTemperatureUnit = jest.fn(() => 'celsius');
-jest.mock('../../src/hooks/useTemperatureUnit', () => ({
-  useTemperatureUnit: () => mockTemperatureUnit(),
-}));
 jest.mock('../../src/hooks/useBestEfforts', () => ({
   useBestEfforts: () => ({
     efforts: [
@@ -92,6 +68,10 @@ jest.mock('../../src/hooks/useBestEfforts', () => ({
     isLoading: false,
     isError: false,
   }),
+}));
+const mockTemperatureUnit = jest.fn(() => 'celsius');
+jest.mock('../../src/hooks/useTemperatureUnit', () => ({
+  useTemperatureUnit: () => mockTemperatureUnit(),
 }));
 const mockPowerCurve = jest.fn((_enabled: boolean) => ({
   data: undefined as unknown,
@@ -374,35 +354,10 @@ describe('CardioSessionScreen', () => {
     }));
     mockDetail.mockReturnValue(detail({ route: [], track }));
     const screen = render(<CardioSessionScreen {...props()} />);
-    // The track carries the watch's distance, so pace is drawn with the
-    // activity charts rather than the older pace card.
-    expect(screen.getByTestId('activity-chart-pace')).toBeTruthy();
-    expect(screen.queryByTestId('pace-chart')).toBeNull();
+    expect(screen.getByTestId('metric-chart-Pace')).toBeTruthy();
+    expect(screen.getByText('Best 4:10 /km')).toBeTruthy();
     expect(screen.getByText(/No GPS route stored/)).toBeTruthy();
     expect(screen.queryByTestId('export-gpx')).toBeNull();
-  });
-
-  it('shows the notes card for the entry, synced workouts included (#3467)', () => {
-    mockDetail.mockReturnValue(detail());
-    const screen = render(<CardioSessionScreen {...props(SESSION)} />);
-    expect(screen.getByTestId('workout-notes-for-entry').props.children).toBe(
-      SESSION.id
-    );
-  });
-
-  it('hands the VO2 max estimate switch the entry, whatever its name says', () => {
-    mockDetail.mockReturnValue(detail());
-    const screen = render(
-      <CardioSessionScreen
-        {...props({
-          ...SESSION,
-          exerciseName: 'Morning activity',
-        } as typeof SESSION)}
-      />
-    );
-    expect(screen.getByTestId('vo2-estimate-for-entry').props.children).toBe(
-      SESSION.id
-    );
   });
 
   it('shows the fastest kilometre of a run and marks it as the best ever', () => {
@@ -447,6 +402,29 @@ describe('CardioSessionScreen', () => {
     } as ExerciseActivityQueryItem;
     const screen = render(<CardioSessionScreen {...props(ride)} />);
     expect(screen.queryByTestId('run-best-efforts')).toBeNull();
+  });
+
+  it('shows the notes card for the entry, synced workouts included (#3467)', () => {
+    mockDetail.mockReturnValue(detail());
+    const screen = render(<CardioSessionScreen {...props(SESSION)} />);
+    expect(screen.getByTestId('workout-notes-for-entry').props.children).toBe(
+      SESSION.id
+    );
+  });
+
+  it('hands the VO2 max estimate switch the entry, whatever its name says', () => {
+    mockDetail.mockReturnValue(detail());
+    const screen = render(
+      <CardioSessionScreen
+        {...props({
+          ...SESSION,
+          exerciseName: 'Morning activity',
+        } as typeof SESSION)}
+      />
+    );
+    expect(screen.getByTestId('vo2-estimate-for-entry').props.children).toBe(
+      SESSION.id
+    );
   });
 
   it('leaves out the pace card when the route is too short to read a pace from', () => {
@@ -518,14 +496,6 @@ describe('CardioSessionScreen', () => {
     expect(screen.getByText('168 spm')).toBeTruthy();
     expect(screen.getByText('Stride length')).toBeTruthy();
     expect(screen.getByText('1.04 m')).toBeTruthy();
-  });
-
-  it('passes the stored trackpoints to the power and dynamics cards', () => {
-    mockDetail.mockReturnValue(detail());
-    const screen = render(<CardioSessionScreen {...props(RUN_WITH_FORM)} />);
-
-    expect(screen.getByText(/^power card: \d+ points$/)).toBeTruthy();
-    expect(screen.getByText(/^dynamics card: \d+ points$/)).toBeTruthy();
   });
 
   it('shows stride length in feet when the distance unit is miles', () => {

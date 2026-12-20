@@ -45,6 +45,8 @@ import TrainingLoadCard from '../components/exerciseStats/TrainingLoadCard';
 import RunEstimatesCard from '../components/exerciseStats/RunEstimatesCard';
 import FitnessFatigueCard from '../components/exerciseStats/FitnessFatigueCard';
 import SportLoadCard from '../components/exerciseStats/SportLoadCard';
+import PowerCurveCard from '../components/exerciseStats/PowerCurveCard';
+import TrainingStatusCard from '../components/exerciseStats/TrainingStatusCard';
 import WatchTrainingCard from '../components/exerciseStats/WatchTrainingCard';
 import PowerCurveCard from '../components/exerciseStats/PowerCurveCard';
 import TrainingStatusCard from '../components/exerciseStats/TrainingStatusCard';
@@ -52,6 +54,8 @@ import { useTrainingCalendar } from '../hooks/useTrainingCalendar';
 import { sportLoadRange } from '../utils/trainingCalendar';
 import { useTrainingLoad } from '../hooks/useTrainingLoad';
 import { useRunEstimates } from '../hooks/useRunEstimates';
+import { usePowerCurve } from '../hooks/usePowerCurve';
+import { useVo2MaxRange } from '../hooks/useVo2MaxRange';
 import { useWatchTraining } from '../hooks/useWatchTraining';
 import { usePowerCurve } from '../hooks/usePowerCurve';
 import { useVo2MaxRange } from '../hooks/useVo2MaxRange';
@@ -165,6 +169,24 @@ const ExerciseStatisticsScreen: React.FC<ExerciseStatisticsScreenProps> = ({
   const trainingLoad = useTrainingLoad();
   const runEstimates = useRunEstimates();
   const fitnessFatigue = useFitnessFatigue();
+  const vo2Max = useVo2MaxRange({
+    range: '30d',
+    enabled: isSectionShown('exercise.load'),
+  });
+  const trainingStatus = useMemo(
+    () =>
+      fitnessFatigue.data
+        ? computeTrainingStatus(
+            fitnessFatigue.data.fitnessFatigue.points,
+            fitnessFatigue.data.fitnessFatigue.status,
+            vo2Max.vo2MaxData.map((point) => ({
+              day: point.day,
+              value: point.vo2max,
+            }))
+          )
+        : null,
+    [fitnessFatigue.data, vo2Max.vo2MaxData]
+  );
   const watchTraining = useWatchTraining(isSectionShown('exercise.load'));
   const vo2Max = useVo2MaxRange({
     range: '30d',
@@ -379,6 +401,7 @@ const ExerciseStatisticsScreen: React.FC<ExerciseStatisticsScreenProps> = ({
             })}
           />
         ) : null}
+        {paceBlock}
         <PowerCurveCard data={powerCurve.data} />
         {paceZones.result ? (
           <PaceZonesCard

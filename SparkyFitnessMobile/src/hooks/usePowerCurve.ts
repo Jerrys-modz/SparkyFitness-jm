@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { fetchPowerCurve } from '../services/api/exerciseStatsApi';
-import { getTodayDate } from '../utils/dateUtils';
+import { isValidTimeZone } from '@workspace/shared';
+import { useTodayInZone } from './useDeviceClock';
+import { usePreferences } from './usePreferences';
 import { powerCurveQueryKey } from './queryKeys';
 import { useRefetchOnFocus } from './useRefetchOnFocus';
 
@@ -13,8 +15,15 @@ export const POWER_CURVE_DAYS = 90;
  * focus because a ride synced elsewhere can set a new best.
  */
 export function usePowerCurve(enabled = true) {
+  // The server works out the recent window in the account's zone (UTC when unset).
+  const { preferences } = usePreferences();
+  const timezone =
+    preferences?.timezone && isValidTimeZone(preferences.timezone)
+      ? preferences.timezone
+      : 'UTC';
+  const today = useTodayInZone(timezone);
   const query = useQuery({
-    queryKey: powerCurveQueryKey(getTodayDate(), POWER_CURVE_DAYS),
+    queryKey: powerCurveQueryKey(today, POWER_CURVE_DAYS),
     queryFn: () => fetchPowerCurve(POWER_CURVE_DAYS),
     enabled,
   });

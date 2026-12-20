@@ -14,6 +14,7 @@ import * as genericHealthRepository from '../models/genericHealthRepository.js';
 import { log } from '../config/logging.js';
 import {
   computeCalorieBalance,
+  adaptiveTdeeForEstimateOf,
   projectionExtraKcal,
   resolveDeviceProjectionSnapshot,
   type CalorieBalanceMeasurements,
@@ -304,6 +305,10 @@ export async function getDailySummaryRange({
           preferencesOnTimelineDay(userPreferences, calorieRuleTimeline, date),
         measurements: { ...carried, bmr: bmrByDate.get(date) ?? null },
         extraGoalKcal: projectionExtraKcal(dayGoals),
+        adaptiveTdeeKcal: adaptiveTdeeForEstimateOf(dayGoals),
+        includeExtraGoalKcalInEstimate: actorUserId === targetUserId,
+        includeAdaptiveTdeeInEstimate:
+          actorUserId === targetUserId || includeCheckin,
         ...deviceProjectionSnapshot,
       }),
     });

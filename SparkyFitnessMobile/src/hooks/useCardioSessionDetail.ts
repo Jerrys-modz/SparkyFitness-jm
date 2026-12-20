@@ -3,8 +3,8 @@ import { useQuery } from '@tanstack/react-query';
 import {
   addDays,
   buildWorkoutHeartRateSeries,
-  type ExerciseEntryLaps,
   pointsWithCoordinates,
+  type ExerciseEntryLaps,
 } from '@workspace/shared';
 import {
   fetchExerciseEntry,

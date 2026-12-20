@@ -12,8 +12,6 @@ const MAX_GRADE = 0.25;
 const GRADE_WINDOW_METERS = 100;
 /** Less climb-and-run than this around a point and its grade is unknown. */
 const MIN_GRADE_SPAN_METERS = 20;
-/** Two readings further apart than this are either side of a stop. */
-const MAX_STEP_SECONDS = 60;
 /** Drift needs at least this much steady data to mean anything. */
 const MIN_DRIFT_SECONDS = 20 * 60;
 
@@ -99,6 +97,34 @@ export function gradeAdjustedSpeeds(
 }
 
 /**
+ * A stop's separator point: no reading at all. The stream builder inserts one
+ * wherever the recording paused, so an interval that touches it is not moving
+ * time. Chart buckets can be far wider than a minute without being a stop, so
+ * the separator, not the interval length, marks the stops.
+ */
+function isStopPoint(point: ActivityStreamPoint): boolean {
+  return (
+    point.speed == null &&
+    point.heartRate == null &&
+    point.elevation == null &&
+    point.cadence == null &&
+    point.power == null
+  );
+}
+
+/** Seconds from the point before `i` to point `i`, or null across a stop. */
+function movingStep(
+  points: readonly ActivityStreamPoint[],
+  i: number
+): number | null {
+  const point = points[i] as ActivityStreamPoint;
+  const before = points[i - 1] as ActivityStreamPoint;
+  const step = point.elapsedSeconds - before.elapsedSeconds;
+  if (!(step > 0) || isStopPoint(before) || isStopPoint(point)) return null;
+  return step;
+}
+
+/**
  * Time-weighted mean of a reading over moving time: each point counts for the
  * seconds since the one before it, as long as that is not across a stop.
  */
@@ -113,14 +139,40 @@ function timeWeighted(
   for (let i = Math.max(1, from); i < to; i++) {
     const value = read(points[i] as ActivityStreamPoint);
     if (value == null) continue;
-    const step =
-      (points[i] as ActivityStreamPoint).elapsedSeconds -
-      (points[i - 1] as ActivityStreamPoint).elapsedSeconds;
-    if (!(step > 0) || step > MAX_STEP_SECONDS) continue;
+    const step = movingStep(points, i);
+    if (step == null) continue;
     sum += value * step;
     seconds += step;
   }
   return seconds > 0 ? { mean: sum / seconds, seconds } : null;
+}
+
+/**
+ * Seconds of recording the qualifying points cover: each unbroken stretch of
+ * them counts from its first raw sample to its last (a bucket's own span when
+ * averaged, narrowed to its samples with a heart rate), so a stop or a point
+ * that does not qualify ends a stretch.
+ */
+function recordedSeconds(
+  points: readonly ActivityStreamPoint[],
+  qualifies: (point: ActivityStreamPoint) => boolean
+): number {
+  let total = 0;
+  let from: number | null = null;
+  let to = 0;
+  for (const point of points) {
+    if (!qualifies(point) || isStopPoint(point)) {
+      if (from != null) total += to - from;
+      from = null;
+      continue;
+    }
+    if (from == null) {
+      from =
+        point.heartRateSpanStart ?? point.spanStart ?? point.elapsedSeconds;
+    }
+    to = point.heartRateSpanEnd ?? point.spanEnd ?? point.elapsedSeconds;
+  }
+  return from != null ? total + (to - from) : total;
 }
 
 /**
@@ -184,17 +236,22 @@ export function heartRateDrift(
       : null;
   };
   const total = timeWeighted(points, both);
-  if (!total || total.seconds < MIN_DRIFT_SECONDS) return null;
+  // The recorded span of the qualifying stretches, from each stretch's first
+  // to last raw sample: averaged buckets are timestamped at their centres, so
+  // the gaps between those would undercount it.
+  if (
+    !total ||
+    recordedSeconds(points, (point) => both(point) != null) < MIN_DRIFT_SECONDS
+  ) {
+    return null;
+  }
 
   // Split where half of the shared moving time has passed.
   let elapsed = 0;
   let split = points.length;
   for (let i = 1; i < points.length; i++) {
-    const point = points[i] as ActivityStreamPoint;
-    const step =
-      point.elapsedSeconds -
-      (points[i - 1] as ActivityStreamPoint).elapsedSeconds;
-    if (both(point) == null || !(step > 0) || step > MAX_STEP_SECONDS) {
+    const step = movingStep(points, i);
+    if (step == null || both(points[i] as ActivityStreamPoint) == null) {
       continue;
     }
     elapsed += step;

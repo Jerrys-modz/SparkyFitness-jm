@@ -25,6 +25,10 @@ export async function pushWeight(
   userId: string,
   endDate?: string
 ): Promise<{ sent: number; alreadyOnGarmin: number }> {
+  // The manual route calls this directly, so the opt-in is checked here too.
+  if (!(await pushRepo.getPushSetting(userId))) {
+    return { sent: 0, alreadyOnGarmin: 0 };
+  }
   const end = endDate ?? todayInZone(await loadUserTimezone(userId));
   const start = addDays(end, -(PUSH_DAYS - 1));
   const weighIns = await pushRepo.getWeighInsToPush(userId, start, end);
@@ -36,6 +40,7 @@ export async function pushWeight(
       date: w.entry_date,
       weight_kg: w.weight_kg,
       body_fat_percentage: w.body_fat_percentage,
+      previous_weight_kg: w.previous_weight_kg ?? null,
     }))
   );
   // Logged only for days Garmin answered for, after it accepted or had them.

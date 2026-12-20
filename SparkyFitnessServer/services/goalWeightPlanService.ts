@@ -19,7 +19,7 @@ const TREND_LOOKBACK_DAYS = 365;
 /**
  * Where the goal weight and its target date stand against the saved calorie
  * goal. The pace the calorie goal gives is the same figure the calorie target
- * review uses (saved goal against the adaptive maintenance estimate), so it
+ * review uses (today's goal against the adaptive maintenance estimate), so it
  * covers every goal mode (Cut, High cut, weekly, manual). Read-only: applying a
  * pace is an ordinary preferences update made by the client.
  */
@@ -56,15 +56,25 @@ async function getGoalWeightPlan(
   };
   if (goal.targetWeightKg === null) return empty;
 
+  const windowStart = addDays(today, -TREND_LOOKBACK_DAYS);
   const readings = await reportRepository.getBodyWeightReadings(
     userId,
-    addDays(today, -TREND_LOOKBACK_DAYS),
+    windowStart,
     today
   );
+  // The query also returns the nearest weigh-in before the window. It seeds the
+  // trend, but is placed at the window start so an old or odd date cannot
+  // stretch the trend to one point for every day since. A real reading on the
+  // window start is kept as it is, and the seed is not added beside it.
+  const hasStartReading = readings.some((r) => r.date === windowStart);
   const daily = computeDailyWeightTrend(
     readings
       .filter((r) => compareDays(r.date, today) <= 0)
-      .map((r) => ({ date: r.date, weight: r.weightKg }))
+      .filter((r) => !hasStartReading || compareDays(r.date, windowStart) >= 0)
+      .map((r) => ({
+        date: compareDays(r.date, windowStart) < 0 ? windowStart : r.date,
+        weight: r.weightKg,
+      }))
   );
   const last = daily[daily.length - 1];
   if (!last) return empty;
@@ -77,7 +87,8 @@ async function getGoalWeightPlan(
     : undefined;
 
   const [review, safetyFloor] = await Promise.all([
-    getCalorieTargetReview(userId),
+    // The pace the goal mode really gives, not the stored baseline.
+    getCalorieTargetReview(userId, undefined, { adjusted: true }),
     getEffectiveCalorieSafetyFloor(userId, today),
   ]);
   const maintenanceKcal =

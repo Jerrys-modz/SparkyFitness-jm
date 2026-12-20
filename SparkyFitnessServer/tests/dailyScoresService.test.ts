@@ -9,11 +9,6 @@ const m = vi.hoisted(() => ({
   getSleepEntries: vi.fn(),
   explainSleepScore: vi.fn(),
   getHealthMetricSamples: vi.fn(),
-  getBodySignalNights: vi.fn(),
-  getAlcoholGrams: vi.fn(),
-  getSymptomDays: vi.fn(),
-  getCycleSettings: vi.fn(),
-  getCycleOverview: vi.fn(),
 }));
 
 vi.mock('../config/logging.js', () => ({ log: vi.fn() }));
@@ -27,16 +22,7 @@ vi.mock('../models/reportRepository.js', () => ({
   default: {
     getTrainingLoadSessions: m.getTrainingLoadSessions,
     getWorkoutClocks: m.getWorkoutClocks,
-    getBodySignalNights: m.getBodySignalNights,
-    getAlcoholGrams: m.getAlcoholGrams,
-    getSymptomDays: m.getSymptomDays,
   },
-}));
-vi.mock('../models/cycleRepository.js', () => ({
-  default: { getSettings: m.getCycleSettings },
-}));
-vi.mock('../services/cycleService.js', () => ({
-  default: { getOverview: m.getCycleOverview },
 }));
 vi.mock('../services/heartRateZoneService.js', () => ({
   default: { resolveZonesForUser: m.resolveZonesForUser },
@@ -77,29 +63,7 @@ beforeEach(() => {
   m.getHealthMetricSamples.mockResolvedValue([]);
   m.getSleepEntries.mockResolvedValue([]);
   m.explainSleepScore.mockResolvedValue(null);
-  m.getBodySignalNights.mockResolvedValue({});
-  m.getAlcoholGrams.mockResolvedValue(0);
-  m.getSymptomDays.mockResolvedValue([]);
-  m.getCycleSettings.mockResolvedValue({ enabled: true });
-  m.getCycleOverview.mockResolvedValue({ phase: 'luteal' });
 });
-
-/** Thirty steady nights, then last night with resting HR up and HRV down. */
-function feverishNights() {
-  const steady = (centre: number, wobble: number) =>
-    Array.from({ length: 30 }, (_, i) => ({
-      day: addDays(DAY, -(i + 4)),
-      source: 'garmin',
-      value: centre + (i % 2 === 0 ? wobble : -wobble),
-    }));
-  return {
-    restingHeartRate: [
-      ...steady(55, 1),
-      { day: DAY, source: 'garmin', value: 63 },
-    ],
-    hrv: [...steady(60, 3), { day: DAY, source: 'garmin', value: 42 }],
-  };
-}
 
 describe('getDailyScores', () => {
   it('has nothing to say about a day with no data', async () => {
@@ -138,6 +102,7 @@ describe('getDailyScores', () => {
     m.getHealthMetricSamples.mockResolvedValue([
       {
         metric: 'heart_rate',
+        entry_date: DAY,
         samples: [0, 5, 10, 15, 20].map((minute) => at(minute, 125)),
       },
     ]);
@@ -319,6 +284,23 @@ describe('getDailyScores', () => {
   describe('getDailyScoresRange', () => {
     it('scores every day of the range, each against its own history', async () => {
       const start = addDays(DAY, -2);
+      // A brisk 30-minute walk on the first day only.
+      m.getHealthMetricSamples.mockImplementation(
+        async (_u: string, _a: string, metric: string) =>
+          metric === 'steps'
+            ? [
+                {
+                  metric: 'steps',
+                  entry_date: start,
+                  source_provider: 'garmin',
+                  samples: [
+                    { t: `${start}T12:00:00.000Z`, steps: 1800, seconds: 900 },
+                    { t: `${start}T12:15:00.000Z`, steps: 1800, seconds: 900 },
+                  ],
+                },
+              ]
+            : []
+      );
       m.getSleepEntries.mockResolvedValue([
         {
           id: 's1',
@@ -336,8 +318,8 @@ describe('getDailyScores', () => {
         addDays(DAY, -1),
         DAY,
       ]);
+      expect(result.days[0].strain.score).toBeGreaterThan(0);
       // A day with nothing is "no data", never 0.
-      expect(result.days[0].strain).toEqual({ score: null, status: 'noData' });
       expect(result.days[1].strain).toEqual({ score: null, status: 'noData' });
       expect(result.days[2].sleep).toEqual({
         score: 77,
@@ -345,9 +327,9 @@ describe('getDailyScores', () => {
       });
       expect(result.days[0].sleep).toEqual({ score: null, scoreSource: null });
       expect(result.days[2].recovery).toEqual({ score: 72, status: 'ok' });
-      // Recovery and Strain are worked out once per day; Sleep reads the range once.
+      // Recovery is worked out once per day; Strain and Sleep read the range once.
       expect(m.buildFitnessFatigue).toHaveBeenCalledTimes(3);
-      expect(m.getTrainingLoadSessions).toHaveBeenCalledTimes(3);
+      expect(m.getTrainingLoadSessions).toHaveBeenCalledTimes(1);
       expect(m.getSleepEntries).toHaveBeenCalledTimes(1);
     });
 
@@ -359,66 +341,5 @@ describe('getDailyScores', () => {
         status: 'noData',
       });
     });
-  });
-
-  it('reports body signals, with what was logged the evening before', async () => {
-    m.getBodySignalNights.mockResolvedValue(feverishNights());
-    m.getAlcoholGrams.mockResolvedValue(30);
-    const result = await getDailyScores('u1', DAY, { includeOwnerOnly: true });
-    expect(result.bodySignals?.level).toBe('unusual');
-    expect(m.getAlcoholGrams).toHaveBeenCalledWith('u1', addDays(DAY, -1));
-    expect(result.bodySignals?.explanations).toEqual([
-      { kind: 'alcohol', grams: 30 },
-      { kind: 'lutealPhase' },
-    ]);
-  });
-
-  it('tells the owner how often alerts were followed by symptoms', async () => {
-    m.getBodySignalNights.mockResolvedValue(feverishNights());
-    m.getSymptomDays.mockResolvedValue([DAY]);
-    const result = await getDailyScores('u1', DAY, { includeOwnerOnly: true });
-    expect(m.getSymptomDays).toHaveBeenCalledWith(
-      'u1',
-      addDays(DAY, -89),
-      addDays(DAY, 3)
-    );
-    expect(result.bodySignals?.accuracy).toMatchObject({
-      alerts: 1,
-      followed: 1,
-      windowNights: 90,
-    });
-    expect(result.bodySignals?.accuracy?.recent[0]).toMatchObject({
-      night: DAY,
-      followed: true,
-    });
-  });
-
-  it('never reads symptoms for someone acting for the person', async () => {
-    m.getBodySignalNights.mockResolvedValue(feverishNights());
-    const result = await getDailyScores('u1', DAY);
-    expect(m.getSymptomDays).not.toHaveBeenCalled();
-    expect(result.bodySignals?.accuracy).toBeUndefined();
-  });
-
-  it('never reads the cycle for someone acting for the person', async () => {
-    m.getBodySignalNights.mockResolvedValue(feverishNights());
-    const result = await getDailyScores('u1', DAY);
-    expect(result.bodySignals?.level).toBe('unusual');
-    expect(m.getCycleSettings).not.toHaveBeenCalled();
-    expect(m.getCycleOverview).not.toHaveBeenCalled();
-    expect(result.bodySignals?.explanations).toEqual([]);
-  });
-
-  it('reads no context for an ordinary night', async () => {
-    const result = await getDailyScores('u1', DAY, { includeOwnerOnly: true });
-    expect(result.bodySignals?.level).toBe('noData');
-    expect(m.getAlcoholGrams).not.toHaveBeenCalled();
-  });
-
-  it('a failing body signals read leaves the other scores', async () => {
-    m.getBodySignalNights.mockRejectedValue(new Error('db down'));
-    const result = await getDailyScores('u1', DAY);
-    expect(result.bodySignals).toBeUndefined();
-    expect(result.recovery.score).toBe(72);
   });
 });

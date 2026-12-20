@@ -29,15 +29,13 @@ import { useGarminProgramSentThrough } from '../../hooks/useGarminProgramSent';
 import { useTrainingLoad } from '../../hooks/useTrainingLoad';
 import { useFitnessFatigue } from '../../hooks/useFitnessFatigue';
 import { useRefetchOnFocus } from '../../hooks/useRefetchOnFocus';
+import { useNowMs } from '../../hooks/useDeviceClock';
 import { addLog } from '../../services/LogService';
 import { toLocalDateString } from '../../utils/dateUtils';
 import { formatSleepDuration } from '../../utils/sleepDay';
 import { findLoggedRun } from '../../utils/loggedRun';
 import { customWorkoutTitle, programTitle } from './RunProgramCard';
 import ZoneCheckNote from './ZoneCheckNote';
-
-/** The current time, read when the Diary renders. */
-const clockNow = (): number => Date.now();
 
 type Readiness = FitnessFatigueResponse['readiness'];
 
@@ -58,10 +56,11 @@ function readinessReason(readiness: Readiness, t: TFunction): string {
         ? t('runPrograms.banner.easeReadiness.reason.sleep', {
             slept: sleepHoursLabel(sleep.hours, t),
             need: sleepHoursLabel(sleep.needHours, t),
-            defaultValue: 'you slept {{slept}}, under your {{need}}',
+            defaultValue:
+              'your recent sleep averaged {{slept}}, under your {{need}}',
           })
         : t('runPrograms.banner.easeReadiness.reason.sleepShort', {
-            defaultValue: 'your sleep was short last night',
+            defaultValue: 'your recent sleep was short',
           });
     case 'hrv':
       return vitals?.hrv
@@ -110,6 +109,8 @@ const RunProgramBanner: React.FC<{
   const [accent] = useCSSVariable(['--color-accent-primary']) as [string];
   // Read each render: this card stays mounted on the Diary tab overnight.
   const today = toLocalDateString(new Date());
+  // The cooldowns below end while this card stays mounted on the Diary.
+  const nowMs = useNowMs();
   const [counting, setCounting] = useState(false);
   const [easing, setEasing] = useState(false);
   const [easeDismissed, setEaseDismissed] = useState(false);
@@ -187,7 +188,7 @@ const RunProgramBanner: React.FC<{
           next: status.done,
           total: status.total,
           lastAdjustedAt: lastAdjustment?.at ?? null,
-          nowMs: clockNow(),
+          nowMs,
         })
       : null;
   // Readiness speaks last, and only about a workout due today.
@@ -206,7 +207,7 @@ const RunProgramBanner: React.FC<{
           next: status.done,
           total: status.total,
           lastAdjustedAt: lastAdjustment?.at ?? null,
-          nowMs: clockNow(),
+          nowMs,
         })
       : null;
   const ease = breakOffer
@@ -230,6 +231,17 @@ const RunProgramBanner: React.FC<{
         }),
         text2: t('common.tryAgain', { defaultValue: 'Please try again.' }),
       });
+      // The server may have saved the edit before the reply was lost: reload
+      // the program so an applied edit is not offered, and so retried, again.
+      // The offer stays disabled (easing) until that reload has finished.
+      // If the reload fails too, the cached program may be out of date, so the
+      // offer is withdrawn until the card is shown again.
+      try {
+        const reloaded = (await refetch()) as { isError?: boolean } | undefined;
+        if (reloaded?.isError) setEaseDismissed(true);
+      } catch {
+        setEaseDismissed(true);
+      }
     } finally {
       setEasing(false);
     }

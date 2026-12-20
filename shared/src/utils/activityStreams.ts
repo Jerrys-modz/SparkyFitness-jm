@@ -63,6 +63,17 @@ export interface ActivityStreamPoint {
   /** Position at the end of the point's time span, for a marker on the route. */
   lat: number | null;
   lon: number | null;
+  /**
+   * Elapsed seconds of the first and last raw sample an averaged chart bucket
+   * stands for; absent on a point that is a single raw sample (its own
+   * `elapsedSeconds`). A bucket is timestamped at its centre, so effort
+   * measures read the recorded span from these instead.
+   */
+  spanStart?: number;
+  spanEnd?: number;
+  /** The same for just the samples in the bucket that have a heart rate. */
+  heartRateSpanStart?: number;
+  heartRateSpanEnd?: number;
 }
 
 export interface ActivityStreams {
@@ -381,7 +392,19 @@ export function buildActivityStreams(
       (buckets[index] as ParsedSample[]).push(sample);
     }
     for (const bucket of buckets) {
-      if (bucket.length > 0) points.push(averageBucket(bucket, start));
+      if (bucket.length === 0) continue;
+      const point = averageBucket(bucket, start);
+      point.spanStart = ((bucket[0] as ParsedSample).t - start) / 1000;
+      point.spanEnd =
+        ((bucket[bucket.length - 1] as ParsedSample).t - start) / 1000;
+      const withHeart = bucket.filter((sample) => sample.heartRate != null);
+      if (withHeart.length > 0) {
+        point.heartRateSpanStart =
+          ((withHeart[0] as ParsedSample).t - start) / 1000;
+        point.heartRateSpanEnd =
+          ((withHeart[withHeart.length - 1] as ParsedSample).t - start) / 1000;
+      }
+      points.push(point);
     }
   });
 

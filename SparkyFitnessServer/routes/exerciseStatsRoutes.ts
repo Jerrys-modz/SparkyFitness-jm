@@ -308,7 +308,7 @@ router.get('/best-efforts', authenticate, async (req, res, next) => {
  *       - in: query
  *         name: userId
  *         schema: { type: string, format: uuid }
- *         description: Target user; defaults to the authenticated user. Requires reports permission for anyone else.
+ *         description: Target user; defaults to the account the session is currently acting in (the signed-in person, or the family member after a profile switch). Requires reports permission for anyone else.
  *       - in: query
  *         name: days
  *         schema: { type: integer, minimum: 7, maximum: 365, default: 90 }
@@ -330,23 +330,13 @@ router.get('/power-curve', authenticate, async (req, res, next) => {
       });
     }
     const { userId, days } = parsed.data;
-    const targetUserId = userId || req.userId;
-    if (!targetUserId) {
-      return res.status(400).json({ error: 'Target User ID is required.' });
-    }
-    if (userId && userId !== req.userId) {
-      const hasPermission = await canAccessUserData(
-        userId,
-        'reports',
-        req.authenticatedUserId || req.userId
-      );
-      if (!hasPermission) {
-        return res.status(403).json({
-          error:
-            'Forbidden: You do not have permission to view the power curve for this user.',
-        });
-      }
-    }
+    const targetUserId = await resolveAuthorizedTargetUserId(
+      req,
+      res,
+      userId,
+      'Forbidden: You do not have permission to view the power curve for this user.'
+    );
+    if (!targetUserId) return;
     const curve = await exerciseStatsService.getPowerCurve(targetUserId, days);
     res.status(200).json(curve);
   } catch (error) {

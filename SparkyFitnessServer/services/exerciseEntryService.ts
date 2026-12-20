@@ -640,6 +640,13 @@ async function attachGpsTrackToExerciseEntry(
   const client = await getClient(userId, actingUserId);
   try {
     await client.query('BEGIN');
+    // Route and lap writes for one entry take this row lock first, so a
+    // laps upload cannot read the old track state while a route attach is
+    // still uncommitted and then publish laps beside the new route.
+    await client.query(
+      'SELECT 1 FROM exercise_entries WHERE id = $1 FOR NO KEY UPDATE',
+      [exerciseEntryId]
+    );
     await workoutTelemetryRepo._bulkInsertExerciseEntryGpsPointsWithClient(
       client,
       userId,
@@ -767,6 +774,13 @@ async function attachLapsToExerciseEntry(
   const client = await getClient(userId, actingUserId);
   try {
     await client.query('BEGIN');
+    // Route and lap writes for one entry take this row lock first, so a
+    // laps upload cannot read the old track state while a route attach is
+    // still uncommitted and then publish laps beside the new route.
+    await client.query(
+      'SELECT 1 FROM exercise_entries WHERE id = $1 FOR NO KEY UPDATE',
+      [exerciseEntryId]
+    );
     // An entry with a GPS track gets its laps from that track; mixing the two
     // sources would leave a lap list that matches neither. An indoor track
     // (readings without lat/lon, see keepTrackPoints) is no route, so it
@@ -867,6 +881,8 @@ async function getExerciseEntryDistanceSeries(
   }
 }
 
+const MAX_CORRECTABLE_TRACK_POINTS = 100_000;
+
 /**
  * Sets the distance of an entry that has no GPS track (a treadmill run) to
  * what the person read off the machine. Nothing else about the entry changes,
@@ -929,6 +945,23 @@ async function setExerciseEntryDistance(
       error.status = 409;
       throw error;
     }
+    // The correction rewrites every stored reading in one transaction, and a
+    // client chooses how many it stores, so a track past a day of one-second
+    // readings is refused instead of rewritten.
+    const oversized = (await client.query(
+      `SELECT 1 FROM exercise_entry_gps_points
+        WHERE exercise_entry_id = $1 AND jsonb_array_length(points) > $2
+        LIMIT 1`,
+      [exerciseEntryId, MAX_CORRECTABLE_TRACK_POINTS]
+    )) as { rows: unknown[] };
+    if (oversized.rows.length > 0) {
+      const error = new Error(
+        'This entry has too many track readings to correct its distance.'
+      );
+      // @ts-expect-error TS(2339): Property 'status' does not exist on type 'Error'.
+      error.status = 413;
+      throw error;
+    }
     const previousKm = Number(locked.rows[0]!.distance) || 0;
     await client.query(
       'UPDATE exercise_entries SET distance = $2, updated_at = NOW() WHERE id = $1',
@@ -945,6 +978,20 @@ async function setExerciseEntryDistance(
            avg_speed_mps = CASE WHEN duration_seconds > 0
              THEN ROUND(distance_meters * $2::numeric / duration_seconds, 2) END
          WHERE exercise_entry_id = $1 AND distance_meters IS NOT NULL`,
+        [exerciseEntryId, body.distance_km / previousKm]
+      );
+      // The other speeds move with the distance too, for a lap with or
+      // without a distance of its own. They are capped at the column's
+      // NUMERIC(6,2) limit so a large correction cannot fail the request.
+      // LEAST ignores NULL, so a missing speed stays NULL through the CASE.
+      await client.query(
+        `UPDATE exercise_entry_laps SET
+           max_speed_mps = CASE WHEN max_speed_mps IS NULL THEN NULL
+             ELSE LEAST(ROUND(max_speed_mps * $2::numeric, 2), 9999.99) END,
+           avg_moving_speed_mps = CASE WHEN avg_moving_speed_mps IS NULL
+             THEN NULL ELSE LEAST(
+               ROUND(avg_moving_speed_mps * $2::numeric, 2), 9999.99) END
+         WHERE exercise_entry_id = $1`,
         [exerciseEntryId, body.distance_km / previousKm]
       );
     }
@@ -984,6 +1031,33 @@ async function setExerciseEntryDistance(
              FROM jsonb_array_elements(points) WITH ORDINALITY AS t(p, ord)
            ), '[]'::jsonb),
            updated_at = NOW()
+         WHERE exercise_entry_id = $1`,
+        [exerciseEntryId, body.distance_km / previousKm]
+      );
+    }
+    if (previousKm > 0) {
+      // An indoor track keeps the foot sensor's own distance, speed and
+      // stride; they move with the corrected distance too.
+      await client.query(
+        `UPDATE exercise_entry_gps_points SET
+           points = COALESCE((
+             SELECT jsonb_agg(
+               p
+               || CASE WHEN jsonb_typeof(p->'dist') = 'number'
+                    THEN jsonb_build_object('dist',
+                      ROUND(((p->>'dist')::numeric) * $2::numeric, 2))
+                    ELSE '{}'::jsonb END
+               || CASE WHEN jsonb_typeof(p->'speed') = 'number'
+                    THEN jsonb_build_object('speed',
+                      ROUND(((p->>'speed')::numeric) * $2::numeric, 2))
+                    ELSE '{}'::jsonb END
+               || CASE WHEN jsonb_typeof(p->'stride') = 'number'
+                    THEN jsonb_build_object('stride',
+                      ROUND(((p->>'stride')::numeric) * $2::numeric, 2))
+                    ELSE '{}'::jsonb END
+               ORDER BY ord)
+             FROM jsonb_array_elements(points) WITH ORDINALITY AS t(p, ord)
+           ), '[]'::jsonb)
          WHERE exercise_entry_id = $1`,
         [exerciseEntryId, body.distance_km / previousKm]
       );

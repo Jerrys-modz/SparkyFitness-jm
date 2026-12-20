@@ -399,7 +399,8 @@
     "raceMarathon": "Marathon",
     "enduranceScore": "Endurance",
     "hillScore": "Hill",
-    "lactateThreshold": "Lactate threshold"
+    "lactateThreshold": "Lactate threshold",
+    "bpmUnit": "bpm"
   },
   "foodCsvImport": {
     "title": "Import Food Data",
@@ -1539,7 +1540,12 @@
       "days2": "{{daysOfData}} days",
       "remaining2": "remaining {{energyUnitString}}",
       "bmrMeasured": "BMR: {{bmr}} {{energyUnit}} (Measured)",
-      "bmrAlgorithm": "BMR: {{bmr}} {{energyUnit}} (Algorithm)"
+      "bmrAlgorithm": "BMR: {{bmr}} {{energyUnit}} (Algorithm)",
+      "deficitEstimate": "Estimated deficit: {{deficit}} {{energyUnit}} · ≈ {{grams}} g body fat",
+      "surplusEstimate": "Estimated surplus: {{surplus}} {{energyUnit}}",
+      "deficitEstimateNote": "Includes resting burn. Rough estimate using {{kcalPerKg}} kcal per kg. Not medical advice.",
+      "deficitEstimateTodayNote": "Includes resting burn. Full-day estimate if you eat nothing more today. Rough estimate using {{kcalPerKg}} kcal per kg. Not medical advice.",
+      "deficitEstimateInfoLabel": "About this estimate"
     },
     "vo2Estimate": {
       "include": "Use in VO₂ max estimate",
@@ -4495,7 +4501,8 @@
         "useLossPace": "Use lose {{pace}} {{unit}} a week",
         "useGainPace": "Use gain {{pace}} {{unit}} a week",
         "useHighCut": "Use {{mode}}",
-        "switchToMaintain": "Switch calorie goal to {{mode}}"
+        "switchToMaintain": "Switch calorie goal to {{mode}}",
+        "settingTooSlow": "Your {{mode}} setting moves toward this goal, but too slowly to reach it within two years."
       },
       "resetOnboarding": "Reset Onboarding",
       "resetOnboardingDescription": "Reset your onboarding status to revisit the initial questionnaire. You will be signed out after resetting.",
@@ -9515,7 +9522,7 @@
   "editFoodEntry": {
     "title": "Edit Food Entry",
     "description": "Edit the quantity and serving unit for your food entry.",
-    "latestVariantNote": "Note: Updating this entry will use the latest available variant details for the food, not the original snapshot.",
+    "latestVariantNote": "Note: The quantity, unit or serving changed, so saving refreshes this entry's nutrition from the food's current details instead of the logged values.",
     "deletedFoodNote": "This food is no longer in your food database. Showing details saved in this diary entry.",
     "quantity": "Quantity",
     "unit": "Unit",
@@ -13422,7 +13429,7 @@
         }
       },
       "weekly_review": {
-        "weekly": "Your week: you followed your target on about {{followed_target_percent}}% of it over {{days_logged}} logged days.",
+        "weekly": "Your week: your weighted average intake was about {{average_intake_percent_of_target}}% of your calorie target over {{days_logged}} logged days.",
         "weekly_no_target": "No daily calorie target is set, so there is nothing to compare your {{days_logged}} logged days with. Set one to see how closely you follow it."
       },
       "training": {

@@ -1,6 +1,10 @@
 import undici from 'undici';
 import { randomUUID } from 'node:crypto';
-import { isGpt6Model, requiresApiKey } from '@workspace/shared';
+import {
+  isGpt6Model,
+  requiresApiKey,
+  requiresCustomUrl,
+} from '@workspace/shared';
 import convert from 'heic-convert';
 import sharp from 'sharp';
 import { log } from '../config/logging.js';
@@ -206,14 +210,6 @@ function providerFamily(serviceType: string): ProviderFamily | null {
     default:
       return null;
   }
-}
-
-function requiresCustomUrl(serviceType: string): boolean {
-  return (
-    serviceType === 'ollama' ||
-    serviceType === 'openai_compatible' ||
-    serviceType === 'custom'
-  );
 }
 
 // Local / self-hosted server types (LM Studio, llama.cpp, Ollama) commonly run
@@ -1027,15 +1023,29 @@ function extractOpenAiFamily(data: unknown): ExtractResult {
       detail: 'AI service truncated the response (finish_reason: length).',
     };
   }
+  // Reasoning models such as Mistral's return `content` as chunks, with
+  // `thinking` chunks before the answer, so read the answer by chunk type.
   const content = message?.content;
-  if (typeof content !== 'string' || content.trim() === '') {
+  const text =
+    typeof content === 'string'
+      ? content
+      : Array.isArray(content)
+        ? (content as Array<{ type?: unknown; text?: unknown }>)
+            .filter(
+              (chunk) =>
+                chunk?.type === 'text' && typeof chunk.text === 'string'
+            )
+            .map((chunk) => chunk.text)
+            .join('')
+        : '';
+  if (text.trim() === '') {
     return {
       kind: 'error',
       category: 'no_content',
       detail: 'AI service returned no content.',
     };
   }
-  return { kind: 'text', text: content };
+  return { kind: 'text', text };
 }
 
 function extractAnthropic(data: unknown, hasSchema: boolean): ExtractResult {

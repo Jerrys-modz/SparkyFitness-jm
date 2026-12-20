@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Text, View } from 'react-native';
 import Toast from 'react-native-toast-message';
@@ -10,9 +10,11 @@ import Switch from './ui/Switch';
 import Button from './ui/Button';
 import {
   useAiServices,
+  useRefreshAiServices,
   useSaveAiService,
   useSetActiveAiService,
 } from '../hooks/useAiServices';
+import { useRefetchOnForeground } from '../hooks/useRefetchOnForeground';
 import { useActiveAiServiceSetting } from '../hooks/useActiveAiServiceSetting';
 import { usePreferences } from '../hooks/usePreferences';
 import { useUserAiConfigAllowed } from '../hooks/useUserAiConfigAllowed';
@@ -42,7 +44,19 @@ const AiServicesSection: React.FC<AiServicesSectionProps> = ({
 }) => {
   const { t } = useTranslation();
   const typeLabel = useAiServiceTypeLabel();
-  const { data: allowed = false } = useUserAiConfigAllowed();
+  // Services change on the web too: refresh when the screen opens and when
+  // the app returns to the foreground. Error retry stays as it was.
+  const refresh = useRefreshAiServices();
+  useEffect(refresh, [refresh]);
+  useRefetchOnForeground(refresh);
+  const {
+    data: allowedData,
+    isError: allowedFailed,
+    refetch: refetchAllowed,
+  } = useUserAiConfigAllowed({ throwOnFailure: true });
+  const allowed = allowedData ?? false;
+  // A failed permission read is not a denial: offer a retry instead.
+  const allowedUnknown = allowedFailed && allowedData === undefined;
   const { data: services = [], isLoading, isError, refetch } = useAiServices();
   const { preferences } = usePreferences();
   const { data: serverActive } = useActiveAiServiceSetting();
@@ -114,7 +128,7 @@ const AiServicesSection: React.FC<AiServicesSectionProps> = ({
     );
   }
 
-  if (isError) {
+  if (isError || allowedUnknown) {
     return (
       <View className="mb-6 gap-3">
         <Text accessibilityRole="alert" className="text-icon-danger text-sm">
@@ -122,7 +136,12 @@ const AiServicesSection: React.FC<AiServicesSectionProps> = ({
             defaultValue: 'Could not load your AI services.',
           })}
         </Text>
-        <Button onPress={() => void refetch()}>
+        <Button
+          onPress={() => {
+            if (isError) void refetch();
+            if (allowedUnknown) void refetchAllowed();
+          }}
+        >
           {t('common.retry', { defaultValue: 'Retry' })}
         </Button>
       </View>
@@ -138,14 +157,24 @@ const AiServicesSection: React.FC<AiServicesSectionProps> = ({
       {enabled.length === 0 ? (
         <Text className="text-text-secondary text-sm">
           {allowed
-            ? t('aiServices.noneEnabled', {
-                defaultValue:
-                  'No AI service is set up yet. Add one below to use chat, photo logging and label scans.',
-              })
-            : t('aiServices.noneShared', {
-                defaultValue:
-                  'Your admin has not set up an AI service for this server yet.',
-              })}
+            ? own.length > 0
+              ? t('aiServices.noneEnabledSaved', {
+                  defaultValue:
+                    'None of your AI services is turned on. Turn one on below to use chat, photo logging and label scans.',
+                })
+              : t('aiServices.noneEnabled', {
+                  defaultValue:
+                    'No AI service is set up yet. Add one below to use chat, photo logging and label scans.',
+                })
+            : shared.length > 0
+              ? t('aiServices.noneSharedOff', {
+                  defaultValue:
+                    'Your admin has set up AI services, but all of them are turned off.',
+                })
+              : t('aiServices.noneShared', {
+                  defaultValue:
+                    'Your admin has not set up an AI service for this server yet.',
+                })}
         </Text>
       ) : (
         <View className="gap-3">
@@ -183,7 +212,7 @@ const AiServicesSection: React.FC<AiServicesSectionProps> = ({
               options={[
                 {
                   label: t('aiServices.sameAsActive', {
-                    defaultValue: 'Same as above',
+                    defaultValue: 'Default',
                   }),
                   value: SAME_AS_ACTIVE,
                 },

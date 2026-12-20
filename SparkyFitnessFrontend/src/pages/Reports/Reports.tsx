@@ -262,6 +262,7 @@ const Reports = () => {
     targetWeightKg: profile?.target_weight
       ? Number(profile.target_weight)
       : null,
+    targetBodyFatPercent: parseBodyFatGoal(profile?.target_body_fat_percentage),
     startDate,
     endDate,
     customCategories,

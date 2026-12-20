@@ -6,7 +6,10 @@ import {
   calculateFiber,
   calculateCustomNutrientTotals,
 } from './api/foodEntriesApi';
-import { fetchDailySummary } from './api/dailySummaryApi';
+import {
+  fetchDailySummary,
+  type DailySummaryApiResponse,
+} from './api/dailySummaryApi';
 import {
   readWaitingForDay,
   withoutDeleted,
@@ -112,12 +115,9 @@ export function applyWaitingToRawData(
   };
 }
 
-type DailySummaryResponse = Awaited<ReturnType<typeof fetchDailySummary>>;
-
-/** The raw summary figures a daily summary response carries. */
 export function rawFromDailySummaryResponse(
-  data: DailySummaryResponse,
-  foodEntries: DailySummaryRawData['foodEntries'] = data.foodEntries
+  data: DailySummaryApiResponse,
+  foodEntries: FoodEntry[] = data.foodEntries
 ): DailySummaryRawData {
   return {
     goals: data.goals,
@@ -151,10 +151,9 @@ export async function loadDailySummaryRawData(
     if (serverMayBeDown(error)) return data.foodEntries;
     throw error;
   });
-  return applyWaitingToRawData(
-    rawFromDailySummaryResponse(data, foodEntries),
-    await readWaitingForDay(date)
-  );
+
+  const raw = rawFromDailySummaryResponse(data, foodEntries);
+  return applyWaitingToRawData(raw, await readWaitingForDay(date));
 }
 
 export function buildDailySummary(

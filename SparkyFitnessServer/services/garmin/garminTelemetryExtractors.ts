@@ -340,12 +340,20 @@ export function extractGarminGpsPoints(
     // directDoubleCadence is what our own FIT importer emits
     // (fitActivityTransform.ts); directRunCadence/cadence cover Garmin
     // Connect's REST payload shapes.
-    const cadIdx = getMetricIdx(
-      'directDoubleCadence',
-      'directRunCadence',
-      'directBikeCadence',
-      'cadence'
-    );
+    // Every present descriptor, in priority order: a row whose preferred
+    // cadence is null falls back to the next one.
+    const cadIdxs: number[] = [];
+    for (const key of CADENCE_KEYS) {
+      const idx = getMetricIdx(key);
+      if (idx >= 0) cadIdxs.push(idx);
+    }
+    const cadenceOf = (metrics: unknown[]): number | null => {
+      for (const idx of cadIdxs) {
+        const value = int(metrics[idx]);
+        if (value !== null) return value;
+      }
+      return null;
+    };
     const tsIdx = getMetricIdx('directTimestamp', 'timestamp');
     // Read for every activity, not only outdoor ones: an indoor run has no
     // coordinates, and these readings are all its track has.
@@ -392,7 +400,7 @@ export function extractGarminGpsPoints(
         speed_mps: speedIdx >= 0 ? num(metrics[speedIdx]) : null,
         heart_rate_bpm: hrIdx >= 0 ? int(metrics[hrIdx]) : null,
         respiration_rate_brpm: null,
-        cadence: cadIdx >= 0 ? int(metrics[cadIdx]) : null,
+        cadence: cadenceOf(metrics),
         power_watts: at(powerIdx),
         distance_meters: at(distIdx),
         ground_contact_time_ms: at(gctIdx),
@@ -697,6 +705,16 @@ export function findGroupForTimestamp<
   return match ?? groups[0];
 }
 
+// Cadence descriptors in priority order. directDoubleCadence is what our own
+// FIT importer emits; the rest cover Garmin Connect's REST payload shapes.
+const CADENCE_KEYS = [
+  'directDoubleCadence',
+  'directCadence',
+  'directRunCadence',
+  'directBikeCadence',
+  'cadence',
+];
+
 // Below this the watch's own figures already match its total (rounding).
 const CALIBRATION_TOLERANCE = 0.005;
 // Outside this the totals disagree for some other reason than calibration
@@ -721,47 +739,84 @@ export function calibrateIndoorTelemetry(
   laps: ExtractedLap[],
   points: ExtractedGpsPoint[],
   totalMeters: number | null
-): { laps: ExtractedLap[]; points: ExtractedGpsPoint[]; factor: number } {
-  const unchanged = { laps, points, factor: 1 };
+): {
+  laps: ExtractedLap[];
+  points: ExtractedGpsPoint[];
+  factor: number;
+  // Which streams were corrected: null when that stream was left as it was.
+  lapFactor: number | null;
+  pointFactor: number | null;
+} {
+  const unchanged = {
+    laps,
+    points,
+    factor: 1,
+    lapFactor: null,
+    pointFactor: null,
+  };
   if (totalMeters === null || !(totalMeters > 0)) return unchanged;
+  // No readings at all does not prove an indoor activity: a failed details
+  // request leaves an outdoor one with laps and no points.
+  if (points.length === 0) return unchanged;
   if (points.some((p) => isValidCoordinate(p.latitude, p.longitude))) {
     return unchanged;
   }
 
-  let measured = 0;
+  let pointMax = 0;
   for (const point of points) {
     const dist = point.distance_meters;
     if (typeof dist === 'number' && Number.isFinite(dist)) {
-      measured = Math.max(measured, dist);
+      pointMax = Math.max(pointMax, dist);
     }
   }
-  if (measured === 0) {
-    measured = laps.reduce((sum, lap) => sum + (lap.distance_meters ?? 0), 0);
-  }
-  if (!(measured > 0)) return unchanged;
+  const lapSum = laps.reduce((sum, lap) => sum + (lap.distance_meters ?? 0), 0);
 
-  const factor = totalMeters / measured;
-  const change = Math.abs(factor - 1);
-  if (change < CALIBRATION_TOLERANCE || change > CALIBRATION_MAX_CHANGE) {
-    return unchanged;
-  }
+  // Laps and the point stream come from separate Garmin requests and need not
+  // agree, so each is corrected against its own measurement. The bounds are
+  // inclusive; the epsilon absorbs floating-point error.
+  const epsilon = 1e-9;
+  const factorFor = (measured: number): number | null => {
+    if (!(measured > 0)) return null;
+    const factor = totalMeters / measured;
+    const change = Math.abs(factor - 1);
+    if (change < CALIBRATION_TOLERANCE - epsilon) return null;
+    if (change > CALIBRATION_MAX_CHANGE + epsilon) return null;
+    return factor;
+  };
+  const pointFactor = factorFor(pointMax);
+  // A lap with no distance makes the sum a partial total, not a measurement.
+  const lapsComplete = laps.every(
+    (lap) => typeof lap.distance_meters === 'number'
+  );
+  const lapFactor = lapsComplete ? factorFor(lapSum) : null;
+  if (pointFactor === null && lapFactor === null) return unchanged;
 
-  const scale = (value: number | null | undefined) =>
-    typeof value === 'number' ? value * factor : (value ?? null);
+  const scaleBy = (factor: number | null) => {
+    return (value: number | null | undefined): number | null => {
+      if (typeof value !== 'number') return null;
+      return factor === null ? value : value * factor;
+    };
+  };
+  const scaleLap = scaleBy(lapFactor);
+  // Without any point distance the laps' factor is the only measurement.
+  const effectivePointFactor = pointFactor ?? (pointMax > 0 ? null : lapFactor);
+  const scalePoint = scaleBy(effectivePointFactor);
   return {
-    factor,
+    factor: pointFactor ?? lapFactor ?? 1,
+    lapFactor,
+    pointFactor: effectivePointFactor,
     laps: laps.map((lap) => ({
       ...lap,
-      distance_meters: scale(lap.distance_meters),
-      avg_speed_mps: scale(lap.avg_speed_mps),
-      max_speed_mps: scale(lap.max_speed_mps),
-      avg_moving_speed_mps: scale(lap.avg_moving_speed_mps),
+      distance_meters: scaleLap(lap.distance_meters),
+      avg_speed_mps: scaleLap(lap.avg_speed_mps),
+      max_speed_mps: scaleLap(lap.max_speed_mps),
+      avg_moving_speed_mps: scaleLap(lap.avg_moving_speed_mps),
     })),
     points: points.map((point) => ({
       ...point,
-      speed_mps: scale(point.speed_mps),
-      distance_meters: scale(point.distance_meters),
-      stride_length_cm: scale(point.stride_length_cm),
+      speed_mps: scalePoint(point.speed_mps),
+      distance_meters: scalePoint(point.distance_meters),
+      stride_length_cm: scalePoint(point.stride_length_cm),
     })),
   };
 }

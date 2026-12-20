@@ -132,17 +132,30 @@ describe('suggestFromReadiness', () => {
     }
   });
 
+  it('makes no offer when no work step is long enough to shorten', () => {
+    const strides: ProgramWorkout = {
+      week: 2,
+      day: 3,
+      plan: {
+        style: 'fastEasy',
+        steps: [
+          { kind: 'work', seconds: 10, effort: 'tempo' },
+          { kind: 'work', seconds: 15, effort: 'tempo' },
+        ],
+      },
+    };
+    expect(suggestFromReadiness({ ...base, workout: strides })).toBeNull();
+  });
+
   it('works with a computed readiness', () => {
     const readiness = computeReadiness({
       fitnessFatigue: { points: [], today: null, status: 'noData' },
-      // Recovery needs a watch measure: sleep alone is not scored.
-      hrv: {
-        current: 30,
-        lastNight: 30,
+      restingHeartRate: {
+        current: 80,
         recentNights: 7,
-        baseline: 60,
-        spread: 0.1,
-        nights: 30,
+        baseline: 55,
+        spread: 2,
+        nights: 14,
       },
       sleepHours: 3,
       sleepNeedHours: 8,

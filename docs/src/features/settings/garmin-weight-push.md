@@ -6,9 +6,17 @@ Garmin Connect is a source of data for SparkyFitness, and it can also receive yo
 
 ## Turn it on
 
-1. Open **Settings** > **External Providers** and find your Garmin Connect account.
+1. Open **Settings** > **Developer & Integrations** > **Food & Exercise Data Providers** and find your Garmin Connect account.
 2. Switch on **Send my weight and body fat to Garmin Connect**.
-3. Optionally press **Send now** to send the last three days straight away.
+3. Optionally press **Send now** to send the last three days straight away. Send now is something only you can do, and it is shown only while the setting is on.
+
+![The Garmin weight setting](/screenshots/settings/garmin-weight-push.jpg)
+
+| Control                                                  | What it does                                                               |
+| -------------------------------------------------------- | -------------------------------------------------------------------------- |
+| **Send my weight and body fat to Garmin Connect** switch | Turns the nightly send on or off. Off by default                           |
+| **Send now**                                             | Sends the last three days straight away. Shown only while the switch is on |
+| Result line                                              | Shows how many days were sent and how many Garmin already had              |
 
 ## What is sent
 
@@ -18,7 +26,7 @@ Garmin Connect is a source of data for SparkyFitness, and it can also receive yo
 
 ## No duplicates
 
-Garmin is also a source for your weight. Before sending a day, SparkyFitness reads the weigh-ins Garmin already holds for it, and skips the day when one is within 0.15 kg of yours. A weight that came from Garmin is therefore never sent back.
+Garmin is also a source for your weight. Before sending a day, SparkyFitness reads the weigh-ins Garmin already holds for it, and skips the day when one is within 0.15 kg of yours. When the day has a body fat, Garmin's weigh-in must also hold that same body fat, otherwise the day is sent again. A weight that came from Garmin is normally not sent back, but a Garmin reading without body fat can be sent again once you add one.
 
 A weigh-in sent with a body fat percentage appears in Garmin as a body composition entry. Weigh-ins are stamped 07:00 on their day.
 

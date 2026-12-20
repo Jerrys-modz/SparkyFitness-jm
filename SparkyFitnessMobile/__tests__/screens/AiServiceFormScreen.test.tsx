@@ -10,6 +10,9 @@ jest.mock('react-native-toast-message', () => ({
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
+jest.mock('../../src/hooks/useServerConfigs', () => ({
+  useServerConfigs: () => ({ activeConfig: { id: 'server-1' } }),
+}));
 jest.mock('../../src/hooks/useScreenHeader', () => ({
   useScreenHeader: () => null,
 }));
@@ -65,6 +68,7 @@ jest.mock('../../src/hooks/useAiServices', () => ({
     isError: false,
     refetch: jest.fn(),
   }),
+  useAccountChangeGuard: () => () => false,
   useSaveAiService: () => ({ mutate: mockSave, isPending: false }),
   useDeleteAiService: () => ({ mutate: mockDelete, isPending: false }),
   useTestAiService: () => ({
@@ -105,7 +109,7 @@ describe('AiServiceFormScreen', () => {
         service_name: 'Work',
         service_type: 'openai',
         api_key: 'sk-1',
-        is_active: true,
+        is_active: false,
       }),
       expect.any(Object)
     );

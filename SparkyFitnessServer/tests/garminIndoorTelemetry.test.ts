@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { keepTrackPoints, pointsWithCoordinates } from '@workspace/shared';
+import {
+  effortSamplesFromGpsTrack,
+  keepTrackPoints,
+  pointsWithCoordinates,
+} from '@workspace/shared';
 import {
   calibrateIndoorTelemetry,
   extractGarminGpsPoints,
@@ -7,7 +11,6 @@ import {
   type ExtractedGpsPoint,
   type ExtractedLap,
 } from '../services/garmin/garminTelemetryExtractors.js';
-import { samplesFromGpsPoints } from '../utils/bestSplit.js';
 
 // A treadmill run as Garmin Connect sends it: no coordinates, but power,
 // distance and running dynamics on every row.
@@ -87,20 +90,22 @@ describe('Garmin indoor telemetry', () => {
   });
 
   it('measures splits on an indoor track from the device distance', () => {
-    const samples = samplesFromGpsPoints([
+    const samples = effortSamplesFromGpsTrack([
       { t: '2026-12-09T10:00:00Z', dist: 0 },
       { t: '2026-12-09T10:05:00Z', dist: 1000 },
     ]);
-    expect(samples?.at(-1)).toEqual({ seconds: 300, meters: 1000 });
+    const last = samples.at(-1);
+    expect(last?.meters).toBe(1000);
+    expect((last?.seconds ?? 0) - (samples[0]?.seconds ?? 0)).toBe(300);
   });
 
   it('measures nothing on an indoor track without device distance', () => {
     expect(
-      samplesFromGpsPoints([
-        { t: '2026-12-09T10:00:00Z', hr: 120 },
-        { t: '2026-12-09T10:05:00Z', hr: 130 },
+      effortSamplesFromGpsTrack([
+        { t: '2026-12-09T10:00:00Z' },
+        { t: '2026-12-09T10:05:00Z' },
       ])
-    ).toBeNull();
+    ).toEqual([]);
   });
 });
 
@@ -145,6 +150,35 @@ describe('calibrateIndoorTelemetry', () => {
     const bare = points.map((p) => ({ ...p, distance_meters: null }));
     const result = calibrateIndoorTelemetry(laps, bare, 4506);
     expect(result.factor).toBeCloseTo(4506 / 4625.4);
+  });
+
+  it('does not scale laps from a total that is missing a lap distance', () => {
+    const partial = [
+      lapAt(1000, 2.5),
+      { ...lapAt(1000, 2.5), distance_meters: null },
+    ];
+    const result = calibrateIndoorTelemetry(partial, points, 4506);
+    expect(result.laps[0].distance_meters).toBe(1000);
+    expect(result.laps[0].avg_speed_mps).toBe(2.5);
+  });
+
+  it('leaves laps alone when the activity has no readings at all', () => {
+    const result = calibrateIndoorTelemetry(laps, [], 4506);
+    expect(result.factor).toBe(1);
+    expect(result.laps).toBe(laps);
+  });
+
+  it.each([
+    ['0.5% up', 1005],
+    ['0.5% down', 995],
+    ['30% up', 1300],
+    ['30% down', 700],
+  ])('scales at the inclusive boundary of %s', (_label, total) => {
+    const flat = points.map((p, i) => ({
+      ...p,
+      distance_meters: i === 2 ? 1000 : null,
+    }));
+    expect(calibrateIndoorTelemetry(laps, flat, total).factor).not.toBe(1);
   });
 
   it('leaves an outdoor track as recorded', () => {

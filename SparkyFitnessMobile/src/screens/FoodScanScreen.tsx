@@ -676,6 +676,13 @@ const FoodScanScreen: React.FC<FoodScanScreenProps> = ({
       if (!photo) throw new Error('Failed to prepare label photo');
       if (!labelScanActive.current || !navigation.isFocused()) return;
       const onDeviceResult = await scanLabelOnDevice(photo.base64);
+      // Cancel may have been pressed while the on-device scan ran: do not
+      // upload the photo for a server scan nobody is waiting for.
+      if (
+        !onDeviceResult &&
+        (!labelScanActive.current || !navigation.isFocused())
+      )
+        return;
       const result =
         onDeviceResult ??
         (await scanNutritionLabel(photo.base64, 'image/jpeg'));
@@ -723,11 +730,7 @@ const FoodScanScreen: React.FC<FoodScanScreenProps> = ({
         })
       );
     } catch {
-      if (
-        isCaptureLabelMode &&
-        (!labelScanActive.current || !navigation.isFocused())
-      )
-        return;
+      if (!labelScanActive.current || !navigation.isFocused()) return;
       Toast.show({
         type: 'error',
         text1: t('common.error', { defaultValue: 'Error' }),
@@ -1302,11 +1305,26 @@ const FoodScanScreen: React.FC<FoodScanScreenProps> = ({
             </>
           ) : null}
           {labelProcessing ? (
-            <Text className="text-white text-base mt-3">
-              {t('foodScan.label.analyzing', {
-                defaultValue: 'Analyzing label...',
-              })}
-            </Text>
+            <>
+              <Text className="text-white text-base mt-3">
+                {t('foodScan.label.analyzing', {
+                  defaultValue: 'Analyzing label...',
+                })}
+              </Text>
+              <UIButton
+                variant="outline"
+                className="mt-4 bg-surface rounded-lg"
+                onPress={() => {
+                  // Late results are dropped by the labelScanActive guards.
+                  if (!labelScanActive.current || !navigation.isFocused())
+                    return;
+                  labelScanActive.current = false;
+                  navigation.goBack();
+                }}
+              >
+                {t('common.cancel', { defaultValue: 'Cancel' })}
+              </UIButton>
+            </>
           ) : null}
         </View>
       ) : null}

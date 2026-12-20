@@ -56,6 +56,9 @@ const FamilyDiaryScreen: React.FC<FamilyDiaryScreenProps> = ({
   const { data, error, isError, isLoading, refetch } = useFamilyDailySummary({
     familyUserId: familyUser.userId,
     date: selectedDate,
+    // Cached days are re-read when selected, so data the member's sharing no
+    // longer allows (a withheld hydration breakdown) is not shown from cache.
+    refetchOnFocus: true,
   });
   const header = useScreenHeader({
     title: displayName,
@@ -66,8 +69,20 @@ const FamilyDiaryScreen: React.FC<FamilyDiaryScreenProps> = ({
   useEffect(() => {
     if (isError && error instanceof ApiError && error.statusCode === 403) {
       void queryClient.invalidateQueries({ queryKey: familyUsersQueryKey });
+      // A denial holds for every day of this member, so drop the other cached
+      // days instead of letting date navigation show them.
+      // Pending reads are cancelled first so a response authorized before the
+      // revocation cannot land in the cache afterwards. The selected day keeps
+      // its error so the screen stays on the denial instead of refetching.
+      const otherDays = {
+        queryKey: ['familyDailySummary', familyUser.userId],
+        predicate: (query: { queryKey: readonly unknown[] }) =>
+          query.queryKey[2] !== selectedDate,
+      };
+      void queryClient.cancelQueries(otherDays);
+      queryClient.removeQueries(otherDays);
     }
-  }, [error, isError, queryClient]);
+  }, [error, isError, queryClient, familyUser.userId, selectedDate]);
 
   const groups = groupFamilyFoodEntries(data?.foodEntries ?? []);
 

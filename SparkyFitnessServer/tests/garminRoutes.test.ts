@@ -590,3 +590,42 @@ describe('POST /integrations/garmin/push-strength-plan', () => {
     expect((await send({})).statusCode).toBe(400);
   });
 });
+
+describe('Garmin weight push routes', () => {
+  it('reports the setting and what was sent', async () => {
+    vi.mocked(garminWeightPush.getPushStatus).mockResolvedValue({
+      pushWeight: true,
+      pushedDays: 2,
+      pushedSince: '2026-12-01',
+    });
+    const res = await request(app).get('/integrations/garmin/weight-push');
+    expect(res.statusCode).toBe(200);
+    expect(res.body.pushWeight).toBe(true);
+  });
+
+  it('turns sending on and refuses a non-boolean', async () => {
+    vi.mocked(garminWeightPush.setPushEnabled).mockResolvedValue(true);
+    const ok = await request(app)
+      .put('/integrations/garmin/weight-push')
+      .send({ enabled: true });
+    expect(ok.statusCode).toBe(200);
+    expect(garminWeightPush.setPushEnabled).toHaveBeenCalledWith(
+      expect.anything(),
+      true
+    );
+    const bad = await request(app)
+      .put('/integrations/garmin/weight-push')
+      .send({ enabled: 'yes' });
+    expect(bad.statusCode).toBe(400);
+  });
+
+  it('sends now and returns the counts', async () => {
+    vi.mocked(garminWeightPush.pushWeight).mockResolvedValue({
+      sent: 1,
+      alreadyOnGarmin: 0,
+    });
+    const res = await request(app).post('/integrations/garmin/weight-push/run');
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual({ sent: 1, alreadyOnGarmin: 0 });
+  });
+});

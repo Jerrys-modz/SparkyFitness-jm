@@ -19,7 +19,6 @@ import {
   sleepSubLabel,
   strainSubLabel,
 } from '../utils/dailyScoreCopy';
-import BodySignalsSection from './BodySignalsSection';
 import type { RootStackParamList, TabParamList } from '../types/navigation';
 
 const RING_SIZE = 84;
@@ -185,27 +184,14 @@ const DailyScoresDashboardCard: React.FC<DailyScoresDashboardCardProps> = ({
   }
   if (!scores) return null;
   return (
-    <>
-      <DailyScoresView
-        scores={scores}
-        onPressDetails={
-          navigation
-            ? () => navigation.navigate('DailyScoresDetail', { date })
-            : undefined
-        }
-      />
-      {scores.bodySignals && (
-        <BodySignalsSection
-          data={scores.bodySignals}
-          date={scores.date}
-          onLogSymptoms={
-            navigation
-              ? () => navigation.navigate('SymptomLog', { date: scores.date })
-              : undefined
-          }
-        />
-      )}
-    </>
+    <DailyScoresView
+      scores={scores}
+      onPressDetails={
+        navigation
+          ? () => navigation.navigate('DailyScoresDetail', { date })
+          : undefined
+      }
+    />
   );
 };
 

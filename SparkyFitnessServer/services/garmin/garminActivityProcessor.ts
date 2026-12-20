@@ -1224,11 +1224,19 @@ export async function processGarminSimpleActivity(
     activityData
   );
 
-  // activity.distance is kilometres here (the entry's own unit).
+  // The entry's own distance (kilometres) is the total: a re-sync keeps a
+  // distance the person corrected, and the laps and track must add up to it.
+  const storedKm = Number(newEntry.distance);
+  const totalKm =
+    Number.isFinite(storedKm) && storedKm > 0
+      ? storedKm
+      : typeof activity.distance === 'number'
+        ? activity.distance
+        : null;
   const { laps, points: gpsPoints } = calibrateIndoorTelemetry(
     extractGarminLaps(activityData),
     extractGarminGpsPoints(activityData),
-    typeof activity.distance === 'number' ? activity.distance * 1000 : null
+    totalKm === null ? null : totalKm * 1000
   );
   if (laps.length > 0) {
     // The entry is kept across syncs, so last sync's laps go first: the lap
@@ -1254,8 +1262,8 @@ export async function processGarminSimpleActivity(
     isValidCoordinate(pt.latitude, pt.longitude)
   );
   if (!hasRoute && writes?.heartRateSeries) {
-    // An indoor activity: every point sits at (0, 0), which the track store
-    // drops, so keep the heart rate as samples instead.
+    // An indoor activity has no fixes, so the daily heart rate views (which
+    // read samples, not the track) would miss it: keep it as samples too.
     const readings = gpsPoints.flatMap((pt) =>
       pt.heart_rate_bpm !== null && pt.heart_rate_bpm > 0
         ? [{ t: pt.timestamp.toISOString(), bpm: pt.heart_rate_bpm }]

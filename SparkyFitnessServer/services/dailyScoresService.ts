@@ -5,16 +5,6 @@ import {
   instantToDay,
   computeDayStrain,
   daysInRange,
-  computeBodySignals,
-  isBodySignalAlert,
-  BODY_SIGNAL_BASELINE_NIGHTS,
-  BODY_SIGNAL_GAP_NIGHTS,
-  BODY_SIGNAL_ACCURACY_NIGHTS,
-  BODY_SIGNAL_FOLLOW_DAYS,
-  bodySignalAccuracy,
-  bodySignalAlertNights,
-  type BodySignalContext,
-  type BodySignals,
   mainSleepEntry,
   keepMostDetailedSleepEntries,
   sessionLoadParts,
@@ -39,8 +29,6 @@ import { explainSleepScore } from '../models/sleepScoreRepository.js';
 import { getHealthMetricSamples } from '../models/genericHealthRepository.js';
 import heartRateZoneService from './heartRateZoneService.js';
 import { loadUserTimezone } from '../utils/timezoneLoader.js';
-import cycleRepository from '../models/cycleRepository.js';
-import cycleService from './cycleService.js';
 
 /**
  * Daily scores (#3776): Recovery, Strain and Sleep for one day, each 0 to 100
@@ -81,27 +69,32 @@ async function getRecovery(
   return { score: readiness.score, status, readiness };
 }
 
-/** All-day heart rate of one day: the provider with the most readings, with workout and sleep samples left out. */
-async function getAllDayHeartRate(
+/**
+ * All-day heart rate of each day from `startDay` to `endDay`: per day, the
+ * provider with the most readings, with workout and sleep samples left out.
+ */
+async function getAllDayHeartRateByDay(
   userId: string,
-  day: string
-): Promise<HrSample[]> {
+  startDay: string,
+  endDay: string
+): Promise<Map<string, HrSample[]>> {
   const buckets = await getHealthMetricSamples(
     userId,
     userId,
     'heart_rate',
-    day,
-    day
+    startDay,
+    endDay
   );
-  let best: HrSample[] = [];
+  const best = new Map<string, HrSample[]>();
   for (const bucket of buckets) {
+    const day = String(bucket.entry_date).slice(0, 10);
     const samples: HrSample[] = [];
     for (const sample of bucket.samples) {
       if (!('bpm' in sample) || typeof sample.bpm !== 'number') continue;
       if (sample.ex || sample.sl) continue;
       samples.push({ t: sample.t, bpm: sample.bpm });
     }
-    if (samples.length > best.length) best = samples;
+    if (samples.length > (best.get(day)?.length ?? 0)) best.set(day, samples);
   }
   return best;
 }
@@ -254,70 +247,88 @@ function splitAtLocalMidnight(
   return parts;
 }
 
-async function getStrain(
+/**
+ * Strain for each day from `start` to `end`. Reads the range plus the 90 days
+ * before it once, then scores every day against its own 90-day history, so a
+ * month of days costs the same few queries as one.
+ */
+async function getStrainRange(
   userId: string,
-  day: string,
+  start: string,
+  end: string,
   timezone: string
-): Promise<DailyScoresResponse['strain']> {
-  const historyStart = addDays(day, -STRAIN_HISTORY_DAYS);
-  const [sessions, zones, clocks, heartRate, stepsByDay] = await Promise.all([
-    reportRepository.getTrainingLoadSessions(userId, historyStart, day),
-    heartRateZoneService.resolveZonesForUser(userId),
-    // The day before the history too, for workouts that cross midnight.
-    reportRepository.getWorkoutClocks(
-      userId,
-      addDays(historyStart, -1),
-      addDays(day, 1)
-    ),
-    getAllDayHeartRate(userId, day).catch((error) => {
-      log('warn', `Could not read all-day heart rate for ${userId}:`, error);
-      return [] as HrSample[];
-    }),
-    getAllDayStepsByDay(userId, historyStart, day, timezone).catch((error) => {
-      log('warn', `Could not read all-day steps for ${userId}:`, error);
-      return new Map<string, StepsIntervalSample[][]>();
-    }),
-  ]);
+): Promise<Map<string, DailyScoresResponse['strain']>> {
+  const historyStart = addDays(start, -STRAIN_HISTORY_DAYS);
+  const [sessions, zones, clocks, heartRateByDay, stepsByDay] =
+    await Promise.all([
+      reportRepository.getTrainingLoadSessions(userId, historyStart, end),
+      heartRateZoneService.resolveZonesForUser(userId),
+      // The day before the history too, for workouts that cross midnight.
+      reportRepository.getWorkoutClocks(
+        userId,
+        addDays(historyStart, -1),
+        addDays(end, 1)
+      ),
+      getAllDayHeartRateByDay(userId, start, end).catch((error) => {
+        log('warn', `Could not read all-day heart rate for ${userId}:`, error);
+        return new Map<string, HrSample[]>();
+      }),
+      getAllDayStepsByDay(userId, historyStart, end, timezone).catch(
+        (error) => {
+          log('warn', `Could not read all-day steps for ${userId}:`, error);
+          return new Map<string, StepsIntervalSample[][]>();
+        }
+      ),
+    ]);
 
-  const loadByDay = new Map<string, number>();
-  let muscular = 0;
-  let effortAssumed = false;
+  // Each day's workout load, and its muscular part, from its sessions.
+  const workoutByDay = new Map<string, number>();
+  const muscularByDay = new Map<string, number>();
+  const effortAssumedDays = new Set<string>();
+  const sessionDays = new Set<string>();
   for (const session of sessions) {
     const parts = sessionLoadParts(session, zones.floors);
-    loadByDay.set(session.day, (loadByDay.get(session.day) ?? 0) + parts.load);
-    if (session.day === day) {
-      muscular += parts.muscular;
-      if (parts.muscular > 0 && session.effortAssumed) effortAssumed = true;
-    }
+    sessionDays.add(session.day);
+    workoutByDay.set(
+      session.day,
+      (workoutByDay.get(session.day) ?? 0) + parts.load
+    );
+    muscularByDay.set(
+      session.day,
+      (muscularByDay.get(session.day) ?? 0) + parts.muscular
+    );
+    if (parts.muscular > 0 && session.effortAssumed)
+      effortAssumedDays.add(session.day);
   }
-  const workoutLoad = loadByDay.get(day) ?? 0;
-  loadByDay.delete(day);
 
   const windows: TimeWindow[] = [];
   for (const clock of clocks) {
     const window = workoutClockWindow(clock, timezone);
     if (window) windows.push(window);
   }
-  // Past walking days join the history, so a big walking day is judged against
-  // the person's own walking, not only their workouts. Walking only: 90 days
-  // of all-day heart rate is too much to read for a reference.
+
   // One provider a day: the one with the most steps outside workouts, so a
   // phone's workout minutes cannot win and then be clipped away.
-  const bestSteps = (day: string): StepsIntervalSample[] => {
+  const bestStepsByDay = new Map<string, StepsIntervalSample[]>();
+  for (const [stepsDay, candidates] of stepsByDay) {
     let best: StepsIntervalSample[] = [];
     let bestTotal = 0;
-    for (const samples of stepsByDay.get(day) ?? []) {
+    for (const samples of candidates) {
       const total = stepsOutsideWindows(samples, windows);
       if (total > bestTotal) {
         best = samples;
         bestTotal = total;
       }
     }
-    return best;
-  };
-  for (const stepsDay of stepsByDay.keys()) {
-    const samples = bestSteps(stepsDay);
-    if (stepsDay === day) continue;
+    bestStepsByDay.set(stepsDay, best);
+  }
+
+  // A past day's load for the history: its workouts plus its walking outside
+  // them. Walking only: 90 days of all-day heart rate is too much to read for
+  // a reference, so a big walking day is judged against the person's own
+  // walking, not only their workouts.
+  const historyLoadByDay = new Map(workoutByDay);
+  for (const [stepsDay, samples] of bestStepsByDay) {
     // Only the workouts that touch this day, so each day scans a few windows.
     const range = dayToUtcRange(stepsDay, timezone);
     const dayWindows = windows.filter(
@@ -330,35 +341,57 @@ async function getStrain(
       dayWindows
     ).walkingLoad;
     if (walking > 0)
-      loadByDay.set(stepsDay, (loadByDay.get(stepsDay) ?? 0) + walking);
+      historyLoadByDay.set(
+        stepsDay,
+        (historyLoadByDay.get(stepsDay) ?? 0) + walking
+      );
   }
-  const steps = bestSteps(day);
-  const allDay = allDayActivityLoad(heartRate, steps, zones.floors, windows);
-  const strain = computeDayStrain({
-    workoutLoad,
-    muscularLoad: muscular,
-    allDayLoad: allDay.heartRateLoad,
-    walkingLoad: allDay.walkingLoad,
-    history: [...loadByDay.values()],
-    hasData:
-      sessions.some((s) => s.day === day) ||
-      heartRate.length >= 2 ||
-      steps.length > 0,
-    effortAssumed,
-    briskWalkingMinutes: allDay.briskWalkingMinutes,
-    lightWalkingMinutes: allDay.lightWalkingMinutes,
-  });
-  return {
-    score: strain.score,
-    status: strain.status,
-    level: strain.level,
-    raw: strain.raw,
-    anchor: strain.anchor,
-    components: strain.components,
-    effortAssumed: strain.effortAssumed,
-    briskWalkingMinutes: strain.briskWalkingMinutes,
-    lightWalkingMinutes: strain.lightWalkingMinutes,
-  };
+
+  const result = new Map<string, DailyScoresResponse['strain']>();
+  for (const day of daysInRange(start, end)) {
+    const from = addDays(day, -STRAIN_HISTORY_DAYS);
+    const history: number[] = [];
+    for (const [historyDay, load] of historyLoadByDay) {
+      if (historyDay >= from && historyDay < day) history.push(load);
+    }
+    const heartRate = heartRateByDay.get(day) ?? [];
+    const steps = bestStepsByDay.get(day) ?? [];
+    const allDay = allDayActivityLoad(heartRate, steps, zones.floors, windows);
+    const strain = computeDayStrain({
+      workoutLoad: workoutByDay.get(day) ?? 0,
+      muscularLoad: muscularByDay.get(day) ?? 0,
+      allDayLoad: allDay.heartRateLoad,
+      walkingLoad: allDay.walkingLoad,
+      history,
+      hasData:
+        sessionDays.has(day) || heartRate.length >= 2 || steps.length > 0,
+      effortAssumed: effortAssumedDays.has(day),
+      briskWalkingMinutes: allDay.briskWalkingMinutes,
+      lightWalkingMinutes: allDay.lightWalkingMinutes,
+    });
+    result.set(day, {
+      score: strain.score,
+      status: strain.status,
+      level: strain.level,
+      raw: strain.raw,
+      anchor: strain.anchor,
+      components: strain.components,
+      effortAssumed: strain.effortAssumed,
+      briskWalkingMinutes: strain.briskWalkingMinutes,
+      lightWalkingMinutes: strain.lightWalkingMinutes,
+    });
+  }
+  return result;
+}
+
+async function getStrain(
+  userId: string,
+  day: string,
+  timezone: string
+): Promise<DailyScoresResponse['strain']> {
+  const strain = (await getStrainRange(userId, day, day, timezone)).get(day);
+  if (!strain) throw new Error(`No strain worked out for ${day}`);
+  return strain;
 }
 
 async function getSleep(
@@ -370,11 +403,7 @@ async function getSleep(
     day,
     day
   )) as SleepRowLike[];
-  const main = mainSleepEntry(
-    keepMostDetailedSleepEntries(
-      rows as unknown as Parameters<typeof keepMostDetailedSleepEntries>[0]
-    ) as unknown as Parameters<typeof mainSleepEntry>[0]
-  ) as unknown as SleepRowLike | null;
+  const main = mainSleepOf(rows);
   if (!main) {
     return {
       score: null,
@@ -488,147 +517,6 @@ async function getRecoveryRange(
   return result;
 }
 
-/** How many days of Strain are worked out at once for a range. */
-const STRAIN_RANGE_CONCURRENCY = 3;
-
-/**
- * Strain for each day. Each day is judged against its own 90-day history, so
- * this scores the days one at a time, a few at once.
- */
-async function getStrainRange(
-  userId: string,
-  start: string,
-  end: string,
-  timezone: string
-): Promise<Map<string, DailyScoresResponse['strain']>> {
-  const result = new Map<string, DailyScoresResponse['strain']>();
-  const queue = daysInRange(start, end);
-  const worker = async () => {
-    for (let day = queue.shift(); day; day = queue.shift()) {
-      const strain = await settle(
-        `strain ${day}`,
-        userId,
-        () => getStrain(userId, day, timezone),
-        null
-      );
-      if (strain) result.set(day, strain);
-    }
-  };
-  await Promise.all(
-    Array.from(
-      { length: Math.min(STRAIN_RANGE_CONCURRENCY, queue.length) },
-      worker
-    )
-  );
-  return result;
-}
-
-/** Strain levels that count as a hard day for the body signals. */
-const HARD_STRAIN_LEVELS = new Set(['hard', 'veryHard']);
-
-/**
- * What was logged around a night that can move the same vitals: alcohol the
- * evening before, a hard Strain day before it and, for the owner only (cycle
- * data is never shown to someone acting for them), the luteal phase.
- */
-async function getBodySignalContext(
-  userId: string,
-  night: string,
-  timezone: string,
-  includeOwnerOnly: boolean
-): Promise<BodySignalContext> {
-  const evening = addDays(night, -1);
-  const [alcoholGrams, strain, lutealPhase] = await Promise.all([
-    settle(
-      'body signals alcohol',
-      userId,
-      () => reportRepository.getAlcoholGrams(userId, evening),
-      null
-    ),
-    settle(
-      'body signals strain',
-      userId,
-      () => getStrain(userId, evening, timezone),
-      null
-    ),
-    includeOwnerOnly
-      ? settle(
-          'body signals cycle',
-          userId,
-          async () => {
-            const settings = (await cycleRepository.getSettings(userId)) as {
-              enabled?: boolean;
-            } | null;
-            if (!settings?.enabled) return false;
-            const overview = (await cycleService.getOverview(
-              userId,
-              night
-            )) as {
-              phase?: string;
-            } | null;
-            return overview?.phase === 'luteal';
-          },
-          false
-        )
-      : false,
-  ]);
-  return {
-    alcoholGrams,
-    hardTraining: strain ? HARD_STRAIN_LEVELS.has(strain.level) : false,
-    lutealPhase,
-  };
-}
-
-/**
- * Last night's vitals against the usual. The context queries run only when
- * two or more signals are raised, the only time it is shown.
- */
-async function getBodySignals(
-  userId: string,
-  day: string,
-  timezone: string,
-  includeOwnerOnly: boolean
-): Promise<BodySignals> {
-  // Two nights judged, each with its gap and baseline before it; the owner's
-  // accuracy line also judges every night of the last 90.
-  const lookback = BODY_SIGNAL_BASELINE_NIGHTS + BODY_SIGNAL_GAP_NIGHTS + 2;
-  const start = addDays(
-    day,
-    -(lookback + (includeOwnerOnly ? BODY_SIGNAL_ACCURACY_NIGHTS : 0))
-  );
-  const nights = await reportRepository.getBodySignalNights(userId, start, day);
-  let result = computeBodySignals({ day, nights });
-  if (isBodySignalAlert(result.level) && result.night) {
-    const context = await getBodySignalContext(
-      userId,
-      result.night,
-      timezone,
-      includeOwnerOnly
-    );
-    result = computeBodySignals({ day, nights, context });
-  }
-  if (!includeOwnerOnly) return result;
-  const accuracy = await settle(
-    'body signal accuracy',
-    userId,
-    async () => {
-      const from = addDays(day, -(BODY_SIGNAL_ACCURACY_NIGHTS - 1));
-      const alerts = bodySignalAlertNights(nights, from, day);
-      if (alerts.length === 0) {
-        return bodySignalAccuracy({ alerts, symptomDays: [], today: day });
-      }
-      const symptomDays = await reportRepository.getSymptomDays(
-        userId,
-        from,
-        addDays(day, BODY_SIGNAL_FOLLOW_DAYS)
-      );
-      return bodySignalAccuracy({ alerts, symptomDays, today: day });
-    },
-    undefined
-  );
-  return accuracy ? { ...result, accuracy } : result;
-}
-
 async function settle<T>(
   label: string,
   userId: string,
@@ -643,19 +531,13 @@ async function settle<T>(
   }
 }
 
-interface DailyScoresOptions {
-  /** The caller is the person themself, not someone acting for them. */
-  includeOwnerOnly?: boolean;
-}
-
 async function getDailyScores(
   userId: string,
-  date?: string,
-  options: DailyScoresOptions = {}
+  date?: string
 ): Promise<DailyScoresResponse> {
   const timezone = await loadUserTimezone(userId);
   const day = date ?? todayInZone(timezone);
-  const [recovery, strain, sleep, bodySignals] = await Promise.all([
+  const [recovery, strain, sleep] = await Promise.all([
     settle('recovery', userId, () => getRecovery(userId, day), {
       score: null,
       status: 'noData' as const,
@@ -685,26 +567,8 @@ async function getDailyScores(
       deviceScore: null,
       source: null,
     }),
-    settle(
-      'body signals',
-      userId,
-      () =>
-        getBodySignals(
-          userId,
-          day,
-          timezone,
-          options.includeOwnerOnly === true
-        ),
-      undefined
-    ),
   ]);
-  return {
-    date: day,
-    recovery,
-    strain,
-    sleep,
-    ...(bodySignals ? { bodySignals } : {}),
-  };
+  return { date: day, recovery, strain, sleep };
 }
 
 /**

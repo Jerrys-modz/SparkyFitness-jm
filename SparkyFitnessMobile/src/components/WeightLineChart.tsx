@@ -38,8 +38,6 @@ type WeightLineChartProps = {
   unit: string;
   /** The user's target, already converted to `unit`. */
   goal?: number | null;
-  /** How the trend is smoothed (the account's choice); the 7-day average when absent. */
-  trendOptions?: WeightTrendOptions;
   /**
    * The chart plots any one positive daily measurement with a goal (the body
    * fat chart passes percent in `weight`); these default to the weight copy.
@@ -48,6 +46,8 @@ type WeightLineChartProps = {
   emptyText?: string;
   /** Prefix for the summary test IDs; `weight` by default. */
   testIDPrefix?: string;
+  /** How the trend is smoothed (the account's choice); the 7-day average when absent. */
+  trendOptions?: WeightTrendOptions;
 };
 
 const X_TICK_COUNT: Record<HealthTrendDateRange, number> = {
@@ -106,10 +106,10 @@ const WeightLineChart: React.FC<WeightLineChartProps> = ({
   range,
   unit,
   goal,
-  trendOptions,
   title,
   emptyText,
   testIDPrefix = 'weight',
+  trendOptions,
 }) => {
   const { t } = useTranslation();
   const font = useChartFont(CHART_LABEL_FONT_SIZE);

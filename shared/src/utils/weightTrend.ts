@@ -12,6 +12,11 @@ import {
 // calendar day, then smoothed. The default is a trailing 7-day average; a person
 // can choose an exponential moving average instead (see `smoothing.ts`).
 //
+// The smoothing, rate and goal forecast are not weight-specific: any daily
+// body measurement with a target (body fat %, for one) goes through the
+// `TrendSample` / `TrendPoint` versions below. The weight names are kept as
+// thin wrappers for the callers that already use them.
+//
 // This is a display trend for charts and goal projections. The server's adaptive
 // TDEE keeps its own bounded daily trend (`weightTrendMethod: 'bounded_daily'`),
 // which a chart preference must never change.

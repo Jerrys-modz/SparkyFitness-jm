@@ -1629,7 +1629,7 @@ const GoalsForm: React.FC<GoalsFormProps> = ({
           {sectionTitle(
             t('goals.sections.goalWeight', { defaultValue: 'Goal weight' })
           )}
-          <GoalWeightSection draft={goalWeight} />
+          <GoalWeightSection draft={goalWeight} disabled={isPending} />
           {sectionTitle(
             t('goals.sections.bodyFat', { defaultValue: 'Body fat goal' })
           )}
@@ -1637,6 +1637,7 @@ const GoalsForm: React.FC<GoalsFormProps> = ({
             value={bodyFatText}
             onChange={setBodyFatDraft}
             invalid={bodyFatInvalid}
+            disabled={isPending}
           />
           {sectionTitle(
             t('goals.sections.presets', { defaultValue: 'Goal presets' })

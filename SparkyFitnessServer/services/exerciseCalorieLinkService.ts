@@ -213,6 +213,9 @@ async function getCalorieLinkSuggestions(
   const tz = await loadUserTimezone(userId);
   const client = await getClient(userId, actingUserId);
   try {
+    // One snapshot for every read below, so a link another request changes
+    // meanwhile cannot leave the anchor, the link and the candidates apart.
+    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
     const workout = await loadWorkoutEntries(client, userId, entryId, false);
     const first = workout[0]!;
     const anchorSynced = isSyncedAnchor(workout);
@@ -309,13 +312,40 @@ async function getCalorieLinkSuggestions(
     );
 
     const linkedSynced = linkedGroups[0]?.[0];
+    // A custom total is counted on the link's manual side. Seen from a synced
+    // entry that opened the link as the secondary, that side is its partner,
+    // so sum the link's own rows rather than only the opened entry.
+    let customCalories = 0;
+    // Another request may clear the link after the entries were read; then no
+    // row carries it any more and the response must not report it.
+    let linkCleared = false;
+    if (linkId && workout.some((r) => r.calorie_link_resolution === 'custom')) {
+      const linkRows: {
+        rows: {
+          source: string | null;
+          calorie_link_role: string | null;
+          calories_applied: number | null;
+        }[];
+      } = await client.query(
+        `SELECT source, calorie_link_role,
+                calories_applied::float8 AS calories_applied
+         FROM exercise_entries
+         WHERE user_id = $1 AND calorie_link_id = $2::uuid`,
+        [userId, linkId]
+      );
+      linkCleared = linkRows.rows.length === 0;
+      customCalories = linkRows.rows
+        .filter((row) => calorieLinkSideOf(row) === 'manual')
+        .reduce((sum, row) => sum + (row.calories_applied ?? 0), 0);
+    }
+    const linkInForce = !!linkId && !linkCleared;
     return {
       anchor_synced: anchorSynced,
       manual_total_calories: workout.reduce(
         (sum, row) => sum + row.calories_burned,
         0
       ),
-      link: linkId
+      link: linkInForce
         ? {
             resolution: mirrorResolution(
               workout.find((row) => row.calorie_link_id)!
@@ -325,10 +355,7 @@ async function getCalorieLinkSuggestions(
             synced_entry_id: linkedSynced?.id ?? null,
             ...(workout.some((row) => row.calorie_link_resolution === 'custom')
               ? {
-                  custom_calories: workout.reduce(
-                    (sum, row) => sum + (row.calories_applied ?? 0),
-                    0
-                  ),
+                  custom_calories: customCalories,
                 }
               : {}),
           }
@@ -336,7 +363,14 @@ async function getCalorieLinkSuggestions(
       candidates,
     };
   } finally {
-    client.release();
+    let broken = false;
+    try {
+      await client.query('ROLLBACK');
+    } catch {
+      // Do not hand a connection that failed to roll back to the next caller.
+      broken = true;
+    }
+    client.release(broken);
   }
 }
 
@@ -695,6 +729,18 @@ async function setCalorieLink(
       throw new CalorieLinkError(
         'That synced workout is already linked to another workout.',
         409
+      );
+    }
+
+    // Two synced runs are only suggested on the same day, so the write
+    // enforces it for every caller (a link moves calories between days).
+    if (
+      anchorSynced &&
+      syncedRows.some((row) => row.entry_date !== workout[0]!.entry_date)
+    ) {
+      throw new CalorieLinkError(
+        'Both synced workouts must be on the same day.',
+        400
       );
     }
 

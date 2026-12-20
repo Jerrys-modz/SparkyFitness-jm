@@ -260,6 +260,8 @@ interface UseMeasurementChartWidgetsArgs {
   medicationMarks?: readonly MedicationMark[];
   /** Profile target weight in kg; enables the projected goal date. */
   targetWeightKg?: number | null;
+  /** Profile body fat goal in percent; draws the Body Fat % goal line. */
+  targetBodyFatPercent?: number | null;
   startDate?: string;
   endDate?: string;
   customCategories?: CustomCategoriesResponse[];
@@ -277,6 +279,7 @@ interface UseMeasurementChartWidgetsArgs {
 export function useMeasurementChartWidgets({
   measurementData = EMPTY_MEASUREMENTS,
   targetWeightKg = null,
+  targetBodyFatPercent = null,
   startDate = '',
   endDate = '',
   customCategories = EMPTY_CUSTOM_CATEGORIES,

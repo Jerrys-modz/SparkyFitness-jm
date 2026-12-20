@@ -3686,7 +3686,6 @@
     },
     "label": {
       "analyzing": "Analyzing label...",
-      "cropHelp": "Drag the corners to frame the nutrition label.",
       "cropPhoto": "Nutrition label photo",
       "cropMove": "Move label crop",
       "cropTopLeft": "Top left crop handle",
@@ -4015,7 +4014,12 @@
       "added": "+{{amount}} {{unit}} breastfeeding",
       "included": "Breastfeeding: included in measured expenditure"
     },
-    "fromExercise": "+{{grams}} g from exercise"
+    "fromExercise": "+{{grams}} g from exercise",
+    "deficitEstimate": "Estimated deficit: {{deficit}} {{unit}} · ≈ {{grams}} g body fat",
+    "surplusEstimate": "Estimated surplus: {{surplus}} {{unit}}",
+    "deficitEstimateNote": "Includes resting burn. Rough estimate using {{kcalPerKg}} kcal per kg. Not medical advice.",
+    "deficitEstimateTodayNote": "Includes resting burn. Full-day estimate if you eat nothing more today. Rough estimate using {{kcalPerKg}} kcal per kg. Not medical advice.",
+    "deficitEstimateInfoLabel": "About this estimate"
   },
   "dateRange": {
     "removeTitle": "Select a date range to remove",
@@ -8085,7 +8089,9 @@
   "workoutPresetLibrary": {},
   "time": {
     "hoursShort": "h",
-    "minutesShort": "m"
+    "minutesShort": "m",
+    "am": "AM",
+    "pm": "PM"
   },
   "exerciseImage": {
     "playAnimation": "Play exercise animation",
@@ -8493,7 +8499,9 @@
     "countdownOff": "Off",
     "countdownSeconds": "{{seconds}} s",
     "holdCountdownTitle": "Countdown before holds",
-    "holdCountdownSubtitle": "A 3, 2, 1 Get ready screen before a timed hold starts, so you can get into position. Tap it to skip."
+    "holdCountdownSubtitle": "A 3, 2, 1 Get ready screen before a timed hold starts, so you can get into position. Tap it to skip.",
+    "setInputDescriptionWearOs": "How you enter weight and reps on the watch during a workout: type them on a keypad, or pick them on a wheel you turn with the bezel, the crown or a swipe, 0.5 at a time for weight. The wheel has a keypad button for an exact value.",
+    "setInputWheel": "Wheel"
   },
   "progressPhotos": {
     "card": {
@@ -9145,11 +9153,9 @@
       "loading": "Loading outside tools…"
     },
     "server": {
-      "title": "Server AI provider",
       "loading": "Checking…",
       "error": "Could not check the AI provider.",
       "none": "No AI provider is configured",
-      "description": "Used for label scans unless an on-device option below handles them. Providers are set up in the web app.",
       "inUseTitle": "In use now",
       "inUseDescription": "The service your chat, photo logging and label scans use right now. Label scans can run on this phone instead, below."
     },
@@ -10059,10 +10065,7 @@
       "description": "Your target weight. Weight charts use it to show your progress.",
       "placeholder": "Goal weight ({{unit}})",
       "invalid": "Enter a weight above zero.",
-      "save": "Save goal weight",
       "clear": "Clear",
-      "saved": "Goal weight saved.",
-      "saveFailed": "Failed to save goal weight.",
       "dateLabel": "Target date (optional)",
       "pickDate": "Pick a date",
       "removeDate": "Remove date",
@@ -10280,7 +10283,8 @@
       "useHighCut": "Use {{mode}}",
       "switchToMaintain": "Switch calorie goal to {{mode}}",
       "belowFloorOff": "This pace would put calories under the standard safe minimum. Your safety floor is off, so nothing will hold it back.",
-      "useFastestAllowed": "Use the fastest allowed: lose {{pace}} {{unit}} a week"
+      "useFastestAllowed": "Use the fastest allowed: lose {{pace}} {{unit}} a week",
+      "settingTooSlow": "Your {{mode}} setting moves toward this goal, but too slowly to reach it within two years."
     },
     "bodyFat": {
       "description": "Your target body fat percentage, for body recomposition. The Body fat chart in Reports draws it as a goal line, projects when you will reach it and estimates the weight it means at your current lean mass.",
@@ -11208,7 +11212,7 @@
     "sleep": "Sleep",
     "eyebrow": "Behind your numbers",
     "dialogTitle": "What moved your scores",
-    "dialogHint": "A closer look at today's contributors. Every score is relative to your own recent history.",
+    "dialogHint": "A closer look at what contributed. Every score is relative to your own recent history.",
     "heroSub": "Your personal daily score · out of 100",
     "hrv": "Heart rate variability",
     "restingHeartRate": "Resting heart rate",
@@ -11265,7 +11269,7 @@
       "hard": "Hard",
       "veryHard": "Very hard"
     },
-    "strainNoData": "No workouts or heart rate recorded for today.",
+    "strainNoData": "No workouts or heart rate recorded for this day.",
     "strainCardio": "Cardio workouts",
     "strainLifting": "Lifting",
     "strainOutside": "Outside workouts",
@@ -14173,7 +14177,9 @@
       "high": "High",
       "xhigh": "Extra high",
       "max": "Maximum"
-    }
+    },
+    "noneEnabledSaved": "None of your AI services is turned on. Turn one on below to use chat, photo logging and label scans.",
+    "noneSharedOff": "Your admin has set up AI services, but all of them are turned off."
   },
   "goalSetup": {
     "stepTitle": "Step {{step}} of {{total}}",

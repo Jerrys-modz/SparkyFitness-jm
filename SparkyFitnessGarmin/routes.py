@@ -50,6 +50,7 @@ from service import (
     get_dates_in_range,
     grams_to_kg,
     map_garmin_stress_to_mood,
+    project_race_predictions,
     mock_filename,
     meters_to_km,
     project_body_battery_fallback,
@@ -295,6 +296,40 @@ async def get_gear(request_data: GearRequest):
             "course_id": course_id,
             "new_tokens": new_tokens,
         }
+    except ValueError as error:
+        raise HTTPException(status_code=502, detail=f"Garmin rejected the course: {error}")
+    except GarminConnectAuthenticationError as error:
+        raise HTTPException(status_code=401, detail=f"Garmin authentication failed: {error}")
+    except GarminConnectTooManyRequestsError as error:
+        raise HTTPException(status_code=429, detail=f"Garmin rate limit: {error}")
+    except GarminConnectConnectionError as error:
+        raise HTTPException(status_code=502, detail=f"Garmin connection error: {error}")
+
+
+MAX_WEIGH_INS = 14
+
+
+@router.post("/data/push_weight")
+async def push_weight(request_data: PushWeightRequest):
+    """Send weigh-ins to the person's Garmin account, skipping ones it already has."""
+    if not request_data.tokens:
+        raise HTTPException(status_code=400, detail="Missing tokens.")
+    if len(request_data.entries) > MAX_WEIGH_INS:
+        raise HTTPException(status_code=400, detail=f"At most {MAX_WEIGH_INS} weigh-ins per request.")
+    try:
+        garmin = Garmin(is_cn=IS_CN)
+        await asyncio.to_thread(garmin.login, request_data.tokens)
+        results = []
+        for entry in request_data.entries:
+            outcome = await safe_garmin_call(push_weigh_in, garmin, entry.model_dump())
+            results.append({"date": entry.date, "status": outcome})
+        return {
+            "status": "success",
+            "results": results,
+            "new_tokens": json.loads(garmin.client.dumps()),
+        }
+    except ValueError as error:
+        raise HTTPException(status_code=502, detail=f"Garmin rejected the weigh-in: {error}")
     except GarminConnectAuthenticationError as error:
         raise HTTPException(status_code=401, detail=f"Garmin authentication failed: {error}")
     except GarminConnectTooManyRequestsError as error:
@@ -377,9 +412,11 @@ async def get_health_and_wellness(request_data: HealthAndWellnessRequest):
 
         if "race_predictions" in metric_types_to_fetch:
             try:
-                race_predictions_data = garmin.get_race_predictions()
+                # The no-argument call returns the latest estimate, so it is dated
+                # by when it was observed, never by the requested range.
                 race_entry = project_race_predictions(
-                    race_predictions_data, start_date
+                    garmin.get_race_predictions(),
+                    datetime.now(timezone.utc).date().isoformat(),
                 )
                 if race_entry:
                     health_data["race_predictions"].append(race_entry)

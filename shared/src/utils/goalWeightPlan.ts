@@ -1,6 +1,7 @@
 import { ENERGY_DENSITY_KCAL_PER_KG } from '../constants/calorieConstants.ts';
 import {
   getGoalModeAdjustment,
+  MAX_GOAL_MODE_WEEKLY_CHANGE_KG,
   weeklyChangeSafetyZone,
   type WeeklyChangeSafetyZone,
 } from './calorieCalculations.ts';
@@ -104,6 +105,8 @@ export interface GoalWeightPlan {
   settingKgPerWeek: number | null;
   /** Day the setting's pace reaches the goal, as a straight line; null when it does not head there. */
   settingReachDate: string | null;
+  /** The setting heads toward the goal but would take longer than the two-year horizon. */
+  settingBeyondHorizon: boolean;
   /** High cut's pace, when it is within reach of the required pace (loss only). */
   highCutKgPerWeek: number | null;
   /** Ahead or behind the straight path from the start; null without a start. */
@@ -118,10 +121,7 @@ function reachDate(
   remainingKg: number,
   kgPerWeek: number
 ): string | null {
-  if (
-    Math.abs(kgPerWeek) < GOAL_WEIGHT_STEADY_KG_PER_WEEK ||
-    Math.sign(kgPerWeek) !== Math.sign(remainingKg)
-  ) {
+  if (kgPerWeek === 0 || Math.sign(kgPerWeek) !== Math.sign(remainingKg)) {
     return null;
   }
   const days = Math.ceil((remainingKg / kgPerWeek) * 7);
@@ -167,6 +167,7 @@ export function buildGoalWeightPlan(
       settingKgPerWeek === null
         ? null
         : reachDate(today, remainingKg, settingKgPerWeek),
+    settingBeyondHorizon: false,
     schedule: null,
     requiredKgPerWeek: null,
     requiredPercentPerWeek: null,
@@ -188,7 +189,9 @@ export function buildGoalWeightPlan(
     return { ...base, status: 'date_passed' };
   }
 
-  const requiredKgPerWeek = round2((remainingKg / daysLeft) * 7);
+  // Slow goals are compared before rounding, so -0.0233 is not read as -0.02.
+  const requiredRawKgPerWeek = (remainingKg / daysLeft) * 7;
+  const requiredKgPerWeek = round2(requiredRawKgPerWeek);
   const isGain = requiredKgPerWeek > 0;
   const requiredPercentPerWeek =
     currentKg > 0
@@ -202,7 +205,6 @@ export function buildGoalWeightPlan(
       ? null
       : round10(maintenanceKcal + requiredDailyKcal);
   const belowFloor =
-    !isGain &&
     suggestedCalories !== null &&
     floorKcal !== null &&
     suggestedCalories < floorKcal;
@@ -213,8 +215,16 @@ export function buildGoalWeightPlan(
     const fastest =
       ((floorKcal - maintenanceKcal) * 7) / ENERGY_DENSITY_KCAL_PER_KG;
     if (fastest < 0) {
-      fastestKgPerWeek = round2(fastest);
-      earliestDate = reachDate(today, remainingKg, fastest);
+      // The apps clamp the offered pace to the weekly limit, so the date
+      // is worked out from that same pace.
+      // The pace is cut to two decimals toward zero, so the pace offered never
+      // asks for fewer calories than the floor allows.
+      const limited = Math.max(fastest, -MAX_GOAL_MODE_WEEKLY_CHANGE_KG);
+      const offered = Math.trunc(limited * 100) / 100;
+      if (offered < 0) {
+        fastestKgPerWeek = offered;
+        earliestDate = reachDate(today, remainingKg, offered);
+      }
     }
   }
 
@@ -236,12 +246,16 @@ export function buildGoalWeightPlan(
   if (settingKgPerWeek === null) {
     status = 'no_setting';
   } else if (
-    Math.abs(settingKgPerWeek) < GOAL_WEIGHT_STEADY_KG_PER_WEEK ||
-    Math.sign(settingKgPerWeek) !== Math.sign(requiredKgPerWeek)
+    settingKgPerWeek === 0 ||
+    Math.sign(settingKgPerWeek) !== Math.sign(requiredRawKgPerWeek) ||
+    // A small pace only counts as steady when the goal needs a real pace; a
+    // slow goal can be met by an equally small pace.
+    (Math.abs(settingKgPerWeek) < GOAL_WEIGHT_STEADY_KG_PER_WEEK &&
+      Math.abs(requiredRawKgPerWeek) >= GOAL_WEIGHT_STEADY_KG_PER_WEEK)
   ) {
     status = 'wrong_direction';
   } else {
-    const ratio = settingKgPerWeek / requiredKgPerWeek;
+    const ratio = settingKgPerWeek / requiredRawKgPerWeek;
     status =
       ratio < 1 - GOAL_WEIGHT_PACE_SHORT_TOLERANCE
         ? 'needs_faster'
@@ -253,6 +267,11 @@ export function buildGoalWeightPlan(
   return {
     ...base,
     status,
+    settingBeyondHorizon:
+      settingKgPerWeek !== null &&
+      settingKgPerWeek !== 0 &&
+      Math.sign(settingKgPerWeek) === Math.sign(remainingKg) &&
+      base.settingReachDate === null,
     schedule: scheduleOf(input),
     requiredKgPerWeek,
     requiredPercentPerWeek,
