@@ -10,7 +10,10 @@ import {
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import {
+  useBloodAlcohol,
+  useCaffeineKinetics,
   useDailySummary,
+  useHealthTrends,
   useServerConnection,
   useWaterIntakeMutation,
 } from '../../src/hooks';
@@ -186,6 +189,11 @@ jest.mock('../../src/hooks', () => ({
     sleep: { ...emptySeries, nightsWithData: 0 },
     hydration: emptySeries,
     calories: emptySeries,
+    heartRate: emptySeries,
+    vo2max: { ...emptySeries, isEstimate: false },
+    mood: emptySeries,
+    bloodPressure: emptySeries,
+    expenditure: emptySeries,
   })),
   useCustomNutrients: jest.fn(() => ({
     customNutrients: [],
@@ -248,6 +256,13 @@ jest.mock('../../src/components/SymptomsCard', () => {
 jest.mock('../../src/hooks/useWaitingWaterSummary', () => ({
   useWaitingWaterSummary: jest.fn(() => undefined),
 }));
+jest.mock('../../src/hooks/useMealTypes', () => ({
+  useMealTypes: jest.fn(() => ({
+    mealTypes: [
+      { id: 'lunch-id', name: 'lunch', sort_order: 2, is_visible: true },
+    ],
+  })),
+}));
 jest.mock('../../src/hooks/useCheckInPhotos', () => ({
   useCheckInPhotoDates: jest.fn(() => ({ dates: [], isLoading: false })),
 }));
@@ -284,6 +299,7 @@ jest.mock('@react-navigation/native', () => {
   const actual = jest.requireActual('@react-navigation/native');
   return {
     ...actual,
+    useIsFocused: () => true,
     useFocusEffect: (callback: () => void | (() => void)) => {
       callback();
     },
@@ -657,5 +673,214 @@ describe('DashboardScreen pull to refresh', () => {
     ]) {
       expect(invalidate).toHaveBeenCalledWith({ queryKey });
     }
+  });
+});
+
+// The graphs the last render asked for, over its 7, 30 and 90-day calls.
+const loadedTrends = () =>
+  jest
+    .mocked(useHealthTrends)
+    .mock.calls.slice(-3)
+    .flatMap(([options]) =>
+      (options.activeTrends ?? []).map((key) => `${key}:${options.range}`)
+    );
+
+describe('DashboardScreen with tabs', () => {
+  beforeEach(() => {
+    mockFamilyUsers.length = 0;
+    mockMobileChoices = {};
+    jest.clearAllMocks();
+    __resetAppPreferencesStoreForTests();
+    const store = useAppPreferencesStore.getState();
+    store.setAskSparkyVisible(true);
+    store.setDashboardTabsEnabled(true);
+    store.setDashboardSummaryCards(['calorieRing']);
+    store.setProgressPhotosCardVisible(false);
+    store.setCycleCardVisible(false);
+    store.setMedicationsCardVisible(false);
+  });
+
+  afterEach(() => {
+    mockMobileChoices = {};
+  });
+
+  it('shows no tabs until they are turned on', () => {
+    useAppPreferencesStore.getState().setDashboardTabsEnabled(false);
+    renderDashboard();
+
+    expect(screen.queryByTestId('dashboard-tabs')).toBeNull();
+    expect(screen.getByText('Ask Sparky…')).toBeTruthy();
+    expect(screen.getByTestId('calorie-ring-card')).toBeTruthy();
+    expect(screen.getByTestId('hydration-gauge')).toBeTruthy();
+  });
+
+  it('shows the cards of the open tab only, and remembers the tab', () => {
+    renderDashboard();
+    expect(screen.getByTestId('calorie-ring-card')).toBeTruthy();
+    expect(screen.queryByTestId('hydration-gauge')).toBeNull();
+    expect(screen.getByText('Ask Sparky about your day…')).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId('dashboard-tabs-nutrition'));
+    expect(screen.getByTestId('calorie-ring-card')).toBeTruthy();
+    expect(screen.getByTestId('hydration-gauge')).toBeTruthy();
+    expect(screen.queryByTestId('symptoms-card')).toBeNull();
+    expect(screen.getByText('Ask Sparky about meals or macros…')).toBeTruthy();
+    expect(useAppPreferencesStore.getState().dashboardTab).toBe('nutrition');
+
+    fireEvent.press(screen.getByTestId('dashboard-tabs-wellness'));
+    expect(screen.getByTestId('symptoms-card')).toBeTruthy();
+    expect(screen.queryByTestId('hydration-gauge')).toBeNull();
+  });
+
+  it('fetches the cards of a tab only while it is open', () => {
+    mockMobileChoices = { mindfulness: true };
+    renderDashboard();
+
+    expect(loadedTrends()).toEqual([]);
+    expect(useCaffeineKinetics).toHaveBeenLastCalledWith(
+      expect.any(String),
+      false
+    );
+    expect(useBloodAlcohol).toHaveBeenLastCalledWith(expect.any(String), false);
+    expect(mockFetchMindfulnessDay).not.toHaveBeenCalled();
+
+    fireEvent.press(screen.getByTestId('dashboard-tabs-nutrition'));
+    expect(useCaffeineKinetics).toHaveBeenLastCalledWith(
+      expect.any(String),
+      true
+    );
+    expect(useBloodAlcohol).toHaveBeenLastCalledWith(expect.any(String), true);
+
+    fireEvent.press(screen.getByTestId('dashboard-tabs-wellness'));
+    expect(loadedTrends()).not.toEqual([]);
+    expect(mockFetchMindfulnessDay).toHaveBeenCalled();
+  });
+
+  it('leaves out the card of a feature turned off', () => {
+    mockMobileChoices = { fasting: false };
+    useAppPreferencesStore.getState().setDashboardTab('nutrition');
+    useAppPreferencesStore.getState().setFastingCardVisible(true);
+    renderDashboard();
+
+    expect(screen.getByTestId('hydration-gauge')).toBeTruthy();
+    expect(screen.queryByTestId('fasting-card')).toBeNull();
+  });
+
+  it('says so when a tab has no card, and opens Dashboard Settings', () => {
+    useAppPreferencesStore.getState().setDashboardSummaryCards([]);
+    renderDashboard();
+
+    fireEvent.press(screen.getByTestId('dashboard-tab-empty'));
+    expect(mockNavigation.navigate).toHaveBeenCalledWith('DashboardSettings');
+  });
+
+  it('says so too when every card on the tab draws nothing', () => {
+    renderDashboard();
+    expect(screen.queryByTestId('dashboard-tab-empty')).toBeNull();
+
+    const layout = (height: number) =>
+      fireEvent(screen.getByTestId('dashboard-tab-cards'), 'layout', {
+        nativeEvent: { layout: { x: 0, y: 0, width: 358, height } },
+      });
+    layout(0);
+    expect(screen.getByTestId('dashboard-tab-empty')).toBeTruthy();
+    layout(120);
+    expect(screen.queryByTestId('dashboard-tab-empty')).toBeNull();
+  });
+
+  it('shows the activity rings on Activity', () => {
+    useAppPreferencesStore.getState().setDashboardTab('activity');
+    renderDashboard();
+    expect(screen.getByText('Activity Rings')).toBeTruthy();
+  });
+
+  it('keeps the cards made for the tabs out of the single list', () => {
+    useAppPreferencesStore.getState().setDashboardTabsEnabled(false);
+    renderDashboard();
+    expect(screen.getByTestId('hydration-gauge')).toBeTruthy();
+    expect(screen.queryByText('Activity Rings')).toBeNull();
+    expect(screen.queryByText('At a Glance')).toBeNull();
+    expect(screen.queryByTestId('meals-dashboard-card')).toBeNull();
+    expect(screen.queryByTestId('summary-status-line')).toBeNull();
+  });
+
+  it('follows the switch while the Dashboard stays mounted', async () => {
+    useAppPreferencesStore.getState().setDashboardTab('activity');
+    renderDashboard();
+    expect(screen.getByText('Activity Rings')).toBeTruthy();
+
+    await act(async () => {
+      useAppPreferencesStore.getState().setDashboardTabsEnabled(false);
+    });
+    expect(screen.queryByText('Activity Rings')).toBeNull();
+    expect(screen.getByTestId('hydration-gauge')).toBeTruthy();
+
+    await act(async () => {
+      useAppPreferencesStore.getState().setDashboardTabsEnabled(true);
+    });
+    expect(screen.getByText('Activity Rings')).toBeTruthy();
+    expect(screen.queryByTestId('hydration-gauge')).toBeNull();
+  });
+
+  it('shows the meals on Nutrition', () => {
+    useAppPreferencesStore.getState().setDashboardTab('nutrition');
+    renderDashboard();
+    expect(screen.getByTestId('meals-dashboard-card')).toBeTruthy();
+  });
+
+  it('shows picked At a Glance numbers on Summary', () => {
+    const store = useAppPreferencesStore.getState();
+    store.setPinnedAuto(false);
+    store.setDashboardSummaryCards(['pinnedMetrics']);
+    renderDashboard();
+    expect(screen.getByText('At a Glance')).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId('dashboard-tabs-nutrition'));
+    expect(screen.queryByText('At a Glance')).toBeNull();
+  });
+
+  it('loads each graph over its own window', () => {
+    const store = useAppPreferencesStore.getState();
+    store.setHealthTrendRange('weight', '90d');
+    store.setDashboardTab('wellness');
+    renderDashboard();
+
+    const loaded = loadedTrends();
+    expect(loaded).toContain('weight:90d');
+    expect(loaded.filter((entry) => entry.startsWith('weight:'))).toHaveLength(
+      1
+    );
+  });
+
+  it('draws the chosen graphs as tiles', () => {
+    jest.mocked(useHealthTrends).mockImplementation(
+      () =>
+        ({
+          refetch: jest.fn(),
+          steps: {
+            ...emptySeries,
+            data: [{ day: '2026-10-02', steps: 8000 }],
+          },
+          weight: emptySeries,
+          sleep: { ...emptySeries, nightsWithData: 0 },
+          hydration: emptySeries,
+          calories: emptySeries,
+          heartRate: emptySeries,
+          vo2max: { ...emptySeries, isEstimate: false },
+          mood: emptySeries,
+          bloodPressure: emptySeries,
+          expenditure: emptySeries,
+        }) as unknown as ReturnType<typeof useHealthTrends>
+    );
+    const store = useAppPreferencesStore.getState();
+    store.setHealthTrendsLayout('tiles');
+    store.setHealthTrendTile('steps', true);
+    store.setDashboardTab('wellness');
+    renderDashboard();
+
+    expect(loadedTrends().map((entry) => entry.split(':')[0])).toEqual([
+      'steps',
+    ]);
+    expect(screen.getByTestId('health-trend-tile-steps')).toBeTruthy();
   });
 });

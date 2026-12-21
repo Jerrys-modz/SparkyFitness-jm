@@ -1158,7 +1158,9 @@
     "goalSetup": "Goal Setup",
     "widgets": "Widgets",
     "widgetEditor": "Widget",
-    "fuelingPlan": "Fueling plan"
+    "fuelingPlan": "Fueling plan",
+    "activityRingsSettings": "Activity Rings",
+    "pinnedMetricsSettings": "At a Glance"
   },
   "activityShare": {
     "title": "Share Activity",
@@ -1457,7 +1459,79 @@
     "chooseProfile": "Choose dashboard",
     "myDashboard": "My dashboard",
     "showMyDashboard": "Show my dashboard",
-    "showFamilyDashboard": "Show family dashboard"
+    "showFamilyDashboard": "Show family dashboard",
+    "askSparkyTabs": {
+      "summary": "Ask Sparky about your day…",
+      "nutrition": "Ask Sparky about meals or macros…",
+      "activity": "Ask Sparky about your training…",
+      "wellness": "Ask Sparky about sleep or recovery…"
+    },
+    "tabs": {
+      "summary": "Summary",
+      "nutrition": "Nutrition",
+      "activity": "Activity",
+      "wellness": "Wellness"
+    },
+    "tabEmpty": "Nothing to show here yet. Tap to choose the cards for this tab.",
+    "sleepCard": {
+      "title": "Sleep",
+      "score": "Score {{score}}",
+      "timeAsleep": "Time asleep",
+      "restingHr": "Resting HR",
+      "hrv": "HRV",
+      "bpm": "{{value}} bpm",
+      "ms": "{{value}} ms",
+      "stages": "Sleep stages"
+    },
+    "readinessCard": {
+      "title": "Readiness",
+      "score": "Readiness score",
+      "levelHigh": "Ready",
+      "levelModerate": "Fine",
+      "levelLow": "Take it easy",
+      "weakest": "Held back most by {{factor}}"
+    },
+    "mealsCard": {
+      "title": "Meals",
+      "logMeal": "Log Meal",
+      "foodsMore": "{{names}} +{{more}}",
+      "target": "Target: ~{{energy}}",
+      "nothingYet": "Nothing logged yet",
+      "add": "+ Add"
+    },
+    "workoutsCard": {
+      "title": "Workouts",
+      "log": "Log",
+      "record": "Record",
+      "empty": "No workouts logged yet.",
+      "planned": "Planned · {{plan}}",
+      "start": "Start"
+    },
+    "stepsCard": {
+      "title": "Steps",
+      "trends": "Trends",
+      "ofGoal": "/ {{goal}} steps ({{percent}}%)",
+      "lastSevenDays": "Last 7 days"
+    },
+    "heartRateCard": {
+      "title": "Heart Rate",
+      "restingBpm": "bpm resting",
+      "vsAverage": "{{delta}} bpm vs 7d avg",
+      "zone": "Zone {{zone}}",
+      "share": "{{percent}}%"
+    },
+    "status": {
+      "readyHard": "Ready for a hard session",
+      "readyNormal": "Ready for a normal session",
+      "takeItEasy": "Take it easy today",
+      "dosesDue_one": "{{count}} dose still due",
+      "dosesDue_other": "{{count}} doses still due",
+      "dosesDone": "All doses taken"
+    },
+    "activityRings": "Activity Rings",
+    "activityRingsSettings": "Settings",
+    "pinnedMetrics": "At a Glance",
+    "pinnedMetricsSettings": "Settings"
   },
   "syncScreen": {
     "healthConnectSettings": "Health Connect settings",
@@ -1848,7 +1922,33 @@
     "weightProgress": "Weight Progress",
     "weightProgressSubtitle": "Show change from your starting weight, progress to goal and milestones",
     "routines": "Routines",
-    "routinesSubtitle": "Show today's routines to tick off, with their streaks"
+    "routinesSubtitle": "Show today's routines to tick off, with their streaks",
+    "activityRings": "Activity Rings",
+    "activityRingsSubtitle": "Show Move, Exercise, Stand and Steps rings for the day",
+    "pinnedMetrics": "At a Glance",
+    "pinnedMetricsSubtitle": "A slim row of the numbers worth seeing first",
+    "tabs": "Dashboard tabs",
+    "tabsSubtitle": "Split the Dashboard into Summary, Nutrition, Activity and Wellness",
+    "workouts": "Workouts",
+    "workoutsSubtitle": "Show today's logged and planned workouts",
+    "meals": "Meals",
+    "mealsSubtitle": "Show each meal's foods and calories, with a quick way to add more",
+    "sleep": "Sleep",
+    "sleepSubtitle": "Show last night's sleep, its stages and overnight vitals",
+    "readiness": "Readiness",
+    "readinessSubtitle": "Show today's readiness score and what is holding it back",
+    "steps": "Steps",
+    "stepsSubtitle": "Show the day's steps against your goal and the last seven days",
+    "heartRate": "Heart Rate",
+    "heartRateSubtitle": "Show resting heart rate and today's time in each heart rate zone",
+    "tabsDescription": "Drag a card by its handle to reorder its tab. Toggle off to hide it everywhere. Summary repeats the cards you pick from the other tabs.",
+    "askSparkyOnEveryTab": "At the top of every tab",
+    "addToSummary": "Add to Summary",
+    "addCardToSummary": "Add {{name}} to Summary",
+    "add": "Add",
+    "fromTab": "From {{tab}}",
+    "alsoOnTab": "Also on {{tab}}",
+    "turnedOffOnTab": "Turned off on {{tab}}"
   },
   "diarySettings": {
     "updateFailed": "Failed to update setting.",
@@ -3588,10 +3688,6 @@
     "symptoms": {
       "title": "Symptoms",
       "description": "Log symptoms and episodes with their severity, triggers and what helped, and see them over time. While it is off, reminders about ongoing episodes stop and come back when you turn it on."
-    },
-    "recipesTab": {
-      "title": "Recipes tab",
-      "description": "Show your recipes in place of the Library tab. Foods, exercises and the rest of Library stay one tap away."
     },
     "milestones": {
       "title": "Milestones",
@@ -6770,6 +6866,15 @@
         "fading": "Fading back toward the formula",
         "fallback": "Formula estimate (not measured)"
       }
+    },
+    "noTiles": "No tiles chosen. Pick up to 4 graphs in Dashboard Settings.",
+    "tiles": {
+      "stepsUnit": "steps/day",
+      "hoursUnit": "h/night",
+      "energyPerDay": "{{unit}}/day",
+      "bloodPressureUnit": "mmHg",
+      "bpmUnit": "bpm",
+      "vo2Unit": "ml/kg/min"
     }
   },
   "exerciseLibrary": {
@@ -8361,7 +8466,17 @@
     "moveEarlier": "Move {{name}} earlier",
     "moveLater": "Move {{name}} later",
     "customChartsHint": "Your custom charts, shown after the graphs above in the order pinned. Pin up to {{max}}.",
-    "customChartInactive": "Not shown: {{max}} other charts are already on the Dashboard."
+    "customChartInactive": "Not shown: {{max}} other charts are already on the Dashboard.",
+    "display": "Display",
+    "showRangeControl": "Range selector",
+    "showRangeControlSubtitle": "Show 7d, 30d and 90d above the graphs",
+    "showReportsLink": "Reports link",
+    "showReportsLinkSubtitle": "Show a Reports link beside the heading",
+    "layout": "Layout",
+    "layoutPager": "Swipe",
+    "layoutTiles": "Tiles",
+    "tilesDescription": "Choose up to {{max}} graphs to show as tiles.",
+    "graphs": "Graphs"
   },
   "quickActions": {
     "scanFood": "Scan food",
@@ -13846,8 +13961,7 @@
       "noFilterMatch": "No recipes match this filter",
       "showAll": "Show all",
       "importBodySources": "Paste a recipe link, text or a photo, or bring one in from your Mealie server, and match its ingredients to your foods.",
-      "importSource": "Link, text or photo",
-      "importMealie": "Import Mealie ingredients"
+      "importSource": "Link, text or photo"
     },
     "scaler": {
       "title": "Cook for",
@@ -13890,9 +14004,11 @@
         "NO_RECIPE_FOUND": "No recipe could be found there.",
         "AI_UNAVAILABLE": "Set up an AI service in Settings to read recipes from text or photos.",
         "AI_FAILED": "The AI service could not read the recipe. Try again.",
-        "IMAGE_UNREADABLE": "That photo could not be read. Try a smaller JPEG, PNG or WebP.",
         "generic": "The recipe could not be read. Try again."
-      }
+      },
+      "autoMatching": "Matching ingredients to your foods…",
+      "autoMatched": "Matched {{number}} of the ingredients to your foods. Check the foods and amounts above.",
+      "autoMatchedNone": "None of the ingredients matched your foods closely enough. Find each one below."
     },
     "addIngredient": {
       "title": "Add ingredient",
@@ -13912,6 +14028,24 @@
       "protein": "P: {{value}} g",
       "carbs": "C: {{value}} g",
       "fat": "F: {{value}} g"
+    },
+    "cook": {
+      "title": "Cook",
+      "start": "Start cooking",
+      "loading": "Loading recipe...",
+      "loadError": "The recipe could not be loaded",
+      "stepsTab": "Steps",
+      "ingredientsTab": "Ingredients",
+      "noSteps": "This recipe has no steps yet.",
+      "stepOf": "Step {{step}} of {{total}}",
+      "startTimer": "Start timer",
+      "stopTimer": "Stop timer",
+      "timerDone": "Time is up",
+      "timerChip": "Step {{step}} timer, {{time}} left",
+      "timerChipShort": "Step {{step}} · {{time}}",
+      "previous": "Previous",
+      "next": "Next",
+      "finish": "Done cooking"
     }
   },
   "imageLightbox": {
@@ -14642,150 +14776,6 @@
     "reload": "Reload widgets",
     "reloadHelp": "Use this if a widget is blank or not showing your latest widgets."
   },
-  "recipes": {
-    "title": "Recipe",
-    "prepTime": "Prep time (min)",
-    "cookTime": "Cook time (min)",
-    "tags": "Tags",
-    "sourceUrl": "Source link",
-    "steps": "Steps",
-    "stepNumber": "Step {{number}}",
-    "editor": {
-      "title": "Recipe (optional)",
-      "description": "Add steps, times and tags to keep this meal as a recipe. Nutrition still comes from the ingredients above.",
-      "tagsPlaceholder": "e.g., dinner, vegetarian, quick",
-      "noSteps": "No steps yet.",
-      "moveUp": "Move step up",
-      "moveDown": "Move step down",
-      "removeStep": "Remove step",
-      "stepPlaceholder": "What to do in this step",
-      "section": "Section",
-      "sectionShortPlaceholder": "Section (optional)",
-      "timer": "Timer (min)",
-      "addStep": "Add step"
-    },
-    "view": {
-      "prep": "Prep {{minutes}} min",
-      "cook": "Cook {{minutes}} min",
-      "total": "Total {{minutes}} min",
-      "timer": "{{minutes}} min {{seconds}} s",
-      "timerMinutes": "{{minutes}} min",
-      "openSource": "Open the original recipe"
-    },
-    "errors": {
-      "title": "Check the recipe",
-      "prepMinutes": "Prep time must be a whole number of minutes, up to a week.",
-      "cookMinutes": "Cook time must be a whole number of minutes, up to a week.",
-      "sourceUrl": "The source link must start with http:// or https://.",
-      "timer": "A step timer must be a number of minutes, up to a day.",
-      "steps": "One of the recipe steps is too long, or there are too many steps."
-    },
-    "tab": {
-      "title": "Recipes",
-      "newRecipe": "New recipe",
-      "openLibrary": "Open Library"
-    },
-    "library": {
-      "minutes": "{{minutes}} min",
-      "servings_one": "{{servings}} serv",
-      "servings_other": "{{servings}} serv",
-      "protein": "P {{grams}}g",
-      "carbs": "C {{grams}}g",
-      "fat": "F {{grams}}g",
-      "filterAll": "All",
-      "filterQuick": "Quick (20 min or less)",
-      "filterHighProtein": "High protein",
-      "importTitle": "Import a recipe",
-      "noFilterMatch": "No recipes match this filter",
-      "showAll": "Show all",
-      "importBodySources": "Paste a recipe link, text or a photo, or bring one in from your Mealie server, and match its ingredients to your foods.",
-      "importSource": "Link, text or photo"
-    },
-    "scaler": {
-      "title": "Cook for",
-      "fewer": "Fewer servings",
-      "more": "More servings",
-      "servings_one": "{{servings}} serving",
-      "servings_other": "{{servings}} servings",
-      "note": "Amounts for cooking only. The saved recipe and its nutrition per serving do not change."
-    },
-    "import": {
-      "title": "Import a recipe",
-      "description": "Read a recipe from a web page, text or a photo. You then match each ingredient to a food before saving.",
-      "tabUrl": "Web link",
-      "tabText": "Paste text",
-      "tabPhoto": "Photo",
-      "urlLabel": "Recipe web address",
-      "urlHint": "Your server opens the page, so the recipe site sees your server rather than your browser. Pages without recipe data are read by your AI service, if one is set up.",
-      "textLabel": "Recipe text",
-      "textPlaceholder": "Paste the ingredients and steps",
-      "aiHint": "Read by your AI service.",
-      "photoLabel": "Photo of a recipe",
-      "takePhoto": "Take photo",
-      "choosePhoto": "Choose photo",
-      "cameraDenied": "Allow camera access in Settings to take a photo.",
-      "photoTooLarge": "That photo is larger than 10 MB.",
-      "photoFailed": "That photo could not be opened.",
-      "submit": "Read recipe",
-      "matchTitle_one": "Ingredients to match ({{count}})",
-      "matchTitle_other": "Ingredients to match ({{count}})",
-      "matchDescription": "Find the food for each line from the recipe. Nutrition comes from the foods you choose; lines you skip are not counted.",
-      "findFood": "Find food",
-      "findFoodFor": "Find food for {{line}}",
-      "skipLine": "Skip {{line}}",
-      "errors": {
-        "INVALID_URL": "Enter a web address starting with http:// or https://.",
-        "URL_BLOCKED": "That address is on a private network and cannot be read.",
-        "FETCH_FAILED": "The page could not be reached. Check the address and try again.",
-        "NOT_HTML": "That address is not a web page.",
-        "TOO_LARGE": "That page is too large to read.",
-        "NO_RECIPE_FOUND": "No recipe could be found there.",
-        "AI_UNAVAILABLE": "Set up an AI service in Settings to read recipes from text or photos.",
-        "AI_FAILED": "The AI service could not read the recipe. Try again.",
-        "generic": "The recipe could not be read. Try again."
-      },
-      "autoMatching": "Matching ingredients to your foods…",
-      "autoMatched": "Matched {{number}} of the ingredients to your foods. Check the foods and amounts above.",
-      "autoMatchedNone": "None of the ingredients matched your foods closely enough. Find each one below."
-    },
-    "addIngredient": {
-      "title": "Add ingredient",
-      "fromRecipe": "From the recipe: {{line}}",
-      "change": "Choose another food",
-      "portion": "Portion",
-      "amount": "Amount in {{unit}}",
-      "addToMeal": "Add to meal",
-      "searchPlaceholder": "Search your foods",
-      "search": "Search your foods",
-      "scan": "Scan a barcode",
-      "matching": "Matching foods",
-      "recent": "Recent foods",
-      "addFood": "Add {{name}}",
-      "noMatches": "None of your foods match.",
-      "moreSources": "Search online sources or create a food",
-      "protein": "P: {{value}} g",
-      "carbs": "C: {{value}} g",
-      "fat": "F: {{value}} g"
-    },
-    "cook": {
-      "title": "Cook",
-      "start": "Start cooking",
-      "loading": "Loading recipe...",
-      "loadError": "The recipe could not be loaded",
-      "stepsTab": "Steps",
-      "ingredientsTab": "Ingredients",
-      "noSteps": "This recipe has no steps yet.",
-      "stepOf": "Step {{step}} of {{total}}",
-      "startTimer": "Start timer",
-      "stopTimer": "Stop timer",
-      "timerDone": "Time is up",
-      "timerChip": "Step {{step}} timer, {{time}} left",
-      "timerChipShort": "Step {{step}} · {{time}}",
-      "previous": "Previous",
-      "next": "Next",
-      "finish": "Done cooking"
-    }
-  },
   "shoppingList": {
     "title": "Shopping list",
     "addPlaceholder": "Add an item, e.g. 2 l milk",
@@ -15424,5 +15414,47 @@
     "errors": {
       "save": "Could not save the routine."
     }
+  },
+  "activityRings": {
+    "move": "Move",
+    "exercise": "Exercise",
+    "steps": "Steps",
+    "minutesUnit": "min",
+    "stepsUnit": "steps",
+    "style": "Style",
+    "styleApple": "Move",
+    "styleCustom": "Custom",
+    "customDescription": "Choose which rings to show.",
+    "settingsDescription": "Rings fill toward your daily goals. Move and Exercise use your exercise goals, Stand and Active points have their own goals, and Steps uses your steps goal.",
+    "styleAppleDescription": "Move (calories), Exercise (minutes) and Stand (hours) rings. Stand shows on iPhone only.",
+    "points": "Active points",
+    "pointsUnit": "pts",
+    "styleGoogle": "Points",
+    "styleGoogleDescription": "Exercise minutes and Active points rings.",
+    "stand": "Stand",
+    "standUnit": "hr",
+    "standGoal": "Stand goal",
+    "standGoalUnit": "hours a day",
+    "standGoalDecrease": "Decrease stand goal",
+    "standGoalIncrease": "Increase stand goal",
+    "standDescription": "Stand hours are read from Apple Health on this device and are not uploaded.",
+    "size": "Size",
+    "sizeStandard": "Standard",
+    "sizeCompact": "Compact"
+  },
+  "pinnedMetrics": {
+    "settingsDescription": "Pick up to {{max}} metrics to show in the At a Glance strip. Rings and goals show today against your target; trends show the latest reading or average.",
+    "rings": "Rings",
+    "trends": "Trends",
+    "ofGoal": "of {{goal}} {{unit}}",
+    "limitReached": "You have pinned {{max}} metrics. Unpin one to choose another.",
+    "calories": "Calories",
+    "protein": "Protein",
+    "carbs": "Carbs",
+    "fat": "Fat",
+    "water": "Water",
+    "goals": "Nutrition & hydration",
+    "auto": "Choose for me",
+    "autoSubtitle": "Show a few useful metrics, skipping anything another card already shows"
   }
 }

@@ -737,3 +737,5 @@ export const appetiteTrendQueryKey = (startDate: string, endDate: string) =>
 export const powerCurveRootQueryKey = ['powerCurve'] as const;
 export const powerCurveQueryKey = (today: string, days: number) =>
   [...powerCurveRootQueryKey, today, days] as const;
+/** Hours stood in on a day, read from Apple Health on the device. */
+export const standHoursQueryKey = (day: string) => ['standHours', day] as const;

@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { View, Text } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { useCSSVariable } from 'uniwind';
 import {
   activeCaffeineAt,
   caffeineCurve,
@@ -13,6 +14,7 @@ import {
   formatDateToTimeLabel,
   formatTimeLabel,
 } from '../utils/entryTimeDisplay';
+import Icon from './Icon';
 
 type CaffeineCardProps = {
   kinetics: CaffeineActiveResponse | undefined;
@@ -32,6 +34,7 @@ const CaffeineCard: React.FC<CaffeineCardProps> = ({
   isLoading,
 }) => {
   const { t } = useTranslation();
+  const accentColor = useCSSVariable('--color-accent-primary') as string;
   const { preferences } = usePreferences();
 
   const clockLabel = (value: number | string | Date) => {
@@ -156,10 +159,13 @@ const CaffeineCard: React.FC<CaffeineCardProps> = ({
           : t('caffeine.anytimeSafe', { defaultValue: 'Any time' });
 
   return (
-    <View className="bg-surface rounded-xl p-4 my-2 shadow-sm">
-      <Text className="text-text-primary text-lg font-semibold mb-2">
-        {t('caffeine.title', { defaultValue: 'Active Caffeine' })}
-      </Text>
+    <View className="bg-surface rounded-xl p-4 mb-3 shadow-sm">
+      <View className="flex-row items-center gap-2 mb-2">
+        <Icon name="coffee" size={18} color={accentColor} />
+        <Text className="text-base font-bold text-text-primary">
+          {t('caffeine.title', { defaultValue: 'Active Caffeine' })}
+        </Text>
+      </View>
 
       <View className="flex-row justify-between mb-3">
         <View>

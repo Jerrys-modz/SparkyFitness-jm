@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { View, Text } from 'react-native';
+import { useCSSVariable } from 'uniwind';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import {
@@ -16,6 +17,7 @@ import type {
   BacDisplayUnit,
   BloodAlcoholResponse,
 } from '@workspace/shared';
+import Icon from './Icon';
 import KineticsCurveChart from './charts/KineticsCurveChart';
 import { usePreferences } from '../hooks/usePreferences';
 import { formatLocalizedNumber } from '../localization';
@@ -93,6 +95,7 @@ const BloodAlcoholCard: React.FC<BloodAlcoholCardProps> = ({
   isLoading,
 }) => {
   const { t } = useTranslation();
+  const accentPrimary = useCSSVariable('--color-accent-primary') as string;
   const { preferences } = usePreferences();
 
   const model = useMemo(
@@ -145,10 +148,13 @@ const BloodAlcoholCard: React.FC<BloodAlcoholCardProps> = ({
   const showNow = estimate.estimated_now_permille !== null;
 
   return (
-    <View className="bg-surface rounded-xl p-4 my-2 shadow-sm">
-      <Text className="text-text-primary text-lg font-semibold mb-2">
-        {t('bloodAlcohol.title', { defaultValue: 'Estimated Blood Alcohol' })}
-      </Text>
+    <View className="bg-surface rounded-xl p-4 mb-3 shadow-sm">
+      <View className="flex-row items-center gap-2 mb-2">
+        <Icon name="wine" size={18} color={accentPrimary} />
+        <Text className="text-base font-bold text-text-primary">
+          {t('bloodAlcohol.title', { defaultValue: 'Estimated Blood Alcohol' })}
+        </Text>
+      </View>
 
       {estimate.status === 'missing_inputs' ? (
         <View testID="blood-alcohol-missing-inputs">

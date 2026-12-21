@@ -15,6 +15,10 @@ import {
   __resetAppPreferencesStoreForTests,
 } from '../../src/stores/appPreferencesStore';
 import { DASHBOARD_CARD_KEYS } from '../../src/constants/dashboardCards';
+import {
+  homeTabOf,
+  withoutTabsOnlyCards,
+} from '../../src/constants/dashboardTabs';
 import { useServerConnection } from '../../src/hooks';
 
 jest.mock('../../src/hooks', () => ({
@@ -84,6 +88,8 @@ jest.mock('../../src/hooks/useDiscreetMode', () => ({
   useDiscreetMode: () => ({ discreetMode: mockDiscreet }),
 }));
 
+const SINGLE_LIST_KEYS = withoutTabsOnlyCards(DASHBOARD_CARD_KEYS);
+
 const insets = { top: 0, bottom: 0, left: 0, right: 0 };
 const frame = { x: 0, y: 0, width: 390, height: 844 };
 
@@ -142,7 +148,7 @@ describe('DashboardSettingsScreen', () => {
     mockCycleOn = true;
     renderScreen();
 
-    expect(orderedRowKeys()).toEqual([...DASHBOARD_CARD_KEYS]);
+    expect(orderedRowKeys()).toEqual(SINGLE_LIST_KEYS);
     expect(screen.queryByTestId('features-off-notice')).toBeNull();
   });
 
@@ -151,9 +157,7 @@ describe('DashboardSettingsScreen', () => {
     renderScreen();
 
     expect(orderedRowKeys()).toEqual(
-      DASHBOARD_CARD_KEYS.filter(
-        (key) => key !== 'cycle' && key !== 'labResults'
-      )
+      SINGLE_LIST_KEYS.filter((key) => key !== 'cycle' && key !== 'labResults')
     );
     expect(screen.getAllByText('Some features are turned off')).toHaveLength(1);
     // Their own choices are kept for when the feature comes back.
@@ -168,7 +172,7 @@ describe('DashboardSettingsScreen', () => {
     renderScreen();
 
     expect(orderedRowKeys()).toEqual(
-      DASHBOARD_CARD_KEYS.filter((key) => key !== 'medications')
+      SINGLE_LIST_KEYS.filter((key) => key !== 'medications')
     );
     expect(screen.getAllByText('Some features are turned off')).toHaveLength(1);
     const state = useAppPreferencesStore.getState();
@@ -185,7 +189,7 @@ describe('DashboardSettingsScreen', () => {
     renderScreen();
 
     expect(orderedRowKeys()).toEqual(
-      DASHBOARD_CARD_KEYS.filter((key) => key !== 'oralCare')
+      SINGLE_LIST_KEYS.filter((key) => key !== 'oralCare')
     );
     expect(screen.getAllByText('Some features are turned off')).toHaveLength(1);
     const state = useAppPreferencesStore.getState();
@@ -202,7 +206,7 @@ describe('DashboardSettingsScreen', () => {
     renderScreen();
 
     expect(orderedRowKeys()).toEqual(
-      DASHBOARD_CARD_KEYS.filter((key) => key !== 'fasting')
+      SINGLE_LIST_KEYS.filter((key) => key !== 'fasting')
     );
     expect(screen.getAllByText('Some features are turned off')).toHaveLength(1);
     const state = useAppPreferencesStore.getState();
@@ -234,7 +238,7 @@ describe('DashboardSettingsScreen', () => {
     renderScreen();
 
     expect(orderedRowKeys()).toEqual(
-      DASHBOARD_CARD_KEYS.filter((key) => key !== 'mindfulness')
+      SINGLE_LIST_KEYS.filter((key) => key !== 'mindfulness')
     );
     expect(screen.getAllByText('Some features are turned off')).toHaveLength(1);
     const state = useAppPreferencesStore.getState();
@@ -251,7 +255,7 @@ describe('DashboardSettingsScreen', () => {
     renderScreen();
 
     expect(orderedRowKeys()).toEqual(
-      DASHBOARD_CARD_KEYS.filter((key) => key !== 'symptoms')
+      SINGLE_LIST_KEYS.filter((key) => key !== 'symptoms')
     );
     expect(screen.getAllByText('Some features are turned off')).toHaveLength(1);
     const state = useAppPreferencesStore.getState();
@@ -371,5 +375,184 @@ describe('DashboardSettingsScreen', () => {
     const state = useAppPreferencesStore.getState();
     expect(state.dashboardCardOrder[0]).toBe('dailyScores');
     expect(state.dashboardCardOrder[1]).toBe('calorieRing');
+  });
+});
+
+describe('DashboardSettingsScreen with Dashboard tabs', () => {
+  beforeAll(async () => {
+    await initializeI18n('en');
+  });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    __resetAppPreferencesStoreForTests();
+    mockCycleOn = true;
+    mockMedicationsOn = true;
+    mockLabResultsOn = true;
+    mockOralCareOn = true;
+    mockFastingOn = true;
+    mockMindfulnessOn = true;
+    mockSymptomsOn = true;
+    mockDiscreet = false;
+    useAppPreferencesStore.getState().setDashboardTabsEnabled(true);
+  });
+
+  const rowKeys = (tab: string, prefix = 'dashboard-card'): string[] =>
+    within(screen.getByTestId(`dashboard-tab-section-${tab}`))
+      .queryAllByTestId(new RegExp(`^${prefix}-row-`))
+      .map((row) => String(row.props.testID).replace(`${prefix}-row-`, ''));
+
+  const move = (testID: string, actionName: 'increment' | 'decrement') =>
+    fireEvent(screen.getByTestId(testID), 'accessibilityAction', {
+      nativeEvent: { actionName },
+    });
+
+  test('the switch turns the single list into one section per tab and back', () => {
+    useAppPreferencesStore.getState().setDashboardTabsEnabled(false);
+    renderScreen();
+    expect(screen.queryByTestId('dashboard-tab-section-summary')).toBeNull();
+
+    fireEvent(screen.getByTestId('dashboard-tabs-switch'), 'valueChange', true);
+    expect(rowKeys('activity')).toEqual([
+      ...DASHBOARD_CARD_KEYS.filter((key) => homeTabOf(key) === 'activity'),
+    ]);
+    expect(rowKeys('activity')).toContain('workouts');
+
+    fireEvent(
+      screen.getByTestId('dashboard-tabs-switch'),
+      'valueChange',
+      false
+    );
+    expect(orderedRowKeys()).toEqual(SINGLE_LIST_KEYS);
+  });
+
+  test('reorders one tab without touching the single list, keeping a hidden card in place', () => {
+    mockFastingOn = false;
+    useAppPreferencesStore
+      .getState()
+      .setDashboardTabCardOrder('nutrition', [
+        'macros',
+        'fasting',
+        'hydration',
+        'calorieRing',
+        'caffeine',
+        'bloodAlcohol',
+      ]);
+    renderScreen();
+    expect(rowKeys('nutrition')).not.toContain('fasting');
+
+    move('dashboard-card-drag-handle-hydration', 'decrement');
+
+    const state = useAppPreferencesStore.getState();
+    expect(state.dashboardTabCardOrders.nutrition?.slice(0, 3)).toEqual([
+      'hydration',
+      'fasting',
+      'macros',
+    ]);
+    expect(state.dashboardCardOrder).toEqual([...DASHBOARD_CARD_KEYS]);
+    expect(screen.getAllByText('Some features are turned off')).toHaveLength(1);
+  });
+
+  test('taking a card off Summary leaves it on its own tab', () => {
+    renderScreen();
+
+    fireEvent(
+      screen.getByTestId('dashboard-summary-card-switch-macros'),
+      'valueChange',
+      false
+    );
+
+    expect(rowKeys('summary', 'dashboard-summary-card')).toEqual([
+      'calorieRing',
+      'pinnedMetrics',
+      'dailyScores',
+      'medications',
+      'trainingLoad',
+    ]);
+    expect(useAppPreferencesStore.getState().macrosCardVisible).toBe(true);
+    expect(rowKeys('nutrition')).toContain('macros');
+
+    fireEvent.press(screen.getByTestId('dashboard-summary-add-macros'));
+    expect(rowKeys('summary', 'dashboard-summary-card')).toEqual([
+      'calorieRing',
+      'pinnedMetrics',
+      'dailyScores',
+      'medications',
+      'trainingLoad',
+      'macros',
+    ]);
+  });
+
+  test('a Summary card of a feature turned off keeps its place', () => {
+    mockMedicationsOn = false;
+    renderScreen();
+    expect(rowKeys('summary', 'dashboard-summary-card')).not.toContain(
+      'medications'
+    );
+    expect(
+      screen.queryByTestId('dashboard-summary-add-medications')
+    ).toBeNull();
+
+    move('dashboard-summary-card-drag-handle-macros', 'decrement');
+
+    expect(useAppPreferencesStore.getState().dashboardSummaryCards).toEqual([
+      'calorieRing',
+      'pinnedMetrics',
+      'macros',
+      'medications',
+      'dailyScores',
+      'trainingLoad',
+    ]);
+  });
+
+  test('At a Glance is on Summary only, with its own settings', () => {
+    renderScreen();
+    expect(screen.queryByTestId('dashboard-card-row-pinnedMetrics')).toBeNull();
+
+    fireEvent.press(
+      screen.getByTestId('dashboard-summary-card-configure-pinnedMetrics')
+    );
+    expect(navigation.navigate).toHaveBeenCalledWith('PinnedMetricsSettings');
+  });
+
+  test('Activity Rings opens its own settings', () => {
+    renderScreen();
+    fireEvent.press(
+      screen.getByTestId('dashboard-card-configure-activityRings')
+    );
+    expect(navigation.navigate).toHaveBeenCalledWith('ActivityRingsSettings');
+  });
+
+  test('says when a Summary card is turned off on its own tab', () => {
+    useAppPreferencesStore.getState().setMacrosCardVisible(false);
+    renderScreen();
+
+    expect(
+      within(screen.getByTestId('dashboard-summary-card-row-macros')).getByText(
+        'Turned off on Nutrition'
+      )
+    ).toBeTruthy();
+  });
+
+  test('never names cycle in discreet mode', () => {
+    mockDiscreet = true;
+    renderScreen();
+
+    expect(screen.queryByText(/cycle/i)).toBeNull();
+    expect(
+      screen.getByTestId('dashboard-summary-add-cycle').props.accessibilityLabel
+    ).toBe('Add Wellness to Summary');
+  });
+
+  test('has one Ask Sparky switch for every tab', () => {
+    renderScreen();
+    expect(screen.queryByTestId('dashboard-card-row-askSparky')).toBeNull();
+
+    fireEvent(
+      screen.getByTestId('dashboard-ask-sparky-switch'),
+      'valueChange',
+      false
+    );
+    expect(useAppPreferencesStore.getState().askSparkyVisible).toBe(false);
   });
 });

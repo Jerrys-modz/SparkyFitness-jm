@@ -8,8 +8,12 @@ import { useActiveWorkoutBarPadding } from '../components/ActiveWorkoutBar';
 import FeaturesOffNotice from '../components/FeaturesOffNotice';
 import Icon from '../components/Icon';
 import { ReorderSwitchList } from '../components/ReorderSwitchList';
+import SegmentedControl from '../components/SegmentedControl';
 import SettingsRow, { SettingsRowGroup } from '../components/SettingsRow';
-import { HEALTH_TREND_LABELS } from '../constants/healthTrends';
+import {
+  HEALTH_TREND_LABELS,
+  MAX_HEALTH_TREND_TILES,
+} from '../constants/healthTrends';
 import { useCustomReportList } from '../hooks/useCustomReports';
 import { useMobileFeatures } from '../hooks/useMobileFeatures';
 import { useServerConnection } from '../hooks/useServerConnection';
@@ -49,6 +53,23 @@ const HealthTrendsSettingsScreen: React.FC<HealthTrendsSettingsScreenProps> = ({
   );
   const setHealthTrendHidden = useAppPreferencesStore(
     (s) => s.setHealthTrendHidden
+  );
+
+  const layout = useAppPreferencesStore((s) => s.healthTrendsLayout);
+  const setLayout = useAppPreferencesStore((s) => s.setHealthTrendsLayout);
+  const tileKeys = useAppPreferencesStore((s) => s.healthTrendTiles);
+  const setTile = useAppPreferencesStore((s) => s.setHealthTrendTile);
+  const showReportsLink = useAppPreferencesStore(
+    (s) => s.healthTrendsShowReportsLink
+  );
+  const setShowReportsLink = useAppPreferencesStore(
+    (s) => s.setHealthTrendsShowReportsLink
+  );
+  const showRangeControl = useAppPreferencesStore(
+    (s) => s.healthTrendsShowRangeControl
+  );
+  const setShowRangeControl = useAppPreferencesStore(
+    (s) => s.setHealthTrendsShowRangeControl
   );
 
   const pinnedCustomReportIds = useAppPreferencesStore(
@@ -122,6 +143,72 @@ const HealthTrendsSettingsScreen: React.FC<HealthTrendsSettingsScreenProps> = ({
           })}
         </Text>
 
+        <Text className="text-text-primary text-lg font-semibold mb-2">
+          {t('healthTrendsSettings.layout', { defaultValue: 'Layout' })}
+        </Text>
+        <SegmentedControl
+          segments={[
+            {
+              key: 'pager',
+              label: t('healthTrendsSettings.layoutPager', {
+                defaultValue: 'Swipe',
+              }),
+            },
+            {
+              key: 'tiles',
+              label: t('healthTrendsSettings.layoutTiles', {
+                defaultValue: 'Tiles',
+              }),
+            },
+          ]}
+          activeKey={layout}
+          onSelect={setLayout}
+        />
+
+        {layout === 'tiles' && (
+          <View className="mt-4">
+            <Text className="text-text-secondary text-sm mb-2">
+              {t('healthTrendsSettings.tilesDescription', {
+                defaultValue: 'Choose up to {{max}} graphs to show as tiles.',
+                max: MAX_HEALTH_TREND_TILES,
+              })}
+            </Text>
+            <View className="flex-row flex-wrap">
+              {items.map(({ key, label }) => {
+                const isTile = tileKeys.includes(key);
+                const isFull =
+                  !isTile && tileKeys.length >= MAX_HEALTH_TREND_TILES;
+                return (
+                  <Pressable
+                    key={key}
+                    testID={`health-trend-tile-toggle-${key}`}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: isTile, disabled: isFull }}
+                    disabled={isFull}
+                    onPress={() => setTile(key, !isTile)}
+                    className={`px-3 py-2 mr-2 mb-2 rounded-full border ${
+                      isTile
+                        ? 'bg-accent-primary border-accent-primary'
+                        : 'bg-raised border-border-subtle'
+                    } ${isFull ? 'opacity-40' : ''}`}
+                  >
+                    <Text
+                      className={`text-sm font-medium ${
+                        isTile ? 'text-white' : 'text-text-primary'
+                      }`}
+                    >
+                      {label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        )}
+
+        <Text className="text-text-primary text-lg font-semibold mt-4 mb-2">
+          {t('healthTrendsSettings.graphs', { defaultValue: 'Graphs' })}
+        </Text>
         <ReorderSwitchList
           items={items}
           testIDPrefix="health-trend"
@@ -247,6 +334,47 @@ const HealthTrendsSettingsScreen: React.FC<HealthTrendsSettingsScreenProps> = ({
             })}
           </SettingsRowGroup>
         )}
+        <Text className="text-text-primary text-lg font-semibold mt-4 mb-2">
+          {t('healthTrendsSettings.display', { defaultValue: 'Display' })}
+        </Text>
+        <SettingsRowGroup>
+          <SettingsRow
+            title={t('healthTrendsSettings.showRangeControl', {
+              defaultValue: 'Range selector',
+            })}
+            subtitle={t('healthTrendsSettings.showRangeControlSubtitle', {
+              defaultValue: 'Show 7d, 30d and 90d above the graphs',
+            })}
+            rightAccessory={
+              <Switch
+                testID="health-trends-range-switch"
+                accessibilityLabel={t('healthTrendsSettings.showRangeControl', {
+                  defaultValue: 'Range selector',
+                })}
+                value={showRangeControl}
+                onValueChange={setShowRangeControl}
+              />
+            }
+          />
+          <SettingsRow
+            title={t('healthTrendsSettings.showReportsLink', {
+              defaultValue: 'Reports link',
+            })}
+            subtitle={t('healthTrendsSettings.showReportsLinkSubtitle', {
+              defaultValue: 'Show a Reports link beside the heading',
+            })}
+            rightAccessory={
+              <Switch
+                testID="health-trends-reports-switch"
+                accessibilityLabel={t('healthTrendsSettings.showReportsLink', {
+                  defaultValue: 'Reports link',
+                })}
+                value={showReportsLink}
+                onValueChange={setShowReportsLink}
+              />
+            }
+          />
+        </SettingsRowGroup>
         {items.length < orderedKeys.length && (
           <FeaturesOffNotice
             className="mt-4"

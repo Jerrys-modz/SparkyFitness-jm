@@ -619,6 +619,8 @@ export type RootStackParamList = {
   DashboardSettings: undefined;
   HealthTrendsSettings: undefined;
   CoachSettings: undefined;
+  ActivityRingsSettings: undefined;
+  PinnedMetricsSettings: undefined;
   WatchSettings: undefined;
   GarminSettings: undefined;
   WatchComplications: undefined;
