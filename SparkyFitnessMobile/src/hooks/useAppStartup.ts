@@ -199,7 +199,6 @@ export function useAppStartup({ shouldYieldObserverSync }: AppStartupArgs) {
       stopSymptomActions();
       stopChallengeResponses();
       stopCoachResponses();
-      stopFuelingResponses();
       stopMealReminderResponses();
       stopBodySignalResponses();
       stopQuickActions();
