@@ -406,7 +406,7 @@ async function getUserGoalsForRange(
       adjustedGoalCalories: goalCalories,
       exercise: {
         activeCalories: 0,
-        otherCalories: activityCaloriesByDate.get(dateStr) ?? 0,
+        otherCalories: activityByDate.get(dateStr)?.exercise.otherCalories ?? 0,
         activitySteps: 0,
       },
       backgroundStepCalories: 0,

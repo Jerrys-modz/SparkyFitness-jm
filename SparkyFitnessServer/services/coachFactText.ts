@@ -37,6 +37,7 @@ const SIGNAL_NAMES: Record<CoachSignalKey, string> = {
   workout_duration_min: 'Workout length',
   workout_hard: 'Workout was hard (1 = yes)',
   workout_new_pr: 'Workout set a record (1 = yes)',
+  body_signal_count: 'Overnight vitals away from your usual',
 };
 
 /** What follows a number, with its space where the unit is a word. */

@@ -437,6 +437,11 @@ function BodySignalsFeatureRows() {
       description={t('featureSettings.bodySignals.description', {
         defaultValue:
           "Compare last night's resting heart rate, HRV, breathing, skin temperature and blood oxygen with your usual, and say when several move away at once. Off by default.",
+      })}
+    />
+  );
+}
+
 function RoutinesFeatureRows() {
   const { t } = useTranslation();
   return (

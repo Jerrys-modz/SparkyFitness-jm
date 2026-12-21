@@ -92,7 +92,6 @@ import {
   SafeMealPlanForm,
   SafeWorkoutPlans,
   SafeWorkoutPlanForm,
-  SafeFuelingPlan,
   SafeWorkoutPlanDetail,
   SafeWaterContainers,
   SafeWaterLog,

@@ -66,24 +66,6 @@ async function getRecentWeights(userId: string, limit = 7) {
   }
 }
 
-async function getWeightsSince(
-  userId: string,
-  startDate: string
-): Promise<WeightRow[]> {
-  const client = await getClient(userId);
-  try {
-    const result = await client.query(
-      `SELECT weight, entry_date FROM check_in_measurements
-       WHERE user_id = $1 AND weight IS NOT NULL AND entry_date >= $2
-       ORDER BY entry_date ASC`,
-      [userId, startDate]
-    );
-    return result.rows as WeightRow[];
-  } finally {
-    client.release();
-  }
-}
-
 // Distinct days with any food/exercise/check-in entry in the 7 days before
 // `today`, the caller's user-timezone day string.
 async function getWeeklyLoggedDayCount(

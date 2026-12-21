@@ -46,6 +46,8 @@ import LapsTable from '../components/exerciseStats/LapsTable';
 import { lapRows } from '../utils/activityLaps';
 import RunBestEfforts from '../components/exerciseStats/RunBestEfforts';
 import HeartRateZones from '../components/exerciseStats/HeartRateZones';
+import RunningPowerCard from '../components/exerciseStats/RunningPowerCard';
+import RunningDynamicsCard from '../components/exerciseStats/RunningDynamicsCard';
 import ProgramWorkoutBadge from '../components/recording/ProgramWorkoutBadge';
 import FitnessTestBadge from '../components/recording/FitnessTestBadge';
 import ActivityFitnessTestCard from '../components/recording/ActivityFitnessTestCard';

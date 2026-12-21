@@ -625,6 +625,7 @@ export async function getCoachSignals(
     optional.push(
       settle('body signals', userId, bodySignalSignal(userId, today))
     );
+  }
   if (options.includeSteps) {
     optional.push(settle('steps', userId, stepsSignal(userId, today)));
   }

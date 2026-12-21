@@ -21,7 +21,6 @@ import WeightLineChart from '../components/WeightLineChart';
 import ExpenditureReportCard from '../components/reports/ExpenditureReportCard';
 import WeightPlateauCard from '../components/WeightPlateauCard';
 import { useWeightTrendOptions } from '../hooks/useWeightTrendOptions';
-import WeightPlateauCard from '../components/WeightPlateauCard';
 import StepsBarChart from '../components/StepsBarChart';
 import StatusView from '../components/StatusView';
 import { resolveWeightGoal } from '../utils/healthTrendGoals';

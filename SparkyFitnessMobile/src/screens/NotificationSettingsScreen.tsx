@@ -492,6 +492,8 @@ const NotificationSettingsScreen: React.FC<NotificationSettingsScreenProps> = ({
   );
   const setMilestoneNotificationsEnabled = useAppPreferencesStore(
     (s) => s.setMilestoneNotificationsEnabled
+  );
+
   const routineRemindersEnabled = useAppPreferencesStore(
     (s) => s.routineRemindersEnabled
   );

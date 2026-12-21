@@ -55,7 +55,6 @@ import PersonalRecordsScreen from '../screens/PersonalRecordsScreen';
 import TrainingCalendarScreen from '../screens/TrainingCalendarScreen';
 import WatchRunLiveScreen from '../screens/WatchRunLiveScreen';
 import MealPlanFormScreen from '../screens/MealPlanFormScreen';
-import FuelingPlanScreen from '../screens/FuelingPlanScreen';
 import WorkoutPlansScreen from '../screens/WorkoutPlansScreen';
 import WorkoutPlanFormScreen from '../screens/WorkoutPlanFormScreen';
 import WorkoutPlanDetailScreen from '../screens/WorkoutPlanDetailScreen';
@@ -239,7 +238,6 @@ export const SafeRunProgramEdit = withErrorBoundary(RunProgramEditScreen, 'RunPr
 export const SafeRunProgramWorkout = withErrorBoundary(RunProgramWorkoutScreen, 'RunProgramWorkout', { canGoBack: true });
 export const SafeMealPlanForm = withErrorBoundary(MealPlanFormScreen, 'MealPlanForm', { canGoBack: true });
 export const SafeWorkoutPlans = withErrorBoundary(WorkoutPlansScreen, 'WorkoutPlans', { canGoBack: true });
-export const SafeFuelingPlan = withErrorBoundary(FuelingPlanScreen, 'FuelingPlan', { canGoBack: true });
 export const SafeWorkoutPlanForm = withErrorBoundary(WorkoutPlanFormScreen, 'WorkoutPlanForm', { canGoBack: true });
 export const SafeWorkoutPlanDetail = withErrorBoundary(WorkoutPlanDetailScreen, 'WorkoutPlanDetail', { canGoBack: true });
 export const SafeWaterContainers = withErrorBoundary(WaterContainersScreen, 'WaterContainers', { canGoBack: true });

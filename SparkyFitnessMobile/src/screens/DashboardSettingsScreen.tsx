@@ -164,6 +164,7 @@ const DashboardSettingsScreen: React.FC<DashboardSettingsScreenProps> = ({
   );
   const setWeightProgressCardVisible = useAppPreferencesStore(
     (s) => s.setWeightProgressCardVisible
+  );
   const routinesCardVisible = useAppPreferencesStore(
     (s) => s.routinesCardVisible
   );
@@ -302,6 +303,7 @@ const DashboardSettingsScreen: React.FC<DashboardSettingsScreenProps> = ({
           break;
         case 'weightProgress':
           setWeightProgressCardVisible(isVisible);
+          break;
         case 'routines':
           setRoutinesCardVisible(isVisible);
           break;

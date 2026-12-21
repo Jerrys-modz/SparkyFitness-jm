@@ -54,7 +54,6 @@ import WeightPlateauCard from '../components/WeightPlateauCard';
 import { useCustomReportList } from '../hooks/useCustomReports';
 import { selectPinnedCustomReports } from '../utils/pinnedCustomReports';
 import { useWeightTrendOptions } from '../hooks/useWeightTrendOptions';
-import WeightPlateauCard from '../components/WeightPlateauCard';
 import HydrationGauge from '../components/HydrationGauge';
 import CustomWaterAmountSheet, {
   type CustomWaterAmountSheetRef,
