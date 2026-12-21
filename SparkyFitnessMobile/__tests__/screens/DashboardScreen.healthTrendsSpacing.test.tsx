@@ -10,7 +10,10 @@ import {
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import {
+  useBloodAlcohol,
+  useCaffeineKinetics,
   useDailySummary,
+  useHealthTrends,
   useServerConnection,
   useWaterIntakeMutation,
 } from '../../src/hooks';
@@ -657,5 +660,113 @@ describe('DashboardScreen pull to refresh', () => {
     ]) {
       expect(invalidate).toHaveBeenCalledWith({ queryKey });
     }
+  });
+});
+
+describe('DashboardScreen with tabs', () => {
+  beforeEach(() => {
+    mockFamilyUsers.length = 0;
+    mockMobileChoices = {};
+    jest.clearAllMocks();
+    __resetAppPreferencesStoreForTests();
+    const store = useAppPreferencesStore.getState();
+    store.setAskSparkyVisible(true);
+    store.setDashboardTabsEnabled(true);
+    store.setDashboardSummaryCards(['calorieRing']);
+    store.setProgressPhotosCardVisible(false);
+    store.setCycleCardVisible(false);
+    store.setMedicationsCardVisible(false);
+  });
+
+  afterEach(() => {
+    mockMobileChoices = {};
+  });
+
+  it('shows no tabs until they are turned on', () => {
+    useAppPreferencesStore.getState().setDashboardTabsEnabled(false);
+    renderDashboard();
+
+    expect(screen.queryByTestId('dashboard-tabs')).toBeNull();
+    expect(screen.getByText('Ask Sparky…')).toBeTruthy();
+    expect(screen.getByTestId('calorie-ring-card')).toBeTruthy();
+    expect(screen.getByTestId('hydration-gauge')).toBeTruthy();
+  });
+
+  it('shows the cards of the open tab only, and remembers the tab', () => {
+    renderDashboard();
+    expect(screen.getByTestId('calorie-ring-card')).toBeTruthy();
+    expect(screen.queryByTestId('hydration-gauge')).toBeNull();
+    expect(screen.getByText('Ask Sparky about your day…')).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId('dashboard-tabs-nutrition'));
+    expect(screen.getByTestId('calorie-ring-card')).toBeTruthy();
+    expect(screen.getByTestId('hydration-gauge')).toBeTruthy();
+    expect(screen.queryByTestId('symptoms-card')).toBeNull();
+    expect(screen.getByText('Ask Sparky about meals or macros…')).toBeTruthy();
+    expect(useAppPreferencesStore.getState().dashboardTab).toBe('nutrition');
+
+    fireEvent.press(screen.getByTestId('dashboard-tabs-wellness'));
+    expect(screen.getByTestId('symptoms-card')).toBeTruthy();
+    expect(screen.queryByTestId('hydration-gauge')).toBeNull();
+  });
+
+  it('fetches the cards of a tab only while it is open', () => {
+    mockMobileChoices = { mindfulness: true };
+    renderDashboard();
+
+    expect(useHealthTrends).toHaveBeenLastCalledWith(
+      expect.objectContaining({ enabled: false })
+    );
+    expect(useCaffeineKinetics).toHaveBeenLastCalledWith(
+      expect.any(String),
+      false
+    );
+    expect(useBloodAlcohol).toHaveBeenLastCalledWith(expect.any(String), false);
+    expect(mockFetchMindfulnessDay).not.toHaveBeenCalled();
+
+    fireEvent.press(screen.getByTestId('dashboard-tabs-nutrition'));
+    expect(useCaffeineKinetics).toHaveBeenLastCalledWith(
+      expect.any(String),
+      true
+    );
+    expect(useBloodAlcohol).toHaveBeenLastCalledWith(expect.any(String), true);
+
+    fireEvent.press(screen.getByTestId('dashboard-tabs-wellness'));
+    expect(useHealthTrends).toHaveBeenLastCalledWith(
+      expect.objectContaining({ enabled: true })
+    );
+    expect(mockFetchMindfulnessDay).toHaveBeenCalled();
+  });
+
+  it('leaves out the card of a feature turned off', () => {
+    mockMobileChoices = { fasting: false };
+    useAppPreferencesStore.getState().setDashboardTab('nutrition');
+    useAppPreferencesStore.getState().setFastingCardVisible(true);
+    renderDashboard();
+
+    expect(screen.getByTestId('hydration-gauge')).toBeTruthy();
+    expect(screen.queryByTestId('fasting-card')).toBeNull();
+  });
+
+  it('says so when a tab has no card, and opens Dashboard Settings', () => {
+    useAppPreferencesStore.getState().setDashboardSummaryCards([]);
+    renderDashboard();
+
+    fireEvent.press(screen.getByTestId('dashboard-tab-empty'));
+    expect(mockNavigation.navigate).toHaveBeenCalledWith('DashboardSettings');
+  });
+
+  it('says so too when every card on the tab draws nothing', () => {
+    renderDashboard();
+    expect(screen.queryByTestId('dashboard-tab-empty')).toBeNull();
+
+    const layout = (height: number) =>
+      fireEvent(screen.getByTestId('dashboard-tab-cards'), 'layout', {
+        nativeEvent: { layout: { x: 0, y: 0, width: 358, height } },
+      });
+    layout(0);
+    expect(screen.getByTestId('dashboard-tab-empty')).toBeTruthy();
+    layout(120);
+    expect(screen.queryByTestId('dashboard-tab-empty')).toBeNull();
   });
 });

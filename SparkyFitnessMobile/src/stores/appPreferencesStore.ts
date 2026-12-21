@@ -40,6 +40,11 @@ import {
   type DashboardCardKey,
 } from '../constants/dashboardCards';
 import {
+  DEFAULT_DASHBOARD_TAB,
+  type DashboardHomeTab,
+  type DashboardTab,
+} from '../constants/dashboardTabs';
+import {
   HEALTH_TREND_KEYS,
   type HealthTrendKey,
 } from '../constants/healthTrends';
@@ -154,6 +159,12 @@ export const PREFERENCE_DEFAULTS = {
   trainingLoadCardVisible: true,
   dailyScoresCardVisible: true,
   dashboardCardOrder: [...DASHBOARD_CARD_KEYS] as DashboardCardKey[],
+  dashboardTabsEnabled: false,
+  dashboardTab: DEFAULT_DASHBOARD_TAB as DashboardTab,
+  dashboardTabCardOrders: {} as Partial<
+    Record<DashboardHomeTab, DashboardCardKey[]>
+  >,
+  dashboardSummaryCards: null as DashboardCardKey[] | null,
   medicationRemindersEnabled: true,
   medicationReminderRepeats: true,
   medicationReminderHideNames: false,
@@ -281,6 +292,14 @@ export type AppPreferencesData = {
   trainingLoadCardVisible: boolean;
   dailyScoresCardVisible: boolean;
   dashboardCardOrder: DashboardCardKey[];
+  /** Splits the Dashboard into tabs; off keeps the single list. */
+  dashboardTabsEnabled: boolean;
+  /** The tab last open. */
+  dashboardTab: DashboardTab;
+  /** Each tab's own card order; a tab never reordered follows `dashboardCardOrder`. */
+  dashboardTabCardOrders: Partial<Record<DashboardHomeTab, DashboardCardKey[]>>;
+  /** The cards Summary repeats, in order; null until the person changes them. */
+  dashboardSummaryCards: DashboardCardKey[] | null;
   medicationRemindersEnabled: boolean;
   medicationReminderRepeats: boolean;
   medicationReminderHideNames: boolean;
@@ -505,6 +524,13 @@ export interface AppPreferencesState extends AppPreferencesData {
   setTrainingLoadCardVisible: (value: boolean) => void;
   setDailyScoresCardVisible: (value: boolean) => void;
   setDashboardCardOrder: (order: DashboardCardKey[]) => void;
+  setDashboardTabsEnabled: (value: boolean) => void;
+  setDashboardTab: (tab: DashboardTab) => void;
+  setDashboardTabCardOrder: (
+    tab: DashboardHomeTab,
+    order: DashboardCardKey[]
+  ) => void;
+  setDashboardSummaryCards: (cards: DashboardCardKey[]) => void;
   setMedicationRemindersEnabled: (value: boolean) => void;
   setMedicationReminderRepeats: (value: boolean) => void;
   setMedicationReminderHideNames: (value: boolean) => void;
@@ -725,6 +751,17 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
       setDailyScoresCardVisible: (value) =>
         set({ dailyScoresCardVisible: value }),
       setDashboardCardOrder: (order) => set({ dashboardCardOrder: order }),
+      setDashboardTabsEnabled: (value) => set({ dashboardTabsEnabled: value }),
+      setDashboardTab: (tab) => set({ dashboardTab: tab }),
+      setDashboardTabCardOrder: (tab, order) =>
+        set((state) => ({
+          dashboardTabCardOrders: {
+            ...state.dashboardTabCardOrders,
+            [tab]: order,
+          },
+        })),
+      setDashboardSummaryCards: (cards) =>
+        set({ dashboardSummaryCards: cards }),
       setMedicationRemindersEnabled: (value) =>
         set({ medicationRemindersEnabled: value }),
       setMedicationReminderRepeats: (value) =>
@@ -1059,6 +1096,10 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
         trainingLoadCardVisible: state.trainingLoadCardVisible,
         dailyScoresCardVisible: state.dailyScoresCardVisible,
         dashboardCardOrder: state.dashboardCardOrder,
+        dashboardTabsEnabled: state.dashboardTabsEnabled,
+        dashboardTab: state.dashboardTab,
+        dashboardTabCardOrders: state.dashboardTabCardOrders,
+        dashboardSummaryCards: state.dashboardSummaryCards,
         medicationRemindersEnabled: state.medicationRemindersEnabled,
         medicationReminderRepeats: state.medicationReminderRepeats,
         medicationReminderHideNames: state.medicationReminderHideNames,

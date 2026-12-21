@@ -141,7 +141,18 @@ import {
   selectVisibleHealthTrends,
 } from '../utils/healthTrendPreferences';
 import { resolveDashboardCardOrder } from '../utils/dashboardCardPreferences';
-import { DASHBOARD_CARD_FEATURES } from '../constants/dashboardCards';
+import {
+  DASHBOARD_CARD_FEATURES,
+  type DashboardCardKey,
+} from '../constants/dashboardCards';
+import {
+  ASK_SPARKY_PROMPTS,
+  DASHBOARD_TABS,
+  DASHBOARD_TAB_LABELS,
+  resolveDashboardTab,
+  resolveHomeTabCards,
+  resolveSummaryCards,
+} from '../constants/dashboardTabs';
 import { useMobileFeatures } from '../hooks/useMobileFeatures';
 import type { RootStackParamList, TabParamList } from '../types/navigation';
 import { formatDateLabel, getDateRelationToToday } from '../utils/dateUtils';
@@ -489,14 +500,62 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
   const pinnedCustomReportIds = useAppPreferencesStore(
     (s) => s.pinnedCustomReportIds
   );
+  const { isEnabled: isFeatureOn } = useMobileFeatures();
+  const dashboardCardOrder = useAppPreferencesStore(
+    (s) => s.dashboardCardOrder
+  );
+  const dashboardTabsEnabled = useAppPreferencesStore(
+    (s) => s.dashboardTabsEnabled
+  );
+  const savedDashboardTab = useAppPreferencesStore((s) => s.dashboardTab);
+  const setDashboardTab = useAppPreferencesStore((s) => s.setDashboardTab);
+  const dashboardTabCardOrders = useAppPreferencesStore(
+    (s) => s.dashboardTabCardOrders
+  );
+  const dashboardSummaryCards = useAppPreferencesStore(
+    (s) => s.dashboardSummaryCards
+  );
+  const dashboardTab = resolveDashboardTab(savedDashboardTab);
+  // The cards of the open tab, or of the whole Dashboard with tabs off. With
+  // tabs on Ask Sparky is not among them: it is drawn above every tab.
+  const orderedDashboardCards = useMemo(() => {
+    const sharedOrder = resolveDashboardCardOrder(dashboardCardOrder);
+    const cards = !dashboardTabsEnabled
+      ? sharedOrder
+      : dashboardTab === 'summary'
+        ? resolveSummaryCards(dashboardSummaryCards)
+        : resolveHomeTabCards(
+            dashboardTab,
+            dashboardTabCardOrders[dashboardTab],
+            sharedOrder
+          );
+    return cards.filter((cardKey) =>
+      isShownByFeature(DASHBOARD_CARD_FEATURES[cardKey], isFeatureOn)
+    );
+  }, [
+    dashboardCardOrder,
+    dashboardTabsEnabled,
+    dashboardTab,
+    dashboardSummaryCards,
+    dashboardTabCardOrders,
+    isFeatureOn,
+  ]);
+  // A card on a tab that is not open fetches nothing. With tabs off every card
+  // is on the one list, and only its own switch and feature decide.
+  const isOnOpenTab = (key: DashboardCardKey) =>
+    !dashboardTabsEnabled || orderedDashboardCards.includes(key);
+  const trendsOnOpenTab = isOnOpenTab('healthTrends');
+  const caffeineOnOpenTab = isOnOpenTab('caffeine');
+  // Height of the open tab's cards: a card can draw nothing by itself (no
+  // training load yet, no challenges), which only its layout tells.
+  const [tabCardsHeight, setTabCardsHeight] = useState<number | null>(null);
   const { reports: savedCustomReports } = useCustomReportList({
-    enabled: isConnected && pinnedCustomReportIds.length > 0,
+    enabled: isConnected && pinnedCustomReportIds.length > 0 && trendsOnOpenTab,
   });
   const pinnedCustomReports = useMemo(
     () => selectPinnedCustomReports(savedCustomReports, pinnedCustomReportIds),
     [savedCustomReports, pinnedCustomReportIds]
   );
-  const { isEnabled: isFeatureOn } = useMobileFeatures();
   // A graph of a feature turned off in Settings → Features leaves the pager (and is not
   // fetched); its place and switch are kept for when the feature comes back.
   const visibleTrends = useMemo(
@@ -513,7 +572,7 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
 
   const { refetch: refetchTrends, ...trends } = useHealthTrends({
     range: trendsRange,
-    enabled: isConnected,
+    enabled: isConnected && trendsOnOpenTab,
     activeTrends: visibleTrends,
   });
 
@@ -568,9 +627,6 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
   const [chartPage, setChartPage] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const activeWorkoutBarPadding = useActiveWorkoutBarPadding();
-  const dashboardCardOrder = useAppPreferencesStore(
-    (s) => s.dashboardCardOrder
-  );
   const calorieRingCardVisible = useAppPreferencesStore(
     (s) => s.calorieRingCardVisible
   );
@@ -593,7 +649,10 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
     nowMs: caffeineNowMs,
     isLoading: isCaffeineLoading,
     refetch: refetchCaffeine,
-  } = useCaffeineKinetics(selectedDate, caffeineCardVisible);
+  } = useCaffeineKinetics(
+    selectedDate,
+    caffeineCardVisible && caffeineOnOpenTab
+  );
   const bloodAlcoholCardVisible = useAppPreferencesStore(
     (s) => s.bloodAlcoholCardVisible
   );
@@ -601,7 +660,10 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
     estimate: bloodAlcoholEstimate,
     nowMs: bloodAlcoholNowMs,
     isLoading: isBloodAlcoholLoading,
-  } = useBloodAlcohol(selectedDate, bloodAlcoholCardVisible);
+  } = useBloodAlcohol(
+    selectedDate,
+    bloodAlcoholCardVisible && isOnOpenTab('bloodAlcohol')
+  );
   const askSparkyVisible = useAppPreferencesStore((s) => s.askSparkyVisible);
   // Unread coach messages (#2013) show on the Ask Sparky card, which opens on
   // the coach with the newest one.
@@ -640,7 +702,7 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
   const routinesCardShown = routinesCardVisible && isFeatureOn('routines');
   const { data: dashboardRoutines } = useRoutinesForDay(
     selectedDate,
-    routinesCardShown
+    routinesCardShown && isOnOpenTab('routines')
   );
   const hasDashboardRoutines = (dashboardRoutines?.routines.length ?? 0) > 0;
   const challengesCardVisible = useAppPreferencesStore(
@@ -657,20 +719,17 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
   const { sessions: mindfulSessions, totalMindfulMinutes } = useMindfulnessDay(
     selectedDate,
     undefined,
-    { enabled: mindfulnessCardVisible && isFeatureOn('mindfulness') }
+    {
+      enabled:
+        mindfulnessCardVisible &&
+        isFeatureOn('mindfulness') &&
+        isOnOpenTab('mindfulness'),
+    }
   );
   const {
     saveSession: saveMindfulSession,
     deleteSession: deleteMindfulSession,
   } = useMindfulnessMutations(selectedDate);
-
-  const orderedDashboardCards = useMemo(
-    () =>
-      resolveDashboardCardOrder(dashboardCardOrder).filter((cardKey) =>
-        isShownByFeature(DASHBOARD_CARD_FEATURES[cardKey], isFeatureOn)
-      ),
-    [dashboardCardOrder, isFeatureOn]
-  );
 
   useLayoutEffect(() => {
     syncNativeHeaderDatePicker();
@@ -705,7 +764,7 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
       refetchTrends(),
       refetchCustomNutrients(),
       refetchNutrientPrefs(),
-      refetchCaffeine(),
+      caffeineOnOpenTab ? refetchCaffeine() : Promise.resolve(),
       // The intake curve cards and FastingCard own their own queries; nudge them on pull-to-refresh.
       invalidateIntakeKinetics(queryClient),
       // HydrationCard water containers / quick-add drinks can change on web or another device.
@@ -760,6 +819,7 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
     refetchCustomNutrients,
     refetchNutrientPrefs,
     refetchCaffeine,
+    caffeineOnOpenTab,
     trainingLoadCardVisible,
     dailyScoresCardVisible,
     challengesCardVisible,
@@ -933,6 +993,490 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
       preferences.show_net_carbs === true ||
       preferences.carb_display_basis === 'excluding_fiber';
 
+    const askSparkyCard = (
+      <Pressable
+        key="askSparky"
+        onPress={() =>
+          navigation.navigate(
+            'Chat',
+            newestCoachId ? { coachId: newestCoachId } : undefined
+          )
+        }
+        className="flex-row items-center bg-surface rounded-lg px-4 py-3 mb-3 shadow-sm"
+      >
+        <Icon name="sparkles" size={18} color={accentColor} />
+        <Text className="flex-1 text-text-muted text-base ml-3">
+          {dashboardTabsEnabled
+            ? ASK_SPARKY_PROMPTS[dashboardTab](t)
+            : t('dashboard.askSparky', {
+                defaultValue: 'Ask Sparky…',
+              })}
+        </Text>
+        {coachUnreadTotal > 0 && (
+          <View
+            testID="ask-sparky-unread"
+            className="ml-auto h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1"
+            accessibilityLabel={t('coaches.thread.unread', {
+              defaultValue: '{{count}} unread',
+              defaultValue_one: '{{count}} unread',
+              count: coachUnreadTotal,
+            })}
+          >
+            <Text className="text-white text-xs font-semibold">
+              {coachUnreadTotal > 9 ? '9+' : coachUnreadTotal}
+            </Text>
+          </View>
+        )}
+      </Pressable>
+    );
+
+    const cards = orderedDashboardCards.map((cardKey) => {
+      switch (cardKey) {
+        case 'calorieRing':
+          return calorieRingCardVisible &&
+            (summary.foodEntries.length > 0 ||
+              hasSupplementNutrition(summary.supplementTotals) ||
+              summary.exerciseEntries.length > 0 ||
+              goal > 0) ? (
+            <CalorieRingCard
+              key="calorieRing"
+              caloriesConsumed={eaten}
+              caloriesBurned={burned}
+              calorieGoal={eaten + remaining}
+              remainingCalories={remaining}
+              progressPercent={progress / 100}
+              note={breastfeedingLabel(summary.breastfeeding, energyUnit, t)}
+            />
+          ) : null;
+        case 'askSparky':
+          return askSparkyVisible ? askSparkyCard : null;
+        case 'macros':
+          if (!macrosCardVisible) return null;
+          if (
+            (summary.foodEntries.length > 0 ||
+              hasSupplementNutrition(summary.supplementTotals)) &&
+            summaryNutrients.length > 0
+          ) {
+            const CORE_MACROS = new Set([
+              'protein',
+              'carbs',
+              'fat',
+              'dietary_fiber',
+            ]);
+            const customNutrientNames = new Set(
+              customNutrients.map((cn) => cn.name)
+            );
+            const dashboardNutrients = summaryNutrients.filter(
+              (key) => CORE_MACROS.has(key) || customNutrientNames.has(key)
+            );
+            if (dashboardNutrients.length === 0) return null;
+            return (
+              <View
+                key="macros"
+                className="bg-surface rounded-xl p-3 mb-3 shadow-sm"
+              >
+                <Pressable
+                  onPress={() =>
+                    navigation.navigate('DailyNutritionDetails', {
+                      date: summary.date,
+                    })
+                  }
+                  className="flex-row justify-between items-center mb-2 px-1"
+                >
+                  <Text className="text-md font-bold text-text-secondary">
+                    {t('dashboard.nutrients', {
+                      defaultValue: 'Nutrients',
+                    })}
+                  </Text>
+                  <View className="flex-row items-center">
+                    <Text className="text-xs font-semibold text-accent-primary mr-1">
+                      {t('common.details', { defaultValue: 'Details' })}
+                    </Text>
+                    <Icon
+                      name="chevron-forward"
+                      size={14}
+                      color={accentColor}
+                    />
+                  </View>
+                </Pressable>
+                <View className="flex-row flex-wrap justify-between">
+                  {dashboardNutrients.map((nutrientKey) => {
+                    // Resolve display label and unit.
+                    const meta = NUTRIENT_META[nutrientKey];
+                    const customDef = !meta
+                      ? customNutrients.find((cn) => cn.name === nutrientKey)
+                      : undefined;
+                    const label = meta
+                      ? getNutrientLabel(t, nutrientKey)
+                      : (customDef?.name ?? nutrientKey);
+                    const unit = meta?.unit ?? customDef?.unit ?? 'g';
+
+                    // Use theme-aware CSS variable colors for the 4 core macros;
+                    // custom nutrients fall back to the app accent color.
+                    let color: string;
+                    if (nutrientKey === 'protein') color = proteinColor;
+                    else if (nutrientKey === 'carbs') color = carbsColor;
+                    else if (nutrientKey === 'fat') color = fatColor;
+                    else if (nutrientKey === 'dietary_fiber')
+                      color = fiberColor;
+                    else color = accentColor;
+
+                    // Resolve consumed value.
+                    let consumed: number;
+                    if (nutrientKey === 'carbs' && showNetCarbs) {
+                      consumed = getNetCarbsValue(
+                        summary.carbs.consumed,
+                        summary.fiber.consumed
+                      );
+                    } else if (nutrientKey === 'protein') {
+                      consumed = summary.protein.consumed;
+                    } else if (nutrientKey === 'carbs') {
+                      consumed = summary.carbs.consumed;
+                    } else if (nutrientKey === 'fat') {
+                      consumed = summary.fat.consumed;
+                    } else if (nutrientKey === 'dietary_fiber') {
+                      consumed = summary.fiber.consumed;
+                    } else {
+                      consumed = summary.customNutrientTotals[nutrientKey] ?? 0;
+                    }
+
+                    // Resolve goal. Core macros use their tracked goals; custom
+                    // nutrients use their per-nutrient goal when one is set. When a
+                    // custom nutrient has no goal, `goal` stays undefined and
+                    // MacroCard hides the "/0".
+                    let goal: number | undefined;
+                    if (nutrientKey === 'protein')
+                      goal = summary.protein.goal || undefined;
+                    else if (nutrientKey === 'carbs')
+                      goal =
+                        summary.carbs.goal > 0
+                          ? showNetCarbs
+                            ? toDisplayCarbs(
+                                summary.carbs.goal,
+                                summary.fiber.goal ?? 0,
+                                'excluding_fiber'
+                              )
+                            : summary.carbs.goal
+                          : undefined;
+                    else if (nutrientKey === 'fat')
+                      goal = summary.fat.goal || undefined;
+                    else if (nutrientKey === 'dietary_fiber')
+                      goal = summary.fiber.goal || undefined;
+                    else
+                      goal =
+                        summary.customNutrientGoals[nutrientKey] || undefined;
+
+                    const displayLabel =
+                      nutrientKey === 'carbs' && showNetCarbs
+                        ? t('nutrients.netCarbs', {
+                            defaultValue: 'Net Carbs',
+                          })
+                        : label;
+
+                    return (
+                      <MacroCard
+                        key={nutrientKey}
+                        label={displayLabel}
+                        consumed={consumed}
+                        goal={goal}
+                        color={color}
+                        overfillColor={progressTrackOverfillColor}
+                        unit={unit}
+                        note={
+                          nutrientKey === 'protein' ||
+                          nutrientKey === 'carbs' ||
+                          nutrientKey === 'fat'
+                            ? fromExerciseNote(
+                                summary.exerciseMacroAdded?.[nutrientKey],
+                                t
+                              )
+                            : undefined
+                        }
+                      />
+                    );
+                  })}
+                </View>
+              </View>
+            );
+          }
+          if (summary.foodEntries.length === 0) {
+            return (
+              <Pressable
+                key="macros-empty"
+                className="bg-surface rounded-xl p-4 mb-3 shadow-sm"
+                onPress={() =>
+                  navigation.navigate('FoodSearch', {
+                    date: selectedDate,
+                  })
+                }
+              >
+                <Text className="text-md font-bold text-text-primary mb-4">
+                  {t('dashboard.food', { defaultValue: 'Food' })}
+                </Text>
+                <Text className="text-text-muted text-sm text-center mb-4">
+                  {t('dashboard.tapToAddFood', {
+                    defaultValue: 'Tap to add food',
+                  })}
+                </Text>
+              </Pressable>
+            );
+          }
+          return null;
+        case 'exercise':
+          return exerciseCardVisible &&
+            (summary.foodEntries.length > 0 ||
+              summary.exerciseEntries.length > 0) &&
+            (summary.exerciseMinutesGoal > 0 ||
+              summary.exerciseCaloriesGoal > 0 ||
+              summary.exerciseMinutes > 0 ||
+              summary.otherExerciseCalories > 0) ? (
+            <ExerciseProgressCard
+              key="exercise"
+              exerciseMinutes={summary.exerciseMinutes}
+              exerciseMinutesGoal={summary.exerciseMinutesGoal}
+              exerciseCalories={summary.otherExerciseCalories}
+              exerciseCaloriesGoal={summary.exerciseCaloriesGoal}
+              onPressDetails={() => navigation.navigate('ExerciseStatistics')}
+            />
+          ) : null;
+        case 'hydration':
+          return hydrationCardVisible ? renderHydrationGauge(summary) : null;
+        case 'caffeine':
+          // The card renders nothing while loading or with no doses;
+          // skip it here too so the grid has no empty cell.
+          return caffeineCardVisible &&
+            !isCaffeineLoading &&
+            (caffeineKinetics?.doses.length ?? 0) > 0 ? (
+            <CaffeineCard
+              key="caffeine"
+              kinetics={caffeineKinetics}
+              nowMs={caffeineNowMs}
+              isLoading={isCaffeineLoading}
+            />
+          ) : null;
+        case 'bloodAlcohol':
+          // Same empty states as BloodAlcoholCard, so the grid has no
+          // empty cell.
+          return bloodAlcoholCardVisible &&
+            !isBloodAlcoholLoading &&
+            bloodAlcoholEstimate &&
+            !(
+              bloodAlcoholEstimate.status === 'ok' &&
+              bloodAlcoholEstimate.doses.length === 0
+            ) ? (
+            <BloodAlcoholCard
+              key="bloodAlcohol"
+              date={selectedDate}
+              estimate={bloodAlcoholEstimate}
+              nowMs={bloodAlcoholNowMs}
+              isLoading={isBloodAlcoholLoading}
+            />
+          ) : null;
+        // Fasting is "now"-based, so the card is deliberately
+        // date-independent: it always reflects the current/active fast
+        // regardless of the date navigator. Do not wire it to
+        // `selectedDate`. Visibility is a local app setting toggled from
+        // Dashboard Settings; the goal alerts are reconciled by the
+        // headless `FastingGoalReconciler` in `App.tsx`, so hiding the
+        // card does not stop them.
+        case 'fasting':
+          return fastingCardVisible ? (
+            <FastingCard key="fasting" navigation={navigation} />
+          ) : null;
+        case 'cycle':
+          return cycleCardVisible ? (
+            <CycleCard key="cycle" navigation={navigation} />
+          ) : null;
+        case 'medications':
+          return medicationsCardVisible ? (
+            <MedicationsCard key="medications" navigation={navigation} />
+          ) : null;
+        case 'symptoms':
+          return symptomsCardVisible ? (
+            <SymptomsCard
+              key="symptoms"
+              navigation={navigation}
+              date={selectedDate}
+            />
+          ) : null;
+        case 'mood':
+          return moodCardVisible ? (
+            <MoodCard key="mood" navigation={navigation} date={selectedDate} />
+          ) : null;
+        case 'progressPhotos':
+          return progressPhotosCardVisible ? (
+            <ProgressPhotosCard
+              key="progressPhotos"
+              navigation={navigation}
+              date={selectedDate}
+            />
+          ) : null;
+        case 'healthTrends':
+          return healthTrendsCardVisible ? (
+            <View key="healthTrends" className="mb-3">
+              <Text className="text-text-primary text-xl font-bold mb-2">
+                {t('dashboard.healthTrends', {
+                  defaultValue: 'Health Trends',
+                })}
+              </Text>
+              {/* Beside the heading, not around it: the heading stays a direct
+                      child of the card's wrapper, which carries the card margin. */}
+              <Pressable
+                testID="dashboard-reports-link"
+                accessibilityRole="button"
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                onPress={() => navigation.navigate('Reports')}
+                className="flex-row items-center"
+                style={{ position: 'absolute', right: 0, top: 6 }}
+              >
+                <Text className="text-accent-primary font-medium">
+                  {t('dashboard.reportsLink', {
+                    defaultValue: 'Reports',
+                  })}
+                </Text>
+                <Icon
+                  name="chevron-forward"
+                  size={14}
+                  color={accentColor}
+                  style={{ marginLeft: 2 }}
+                />
+              </Pressable>
+              {(visibleTrends.length > 0 || pinnedCustomReports.length > 0) && (
+                <SegmentedControl
+                  segments={RANGE_SEGMENTS(t)}
+                  activeKey={trendsRange}
+                  onSelect={setTrendsRange}
+                />
+              )}
+              <HealthTrendsPager
+                steps={trends.steps}
+                weight={weightSeries}
+                sleep={trends.sleep}
+                hydration={trends.hydration}
+                calories={trends.calories}
+                heartRate={trends.heartRate}
+                vo2max={trends.vo2max}
+                mood={trends.mood}
+                bloodPressure={trends.bloodPressure}
+                expenditure={trends.expenditure}
+                range={trendsRange}
+                weightUnit={weightUnit}
+                waterUnit={waterDisplayUnit}
+                hydrationGoals={trends.hydration.hydrationGoals}
+                weightGoal={weightGoal}
+                weightTrendOptions={weightTrendOptions}
+                calorieGoals={trends.calories.calorieGoals}
+                visibleTrends={visibleTrends}
+                customReports={pinnedCustomReports}
+                activePage={chartPage}
+                onPageSelected={setChartPage}
+              />
+              <WeightPlateauCard enabled={isConnected} />
+            </View>
+          ) : null;
+        case 'trainingLoad':
+          return trainingLoadCardVisible ? (
+            <TrainingLoadDashboardCard
+              key="trainingLoad"
+              navigation={navigation}
+            />
+          ) : null;
+        case 'dailyScores':
+          return dailyScoresCardVisible ? (
+            <DailyScoresDashboardCard
+              key="dailyScores"
+              navigation={navigation}
+            />
+          ) : null;
+        case 'labResults':
+          return labResultsCardVisible ? (
+            <LabResultsCard key="labResults" navigation={navigation} />
+          ) : null;
+        case 'oralCare':
+          return oralCareCardVisible ? (
+            <OralCareCard
+              key="oralCare"
+              navigation={navigation}
+              selectedDate={selectedDate}
+            />
+          ) : null;
+        case 'routines':
+          return routinesCardShown && hasDashboardRoutines ? (
+            <RoutinesCard
+              key="routines"
+              variant="card"
+              selectedDate={selectedDate}
+            />
+          ) : null;
+        case 'challenges':
+          return challengesCardVisible ? (
+            <ChallengesCard key="challenges" navigation={navigation} />
+          ) : null;
+        case 'mindfulness':
+          return mindfulnessCardVisible ? (
+            <MindfulnessCard
+              key="mindfulness"
+              sessions={mindfulSessions}
+              totalMindfulMinutes={totalMindfulMinutes}
+              selectedDate={selectedDate}
+              onSaveSession={saveMindfulSession}
+              onDeleteSession={deleteMindfulSession}
+              onPressDetails={() =>
+                navigation.navigate('MindfulnessDetail', { selectedDate })
+              }
+            />
+          ) : null;
+        default:
+          return null;
+      }
+    });
+    const cardsGrid = renderDashboardCardColumns(cards, twoColumnCards);
+
+    const renderTabbedCards = () => {
+      const isTabEmpty =
+        cards.every((card) => card === null) || tabCardsHeight === 0;
+      return (
+        <>
+          <View className="mb-3">
+            <SegmentedControl
+              testID="dashboard-tabs"
+              tone="accent"
+              segments={DASHBOARD_TABS.map((tab) => ({
+                key: tab,
+                label: DASHBOARD_TAB_LABELS[tab](t),
+              }))}
+              activeKey={dashboardTab}
+              onSelect={setDashboardTab}
+            />
+          </View>
+          {askSparkyVisible ? askSparkyCard : null}
+          <View
+            testID="dashboard-tab-cards"
+            onLayout={(event) =>
+              setTabCardsHeight(event.nativeEvent.layout.height)
+            }
+          >
+            {cardsGrid}
+          </View>
+          {isTabEmpty && (
+            <Pressable
+              testID="dashboard-tab-empty"
+              accessibilityRole="button"
+              onPress={() => navigation.navigate('DashboardSettings')}
+              className="bg-surface rounded-xl p-4 mb-3 shadow-sm"
+            >
+              <Text className="text-text-secondary text-sm text-center">
+                {t('dashboard.tabEmpty', {
+                  defaultValue:
+                    'Nothing to show here yet. Tap to choose the cards for this tab.',
+                })}
+              </Text>
+            </Pressable>
+          )}
+        </>
+      );
+    };
+
     return (
       <ScrollView
         ref={scrollViewRef}
@@ -956,460 +1500,7 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
           />
         }
       >
-        {renderDashboardCardColumns(
-          orderedDashboardCards.map((cardKey) => {
-            switch (cardKey) {
-              case 'calorieRing':
-                return calorieRingCardVisible &&
-                  (summary.foodEntries.length > 0 ||
-                    hasSupplementNutrition(summary.supplementTotals) ||
-                    summary.exerciseEntries.length > 0 ||
-                    goal > 0) ? (
-                  <CalorieRingCard
-                    key="calorieRing"
-                    caloriesConsumed={eaten}
-                    caloriesBurned={burned}
-                    calorieGoal={eaten + remaining}
-                    remainingCalories={remaining}
-                    progressPercent={progress / 100}
-                    note={breastfeedingLabel(
-                      summary.breastfeeding,
-                      energyUnit,
-                      t
-                    )}
-                  />
-                ) : null;
-              case 'askSparky':
-                return askSparkyVisible ? (
-                  <Pressable
-                    key="askSparky"
-                    onPress={() =>
-                      navigation.navigate(
-                        'Chat',
-                        newestCoachId ? { coachId: newestCoachId } : undefined
-                      )
-                    }
-                    className="flex-row items-center bg-surface rounded-lg px-4 py-3 mb-3 shadow-sm"
-                  >
-                    <Icon name="sparkles" size={18} color={accentColor} />
-                    <Text className="text-text-muted text-base ml-3">
-                      {t('dashboard.askSparky', {
-                        defaultValue: 'Ask Sparky…',
-                      })}
-                    </Text>
-                    {coachUnreadTotal > 0 && (
-                      <View
-                        testID="ask-sparky-unread"
-                        className="ml-auto h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1"
-                        accessibilityLabel={t('coaches.thread.unread', {
-                          defaultValue: '{{count}} unread',
-                          defaultValue_one: '{{count}} unread',
-                          count: coachUnreadTotal,
-                        })}
-                      >
-                        <Text className="text-white text-xs font-semibold">
-                          {coachUnreadTotal > 9 ? '9+' : coachUnreadTotal}
-                        </Text>
-                      </View>
-                    )}
-                  </Pressable>
-                ) : null;
-              case 'macros':
-                if (!macrosCardVisible) return null;
-                if (
-                  (summary.foodEntries.length > 0 ||
-                    hasSupplementNutrition(summary.supplementTotals)) &&
-                  summaryNutrients.length > 0
-                ) {
-                  const CORE_MACROS = new Set([
-                    'protein',
-                    'carbs',
-                    'fat',
-                    'dietary_fiber',
-                  ]);
-                  const customNutrientNames = new Set(
-                    customNutrients.map((cn) => cn.name)
-                  );
-                  const dashboardNutrients = summaryNutrients.filter(
-                    (key) =>
-                      CORE_MACROS.has(key) || customNutrientNames.has(key)
-                  );
-                  if (dashboardNutrients.length === 0) return null;
-                  return (
-                    <View
-                      key="macros"
-                      className="bg-surface rounded-xl p-3 mb-3 shadow-sm"
-                    >
-                      <Pressable
-                        onPress={() =>
-                          navigation.navigate('DailyNutritionDetails', {
-                            date: summary.date,
-                          })
-                        }
-                        className="flex-row justify-between items-center mb-2 px-1"
-                      >
-                        <Text className="text-md font-bold text-text-secondary">
-                          {t('dashboard.nutrients', {
-                            defaultValue: 'Nutrients',
-                          })}
-                        </Text>
-                        <View className="flex-row items-center">
-                          <Text className="text-xs font-semibold text-accent-primary mr-1">
-                            {t('common.details', { defaultValue: 'Details' })}
-                          </Text>
-                          <Icon
-                            name="chevron-forward"
-                            size={14}
-                            color={accentColor}
-                          />
-                        </View>
-                      </Pressable>
-                      <View className="flex-row flex-wrap justify-between">
-                        {dashboardNutrients.map((nutrientKey) => {
-                          // Resolve display label and unit.
-                          const meta = NUTRIENT_META[nutrientKey];
-                          const customDef = !meta
-                            ? customNutrients.find(
-                                (cn) => cn.name === nutrientKey
-                              )
-                            : undefined;
-                          const label = meta
-                            ? getNutrientLabel(t, nutrientKey)
-                            : (customDef?.name ?? nutrientKey);
-                          const unit = meta?.unit ?? customDef?.unit ?? 'g';
-
-                          // Use theme-aware CSS variable colors for the 4 core macros;
-                          // custom nutrients fall back to the app accent color.
-                          let color: string;
-                          if (nutrientKey === 'protein') color = proteinColor;
-                          else if (nutrientKey === 'carbs') color = carbsColor;
-                          else if (nutrientKey === 'fat') color = fatColor;
-                          else if (nutrientKey === 'dietary_fiber')
-                            color = fiberColor;
-                          else color = accentColor;
-
-                          // Resolve consumed value.
-                          let consumed: number;
-                          if (nutrientKey === 'carbs' && showNetCarbs) {
-                            consumed = getNetCarbsValue(
-                              summary.carbs.consumed,
-                              summary.fiber.consumed
-                            );
-                          } else if (nutrientKey === 'protein') {
-                            consumed = summary.protein.consumed;
-                          } else if (nutrientKey === 'carbs') {
-                            consumed = summary.carbs.consumed;
-                          } else if (nutrientKey === 'fat') {
-                            consumed = summary.fat.consumed;
-                          } else if (nutrientKey === 'dietary_fiber') {
-                            consumed = summary.fiber.consumed;
-                          } else {
-                            consumed =
-                              summary.customNutrientTotals[nutrientKey] ?? 0;
-                          }
-
-                          // Resolve goal. Core macros use their tracked goals; custom
-                          // nutrients use their per-nutrient goal when one is set. When a
-                          // custom nutrient has no goal, `goal` stays undefined and
-                          // MacroCard hides the "/0".
-                          let goal: number | undefined;
-                          if (nutrientKey === 'protein')
-                            goal = summary.protein.goal || undefined;
-                          else if (nutrientKey === 'carbs')
-                            goal =
-                              summary.carbs.goal > 0
-                                ? showNetCarbs
-                                  ? toDisplayCarbs(
-                                      summary.carbs.goal,
-                                      summary.fiber.goal ?? 0,
-                                      'excluding_fiber'
-                                    )
-                                  : summary.carbs.goal
-                                : undefined;
-                          else if (nutrientKey === 'fat')
-                            goal = summary.fat.goal || undefined;
-                          else if (nutrientKey === 'dietary_fiber')
-                            goal = summary.fiber.goal || undefined;
-                          else
-                            goal =
-                              summary.customNutrientGoals[nutrientKey] ||
-                              undefined;
-
-                          const displayLabel =
-                            nutrientKey === 'carbs' && showNetCarbs
-                              ? t('nutrients.netCarbs', {
-                                  defaultValue: 'Net Carbs',
-                                })
-                              : label;
-
-                          return (
-                            <MacroCard
-                              key={nutrientKey}
-                              label={displayLabel}
-                              consumed={consumed}
-                              goal={goal}
-                              color={color}
-                              overfillColor={progressTrackOverfillColor}
-                              unit={unit}
-                              note={
-                                nutrientKey === 'protein' ||
-                                nutrientKey === 'carbs' ||
-                                nutrientKey === 'fat'
-                                  ? fromExerciseNote(
-                                      summary.exerciseMacroAdded?.[nutrientKey],
-                                      t
-                                    )
-                                  : undefined
-                              }
-                            />
-                          );
-                        })}
-                      </View>
-                    </View>
-                  );
-                }
-                if (summary.foodEntries.length === 0) {
-                  return (
-                    <Pressable
-                      key="macros-empty"
-                      className="bg-surface rounded-xl p-4 mb-3 shadow-sm"
-                      onPress={() =>
-                        navigation.navigate('FoodSearch', {
-                          date: selectedDate,
-                        })
-                      }
-                    >
-                      <Text className="text-md font-bold text-text-primary mb-4">
-                        {t('dashboard.food', { defaultValue: 'Food' })}
-                      </Text>
-                      <Text className="text-text-muted text-sm text-center mb-4">
-                        {t('dashboard.tapToAddFood', {
-                          defaultValue: 'Tap to add food',
-                        })}
-                      </Text>
-                    </Pressable>
-                  );
-                }
-                return null;
-              case 'exercise':
-                return exerciseCardVisible &&
-                  (summary.foodEntries.length > 0 ||
-                    summary.exerciseEntries.length > 0) &&
-                  (summary.exerciseMinutesGoal > 0 ||
-                    summary.exerciseCaloriesGoal > 0 ||
-                    summary.exerciseMinutes > 0 ||
-                    summary.otherExerciseCalories > 0) ? (
-                  <ExerciseProgressCard
-                    key="exercise"
-                    exerciseMinutes={summary.exerciseMinutes}
-                    exerciseMinutesGoal={summary.exerciseMinutesGoal}
-                    exerciseCalories={summary.otherExerciseCalories}
-                    exerciseCaloriesGoal={summary.exerciseCaloriesGoal}
-                    onPressDetails={() =>
-                      navigation.navigate('ExerciseStatistics')
-                    }
-                  />
-                ) : null;
-              case 'hydration':
-                return hydrationCardVisible
-                  ? renderHydrationGauge(summary)
-                  : null;
-              case 'caffeine':
-                // The card renders nothing while loading or with no doses;
-                // skip it here too so the grid has no empty cell.
-                return caffeineCardVisible &&
-                  !isCaffeineLoading &&
-                  (caffeineKinetics?.doses.length ?? 0) > 0 ? (
-                  <CaffeineCard
-                    key="caffeine"
-                    kinetics={caffeineKinetics}
-                    nowMs={caffeineNowMs}
-                    isLoading={isCaffeineLoading}
-                  />
-                ) : null;
-              case 'bloodAlcohol':
-                // Same empty states as BloodAlcoholCard, so the grid has no
-                // empty cell.
-                return bloodAlcoholCardVisible &&
-                  !isBloodAlcoholLoading &&
-                  bloodAlcoholEstimate &&
-                  !(
-                    bloodAlcoholEstimate.status === 'ok' &&
-                    bloodAlcoholEstimate.doses.length === 0
-                  ) ? (
-                  <BloodAlcoholCard
-                    key="bloodAlcohol"
-                    date={selectedDate}
-                    estimate={bloodAlcoholEstimate}
-                    nowMs={bloodAlcoholNowMs}
-                    isLoading={isBloodAlcoholLoading}
-                  />
-                ) : null;
-              // Fasting is "now"-based, so the card is deliberately
-              // date-independent: it always reflects the current/active fast
-              // regardless of the date navigator. Do not wire it to
-              // `selectedDate`. Visibility is a local app setting toggled from
-              // Dashboard Settings; the goal alerts are reconciled by the
-              // headless `FastingGoalReconciler` in `App.tsx`, so hiding the
-              // card does not stop them.
-              case 'fasting':
-                return fastingCardVisible ? (
-                  <FastingCard key="fasting" navigation={navigation} />
-                ) : null;
-              case 'cycle':
-                return cycleCardVisible ? (
-                  <CycleCard key="cycle" navigation={navigation} />
-                ) : null;
-              case 'medications':
-                return medicationsCardVisible ? (
-                  <MedicationsCard key="medications" navigation={navigation} />
-                ) : null;
-              case 'symptoms':
-                return symptomsCardVisible ? (
-                  <SymptomsCard
-                    key="symptoms"
-                    navigation={navigation}
-                    date={selectedDate}
-                  />
-                ) : null;
-              case 'mood':
-                return moodCardVisible ? (
-                  <MoodCard
-                    key="mood"
-                    navigation={navigation}
-                    date={selectedDate}
-                  />
-                ) : null;
-              case 'progressPhotos':
-                return progressPhotosCardVisible ? (
-                  <ProgressPhotosCard
-                    key="progressPhotos"
-                    navigation={navigation}
-                    date={selectedDate}
-                  />
-                ) : null;
-              case 'healthTrends':
-                return healthTrendsCardVisible ? (
-                  <View key="healthTrends" className="mb-3">
-                    <Text className="text-text-primary text-xl font-bold mb-2">
-                      {t('dashboard.healthTrends', {
-                        defaultValue: 'Health Trends',
-                      })}
-                    </Text>
-                    {/* Beside the heading, not around it: the heading stays a direct
-                      child of the card's wrapper, which carries the card margin. */}
-                    <Pressable
-                      testID="dashboard-reports-link"
-                      accessibilityRole="button"
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      onPress={() => navigation.navigate('Reports')}
-                      className="flex-row items-center"
-                      style={{ position: 'absolute', right: 0, top: 6 }}
-                    >
-                      <Text className="text-accent-primary font-medium">
-                        {t('dashboard.reportsLink', {
-                          defaultValue: 'Reports',
-                        })}
-                      </Text>
-                      <Icon
-                        name="chevron-forward"
-                        size={14}
-                        color={accentColor}
-                        style={{ marginLeft: 2 }}
-                      />
-                    </Pressable>
-                    {(visibleTrends.length > 0 ||
-                      pinnedCustomReports.length > 0) && (
-                      <SegmentedControl
-                        segments={RANGE_SEGMENTS(t)}
-                        activeKey={trendsRange}
-                        onSelect={setTrendsRange}
-                      />
-                    )}
-                    <HealthTrendsPager
-                      steps={trends.steps}
-                      weight={weightSeries}
-                      sleep={trends.sleep}
-                      hydration={trends.hydration}
-                      calories={trends.calories}
-                      heartRate={trends.heartRate}
-                      vo2max={trends.vo2max}
-                      mood={trends.mood}
-                      bloodPressure={trends.bloodPressure}
-                      expenditure={trends.expenditure}
-                      range={trendsRange}
-                      weightUnit={weightUnit}
-                      waterUnit={waterDisplayUnit}
-                      hydrationGoals={trends.hydration.hydrationGoals}
-                      weightGoal={weightGoal}
-                      weightTrendOptions={weightTrendOptions}
-                      calorieGoals={trends.calories.calorieGoals}
-                      visibleTrends={visibleTrends}
-                      customReports={pinnedCustomReports}
-                      activePage={chartPage}
-                      onPageSelected={setChartPage}
-                    />
-                    <WeightPlateauCard enabled={isConnected} />
-                  </View>
-                ) : null;
-              case 'trainingLoad':
-                return trainingLoadCardVisible ? (
-                  <TrainingLoadDashboardCard
-                    key="trainingLoad"
-                    navigation={navigation}
-                  />
-                ) : null;
-              case 'dailyScores':
-                return dailyScoresCardVisible ? (
-                  <DailyScoresDashboardCard
-                    key="dailyScores"
-                    navigation={navigation}
-                  />
-                ) : null;
-              case 'labResults':
-                return labResultsCardVisible ? (
-                  <LabResultsCard key="labResults" navigation={navigation} />
-                ) : null;
-              case 'oralCare':
-                return oralCareCardVisible ? (
-                  <OralCareCard
-                    key="oralCare"
-                    navigation={navigation}
-                    selectedDate={selectedDate}
-                  />
-                ) : null;
-              case 'routines':
-                return routinesCardShown && hasDashboardRoutines ? (
-                  <RoutinesCard
-                    key="routines"
-                    variant="card"
-                    selectedDate={selectedDate}
-                  />
-                ) : null;
-              case 'challenges':
-                return challengesCardVisible ? (
-                  <ChallengesCard key="challenges" navigation={navigation} />
-                ) : null;
-              case 'mindfulness':
-                return mindfulnessCardVisible ? (
-                  <MindfulnessCard
-                    key="mindfulness"
-                    sessions={mindfulSessions}
-                    totalMindfulMinutes={totalMindfulMinutes}
-                    selectedDate={selectedDate}
-                    onSaveSession={saveMindfulSession}
-                    onDeleteSession={deleteMindfulSession}
-                    onPressDetails={() =>
-                      navigation.navigate('MindfulnessDetail', { selectedDate })
-                    }
-                  />
-                ) : null;
-              default:
-                return null;
-            }
-          }),
-          twoColumnCards
-        )}
+        {dashboardTabsEnabled ? renderTabbedCards() : cardsGrid}
       </ScrollView>
     );
   };

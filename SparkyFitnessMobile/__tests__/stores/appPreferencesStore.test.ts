@@ -387,6 +387,31 @@ describe('appPreferencesStore', () => {
       );
     });
 
+    it('keeps the single list until Dashboard tabs are turned on, and persists them', async () => {
+      const state = useAppPreferencesStore.getState();
+      expect(state.dashboardTabsEnabled).toBe(false);
+      expect(state.dashboardTab).toBe('summary');
+      expect(state.dashboardTabCardOrders).toEqual({});
+      expect(state.dashboardSummaryCards).toBeNull();
+
+      state.setDashboardTabsEnabled(true);
+      state.setDashboardTab('activity');
+      state.setDashboardTabCardOrder('activity', ['trainingLoad', 'exercise']);
+      state.setDashboardTabCardOrder('nutrition', ['hydration']);
+      state.setDashboardSummaryCards([]);
+
+      const raw = await AsyncStorage.getItem('@SparkyFitness/app-preferences');
+      expect(JSON.parse(raw!).state).toMatchObject({
+        dashboardTabsEnabled: true,
+        dashboardTab: 'activity',
+        dashboardTabCardOrders: {
+          activity: ['trainingLoad', 'exercise'],
+          nutrition: ['hydration'],
+        },
+        dashboardSummaryCards: [],
+      });
+    });
+
     it('persists symptomsCardVisible across storage write', async () => {
       useAppPreferencesStore.getState().setSymptomsCardVisible(false);
       expect(useAppPreferencesStore.getState().symptomsCardVisible).toBe(false);

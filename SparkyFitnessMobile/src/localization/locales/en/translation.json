@@ -1394,6 +1394,19 @@
     "loadFailed": "Failed to load summary",
     "checkConnection": "Please check your connection and try again.",
     "askSparky": "Ask Sparky…",
+    "askSparkyTabs": {
+      "summary": "Ask Sparky about your day…",
+      "nutrition": "Ask Sparky about meals or macros…",
+      "activity": "Ask Sparky about your training…",
+      "wellness": "Ask Sparky about sleep or recovery…"
+    },
+    "tabs": {
+      "summary": "Summary",
+      "nutrition": "Nutrition",
+      "activity": "Activity",
+      "wellness": "Wellness"
+    },
+    "tabEmpty": "Nothing to show here yet. Tap to choose the cards for this tab.",
     "nutrients": "Nutrients",
     "food": "Food",
     "tapToAddFood": "Tap to add food",
@@ -1802,7 +1815,17 @@
     "routines": "Routines",
     "routinesSubtitle": "Show today's routines to tick off, with their streaks",
     "challenges": "Challenges",
-    "challengesSubtitle": "Show your place in the challenges you are in"
+    "challengesSubtitle": "Show your place in the challenges you are in",
+    "tabs": "Dashboard tabs",
+    "tabsSubtitle": "Split the Dashboard into Summary, Nutrition, Activity and Wellness",
+    "tabsDescription": "Drag a card by its handle to reorder its tab. Toggle off to hide it everywhere. Summary repeats the cards you pick from the other tabs.",
+    "askSparkyOnEveryTab": "At the top of every tab",
+    "addToSummary": "Add to Summary",
+    "addCardToSummary": "Add {{name}} to Summary",
+    "add": "Add",
+    "fromTab": "From {{tab}}",
+    "alsoOnTab": "Also on {{tab}}",
+    "turnedOffOnTab": "Turned off on {{tab}}"
   },
   "diarySettings": {
     "updateFailed": "Failed to update setting.",
