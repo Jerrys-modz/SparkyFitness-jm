@@ -337,7 +337,7 @@ Being straight about the gaps:
 - **AI assistant, Family & Friends sharing, and API documentation are beta.** Expect rough edges.
 - **Some integrations are less tested than others.** Strava is marked partially tested and YAZIO uses an unofficial API; write-back to Apple Health and Health Connect is a recent addition still being iterated on.
 - **Device metrics are imported, not measured.** Sleep stages, HRV, respiration, body battery, GPS traces, and blood glucose come from your watch, phone, or meter. SparkyFitness stores, analyses, and charts them; it does not generate them.
-- **Recipes are not a first-class entity.** Recipe support comes via the meals system and Mealie/Tandoor import, not a dedicated recipe manager.
+- **The recipe book is new.** Saved meals carry steps, times, tags and a source link, scale to another number of servings and can be imported from a web page, text or a photo, but there is no cook mode or shopping list yet.
 - **Only a small social layer.** There is no feed and no following. [Challenges](/features/challenges) give friends on the same server a leaderboard or group goal, and sharing is otherwise delegated caregiver access, not a community.
 - **The recipe book is new.** Saved meals carry steps, times, tags and a source link, scale to another number of servings and can be imported from a web page, text or a photo, but there is no cook mode or shopping list yet.
 - **The recipe book is new.** Saved meals carry steps, times, tags and a source link, scale to another number of servings and can be imported from a web page, text or a photo, cooked step by step in cook mode and added to a shopping list.

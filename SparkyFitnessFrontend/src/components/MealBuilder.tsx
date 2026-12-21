@@ -37,6 +37,7 @@ import {
   MEAL_SERVING_PRECISION,
   MEAL_SERVING_UNITS,
   type MealServingUnit,
+  importedLineAmount,
 } from '@workspace/shared';
 import {
   mealViewOptions,
@@ -80,6 +81,22 @@ import {
   type PickerImage,
 } from '@/utils/imagePickerItems';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+
+/** Where a matched import line starts in a linked meal's amount selector. */
+function importedMealAmount(
+  line: ImportedRecipeIngredient | null,
+  meal: Meal
+): { quantity: number; unit: string } | null {
+  if (!line || line.quantity == null || !(line.quantity > 0)) return null;
+  // A bare count ("2 portions") is that many servings of the meal.
+  if (!line.unit) return { quantity: line.quantity, unit: 'serving' };
+  const unit = meal.serving_unit || 'serving';
+  const quantity = importedLineAmount(line, {
+    serving_size: meal.serving_size || 1,
+    serving_unit: unit,
+  });
+  return quantity == null ? null : { quantity, unit };
+}
 
 interface MealBuilderProps {
   mealId?: string; // Optional: if editing an existing meal template
@@ -774,6 +791,11 @@ const MealBuilder: React.FC<MealBuilderProps> = ({
       }),
     });
 
+    if (matchingIngredient && !editingMealComponent) {
+      const matched = matchingIngredient;
+      setIngredientsToMatch((prev) => prev.filter((i) => i !== matched));
+      setMatchingIngredient(null);
+    }
     setIsMealUnitSelectorOpen(false);
     setSelectedMealForQuantitySelection(null);
     setEditingMealComponent(null);
@@ -2071,7 +2093,8 @@ const MealBuilder: React.FC<MealBuilderProps> = ({
             editingMealFood?.mealFood.unit ||
             editingMealFood?.mealFood.serving_unit ||
             matchingIngredient?.unit ||
-            'g'
+            // A bare count ("2 eggs") is that many servings, never grams.
+            (matchingIngredient?.quantity != null ? 'serving' : 'g')
           }
           preserveInitialAmountUnit={
             !editingMealFood && matchingIngredient?.quantity != null
@@ -2115,10 +2138,33 @@ const MealBuilder: React.FC<MealBuilderProps> = ({
         <MealUnitSelector
           meal={selectedMealForQuantitySelection}
           open={isMealUnitSelectorOpen}
-          onOpenChange={setIsMealUnitSelectorOpen}
+          onOpenChange={(open) => {
+            setIsMealUnitSelectorOpen(open);
+            if (!open) {
+              setMatchingIngredient(null);
+              setSelectedMealForQuantitySelection(null);
+              setEditingMealComponent(null);
+            }
+          }}
           onSelect={handleMealQuantitySelected}
-          initialQuantity={editingMealComponent?.mealFood.quantity}
-          initialUnit={editingMealComponent?.mealFood.unit}
+          initialQuantity={
+            editingMealComponent?.mealFood.quantity ??
+            (editingMealComponent
+              ? undefined
+              : importedMealAmount(
+                  matchingIngredient,
+                  selectedMealForQuantitySelection
+                )?.quantity)
+          }
+          initialUnit={
+            editingMealComponent?.mealFood.unit ??
+            (editingMealComponent
+              ? undefined
+              : importedMealAmount(
+                  matchingIngredient,
+                  selectedMealForQuantitySelection
+                )?.unit)
+          }
           title={
             editingMealComponent
               ? t('mealBuilder.editLinkedMealTitle', {

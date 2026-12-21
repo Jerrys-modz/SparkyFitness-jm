@@ -281,6 +281,8 @@ export type RootStackParamList = {
         /** Optional canonical meal type id to pre-select when logging. */
         mealTypeId?: string;
         mealPlanTarget?: MealPlanPickerTarget;
+        /** Text the search box starts with (an imported ingredient's name). */
+        initialQuery?: string;
         /**
          * Route to pop back to after a logged food/meal is saved, so the
          * entry returns to the screen it came from (e.g. a meal-type view)

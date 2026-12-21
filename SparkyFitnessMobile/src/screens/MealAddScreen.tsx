@@ -439,7 +439,14 @@ const MealAddScreen: React.FC<MealAddScreenProps> = ({ navigation, route }) => {
     !isEditMode &&
     !importedRecipe &&
     mealName.trim() === '' &&
-    ingredients.length === 0;
+    description.trim() === '' &&
+    notes.trim() === '' &&
+    ingredients.length === 0 &&
+    pickerImages.length === 0 &&
+    servingSizeText === '1' &&
+    servingUnit === 'serving' &&
+    totalServingsText === importedServings &&
+    JSON.stringify(recipeDraft) === JSON.stringify(emptyRecipeDraft());
 
   const skipImportedLine = (index: number) => {
     setIngredientsToMatch((lines) => lines.filter((_, i) => i !== index));
@@ -966,7 +973,21 @@ const MealAddScreen: React.FC<MealAddScreenProps> = ({ navigation, route }) => {
         </View>
 
         {ingredients.length > 0 ? (
-          <MealNutritionCard totals={totals} servings={totalServingsCount} />
+          <MealNutritionCard
+            totals={
+              showNetCarbs
+                ? {
+                    ...totals,
+                    carbs: toDisplayCarbs(
+                      totals.carbs,
+                      totals.fiber,
+                      'excluding_fiber'
+                    ),
+                  }
+                : totals
+            }
+            servings={totalServingsCount}
+          />
         ) : null}
 
         <View className="bg-surface rounded-xl p-4 gap-3 shadow-sm">

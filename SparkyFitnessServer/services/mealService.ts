@@ -6,6 +6,11 @@ import mealPlanTemplateService from './mealPlanTemplateService.js';
 import mealTypeRepository from '../models/mealType.js';
 import { log } from '../config/logging.js';
 import { ValidationError } from '../utils/errors.js';
+import {
+  MEAL_RECIPE_FIELD_KEYS,
+  mealRecipeFieldsSchema,
+  roundMealServingValue,
+} from '@workspace/shared';
 import { sanitizeNumeric, sanitizeNutrientFields } from '../models/food.js';
 import {
   MEAL_RECIPE_FIELD_KEYS,
