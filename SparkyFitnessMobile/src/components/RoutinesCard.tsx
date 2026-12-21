@@ -128,6 +128,7 @@ const RoutinesCard: React.FC<RoutinesCardProps> = ({
   const { t } = useTranslation();
   const { isEnabled } = useMobileFeatures();
   const featureOn = isEnabled('routines');
+  const accentPrimary = useCSSVariable('--color-accent-primary') as string;
   const { data } = useRoutinesForDay(selectedDate, featureOn);
   const { mutate: setRoutineDone, isPending } = useSetRoutineDone();
   const [showNotDue, setShowNotDue] = useState(false);
@@ -207,9 +208,12 @@ const RoutinesCard: React.FC<RoutinesCardProps> = ({
       className="bg-surface rounded-xl p-4 mb-3 shadow-sm"
     >
       <View className="flex-row items-center justify-between">
-        <Text className="text-md font-bold text-text-secondary">
-          {t('routines.title', { defaultValue: 'Routines' })}
-        </Text>
+        <View className="flex-row items-center gap-2">
+          <Icon name="checkmark-circle" size={18} color={accentPrimary} />
+          <Text className="text-base font-bold text-text-primary">
+            {t('routines.title', { defaultValue: 'Routines' })}
+          </Text>
+        </View>
         <Text className="text-xs text-text-muted">
           {t('routines.doneCount', {
             defaultValue: '{{done}} of {{total}} done',

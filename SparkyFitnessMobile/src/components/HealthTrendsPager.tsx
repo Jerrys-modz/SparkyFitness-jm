@@ -3,78 +3,26 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, View } from 'react-native';
 import PagerView from 'react-native-pager-view';
 import type { HealthTrendKey } from '../constants/healthTrends';
-import type {
-  CaloriesTrendSeries,
-  HeartRateTrendSeries,
-  SleepTrendSeries,
-} from '../hooks/useHealthTrends';
-import type {
-  StepsDataPoint,
-  WeightDataPoint,
-} from '../hooks/useMeasurementsRange';
-import {
-  hasNoMeasuredExpenditure,
-  type AdaptiveTdeeRangeRow,
-  type CustomReportResponse,
-  type WeightTrendOptions,
-} from '@workspace/shared';
-import type { MoodDataPoint } from '../hooks/useMood';
-import type {
-  BloodPressureTrendPoint,
-  HealthTrendDateRange,
-  HealthTrendSeries,
-  HydrationDataPoint,
-  Vo2MaxDataPoint,
-} from '../types/healthTrends';
-import CaloriesBarChart from './CaloriesBarChart';
-import HydrationBarChart from './HydrationBarChart';
-import SleepTimelineChart from './SleepTimelineChart';
-import StepsBarChart from './StepsBarChart';
-import Vo2MaxLineChart from './Vo2MaxLineChart';
-import WeightLineChart from './WeightLineChart';
-import HeartRateLineChart from './HeartRateLineChart';
-import MoodLineChart from './MoodLineChart';
-import BloodPressureLineChart from './BloodPressureLineChart';
-import ExpenditureLineChart from './ExpenditureLineChart';
+import type { HealthTrendDateRange } from '../types/healthTrends';
+import type { CustomReportResponse } from '@workspace/shared';
 import CustomReportTrendPage from './reports/CustomReportTrendPage';
 import { customReportPageKey } from '../utils/pinnedCustomReports';
+import HealthTrendChart, {
+  trendHasData,
+  type HealthTrendsData,
+} from './HealthTrendChart';
 
-type HealthTrendsPagerProps = {
-  steps: HealthTrendSeries<StepsDataPoint> & {
-    stepsGoals?: (number | null)[];
-  };
-  weight: HealthTrendSeries<WeightDataPoint>;
-  sleep: SleepTrendSeries;
-  hydration: HealthTrendSeries<HydrationDataPoint>;
-  calories: CaloriesTrendSeries;
-  heartRate?: HeartRateTrendSeries;
-  /** Optional so a caller that predates the trend still renders; absent reads as no data. */
-  vo2max?: HealthTrendSeries<Vo2MaxDataPoint>;
-  /** Optional so a caller that predates the trend still renders; absent reads as no data. */
-  mood?: HealthTrendSeries<MoodDataPoint>;
-  /** Optional so a caller that predates the trend still renders; absent reads as no data. */
-  bloodPressure?: HealthTrendSeries<BloodPressureTrendPoint>;
-  expenditure?: HealthTrendSeries<AdaptiveTdeeRangeRow>;
-  range: HealthTrendDateRange;
-  weightUnit: string;
-  waterUnit: string;
-  /** The live target weight. `target_weight` has no per-day history anywhere in the
-   * schema (a single scalar profile field), so this stays a flat line across the whole
-   * window by necessity -- there is nothing to step between. */
-  weightGoal?: number | null;
-  /** How the weight trend is smoothed (the account's choice); the 7-day average when absent. */
-  weightTrendOptions?: WeightTrendOptions;
-  /** The resolved hydration goal for each day in the window, same order as
-   * `hydration.data`, stepping to a new value on the day it actually changed. */
-  hydrationGoals?: (number | null)[];
-  /** The resolved calorie goal for each day in the window, same order as
-   * `calories.data`, stepping to a new value on the day it actually changed. */
-  calorieGoals?: (number | null)[];
+type HealthTrendsPagerProps = HealthTrendsData & {
   visibleTrends: readonly HealthTrendKey[];
   /** Pinned custom reports, one page each after the built-in graphs, in the order pinned. */
   customReports?: readonly CustomReportResponse[];
+  /** The window the custom report pages share; `range` when absent. */
+  customReportRange?: HealthTrendDateRange;
   activePage: number;
   onPageSelected: (page: number) => void;
+  /** Called with the graph now on screen (null on a custom report's page), so the
+   * Dashboard can show that graph's range. */
+  onActiveTrendChange?: (key: HealthTrendKey | null) => void;
 };
 
 type HealthTrendPage = {
@@ -95,150 +43,21 @@ const EXPENDITURE_PAGER_HEIGHT = 420;
 /** The pager's height while it holds a pinned custom report, whose held-day tooltip lists up to six series above a wrapping legend. */
 const CUSTOM_REPORT_PAGER_HEIGHT = 480;
 
-const shouldShowTrend = <TPoint,>(series: HealthTrendSeries<TPoint>): boolean =>
-  series.isLoading || series.isError || series.data.length > 0;
-
 const NO_CUSTOM_REPORTS: readonly CustomReportResponse[] = [];
 
-const NO_VO2MAX: HealthTrendSeries<Vo2MaxDataPoint> = {
-  data: [],
-  isLoading: false,
-  isError: false,
-};
-
-const NO_HEART_RATE: HeartRateTrendSeries = {
-  data: [],
-  isLoading: false,
-  isError: false,
-  averageRestingHr: null,
-  minRestingHr: null,
-  maxRestingHr: null,
-};
-
-const NO_BLOOD_PRESSURE: HealthTrendSeries<BloodPressureTrendPoint> = {
-  data: [],
-  isLoading: false,
-  isError: false,
-};
-
-const NO_MOOD: HealthTrendSeries<MoodDataPoint> = {
-  data: [],
-  isLoading: false,
-  isError: false,
-};
-
-const NO_EXPENDITURE: HealthTrendSeries<AdaptiveTdeeRangeRow> = {
-  data: [],
-  isLoading: false,
-  isError: false,
-};
-
 const HealthTrendsPager: React.FC<HealthTrendsPagerProps> = ({
-  steps,
-  weight,
-  sleep,
-  hydration,
-  calories,
-  heartRate = NO_HEART_RATE,
-  vo2max = NO_VO2MAX,
-  mood = NO_MOOD,
-  bloodPressure = NO_BLOOD_PRESSURE,
-  expenditure = NO_EXPENDITURE,
-  range,
-  weightUnit,
-  waterUnit,
-  weightGoal,
-  weightTrendOptions,
-  hydrationGoals,
-  calorieGoals,
   visibleTrends,
   customReports = NO_CUSTOM_REPORTS,
+  customReportRange,
   activePage,
   onPageSelected,
+  onActiveTrendChange,
+  ...data
 }) => {
   const { t } = useTranslation();
 
-  const renderTrend: Record<HealthTrendKey, () => React.ReactElement> = {
-    steps: () => <StepsBarChart {...steps} range={range} />,
-    weight: () => (
-      <WeightLineChart
-        {...weight}
-        range={range}
-        unit={weightUnit}
-        goal={weightGoal}
-        trendOptions={weightTrendOptions}
-      />
-    ),
-    sleep: () => <SleepTimelineChart {...sleep} range={range} />,
-    hydration: () => (
-      <HydrationBarChart
-        {...hydration}
-        range={range}
-        unit={waterUnit}
-        goals={hydrationGoals}
-      />
-    ),
-    calories: () => (
-      <CaloriesBarChart {...calories} range={range} goals={calorieGoals} />
-    ),
-    heartRate: () => <HeartRateLineChart {...heartRate} range={range} />,
-    vo2max: () => <Vo2MaxLineChart {...vo2max} range={range} />,
-    mood: () => (
-      <MoodLineChart
-        {...mood}
-        range={range}
-        title={t('charts.mood.title', { defaultValue: 'Mood' })}
-      />
-    ),
-    bloodPressure: () => (
-      <BloodPressureLineChart {...bloodPressure} range={range} />
-    ),
-    expenditure: () => (
-      <ExpenditureLineChart
-        data={expenditure.data}
-        isLoading={expenditure.isLoading}
-        isError={expenditure.isError}
-        xLabels={range === '7d' ? '7d' : '30d90d'}
-        compact
-      />
-    ),
-  };
-
-  const hasTrendData: Record<HealthTrendKey, () => boolean> = {
-    steps: () => shouldShowTrend(steps),
-    weight: () => shouldShowTrend(weight),
-    // Sleep cannot use `shouldShowTrend`: its `data` is padded to one entry per day in the
-    // window, so it is never empty and the page would show for users with no sleep at all.
-    sleep: () => sleep.isLoading || sleep.isError || sleep.nightsWithData > 0,
-    // Hydration cannot use `shouldShowTrend` either: `useHydrationRange` zero-fills every
-    // day in the window, so `data` is never empty and the page would show for users who
-    // have never logged water. A day of zero is real data; a window of them is not.
-    hydration: () =>
-      hydration.isLoading ||
-      hydration.isError ||
-      hydration.data.some((point) => point.milliliters > 0),
-    // Same reasoning as hydration: `useCaloriesRange` zero-fills every day too.
-    calories: () =>
-      calories.isLoading ||
-      calories.isError ||
-      calories.data.some((point) => point.calories > 0),
-    // Wearable-synced metrics wait for readings so users without them see no empty error card
-    heartRate: () => heartRate.isLoading || heartRate.data.length > 0,
-    vo2max: () => vo2max.data.length > 0,
-    mood: () => shouldShowTrend(mood),
-    // Waits for readings, like VO2 max, so a person who never logs one sees no empty card.
-    bloodPressure: () => bloodPressure.data.length > 0,
-    // Waits until the estimate has something learned from the person's own logs: a range
-    // of formula baselines is not worth a page, and the empty state lives in the report.
-    expenditure: () =>
-      expenditure.isLoading ||
-      (!expenditure.isError &&
-        expenditure.data.length > 0 &&
-        !hasNoMeasuredExpenditure(expenditure.data)),
-  };
-
   // A trend the user configured to show but that has no data for in this window still hides itself
-  const keysWithData = visibleTrends.filter((key) => hasTrendData[key]());
+  const keysWithData = visibleTrends.filter((key) => trendHasData(key, data));
   // VO2 max, heart rate, blood pressure and expenditure wait for readings, so an empty one is never the
   // fallback page.
   const keysToRender =
@@ -262,11 +81,16 @@ const HealthTrendsPager: React.FC<HealthTrendsPagerProps> = ({
   const pages: HealthTrendPage[] = [
     ...keysToRender.map((key) => ({
       key: key as string,
-      content: renderTrend[key](),
+      content: <HealthTrendChart {...data} trendKey={key} />,
     })),
     ...customReports.map((report) => ({
       key: customReportPageKey(report.id),
-      content: <CustomReportTrendPage report={report} range={range} />,
+      content: (
+        <CustomReportTrendPage
+          report={report}
+          range={customReportRange ?? data.range}
+        />
+      ),
     })),
   ];
 
@@ -281,6 +105,11 @@ const HealthTrendsPager: React.FC<HealthTrendsPagerProps> = ({
 
   // Clamp so the active dot stays in range when a page disappears
   const clampedPage = Math.min(activePage, pages.length - 1);
+  // A custom report's page is past the built-in graphs, so it has no trend key.
+  const activeTrendKey = keysToRender[clampedPage] ?? null;
+  useEffect(() => {
+    onActiveTrendChange?.(activeTrendKey);
+  }, [activeTrendKey, onActiveTrendChange]);
 
   const pageKeySignature = pages.map((page) => page.key).join('|');
   const pageKeySignatureRef = useRef(pageKeySignature);

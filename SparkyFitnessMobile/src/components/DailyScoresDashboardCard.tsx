@@ -86,9 +86,12 @@ export const DailyScoresView: React.FC<DailyScoresViewProps> = ({
       className="bg-surface rounded-xl p-4 mb-3 shadow-sm"
     >
       <View className="flex-row items-center justify-between mb-3">
-        <Text className="font-bold text-text-secondary">
-          {t('dailyScores.title', { defaultValue: 'Daily Scores' })}
-        </Text>
+        <View className="flex-row items-center gap-2">
+          <Icon name="heart-rate" size={18} color={accentPrimary} />
+          <Text className="text-base font-bold text-text-primary">
+            {t('dailyScores.title', { defaultValue: 'Daily Scores' })}
+          </Text>
+        </View>
         <View className="flex-row items-center">
           <Text className="text-accent-primary font-medium">
             {t('trainingLoadCard.details', { defaultValue: 'Details' })}
@@ -164,6 +167,7 @@ const DailyScoresDashboardCard: React.FC<DailyScoresDashboardCardProps> = ({
   const visible = useAppPreferencesStore((s) => s.dailyScoresCardVisible);
   const date = useDiaryDateStore((s) => s.selectedDate);
   const { scores, isError } = useDailyScores(date, visible);
+  const accentPrimary = useCSSVariable('--color-accent-primary') as string;
 
   if (!scores && isError) {
     return (
@@ -171,9 +175,12 @@ const DailyScoresDashboardCard: React.FC<DailyScoresDashboardCardProps> = ({
         testID="daily-scores-dashboard-card-error"
         className="bg-surface rounded-xl p-4 mb-3 shadow-sm"
       >
-        <Text className="font-bold text-text-secondary">
-          {t('dailyScores.title', { defaultValue: 'Daily Scores' })}
-        </Text>
+        <View className="flex-row items-center gap-2">
+          <Icon name="heart-rate" size={18} color={accentPrimary} />
+          <Text className="text-base font-bold text-text-primary">
+            {t('dailyScores.title', { defaultValue: 'Daily Scores' })}
+          </Text>
+        </View>
         <Text className="text-text-secondary text-sm mt-1">
           {t('dailyScores.loadFailed', {
             defaultValue: 'Could not load your daily scores.',
