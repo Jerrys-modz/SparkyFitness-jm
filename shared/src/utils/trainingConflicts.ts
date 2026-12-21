@@ -24,7 +24,7 @@ import { weekStartOf } from './trainingConsistency.ts';
  * running costs muscle. Most spacing advice is coaching practice rather than
  * trial results, so these are pointers a person can ignore, and the numbers are
  * starting values. A hard run and a leg day on the same day are fine and never
- * reported. Ids and days only: each app words its own text.
+ * reported; the long run is the exception. Ids and days only: each app words its own text.
  */
 
 /** Leg sets that make a session a heavy leg day. */
@@ -206,6 +206,19 @@ export function detectTrainingConflicts(
   for (const day of sorted) {
     const { legs } = days.get(day)!;
     if (legs.length === 0) continue;
+    // Both still to come: once either is done, there is nothing left to move.
+    const legsLeft = upcoming(legs);
+    const longToday = upcoming(days.get(day)!.long);
+    if (legsLeft.length > 0 && longToday.length > 0) {
+      conflicts.push({
+        kind: 'legsOnLongRun',
+        level: 'warning',
+        day,
+        days: [day],
+        itemIds: ids([...legsLeft, ...longToday]),
+      });
+      continue;
+    }
     const nextDay = addDays(day, 1);
     const long = upcoming(days.get(nextDay)?.long ?? []);
     if (long.length > 0) {

@@ -24,6 +24,7 @@ import {
 const VALID_ACTIONS = [...TRAINING_PLANNER_ACTIONS];
 
 const REASONS: Record<TrainingConflictKind, string> = {
+  legsOnLongRun: 'heavy legs on the day of a long run',
   legsBeforeLongRun: 'heavy legs the day before a long run',
   legsBeforeHardRun: 'heavy legs within two days before a hard run',
   demandingDays: 'three or more demanding days in a row',

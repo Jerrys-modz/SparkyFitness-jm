@@ -12326,6 +12326,10 @@
   },
   "trainingCalendar": {
     "tips": {
+      "legsOnLongRun": {
+        "title": "Heavy legs on a long run day",
+        "detail": "{{first}} has both a heavy leg day and your long run. Moving the leg day leaves fresher legs for the run."
+      },
       "legsBeforeLongRun": {
         "title": "Heavy legs before a long run",
         "detail": "{{first}} is a heavy leg day and {{last}} is your long run. Moving the leg day leaves fresher legs for the run."
@@ -12448,6 +12452,7 @@
         "drop": "No lifting on {{from}}"
       },
       "reason": {
+        "legsOnLongRun": "Keeps heavy legs off the day of a long run.",
         "legsBeforeLongRun": "Keeps heavy legs off the day before a long run.",
         "legsBeforeHardRun": "Leaves more time between heavy legs and a hard run.",
         "demandingDays": "Breaks up demanding days in a row.",

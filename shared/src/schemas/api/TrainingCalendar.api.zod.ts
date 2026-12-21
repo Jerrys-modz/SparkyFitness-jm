@@ -137,6 +137,7 @@ export type SportLoad = z.infer<typeof sportLoadSchema>;
 
 /** Ways planned days can work against each other. */
 export const TRAINING_CONFLICT_KINDS = [
+  'legsOnLongRun',
   'legsBeforeLongRun',
   'legsBeforeHardRun',
   'demandingDays',

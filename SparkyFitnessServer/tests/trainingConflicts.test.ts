@@ -100,6 +100,22 @@ describe('detectTrainingConflicts', () => {
       },
     ]);
   });
+  it('warns about heavy legs on the long run day while both are to come', () => {
+    const slots = [run(13, 30), lift(17), run(17, 75)];
+    expect(detect(slots)).toEqual([
+      {
+        kind: 'legsOnLongRun',
+        level: 'warning',
+        day: day(17),
+        days: [day(17)],
+        itemIds: ['lift-17', 'run-17'],
+      },
+    ]);
+    expect(kinds([lift(17, false), run(17, 75)])).toEqual([]);
+    for (const id of ['lift-17', 'run-17']) {
+      expect(kinds(slots, day(17), [{ id, status: 'done' }])).toEqual([]);
+    }
+  });
   it('needs a long run that is long and clearly longer than the others', () => {
     expect(kinds([lift(16), run(17, 60)])).toEqual(['legsBeforeLongRun']);
     expect(kinds([lift(16), run(17, 59)])).toEqual([]);
@@ -110,7 +126,7 @@ describe('detectTrainingConflicts', () => {
   });
   it('ignores a light lifting day, a same-day pair and a day between', () => {
     expect(kinds([lift(16, false), run(17, 75)])).toEqual([]);
-    expect(kinds([lift(17), run(17, 75)])).toEqual([]);
+    expect(kinds([lift(17), run(17, 40, true)])).toEqual([]);
     expect(kinds([lift(15), run(17, 75)])).toEqual([]);
   });
   it('points out heavy legs up to two days before a hard run', () => {

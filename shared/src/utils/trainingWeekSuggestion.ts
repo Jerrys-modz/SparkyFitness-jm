@@ -321,8 +321,8 @@ export function suggestTrainingWeek(
     let best: Scored | null = null;
     for (const placements of list) {
       const option = score(placements);
-      // The clash rules let heavy legs share a day with a run, but moving them
-      // onto the long run is no better than the day before it.
+      // As many clashes as the day before the long run, so the other rules
+      // could tip the choice here. It is never a day to move heavy legs to.
       if (option.legsOnLongRun > current.legsOnLongRun) continue;
       if (!best || compare(option, best) < 0) best = option;
     }

@@ -19,6 +19,7 @@ The training calendar puts your [training program](/features/exercises/training-
 
 | Tip | When it shows |
 | --- | --- |
+| Heavy legs on a long run day | A heavy leg day is the same day as your long run, and both are still to come |
 | Heavy legs before a long run | A heavy leg day is the day before your long run |
 | Heavy legs close to a hard run | A heavy leg day is one or two days before a tempo, marathon pace, hill or fast interval run |
 | Demanding days in a row | Three or more days in a row have a long run, a hard run or heavy legs |
@@ -26,7 +27,7 @@ The training calendar puts your [training program](/features/exercises/training-
 
 - A heavy leg day has at least 6 working sets for the quads, hamstrings or glutes. A set that only assists them counts as half, and warm-up sets do not count.
 - The long run is the longest run of the week, at least 60 minutes, and clearly longer than your other runs that week.
-- A hard run and leg day on the same day is fine and is not pointed out.
+- Heavy legs on the same day as a hard run that is not your long run are fine and are not pointed out.
 
 These are suggestions based on common coaching practice, not rules. Nothing in your plan changes by itself.
 

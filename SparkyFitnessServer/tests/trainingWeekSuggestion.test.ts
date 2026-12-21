@@ -152,6 +152,18 @@ describe('suggestTrainingWeek', () => {
     expect(rotatingMove.changes.map((c) => c.to)).not.toContain(SAT);
   });
 
+  it('moves heavy legs off the long run day', () => {
+    const result = suggest(weekly(session(1, MON), session(2, SAT, HEAVY)), {
+      [SAT]: 'long',
+    });
+    const move = result.move!;
+    expect(move.warnings).toBe(0);
+    expect(move.changes).toMatchObject([
+      { from: SAT, reason: 'legsOnLongRun' },
+    ]);
+    expect([FRI, SAT]).not.toContain(move.changes[0]!.to);
+  });
+
   it('gives the same answer whatever order the plan lists its days in', () => {
     const a = [session(1, MON), session(2, WED), session(3, FRI, HEAVY)];
     const runDays = { [SAT]: 'long', [TUE]: 'hard' } as const;

@@ -18,6 +18,11 @@ import { weekdayLabel } from '@/utils/runPrograms';
 
 function reasonText(t: TFunction, reason: TrainingWeekChange['reason']) {
   switch (reason) {
+    case 'legsOnLongRun':
+      return t(
+        'trainingCalendar.betterWeek.reason.legsOnLongRun',
+        'Keeps heavy legs off the day of a long run.'
+      );
     case 'legsBeforeLongRun':
       return t(
         'trainingCalendar.betterWeek.reason.legsBeforeLongRun',

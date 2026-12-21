@@ -61,6 +61,18 @@ export function conflictText(
     last: formatDayLabel(conflict.days.at(-1) ?? conflict.day, locale),
   };
   switch (conflict.kind) {
+    case 'legsOnLongRun':
+      return {
+        title: t(
+          'trainingCalendar.tips.legsOnLongRun.title',
+          'Heavy legs on a long run day'
+        ),
+        detail: t(
+          'trainingCalendar.tips.legsOnLongRun.detail',
+          '{{first}} has both a heavy leg day and your long run. Moving the leg day leaves fresher legs for the run.',
+          dates
+        ),
+      };
     case 'legsBeforeLongRun':
       return {
         title: t(
