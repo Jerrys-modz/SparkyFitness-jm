@@ -667,6 +667,7 @@ export interface PlanCalendarTemplateRow {
   plan_name: string;
   schedule_type: 'weekly' | 'sequential';
   training_days?: number[] | null;
+  updated_at?: string | Date | null;
   start_day: string;
   end_day: string | null;
   assignments: {
@@ -701,7 +702,7 @@ async function getPlanTemplatesForCalendar(
       // most MAX_CALENDAR_PLANS plans, and for each at most
       // MAX_PLAN_ASSIGNMENTS assignments (in the order the calendar reads
       // them), so an oversized plan costs a bounded amount of work and transfer.
-      `SELECT t.id, t.plan_name, t.schedule_type, t.training_days,
+      `SELECT t.id, t.plan_name, t.schedule_type, t.training_days, t.updated_at,
               TO_CHAR(t.start_date, 'YYYY-MM-DD') AS start_day,
               TO_CHAR(t.end_date, 'YYYY-MM-DD') AS end_day,
               COALESCE((

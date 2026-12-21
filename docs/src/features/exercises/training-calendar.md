@@ -13,6 +13,7 @@ The training calendar puts your [training program](/features/exercises/training-
 | Arrows | Show the month before or after |
 | **Hide tips like this** | Hides that kind of tip in this browser or on this phone |
 | **Show hidden tips** | Brings hidden tips back. Shown when the calendar has one |
+| **Suggest a better week** | Looks for lifting days that clash less. Shown when the calendar has a tip |
 
 ## Days that clash
 
@@ -27,6 +28,23 @@ The training calendar puts your [training program](/features/exercises/training-
 - The long run is the longest run of the week, at least 60 minutes, and clearly longer than your other runs that week.
 - A hard run and leg day on the same day is fine and is not pointed out.
 
-These are suggestions based on common coaching practice, not rules. Nothing in your plan changes by itself. To move a session, change the run days of your program or the days of your workout plan.
+These are suggestions based on common coaching practice, not rules. Nothing in your plan changes by itself.
 
-A plan whose sessions rotate needs [training days](/features/exercises/workout-programs#training-days) to show more than its next session. Someone you share reports with sees your workout plans here, but not your training program.
+## A better week
+
+**Suggest a better week** tries other days for one of your active workout plans over the next four weeks. Your runs stay where they are, and so do your exercises, sets and weights.
+
+| In the suggestion | What it does |
+| --- | --- |
+| **Now** and **After** | Your week before and after, with the reason for each change below |
+| **Or lift one day less a week** | A second option for plans whose sessions rotate, shown only when moving days is not enough |
+| **Apply** | Moves the days in your plan |
+| **Not now** | Closes it and changes nothing |
+| **Undo** | Puts the days back. Shown after you apply, until you choose **Done** or leave the calendar |
+
+- It never moves heavy legs onto the day of your long run.
+- If no other lifting days help, it says so. You can still change the run days of your program or the days of your plan yourself.
+- For a plan with fixed weekdays, past weeks on the calendar show the new days too.
+- You can also ask Sparky in the chat to find a better training week.
+
+A plan whose sessions rotate needs [training days](/features/exercises/workout-programs#training-days) to show more than its next session. Someone you share reports with sees your workout plans here, but not your training program, and cannot ask for a better week.

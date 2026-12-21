@@ -30,6 +30,15 @@ jest.mock('../../src/hooks/useScreenHeader', () => ({
 jest.mock('../../src/hooks/useTrainingCalendar', () => ({
   useTrainingCalendar: jest.fn(),
 }));
+jest.mock('../../src/components/trainingCalendar/BetterWeek', () => {
+  const { Text } = jest.requireActual('react-native');
+  return {
+    __esModule: true,
+    default: ({ hasTips }: { hasTips: boolean }) => (
+      <Text testID="better-week">{String(hasTips)}</Text>
+    ),
+  };
+});
 jest.mock('../../src/hooks/usePreferences', () => ({
   usePreferences: () => ({ preferences: { first_day_of_week: 1 } }),
 }));
@@ -514,6 +523,7 @@ describe('clashes', () => {
     state(withClash);
     renderScreen();
     expect(screen.getByTestId('calendar-tip-2026-10-16')).toBeTruthy();
+    expect(screen.getByTestId('better-week')).toHaveTextContent('true');
     expect(screen.queryByTestId('calendar-tip-2026-10-17')).toBeNull();
     expect(
       screen.getByLabelText(/Strength, Upcoming; Heavy legs before a long run/)

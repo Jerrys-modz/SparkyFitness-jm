@@ -15,6 +15,7 @@ import {
   dayMarks,
   weekStartOf,
 } from '@workspace/shared';
+import BetterWeek from '../components/trainingCalendar/BetterWeek';
 import TrainingTip from '../components/trainingCalendar/TrainingTip';
 import DayMarks from '../components/trainingCalendar/DayMarks';
 import WeekProgressBar from '../components/trainingCalendar/WeekProgressBar';
@@ -752,6 +753,8 @@ const TrainingCalendarScreen: React.FC<Props> = ({ navigation }) => {
             </>
           )}
         </View>
+
+        <BetterWeek hasTips={tips.length > 0} />
 
         {hasHidden ? (
           <Pressable

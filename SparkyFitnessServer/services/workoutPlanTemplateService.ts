@@ -681,16 +681,20 @@ async function getWorkoutPlanTemplateById(
  * @returns The updated plan plus regenerated_entries counts (and
  * regeneration_failed when the post-commit regeneration errored).
  */
+/**
+ * `update` is the new values, or a function that works them out from the plan
+ * as stored. The function runs while the plan is locked, so it can refuse (by
+ * throwing) when the plan is no longer what the caller based the change on.
+ */
 async function updateWorkoutPlanTemplate(
   userId: string,
   templateId: string | number,
-  updateData: UpdateWorkoutPlanTemplateInput
+  update:
+    | UpdateWorkoutPlanTemplateInput
+    | ((
+        stored: WorkoutPlanTemplateRow | null
+      ) => UpdateWorkoutPlanTemplateInput)
 ) {
-  log(
-    'info',
-    `updateWorkoutPlanTemplate service - received updateData for template ${templateId}:`,
-    updateData
-  );
   const ownerId =
     await workoutPlanTemplateRepository.getWorkoutPlanTemplateOwnerId(
       templateId,
@@ -719,6 +723,13 @@ async function updateWorkoutPlanTemplate(
           templateId,
           userId
         );
+      const updateData =
+        typeof update === 'function' ? update(existingTemplate) : update;
+      log(
+        'info',
+        `updateWorkoutPlanTemplate service - received updateData for template ${templateId}:`,
+        updateData
+      );
       // If schedule_type changed between weekly and sequential, require updated assignments
       if (
         updateData.schedule_type &&

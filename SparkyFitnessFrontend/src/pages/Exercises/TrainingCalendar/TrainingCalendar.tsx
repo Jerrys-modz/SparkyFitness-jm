@@ -22,6 +22,7 @@ import { useCustomRunPrograms } from '@/hooks/Exercises/useRunProgram';
 import { useTrainingCalendar } from '@/hooks/Reports/useReports';
 import { useTrainingTips } from '@/hooks/Reports/useTrainingTips';
 import { formatDayLabel, programName, weekdayLabel } from '@/utils/runPrograms';
+import BetterWeek from './BetterWeek';
 import {
   MARK_COLORS,
   conflictText,
@@ -181,6 +182,8 @@ const TrainingCalendar = () => {
           </CardContent>
         </Card>
       ) : null}
+
+      {isActingOnBehalf ? null : <BetterWeek hasTips={tips.length > 0} />}
 
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <MonthCalendar

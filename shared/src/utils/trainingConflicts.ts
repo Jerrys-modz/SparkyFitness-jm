@@ -103,7 +103,7 @@ function median(values: readonly number[]): number {
 }
 
 /** The ids of each calendar week's long run, when it has one. */
-function longRunIds(
+export function longRunIds(
   slots: readonly PlanSlot[],
   firstDayOfWeek: number
 ): Set<string> {

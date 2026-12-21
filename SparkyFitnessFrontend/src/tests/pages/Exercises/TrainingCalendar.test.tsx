@@ -19,6 +19,12 @@ jest.mock('@/hooks/Reports/useReports', () => ({
 jest.mock('@/hooks/Exercises/useRunProgram', () => ({
   useCustomRunPrograms: jest.fn(),
 }));
+jest.mock('@/pages/Exercises/TrainingCalendar/BetterWeek', () => ({
+  __esModule: true,
+  default: ({ hasTips }: { hasTips: boolean }) => (
+    <div data-testid="better-week">{String(hasTips)}</div>
+  ),
+}));
 let mockUser = { activeUserId: 'u1', isActingOnBehalf: false };
 jest.mock('@/contexts/ActiveUserContext', () => ({
   useActiveUser: () => mockUser,
@@ -163,6 +169,15 @@ describe('TrainingCalendar page', () => {
     setup();
     expect(screen.getByTestId('calendar-tip-2026-10-16')).toBeInTheDocument();
     expect(useCustomRunPrograms).toHaveBeenLastCalledWith(false);
+  });
+
+  it('offers a better week to the owner only', () => {
+    const own = setup();
+    expect(screen.getByTestId('better-week')).toHaveTextContent('true');
+    own.unmount();
+    mockUser = { activeUserId: 'u1', isActingOnBehalf: true };
+    setup();
+    expect(screen.queryByTestId('better-week')).toBeNull();
   });
 
   it('works with a server that sends no clashes, and offers a retry', () => {
