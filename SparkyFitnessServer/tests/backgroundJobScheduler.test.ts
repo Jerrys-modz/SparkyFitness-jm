@@ -138,7 +138,7 @@ describe('scheduleBackgroundJobs', () => {
         noOverlap: true,
       })
     );
-    expect(mocks.schedule).toHaveBeenCalledTimes(10);
+    expect(mocks.schedule).toHaveBeenCalledTimes(11);
   });
 
   it('waits for Open Food Facts setup before starting the remaining jobs', async () => {
