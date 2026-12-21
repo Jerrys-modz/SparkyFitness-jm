@@ -61,6 +61,8 @@ jest.mock('../../src/services/LogService', () => ({
 const mockShouldOfferGoalSetup = jest.fn().mockResolvedValue(false);
 jest.mock('../../src/hooks/useGoalSetup', () => ({
   shouldOfferGoalSetup: () => mockShouldOfferGoalSetup(),
+}));
+
 jest.mock('../../src/services/coachNotificationService', () => ({
   notifyNewCoachMessages: jest.fn().mockResolvedValue(0),
 }));
