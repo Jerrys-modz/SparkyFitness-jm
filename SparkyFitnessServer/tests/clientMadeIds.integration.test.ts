@@ -95,7 +95,7 @@ describe.runIf(RUN)('writes that carry an id the phone made', () => {
     expect(await count('mood_entries')).toBe(1);
   });
 
-  it("does not hand out another person's check-in", async () => {
+  it('does not hand out a check-in of another person', async () => {
     const id = randomUUID();
     const input = { moodValue: 60, entryDate: '2026-12-20' };
     await moodRepository.createOrReplayCheckin(otherId, id, input);
