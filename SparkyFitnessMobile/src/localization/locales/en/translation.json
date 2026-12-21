@@ -2014,7 +2014,10 @@
     "focusMedia": "Exercise photo",
     "focusMediaSubtitle": "Show the exercise photo large or as a small thumbnail. You can change it during the workout.",
     "focusMediaLarge": "Large",
-    "focusMediaSmall": "Small"
+    "focusMediaSmall": "Small",
+    "exerciseSearchLanguage": "Exercise search language",
+    "exerciseSearchLanguageSubtitle": "Search online exercise databases, and name the exercises you add from them, in this language.",
+    "exerciseSearchLanguageApp": "Same as app"
   },
   "restPeriod": {
     "title": "Rest period",
@@ -5740,6 +5743,18 @@
     }
   },
   "foodDetail": {
+    "offPhoto": {
+      "title": "This food has no photo",
+      "find": "Find a photo on Open Food Facts",
+      "finding": "Looking...",
+      "use": "Use this photo",
+      "skip": "No thanks",
+      "added": "Photo added",
+      "failed": "Could not look up a photo",
+      "saveFailed": "Could not save the photo",
+      "notFound": "Open Food Facts has no photo of this product.",
+      "unavailable": "Open Food Facts could not be asked. Check that it is switched on in your food providers."
+    },
     "warning": {
       "calories": "High in calories",
       "sugars": "High in sugars",
@@ -6981,7 +6996,11 @@
     "successDays_one": "Meal copied to {{count}} day",
     "successDays_other": "Meal copied to {{count}} days",
     "failedDays": "Copied to {{copied}} of {{total}} days",
-    "failedDaysList": "Not copied: {{days}}"
+    "failedDaysList": "Not copied: {{days}}",
+    "jumpTitle": "Go to {{day}}?",
+    "jumpMessage": "Open the day you copied to, or stay here to copy something else.",
+    "jumpStay": "Stay",
+    "jumpGo": "Go to day"
   },
   "copyFromYesterday": {
     "title": "Copy from yesterday",
