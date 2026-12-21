@@ -1334,7 +1334,6 @@ export async function scheduleDrinkReminderNotifications(
   return ids;
 }
 
-
 /**
  * Schedules one meal reminder per entry and returns the ids that were
  * scheduled. `mealName` is the display name resolved by the caller. Never

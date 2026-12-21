@@ -683,9 +683,9 @@ const NotificationSettingsScreen: React.FC<NotificationSettingsScreenProps> = ({
         ? 'oralCare'
         : !milestonesOn
           ? 'milestones'
-        : !routinesOn
-          ? 'routines'
-          : null;
+          : !routinesOn
+            ? 'routines'
+            : null;
   const featuresOffNotice = (
     <FeaturesOffNotice
       className="mb-4"
