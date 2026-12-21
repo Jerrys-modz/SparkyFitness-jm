@@ -4,9 +4,10 @@ import { useTranslation } from 'react-i18next';
 import Toast from 'react-native-toast-message';
 import type { RoutinesResponse } from '@workspace/shared';
 import {
-  fetchRoutinesForDay,
-  setRoutineDone,
-} from '../services/api/routinesApi';
+  readRoutinesForDay,
+  saveRoutineTick,
+  tickRoutine,
+} from '../offline/routines';
 import {
   customMeasurementsRootQueryKey,
   dailySummaryRootQueryKey,
@@ -25,7 +26,7 @@ export { routinesQueryKey, routinesQueryKeyRoot };
 export function useRoutinesForDay(date: string, enabled = true) {
   const query = useQuery({
     queryKey: routinesQueryKey(date),
-    queryFn: () => fetchRoutinesForDay(date),
+    queryFn: () => readRoutinesForDay(date),
     enabled: Boolean(date) && enabled,
   });
   useRefetchOnFocus(query.refetch, Boolean(date) && enabled);
@@ -57,7 +58,7 @@ export function useSetRoutineDone() {
       if (!serverConfig) {
         return Promise.reject(new Error('No server on screen'));
       }
-      return setRoutineDone(routineId, date, done, serverConfig);
+      return saveRoutineTick({ routineId, date, done }, serverConfig);
     },
     onMutate: async ({ routineId, date, done, askedUnder }) => {
       await queryClient.cancelQueries({ queryKey: routinesQueryKey(date) });
@@ -69,18 +70,9 @@ export function useSetRoutineDone() {
       if (previous && accountGeneration() === askedUnder) {
         queryClient.setQueryData<RoutinesResponse>(routinesQueryKey(date), {
           ...previous,
-          routines: previous.routines.map((routine) => {
-            if (routine.id !== routineId) return routine;
-            const wasDone = routine.done === true;
-            let streak = routine.streak;
-            if (done && !wasDone) {
-              streak = routine.streak + (routine.due ? 1 : 0);
-            } else if (!done && wasDone && routine.due) {
-              // A day the routine is not due never counted in the streak.
-              streak = Math.max(0, routine.streak - 1);
-            }
-            return { ...routine, done, streak };
-          }),
+          routines: previous.routines.map((routine) =>
+            routine.id === routineId ? tickRoutine(routine, done) : routine
+          ),
         });
       }
       return { previous, askedUnder };

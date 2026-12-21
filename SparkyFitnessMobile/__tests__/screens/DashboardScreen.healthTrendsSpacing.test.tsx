@@ -469,6 +469,19 @@ describe('DashboardScreen with the server unreachable', () => {
     );
     expect(screen.queryByTestId('dashboard-reports-link')).toBeNull();
   });
+
+  it.each([true, false])(
+    'shows the fasting card as its switch says (%s)',
+    (visible) => {
+      const store = useAppPreferencesStore.getState();
+      store.setDashboardCardOrder(['fasting', 'hydration']);
+      store.setFastingCardVisible(visible);
+      renderDashboard();
+
+      expect(Boolean(screen.queryByTestId('fasting-card'))).toBe(visible);
+    }
+  );
+
   describe('on a day with no saved summary', () => {
     const waitingOnly: DailySummary = {
       ...summary,

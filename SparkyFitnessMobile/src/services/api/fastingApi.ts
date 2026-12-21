@@ -34,7 +34,7 @@ export const fetchCurrentFast = async (
   return result;
 };
 
-interface StartFastParams {
+export interface StartFastParams {
   /** ISO-8601 start time. */
   startTime: string;
   /** ISO-8601 target end time. */
@@ -73,7 +73,7 @@ export const startFast = ({
   });
 };
 
-interface EndFastParams {
+export interface EndFastParams {
   id: string;
   /** ISO-8601 start time (overrides the stored one if edited). */
   startTime: string;

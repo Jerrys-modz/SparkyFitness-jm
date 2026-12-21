@@ -198,7 +198,11 @@ describe('useFasting queries and mutations', () => {
         await result.current.mutateAsync(params);
       });
 
-      expect(mockStartFast).toHaveBeenCalledWith(params);
+      expect(mockStartFast).toHaveBeenCalledWith({
+        ...params,
+        // Made on the phone, so a repeated start finds the first one.
+        clientId: expect.any(String),
+      });
       const invalidatedKeys = invalidateSpy.mock.calls.map(
         (call) => call[0]?.queryKey
       );

@@ -6,18 +6,20 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { FastingOutcomeFields } from '@workspace/shared';
 
 import {
-  fetchCurrentFast,
-  fetchFastingHistory,
-  fetchFastingStats,
-  fetchFastingPreferences,
   fetchFastingRange,
   updateFastingPreferences,
-  startFast,
-  endFast,
   addManualFast,
   updateFast,
   deleteFast,
 } from '../services/api/fastingApi';
+import {
+  readCurrentFast,
+  readFastingHistory,
+  readFastingPreferences,
+  readFastingStats,
+  saveFastEnd,
+  saveFastStart,
+} from '../offline/fasting';
 import {
   FASTING_GOAL_ALERT_KIND,
   FASTING_GOAL_CATEGORY,
@@ -56,7 +58,7 @@ export function useCurrentFast(options?: QueryOptions) {
   const enabled = options?.enabled ?? true;
   const query = useQuery({
     queryKey: fastingCurrentQueryKey,
-    queryFn: () => fetchCurrentFast(),
+    queryFn: readCurrentFast,
     enabled,
   });
   useRefetchOnFocus(query.refetch, enabled, 0);
@@ -67,7 +69,7 @@ export function useFastingStats(options?: QueryOptions) {
   const enabled = options?.enabled ?? true;
   const query = useQuery({
     queryKey: fastingStatsQueryKey,
-    queryFn: fetchFastingStats,
+    queryFn: readFastingStats,
     enabled,
   });
   useRefetchOnFocus(query.refetch, enabled, 0);
@@ -82,7 +84,7 @@ export function useFastingHistory(
   const enabled = options?.enabled ?? true;
   const query = useQuery({
     queryKey: fastingHistoryQueryKey(limit, offset),
-    queryFn: () => fetchFastingHistory({ limit, offset }),
+    queryFn: () => readFastingHistory(limit, offset),
     enabled,
   });
   useRefetchOnFocus(query.refetch, enabled);
@@ -105,7 +107,7 @@ export function useFastingRange(
 export function useFastingPreferences(options?: QueryOptions) {
   return useQuery({
     queryKey: fastingPreferencesQueryKey,
-    queryFn: fetchFastingPreferences,
+    queryFn: readFastingPreferences,
     enabled: options?.enabled ?? true,
   });
 }
@@ -132,7 +134,7 @@ export function useStartFast() {
       startTime: string;
       targetEndTime: string;
       fastingType: string;
-    }) => startFast(params),
+    }) => saveFastStart(params),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: fastingRootQueryKey });
       queryClient.invalidateQueries({ queryKey: dailySummaryRootKey });
@@ -148,7 +150,7 @@ export function useEndFast() {
       startTime: string;
       endTime: string;
       outcome?: FastingOutcomeFields;
-    }) => endFast(params),
+    }) => saveFastEnd(params),
     onSuccess: () => {
       // Eagerly cancel the goal notification — the reconciler will also catch
       // this once `/current` refetches to null, but eager cancel is snappier.

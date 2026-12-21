@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useAppPreferencesStore } from '../stores/appPreferencesStore';
 import { useFeatureOnState } from '../hooks/useFeatureOnState';
 import { routinesQueryKey } from '../hooks/queryKeys';
-import { fetchRoutinesForDay } from '../services/api/routinesApi';
+import { readRoutinesForDay } from '../offline/routines';
 import { useServerConfigs } from '../hooks/useServerConfigs';
 import { useToday } from '../hooks/useDeviceClock';
 import { reconcileRoutineReminders } from '../services/routineReminderService';
@@ -39,7 +39,7 @@ const RoutineReminderReconciler: React.FC = () => {
   // this mounts at the app root and not on a screen.
   const { data: routines, refetch: refetchRoutines } = useQuery({
     queryKey: routinesQueryKey(today),
-    queryFn: () => fetchRoutinesForDay(today),
+    queryFn: () => readRoutinesForDay(today),
     enabled: routinesEnabled,
   });
 
