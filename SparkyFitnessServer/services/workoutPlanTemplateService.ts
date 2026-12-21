@@ -31,6 +31,7 @@ import {
   isDayString,
   EXERCISE_ENTRY_MAX_SETS,
   MAX_PLAN_ASSIGNMENTS,
+  trainingDaysSchema,
   WORKOUT_PLAN_MAX_GENERATED_SETS,
   WORKOUT_PLAN_MAX_TOTAL_SETS,
 } from '@workspace/shared';
@@ -66,6 +67,11 @@ export interface CreateWorkoutPlanTemplateInput {
   is_active?: boolean | null;
   schedule_type?: 'weekly' | 'sequential';
   entry_mode?: 'prompt' | 'prefill';
+  /**
+   * Weekdays a sequential plan is trained on, 0 = Sunday; empty clears them.
+   * A weekly plan has its days on the assignments, so it stores none.
+   */
+  training_days?: number[] | null;
   assignments?: WorkoutPlanAssignmentInput[] | null;
   currentClientDate?: string | null;
 }
@@ -78,8 +84,34 @@ export interface UpdateWorkoutPlanTemplateInput {
   is_active?: boolean | null;
   schedule_type?: 'weekly' | 'sequential';
   entry_mode?: 'prompt' | 'prefill';
+  /**
+   * Weekdays a sequential plan is trained on, 0 = Sunday; empty clears them.
+   * A weekly plan has its days on the assignments, so it stores none.
+   */
+  training_days?: number[] | null;
   assignments?: WorkoutPlanAssignmentInput[] | null;
   currentClientDate?: string | null;
+}
+
+/**
+ * The training days to store: undefined leaves the stored ones alone (an older
+ * app that does not know the field), null or an empty list clears them.
+ */
+function resolveTrainingDays(
+  trainingDays: unknown,
+  scheduleType: 'weekly' | 'sequential'
+): number[] | undefined {
+  if (scheduleType !== 'sequential') return [];
+  if (trainingDays === undefined) return undefined;
+  if (trainingDays === null) return [];
+  const parsed = trainingDaysSchema.safeParse(trainingDays);
+  if (!parsed.success) {
+    throw Object.assign(
+      new Error('training_days must be weekdays from 0 (Sunday) to 6.'),
+      { status: 400 }
+    );
+  }
+  return parsed.data;
 }
 
 function toDayString(value: string | Date | null | undefined): string | null {
@@ -499,6 +531,8 @@ async function createWorkoutPlanTemplate(
   const scheduleType = planData.schedule_type || 'sequential';
   const entryMode =
     scheduleType === 'sequential' ? 'prompt' : planData.entry_mode || 'prompt';
+  const trainingDays =
+    resolveTrainingDays(planData.training_days, scheduleType) ?? [];
   if (planData.assignments) {
     assertWorkoutPlanAssignmentBounds(planData.assignments);
   }
@@ -553,6 +587,7 @@ async function createWorkoutPlanTemplate(
             end_date: effectiveEndDate,
             schedule_type: scheduleType,
             entry_mode: entryMode,
+            training_days: trainingDays,
             user_id: userId,
           });
         log(
@@ -700,6 +735,10 @@ async function updateWorkoutPlanTemplate(
         (existingTemplate?.schedule_type === 'sequential'
           ? 'sequential'
           : 'weekly');
+      const trainingDays = resolveTrainingDays(
+        updateData.training_days,
+        scheduleType
+      );
       if (updateData.assignments) {
         assertWorkoutPlanAssignmentBounds(updateData.assignments);
       }
@@ -826,6 +865,7 @@ async function updateWorkoutPlanTemplate(
           is_active: effectiveIsActive,
           schedule_type: scheduleType,
           entry_mode: effectiveEntryMode,
+          ...(trainingDays ? { training_days: trainingDays } : {}),
           ...(updateData.assignments
             ? { assignments: updateData.assignments }
             : {}),

@@ -715,6 +715,11 @@ export interface PlanTemplateInput {
   id: number | string;
   name: string;
   scheduleType: 'weekly' | 'sequential';
+  /**
+   * Weekdays a sequential plan is trained on, 0 = Sunday. Empty or missing
+   * means no set days, so only its next session can be placed.
+   */
+  trainingDays?: readonly number[];
   /** First and last day the plan runs; the end is open when null. */
   start: string;
   end: string | null;
@@ -780,6 +785,59 @@ export function weeklyPlanSlots(
         slots.push(planSessionSlot(template, day, sessionIndex, group));
       }
     }
+  }
+  return slots;
+}
+
+/**
+ * The coming sessions of a sequential plan, laid in order onto its training
+ * days from `from` on and starting over after the last one. `next` holds the
+ * assignments still to do in the session that is due; the ones after it are
+ * whole sessions. Only slots between `start` and `end` are returned, and none
+ * when the plan has no training days. A missed session stays due, so the rest
+ * move along with it.
+ */
+export function sequentialPlanSlots(
+  template: PlanTemplateInput,
+  next: readonly PlanAssignmentInput[],
+  from: string,
+  start: string,
+  end: string
+): PlanSlot[] {
+  const days = new Set(template.trainingDays ?? []);
+  if (template.scheduleType !== 'sequential' || days.size === 0) return [];
+  const sessions = new Map<number, PlanAssignmentInput[]>();
+  for (const a of template.assignments.slice(0, MAX_PLAN_ASSIGNMENTS)) {
+    const key = a.sessionIndex ?? 1;
+    const group = sessions.get(key);
+    if (group) group.push(a);
+    else sessions.set(key, [a]);
+  }
+  const order = [...sessions.keys()].sort((a, b) => a - b);
+  if (order.length === 0) return [];
+  const firstIndex = order.indexOf(next[0]?.sessionIndex ?? 1);
+  const offset = Math.max(0, firstIndex);
+
+  const first = compareDays(template.start, from) > 0 ? template.start : from;
+  const last =
+    template.end && compareDays(template.end, end) < 0 ? template.end : end;
+  // Whole weeks before the range are counted, not walked: the range can be
+  // any distance ahead.
+  const weeksAhead = Math.max(0, Math.floor(daysBetween(first, start) / 7));
+  let done = weeksAhead * days.size;
+  const slots: PlanSlot[] = [];
+  for (
+    let day = addDays(first, weeksAhead * 7);
+    compareDays(day, last) <= 0;
+    day = addDays(day, 1)
+  ) {
+    if (!days.has(dayOfWeek(day))) continue;
+    const session = order[(offset + done) % order.length]!;
+    const whole = sessions.get(session)!;
+    const assignments = done === 0 && next.length > 0 ? next : whole;
+    done += 1;
+    if (compareDays(day, start) < 0) continue;
+    slots.push(planSessionSlot(template, day, session, assignments));
   }
   return slots;
 }

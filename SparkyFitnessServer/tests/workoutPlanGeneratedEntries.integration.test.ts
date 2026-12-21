@@ -3,6 +3,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { getSystemClient, endPool } from '../db/poolManager.js';
 import exerciseService from '../services/exerciseService.js';
 import workoutPlanTemplateService from '../services/workoutPlanTemplateService.js';
+import workoutPlanTemplateRepository from '../models/workoutPlanTemplateRepository.js';
 import { WORKOUT_PLAN_ENTRY_SOURCE } from '../models/exerciseTemplate.js';
 
 /**
@@ -209,5 +210,42 @@ describe.runIf(RUN)('workout plan generated entries (#2677)', () => {
     const nextWeekGone = await rowsOn(NEXT_WEEK);
     expect(nextWeekGone.standalone).toHaveLength(0);
     expect(nextWeekGone.sessions).toHaveLength(0);
+  });
+
+  it('stores the training days of a rotating plan and hands them to the calendar', async () => {
+    const plan = await workoutPlanTemplateService.createWorkoutPlanTemplate(
+      OWNER,
+      {
+        plan_name: 'Rotating fixture',
+        start_date: TODAY,
+        is_active: true,
+        schedule_type: 'sequential',
+        training_days: [5, 1],
+        assignments: [{ session_index: 1, workout_preset_id: presetId }],
+      }
+    );
+    const daysOnCalendar = async () =>
+      (
+        await workoutPlanTemplateRepository.getPlanTemplatesForCalendar(
+          OWNER,
+          TODAY,
+          NEXT_WEEK
+        )
+      ).find((t) => t.id === Number(plan.id))?.training_days;
+    const update = (sent: { training_days?: number[] }) =>
+      workoutPlanTemplateService.updateWorkoutPlanTemplate(OWNER, plan.id!, {
+        plan_name: 'Rotating fixture',
+        start_date: TODAY,
+        is_active: true,
+        schedule_type: 'sequential',
+        ...sent,
+      });
+
+    expect(await daysOnCalendar()).toEqual([1, 5]);
+    // An older app sends the plan without them.
+    await update({});
+    expect(await daysOnCalendar()).toEqual([1, 5]);
+    await update({ training_days: [] });
+    expect(await daysOnCalendar()).toEqual([]);
   });
 });

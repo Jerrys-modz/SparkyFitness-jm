@@ -6029,6 +6029,11 @@
     "rampPlaceholder": "Off",
     "rampHint": "Each working set after the first pre-fills this much heavier in the same workout; use a negative number to ramp down. Warm-up and drop sets are skipped."
   },
+  "planTrainingDays": {
+    "label": "Training days (optional)",
+    "set": "Coming sessions show on these days in the training calendar of the mobile app. A session you miss stays next.",
+    "hint": "Pick the days you plan to train to see coming sessions in the training calendar of the mobile app."
+  },
   "addWorkoutPlanDialog": {
     "editTitle": "Edit Workout Plan",
     "addTitle": "Add New Workout Plan",

@@ -26,6 +26,7 @@ import {
   planSessionSlot,
   programActivity,
   programSlots,
+  sequentialPlanSlots,
   sportLoadOf,
   todayInZone,
   weeklyPlanSlots,
@@ -202,6 +203,7 @@ async function getTrainingCalendar(
         id: t.id,
         name: t.plan_name,
         scheduleType: t.schedule_type,
+        trainingDays: t.training_days ?? [],
         start: t.start_day,
         end: t.end_day,
         assignments: t.assignments
@@ -218,10 +220,17 @@ async function getTrainingCalendar(
       }));
     slots.push(...weeklyPlanSlots(plans, matchStart, matchEnd));
     const nextByPlan = new Map<string, number[]>();
+    // A plan with training days shows its coming sessions in any later range;
+    // one without only has its next session, today.
+    const todayInRange =
+      compareDays(today, start) >= 0 && compareDays(today, end) <= 0;
     if (
-      compareDays(today, start) >= 0 &&
-      compareDays(today, end) <= 0 &&
-      plans.some((p) => p.scheduleType === 'sequential')
+      compareDays(today, matchEnd) <= 0 &&
+      plans.some(
+        (p) =>
+          p.scheduleType === 'sequential' &&
+          (todayInRange || (p.trainingDays?.length ?? 0) > 0)
+      )
     ) {
       // The plan's own progression says which session is next.
       const active =
@@ -236,7 +245,17 @@ async function getTrainingCalendar(
         );
       }
     }
-    slots.push(...sequentialPlanSlots(plans, entries, today, nextByPlan));
+    slots.push(
+      ...sequentialSlots(
+        plans,
+        entries,
+        today,
+        todayInRange,
+        matchStart,
+        matchEnd,
+        nextByPlan
+      )
+    );
 
     const matched = matchPlan(slots, entries, today, zones.floors);
     // The margin only served matching: what is shown and totalled is the range.
@@ -271,15 +290,18 @@ async function getTrainingCalendar(
 }
 
 /**
- * Sequential plans have no weekdays: the next session is simply the next one
- * in order. Sessions already logged show on the day they were done; the next
- * one (per the plan's own progression) shows today, unless a session of that
- * plan was already logged today.
+ * A sequential plan runs its sessions in order. Sessions already logged show on
+ * the day they were done. With training days set, the coming ones fall on those
+ * days; without them only the next one (per the plan's own progression) shows,
+ * today. Neither puts another session on a day one was already logged.
  */
-function sequentialPlanSlots(
+function sequentialSlots(
   plans: readonly PlanTemplateInput[],
   entries: readonly CalendarEntry[],
   today: string,
+  todayInRange: boolean,
+  start: string,
+  end: string,
   nextByPlan: ReadonlyMap<string, readonly (number | string)[]>
 ): PlanSlot[] {
   const slots = new Map<string, PlanSlot>();
@@ -305,11 +327,19 @@ function sequentialPlanSlots(
       slots.set(slot.id, slot);
       if (entry.day === today) loggedToday.add(String(plan.id));
     }
-    if (loggedToday.has(String(plan.id))) continue;
     const nextIds = new Set(
       (nextByPlan.get(String(plan.id)) ?? []).map(String)
     );
     const next = plan.assignments.filter((a) => nextIds.has(String(a.id)));
+    const doneToday = loggedToday.has(String(plan.id));
+    if (plan.trainingDays && plan.trainingDays.length > 0) {
+      const from = doneToday ? addDays(today, 1) : today;
+      for (const slot of sequentialPlanSlots(plan, next, from, start, end)) {
+        slots.set(slot.id, slot);
+      }
+      continue;
+    }
+    if (doneToday || !todayInRange) continue;
     if (next.length > 0) {
       const slot = planSessionSlot(
         plan,

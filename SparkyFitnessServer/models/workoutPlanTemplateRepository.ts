@@ -40,6 +40,8 @@ export interface WorkoutPlanTemplateCreateInput {
   is_active?: boolean | null;
   schedule_type?: 'weekly' | 'sequential' | null;
   entry_mode?: 'prompt' | 'prefill' | null;
+  /** Weekdays a sequential plan is trained on, 0 = Sunday; empty = none set. */
+  training_days?: number[] | null;
   assignments?: WorkoutPlanAssignmentInput[] | null;
 }
 
@@ -51,6 +53,8 @@ export interface WorkoutPlanTemplateUpdateInput {
   is_active?: boolean | null;
   schedule_type?: 'weekly' | 'sequential' | null;
   entry_mode?: 'prompt' | 'prefill' | null;
+  /** Weekdays a sequential plan is trained on, 0 = Sunday; empty = none set. */
+  training_days?: number[] | null;
   assignments?: WorkoutPlanAssignmentInput[] | null;
 }
 
@@ -81,6 +85,8 @@ export interface WorkoutPlanTemplateRow {
   is_active?: boolean | null;
   schedule_type?: 'weekly' | 'sequential' | null;
   entry_mode?: 'prompt' | 'prefill' | null;
+  /** Weekdays a sequential plan is trained on, 0 = Sunday; empty = none set. */
+  training_days?: number[] | null;
   created_at?: string | Date | null;
   updated_at?: string | Date | null;
   assignments?: WorkoutPlanAssignmentRow[];
@@ -101,8 +107,8 @@ async function createWorkoutPlanTemplate(
   try {
     await client.query('BEGIN');
     const insertTemplateQuery = `
-            INSERT INTO workout_plan_templates (user_id, plan_name, description, start_date, end_date, is_active, schedule_type, entry_mode)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`;
+            INSERT INTO workout_plan_templates (user_id, plan_name, description, start_date, end_date, is_active, schedule_type, entry_mode, training_days)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`;
     const templateValues = [
       planData.user_id,
       planData.plan_name ?? '',
@@ -114,6 +120,7 @@ async function createWorkoutPlanTemplate(
       (planData.schedule_type || 'sequential') === 'sequential'
         ? 'prompt'
         : planData.entry_mode || 'prompt',
+      planData.training_days ?? [],
     ];
     const templateResult = await client.query(
       insertTemplateQuery,
@@ -303,6 +310,7 @@ async function updateWorkoutPlanTemplateWithClient(
               plan_name = $1, description = $2, start_date = $3, end_date = $4, is_active = $5,
               schedule_type = COALESCE($6, schedule_type),
               entry_mode = COALESCE($7, entry_mode),
+              training_days = COALESCE($10::smallint[], training_days),
               updated_at = now()
            WHERE id = $8 AND user_id = $9 RETURNING *`,
     [
@@ -315,6 +323,7 @@ async function updateWorkoutPlanTemplateWithClient(
       updateData.entry_mode ?? null,
       templateId,
       userId,
+      updateData.training_days ?? null,
     ]
   );
   // Instead of deleting and recreating, we will update the assignments
@@ -649,6 +658,7 @@ export interface PlanCalendarTemplateRow {
   id: number;
   plan_name: string;
   schedule_type: 'weekly' | 'sequential';
+  training_days?: number[] | null;
   start_day: string;
   end_day: string | null;
   assignments: {
@@ -680,7 +690,7 @@ async function getPlanTemplatesForCalendar(
       // most MAX_CALENDAR_PLANS plans, and for each at most
       // MAX_PLAN_ASSIGNMENTS assignments (in the order the calendar reads
       // them), so an oversized plan costs a bounded amount of work and transfer.
-      `SELECT t.id, t.plan_name, t.schedule_type,
+      `SELECT t.id, t.plan_name, t.schedule_type, t.training_days,
               TO_CHAR(t.start_date, 'YYYY-MM-DD') AS start_day,
               TO_CHAR(t.end_date, 'YYYY-MM-DD') AS end_day,
               COALESCE((
