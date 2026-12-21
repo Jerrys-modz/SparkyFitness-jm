@@ -596,6 +596,14 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
     dashboardTabCardOrders,
     isFeatureOn,
   ]);
+  // Offline there is no tab bar, so the saved cards of every tab show together.
+  const offlineDashboardCards = useMemo(
+    () =>
+      resolveDashboardCardOrder(dashboardCardOrder).filter((cardKey) =>
+        isShownByFeature(DASHBOARD_CARD_FEATURES[cardKey], isFeatureOn)
+      ),
+    [dashboardCardOrder, isFeatureOn]
+  );
   // A card that is not on the open tab fetches nothing. With tabs off the one
   // list holds every card but those made for the tabs.
   const isOnOpenTab = (key: DashboardCardKey) =>
@@ -862,7 +870,7 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
   const routinesCardShown = routinesCardVisible && isFeatureOn('routines');
   const { data: dashboardRoutines } = useRoutinesForDay(
     selectedDate,
-    routinesCardShown && isOnOpenTab('routines')
+    routinesCardShown && (!isConnected || isOnOpenTab('routines'))
   );
   const hasDashboardRoutines = (dashboardRoutines?.routines.length ?? 0) > 0;
   const challengesCardVisible = useAppPreferencesStore(
@@ -1162,7 +1170,7 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
           />
         ) : null}
         {hydrationCardVisible ? renderHydrationGauge(daySummary) : null}
-        {orderedDashboardCards.map(renderTrackingCard)}
+        {offlineDashboardCards.map(renderTrackingCard)}
       </ScrollView>
     );
   };

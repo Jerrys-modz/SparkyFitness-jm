@@ -291,8 +291,6 @@ export type RootStackParamList = {
          * rather than the diary root. Threaded through to FoodEntryAdd.
          */
         returnRoute?: keyof RootStackParamList;
-        /** Text the search box starts with (an imported ingredient's name). */
-        initialQuery?: string;
       }
     | undefined;
   FoodEntryAdd: {

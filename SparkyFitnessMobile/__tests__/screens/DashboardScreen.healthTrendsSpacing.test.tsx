@@ -498,6 +498,16 @@ describe('DashboardScreen with the server unreachable', () => {
     }
   );
 
+  it('shows the saved cards of every tab when Dashboard tabs are on', () => {
+    const store = useAppPreferencesStore.getState();
+    // Fasting lives on Nutrition, and Summary is the open tab.
+    store.setDashboardTabsEnabled(true);
+    store.setFastingCardVisible(true);
+    renderDashboard();
+
+    expect(screen.getByTestId('fasting-card')).toBeTruthy();
+  });
+
   describe('on a day with no saved summary', () => {
     const waitingOnly: DailySummary = {
       ...summary,
