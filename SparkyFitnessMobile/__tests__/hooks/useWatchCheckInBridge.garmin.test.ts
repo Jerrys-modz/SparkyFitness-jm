@@ -196,6 +196,19 @@ describe('sendContextToWatches', () => {
     );
   });
 
+  test('with no paired Apple Watch or Wear OS watch the push still goes to Garmin', async () => {
+    await expect(sendContextToWatches(context, 2, false)).resolves.toBe(false);
+
+    expect(watch.updateContext).not.toHaveBeenCalled();
+    expect(garmin.publish).toHaveBeenCalledWith(
+      buildGarminSnapshot(context, undefined, {
+        order: [...GARMIN_PAGE_KEYS],
+        hidden: [],
+      }),
+      2
+    );
+  });
+
   test('a push that started before there was a Garmin sync publishes nothing to it', async () => {
     await sendContextToWatches(context, null);
 

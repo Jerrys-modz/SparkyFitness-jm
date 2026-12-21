@@ -252,16 +252,18 @@ async function sendLoggingFailure(
  */
 export async function sendContextToWatches(
   context: WatchContextPayload,
-  garminEpoch: number | null
+  garminEpoch: number | null,
+  watchOutbound: boolean = true
 ): Promise<boolean> {
   const watch = WatchConnectivity;
   if (!watch) return false;
-  const contextSent = watch.isSupported()
-    ? sendLoggingFailure(
-        () => watch.updateContext(context),
-        'Watch context push failed'
-      )
-    : Promise.resolve(false);
+  const contextSent =
+    watchOutbound && watch.isSupported()
+      ? sendLoggingFailure(
+          () => watch.updateContext(context),
+          'Watch context push failed'
+        )
+      : Promise.resolve(false);
   const garmin = getGarminSync();
   if (garmin && garminEpoch !== null) {
     rememberGarminPush(context, garminEpoch);
@@ -733,9 +735,14 @@ export function useWatchCheckInBridge(
   // Garmin on its own, gated on `isGarminWatchEnabled()` inside rather than
   // on `enabled`: answering a Garmin watch needs no server.
   const garminLinked = useGarminWatchSync();
-
-  const outboundActive = enabled && outboundEnabled;
+  // The Apple Watch / Wear OS sends wait for a paired watch
+  // (`outboundEnabled`). What a context push needs (the queries it is built
+  // from, and the push itself) also runs while the Garmin sync is linked, since
+  // the Garmin snapshot is built from the same context.
+  const watchOutbound = enabled && outboundEnabled;
+  const outboundActive = enabled && (outboundEnabled || garminLinked);
   const outboundActiveRef = useRef(outboundActive);
+  const watchOutboundRef = useRef(watchOutbound);
   // Ordinary phone-write acks relayed inside the application context (which is
   // latest-value-only and survives the watch app being asleep). Direct watch
   // acks are kept separately in `directAcksRef` with full provenance so they
@@ -760,10 +767,11 @@ export function useWatchCheckInBridge(
   const pushGenerationRef = useRef(0);
   useEffect(() => {
     outboundActiveRef.current = outboundActive;
+    watchOutboundRef.current = watchOutbound;
     if (!outboundActive) {
       pushGenerationRef.current += 1;
     }
-  }, [outboundActive]);
+  }, [outboundActive, watchOutbound]);
   // Guards against a queued transfer being delivered twice — WatchConnectivity
   // makes no once-only promise.
   const handledClientIdsRef = useRef<Set<string>>(new Set());
@@ -1796,7 +1804,11 @@ export function useWatchCheckInBridge(
       )
         return;
 
-      const contextSent = await sendContextToWatches(context, garminEpoch);
+      const contextSent = await sendContextToWatches(
+        context,
+        garminEpoch,
+        watchOutboundRef.current
+      );
 
       // Mark qualified direct acks as published in this session while keeping
       // their provenance in `directAcksRef` (never downgrading into plain
@@ -3784,5 +3796,8 @@ export function useWatchCheckInBridge(
   useEffect(() => {
     if (!outboundActive || !WatchConnectivity || !hasWatchTransport()) return;
     void pushContext();
-  }, [outboundActive, garminLinked, pushContext]);
+    // `watchOutbound` and `garminLinked` too: a watch paired, or the Garmin
+    // sync linked, while the other already keeps `outboundActive` on gets the
+    // context at once.
+  }, [outboundActive, watchOutbound, garminLinked, pushContext]);
 }
