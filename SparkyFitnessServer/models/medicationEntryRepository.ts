@@ -1,5 +1,9 @@
 import { getClient } from '../db/poolManager.js';
-import { MedicationEntryReferenceError } from '../utils/medicationEntryErrors.js';
+import {
+  MedicationEntryIdTakenError,
+  MedicationEntryReferenceError,
+} from '../utils/medicationEntryErrors.js';
+import { isUniqueViolationOn } from '../utils/uniqueViolation.js';
 import {
   isDuplicateOfSyncedDose,
   isManualDuplicateOfSyncedDose,
@@ -16,6 +20,19 @@ const ENTRY_COLS = `id, medication_id, schedule_id, user_id, status, taken_at, s
   nutrients_snapshot, source_id`;
 
 async function createEntry(userId: string, data: CreateMedicationEntryBody) {
+  return (await createOrReplayEntry(userId, data)).entry;
+}
+
+/**
+ * Logs a dose. With an id the client made (`data.id`), a request that repeats
+ * one already stored finds that dose instead of logging a second one, also when
+ * the first one was merged into an imported dose, which keeps its own id and
+ * remembers the client's in `custom_fields.client_id`.
+ */
+async function createOrReplayEntry(
+  userId: string,
+  data: CreateMedicationEntryBody
+) {
   // PostgreSQL returns lowercase UUIDs. Normalize once so the duplicate check
   // and the lock key compare the same string the stored row carries.
   const medicationId = data.medication_id?.toLowerCase() ?? null;
@@ -29,6 +46,21 @@ async function createEntry(userId: string, data: CreateMedicationEntryBody) {
       await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
         `medication_entries:${userId}:${medicationId}`,
       ]);
+    }
+
+    const clientId = data.id?.toLowerCase() ?? null;
+    if (clientId) {
+      const stored = await client.query(
+        `SELECT ${ENTRY_COLS} FROM medication_entries
+          WHERE user_id = $1 AND medication_id = $3
+            AND (id = $2::uuid OR custom_fields->>'client_id' = $2::text)
+          LIMIT 1`,
+        [userId, clientId, medicationId]
+      );
+      if (stored.rows[0]) {
+        await client.query('COMMIT');
+        return { entry: stored.rows[0], created: false };
+      }
     }
 
     // Fetch medication snapshot details. We always look the medication up (when a
@@ -131,7 +163,9 @@ async function createEntry(userId: string, data: CreateMedicationEntryBody) {
                source_id = NULL,
                notes = COALESCE($4, notes),
                custom_fields = COALESCE($5::jsonb, custom_fields, '{}'::jsonb)
-                 || jsonb_build_object('consumed_source_id', source_id),
+                 || jsonb_build_object('consumed_source_id', source_id)
+                 || CASE WHEN $13::text IS NULL THEN '{}'::jsonb
+                         ELSE jsonb_build_object('client_id', $13::text) END,
                schedule_id = COALESCE($6, schedule_id),
                scheduled_for = COALESCE($7, scheduled_for),
                med_name_snapshot = COALESCE(med_name_snapshot, $8),
@@ -156,11 +190,12 @@ async function createEntry(userId: string, data: CreateMedicationEntryBody) {
                 ? JSON.stringify(nutrientsSnapshot)
                 : null,
               data.source ?? null,
+              clientId,
             ]
           );
           if (updated.rows[0]) {
             await client.query('COMMIT');
-            return updated.rows[0];
+            return { entry: updated.rows[0], created: true };
           }
           // Apple undo can delete the imported row between the lookup and the
           // update. Fall through and insert the manual dose instead of losing
@@ -173,9 +208,10 @@ async function createEntry(userId: string, data: CreateMedicationEntryBody) {
       `INSERT INTO medication_entries (
          medication_id, schedule_id, user_id, status, taken_at, scheduled_for, entry_date,
          med_name_snapshot, dose_amount_snapshot, dose_unit_snapshot, notes, source, custom_fields,
-         nutrients_snapshot)
+         id, nutrients_snapshot)
        VALUES ($1, $2, $3, COALESCE($4, 'taken'), COALESCE($5, NOW()), $6, COALESCE($7, CURRENT_DATE),
-         $8, $9, $10, $11, COALESCE($12, 'manual'), COALESCE($13, '{}'::jsonb), $14)
+         $8, $9, $10, $11, COALESCE($12, 'manual'), COALESCE($13, '{}'::jsonb),
+         COALESCE($14::uuid, gen_random_uuid()), $15)
        RETURNING ${ENTRY_COLS}`,
       [
         medicationId,
@@ -191,15 +227,21 @@ async function createEntry(userId: string, data: CreateMedicationEntryBody) {
         data.notes ?? null,
         data.source ?? null,
         data.custom_fields ? JSON.stringify(data.custom_fields) : null,
+        clientId,
         nutrientsSnapshot !== null && nutrientsSnapshot !== undefined
           ? JSON.stringify(nutrientsSnapshot)
           : null,
       ]
     );
     await client.query('COMMIT');
-    return result.rows[0];
+    return { entry: result.rows[0], created: true };
   } catch (err) {
     await client.query('ROLLBACK');
+    // Not found above, so the id belongs to a dose this user cannot see (or to
+    // one of another medication).
+    if (isUniqueViolationOn(err, 'medication_entries_pkey')) {
+      throw new MedicationEntryIdTakenError();
+    }
     throw err;
   } finally {
     client.release();
@@ -642,6 +684,7 @@ async function deleteEntry(userId: string, id: string): Promise<boolean> {
 
 export {
   createEntry,
+  createOrReplayEntry,
   listEntries,
   listEntriesWithInjections,
   updateEntry,
@@ -651,6 +694,7 @@ export {
 };
 export default {
   createEntry,
+  createOrReplayEntry,
   listEntries,
   listEntriesWithInjections,
   updateEntry,

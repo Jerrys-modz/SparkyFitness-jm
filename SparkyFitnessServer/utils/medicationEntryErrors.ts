@@ -16,3 +16,11 @@ export class MedicationEntryReferenceError extends Error {
     this.name = 'MedicationEntryReferenceError';
   }
 }
+
+/** Raised when the id a client made for a dose already belongs to another row. */
+export class MedicationEntryIdTakenError extends Error {
+  constructor() {
+    super('This id is already in use');
+    this.name = 'MedicationEntryIdTakenError';
+  }
+}

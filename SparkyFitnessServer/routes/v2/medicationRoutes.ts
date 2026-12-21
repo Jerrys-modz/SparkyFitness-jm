@@ -31,7 +31,10 @@ import injectionRepository from '../../models/injectionRepository.js';
 import titrationRepository from '../../models/titrationRepository.js';
 import glp1Service from '../../services/glp1Service.js';
 import medicationEntryRepository from '../../models/medicationEntryRepository.js';
-import { MedicationEntryReferenceError } from '../../utils/medicationEntryErrors.js';
+import {
+  MedicationEntryIdTakenError,
+  MedicationEntryReferenceError,
+} from '../../utils/medicationEntryErrors.js';
 import medicationDisplayPreferenceRepository from '../../models/medicationDisplayPreferenceRepository.js';
 import { loadUserTimezone } from '../../utils/timezoneLoader.js';
 import {
@@ -279,7 +282,7 @@ const requireDiaryForSupplementDose = (
  *     tags: [Medications & GLP-1]
  *     security: [{ cookieAuth: [] }]
  *     parameters: [{ in: path, name: medicationId, required: true, schema: { type: string, format: uuid } }]
- *     responses: { 201: { description: Created. }, 400: { description: Invalid request. }, 403: { description: Supplement doses require food diary access for this profile. } }
+ *     responses: { 200: { description: A dose with this id was already logged; it is returned. }, 201: { description: Created. }, 400: { description: Invalid request. }, 409: { description: The id belongs to another record. }, 403: { description: Supplement doses require food diary access for this profile. } }
  * /v2/medications/schedules/{id}:
  *   put:
  *     summary: Update a schedule rule (partial)
@@ -420,7 +423,7 @@ const requireDiaryForSupplementDose = (
  *       required: true
  *       content:
  *         application/json:
- *           schema: { type: object, required: [medication_id], properties: { medication_id: { type: string, format: uuid }, schedule_id: { type: string, format: uuid }, status: { type: string, enum: [taken, skipped, snoozed, prn_taken] }, taken_at: { type: string, format: date-time }, entry_date: { type: string, format: date }, notes: { type: string } } }
+ *           schema: { type: object, required: [medication_id], properties: { id: { type: string, format: uuid, description: "Id made by the client; a repeat returns the stored dose." }, medication_id: { type: string, format: uuid }, schedule_id: { type: string, format: uuid }, status: { type: string, enum: [taken, skipped, snoozed, prn_taken] }, taken_at: { type: string, format: date-time }, entry_date: { type: string, format: date }, notes: { type: string } } }
  *     responses: { 201: { description: Created. }, 400: { description: Invalid request. }, 403: { description: Supplement doses require food diary access for this profile. } }
  * /v2/medications/entries/{id}:
  *   put:
@@ -668,12 +671,25 @@ const createEntry: RequestHandler = async (req, res, next) => {
     if (!body.data.taken_at) {
       body.data.taken_at = new Date().toISOString();
     }
+    if (body.data.id) {
+      const { entry, created } =
+        await medicationEntryRepository.createOrReplayEntry(
+          req.userId,
+          body.data
+        );
+      res.status(created ? 201 : 200).json(entry);
+      return;
+    }
     const entry = await medicationEntryRepository.createEntry(
       req.userId,
       body.data
     );
     res.status(201).json(entry);
   } catch (error) {
+    if (error instanceof MedicationEntryIdTakenError) {
+      res.status(409).json({ error: error.message });
+      return;
+    }
     if (respondEntryReferenceError(res, error)) return;
     next(error);
   }

@@ -200,6 +200,10 @@ router.put('/display-preferences', async (req, res, next) => {
  *               header require mood_value; version 2 requests need at least one
  *               of mood_value, energy_value, focus_value, notes or mood_tags.
  *             properties:
+ *               id:
+ *                 type: string
+ *                 format: uuid
+ *                 description: Version 2 only. An id made by the client; repeating a request with it returns the stored check-in instead of adding another.
  *               mood_value:
  *                 type: integer
  *                 description: Mood intensity on a 10-100 scale; see the MoodEntry schema for the band boundaries.
@@ -227,6 +231,10 @@ router.put('/display-preferences', async (req, res, next) => {
  *                 format: date-time
  *                 description: Version 2 only. When the check-in happened; defaults to now, or to local noon of entry_date when that is not today.
  *     responses:
+ *       200:
+ *         description: A check-in with this id was already stored; it is returned.
+ *       409:
+ *         description: The id belongs to another record.
  *       201:
  *         description: Mood entry created or updated successfully.
  *         content:
@@ -313,6 +321,17 @@ async function createCheckin(req: express.Request, res: express.Response) {
     body.entry_date,
     body.entry_timestamp
   );
+  if (body.id) {
+    const result = await moodRepository.createOrReplayCheckin(
+      req.userId,
+      body.id,
+      { ...input, ...placed }
+    );
+    if (!result) {
+      return res.status(409).json({ message: 'This id is already in use.' });
+    }
+    return res.status(result.created ? 201 : 200).json(result.checkin);
+  }
   const created = await moodRepository.createCheckin(req.userId, {
     ...input,
     ...placed,
