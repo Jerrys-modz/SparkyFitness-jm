@@ -1129,6 +1129,7 @@
     "runProgramEdit": "Edit plan",
     "runProgramNew": "New plan",
     "runProgramRace": "Plan a race",
+    "seasonPlan": "Season plan",
     "treadmillSettings": "Treadmill & Stride",
     "fitnessTest": "Fitness tests",
     "fitnessTestResult": "Fitness test",
@@ -4947,6 +4948,9 @@
     "sequential": "Sequential",
     "weeklyHint": "Workouts repeat on the same days each week.",
     "sequentialHint": "Workouts form a cycle. You do the next session whenever you train.",
+    "trainingDays": "Training days (optional)",
+    "trainingDaysSet": "Coming sessions show on these days in the training calendar. A session you miss stays next.",
+    "trainingDaysHint": "Pick the days you plan to train to see coming sessions in the training calendar.",
     "prefillDiary": "Fill in my diary",
     "prefillDiaryHint": "Add each day’s workouts to the diary ahead of time. Off, you are asked when you start one.",
     "weeklyPlan": "Weekly plan",
@@ -6128,6 +6132,8 @@
       "goals": "Goals",
       "lookedUp": "Looked up {{name}}",
       "runProgram": "Run program",
+      "trainingWeek": "Training week",
+      "season": "Season plan",
       "generic": "Tool",
       "outside": "an outside tool",
       "outsideNamed": "{{server}}: {{tool}}",
@@ -10976,6 +10982,47 @@
     "beltPaceUnit": "/ {{unit}}"
   },
   "runPrograms": {
+    "season": {
+      "saveError": "Could not change your season plan",
+      "startTitle": "Start {{name}}?",
+      "startReplaces": "It starts today and takes the place of the program you are following. Your place in that one is not kept.",
+      "startMessage": "It starts today and becomes the program you follow.",
+      "startConfirm": "Start",
+      "removeTitle": "Remove your season plan?",
+      "removeMessage": "The blocks still to come are gone. The program you are following keeps running.",
+      "remove": "Remove",
+      "status": {
+        "current": "Now",
+        "done": "Done",
+        "skipped": "Skipped",
+        "next": "Next"
+      },
+      "heading": "{{race}} on {{date}}",
+      "liftingFailed": "The block has started, but your lifting days could not be changed. Set them in your workout plan.",
+      "dates": "{{start}} to {{end}}",
+      "running": "Running: {{days}}",
+      "lifting": "Lifting: {{days}}",
+      "runDays": "Run days",
+      "liftingDays": "Lifting days",
+      "changeDays": "Change days",
+      "start": "Start {{name}}",
+      "skip": "Skip this block",
+      "planAgain": "Plan again",
+      "loadError": "Could not load your season plan.",
+      "intro": "Training for a race? Sparky works back from race day and lines up the programs that get you there, one after the other.",
+      "runDaysHint": "The weekday of your race is always added, so your long runs land on it.",
+      "liftingDaysHint": "Set on {{plan}} when a block starts. You can pick other days for each block later.",
+      "tooShort": "There is not enough time to get ready: this race takes at least {{weeks}} weeks from where you are. The earliest race day is {{date}}.",
+      "block": "{{start}} to {{end}} · {{weeks}} weeks · {{days}}",
+      "replaces": "Saving replaces your season plan. The program you are following keeps running until you start a block.",
+      "save": "Save season plan",
+      "open": "Open season plan",
+      "plan": "Plan a season",
+      "over": "Race day has passed. Plan a new season when you are ready.",
+      "lastBlock": "This is the last block. Good luck on race day!",
+      "ready": "It is time for the next block: {{name}}.",
+      "upcoming": "The next block is planned for {{date}}. You can start it sooner."
+    },
     "startWhenTitle": "Start {{name}}",
     "startWhenMessage": "When is your first workout?",
     "startPickDate": "Pick a date",
@@ -12527,6 +12574,30 @@
     "sheetBreakdown": "{{bar}} {{unit}} bar + {{plates}} {{unit}} of plates."
   },
   "trainingCalendar": {
+    "tips": {
+      "legsOnLongRun": {
+        "title": "Heavy legs on a long run day",
+        "detail": "{{first}} has both a heavy leg day and your long run. Moving the leg day leaves fresher legs for the run."
+      },
+      "legsBeforeLongRun": {
+        "title": "Heavy legs before a long run",
+        "detail": "{{first}} is a heavy leg day and {{last}} is your long run. Moving the leg day leaves fresher legs for the run."
+      },
+      "legsBeforeHardRun": {
+        "title": "Heavy legs close to a hard run",
+        "detail": "{{first}} is a heavy leg day and {{last}} is a hard run. More space helps, and so does doing both on the same day."
+      },
+      "demandingDays": {
+        "title": "Demanding days in a row",
+        "detail": "Every day from {{first}} to {{last}} has a long run, a hard run or heavy legs. An easier day in between helps you recover."
+      },
+      "noRestDay": {
+        "title": "No rest day this week",
+        "detail": "Every day from {{first}} to {{last}} has a session planned. A day off helps you recover."
+      },
+      "dismiss": "Hide tips like this",
+      "restore": "Show hidden tips"
+    },
     "load": {
       "title": "Load by Sport",
       "subtitle": "Where your training load comes from: running, cycling, walking, strength and other.",
@@ -12606,7 +12677,54 @@
     "more_one": "+{{formattedCount}}",
     "more_other": "+{{formattedCount}}",
     "showEarlier_one": "Show earlier week ({{formattedCount}})",
-    "showEarlier_other": "Show earlier weeks ({{formattedCount}})"
+    "showEarlier_other": "Show earlier weeks ({{formattedCount}})",
+    "betterWeek": {
+      "title": "Some days work against each other",
+      "intro": "Sparky can look for better lifting days in the next four weeks. Your runs stay where they are.",
+      "suggest": "Suggest a better week",
+      "loading": "Trying other lifting days...",
+      "previewTitle": "A better week for {{plan}}",
+      "fewerTitle": "Or lift one day less a week",
+      "fewerOnlyTitle": "Lift one day less a week in {{plan}}",
+      "clashes": "Clashes in the next four weeks: {{before}} now, {{after}} after.",
+      "day": "Day",
+      "now": "Now",
+      "after": "After",
+      "nothing": "Rest",
+      "run": {
+        "longRun": "Long run",
+        "hardRun": "Hard run",
+        "run": "Run"
+      },
+      "change": {
+        "move": "Move {{from}} to {{to}}",
+        "drop": "No lifting on {{from}}"
+      },
+      "reason": {
+        "legsOnLongRun": "Keeps heavy legs off the day of a long run.",
+        "legsBeforeLongRun": "Keeps heavy legs off the day before a long run.",
+        "legsBeforeHardRun": "Leaves more time between heavy legs and a hard run.",
+        "demandingDays": "Breaks up demanding days in a row.",
+        "noRestDay": "Leaves a rest day in the week.",
+        "room": "Makes room for the other changes."
+      },
+      "keeps": "Exercises, sets and weights stay the same.",
+      "pastWeeks": "Past weeks on this calendar will show the new days too.",
+      "rotates": "This plan runs its sessions in order, so each one lands on different weekdays over time.",
+      "apply": "Apply",
+      "notNow": "Not now",
+      "applied": "Your lifting days have changed.",
+      "regenerationFailed": "Some planned Diary entries could not be updated. Save the plan again to fix that.",
+      "undo": "Undo",
+      "done": "Done",
+      "noPlan": "You have no active workout plan, so there are no lifting days to move.",
+      "clear": "Nothing clashes in the next four weeks.",
+      "noBetter": "No other lifting days would be better.",
+      "tryRunDays": "No other lifting days would be better. Different run days might help: you can change them in your training program.",
+      "noTrainingDays": "Choose the training days of {{plan}} first, so there are days to move.",
+      "changed": "Your training has changed since. Look for a better week again.",
+      "failed": "That did not work. Please try again."
+    }
   },
   "labs": {
     "add": "Add lab result",

@@ -16,6 +16,10 @@ import customNutrientService from '../services/customNutrientService.js';
 import allergenPreferenceService from '../services/allergenPreferenceService.js';
 import favoritesService from '../services/favoritesService.js';
 import { getAllPhotosWithWeight } from '../services/checkInPhotoService.js';
+import {
+  describeTrainingWeekMoves,
+  trainingWeekMovesSchema,
+} from './tools/schemas/trainingPlanner.js';
 import { normalizeActionArgs } from './tools/dates.js';
 import { OWN_ACCOUNT_ONLY_TOOLS } from './tools/ownAccountOnlyTools.js';
 import { withFixedActor } from '../db/poolManager.js';
@@ -338,6 +342,28 @@ async function summarize(
           (item) => item.key === id('key')
         );
         break;
+      case 'sparky_plan_training_week': {
+        const moves = trainingWeekMovesSchema.safeParse(args.moves);
+        const plan = row(
+          await getWorkoutPlanTemplateById(id('plan_id'), userId)
+        );
+        if (!moves.success || !plan) break;
+        kind = 'change';
+        // Moves first: a long plan name is what gets cut off.
+        phrase = `Lifting days: ${describeTrainingWeekMoves(moves.data)} in ${describe(plan) || 'your plan'}`;
+        break;
+      }
+      case 'sparky_plan_season': {
+        if (!['create_season_plan', 'start_season_block'].includes(action)) {
+          break;
+        }
+        kind = 'change';
+        phrase =
+          action === 'start_season_block'
+            ? 'Start the next block and replace your run program'
+            : `Season plan to your race on ${shortDay(args.race_date)}`;
+        break;
+      }
       case 'sparky_manage_run_program': {
         if (
           ![

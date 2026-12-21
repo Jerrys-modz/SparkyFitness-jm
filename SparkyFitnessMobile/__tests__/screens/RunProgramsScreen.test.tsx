@@ -58,6 +58,14 @@ jest.mock('../../src/hooks/useGarminWorkoutPush', () => ({
   useGarminLinked: () => false,
   useSendRunWeekToGarmin: () => ({ mutate: jest.fn(), isPending: false }),
 }));
+let mockOpenSeason: () => void;
+jest.mock('../../src/components/recording/SeasonPlanEntryCard', () => ({
+  __esModule: true,
+  default: ({ onOpen }: { onOpen: () => void }) => {
+    mockOpenSeason = onOpen;
+    return null;
+  },
+}));
 jest.mock('../../src/hooks/useRefetchOnFocus', () => ({
   useRefetchOnFocus: jest.fn(),
 }));
@@ -717,6 +725,13 @@ describe('RunProgramsScreen', () => {
       alert.mock.calls[0][2]?.[2].onPress?.();
       expect(startProgram).toHaveBeenCalledWith('faster10k', null);
       alert.mockRestore();
+    });
+
+    it('leads to the season plan', () => {
+      noProgram();
+      renderScreen(props());
+      mockOpenSeason();
+      expect(navigate).toHaveBeenCalledWith('SeasonPlan');
     });
 
     it('plans a race from the test', () => {

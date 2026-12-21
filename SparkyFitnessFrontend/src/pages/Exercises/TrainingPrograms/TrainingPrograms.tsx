@@ -13,6 +13,7 @@ import {
 } from '@workspace/shared';
 import { ArrowLeft } from 'lucide-react';
 import ConfirmationDialog from '@/components/ui/ConfirmationDialog';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useActiveUser } from '@/contexts/ActiveUserContext';
@@ -24,6 +25,7 @@ import {
   useSaveRunProgramMutation,
 } from '@/hooks/Exercises/useRunProgram';
 
+import SeasonPlanCard from './SeasonPlanCard';
 import StartProgramDialog from './StartProgramDialog';
 import TrainingProgramCalendar from './TrainingProgramCalendar';
 import TrainingProgramCard from './TrainingProgramCard';
@@ -97,9 +99,16 @@ const TrainingPrograms = () => {
     <div className="space-y-6">
       {heading}
       <div>
-        <h1 className="text-2xl font-bold">
-          {t('trainingPrograms.page.title', 'Training programs')}
-        </h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-bold">
+            {t('trainingPrograms.page.title', 'Training programs')}
+          </h1>
+          <Button asChild variant="outline" size="sm">
+            <Link to="/exercises/training-calendar">
+              {t('trainingCalendar.title', 'Training calendar')}
+            </Link>
+          </Button>
+        </div>
         <p className="text-sm text-muted-foreground">
           {t(
             'trainingPrograms.page.intro',
@@ -156,6 +165,7 @@ const TrainingPrograms = () => {
                   save.mutate(setPositionBody(program, next))
                 }
               />
+              <SeasonPlanCard program={program} today={today} />
               <div className="pt-2">
                 <h2 className="text-lg font-semibold">
                   {t('trainingPrograms.page.allPrograms', 'All programs')}
@@ -168,7 +178,9 @@ const TrainingPrograms = () => {
                 </p>
               </div>
             </>
-          ) : null}
+          ) : (
+            <SeasonPlanCard program={null} today={today} />
+          )}
           <TrainingProgramPicker
             storedProgramId={program?.program_id ?? null}
             customPrograms={customPrograms}
