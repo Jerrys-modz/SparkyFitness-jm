@@ -342,6 +342,7 @@ export default defineConfig({
             { text: 'Polar', link: '/features/settings/polar' },
             { text: 'COROS', link: '/features/settings/coros' },
             { text: 'Garmin weight', link: '/features/settings/garmin-weight-push' },
+            { text: 'Garmin water', link: '/features/settings/garmin-water-push' },
             { text: 'ZeppBridge (Amazfit / Zepp)', link: '/features/settings/zeppbridge' },
             { text: 'Garmin', link: '/features/settings/garmin' },
             { text: 'Intervals.icu', link: '/features/settings/intervals' },

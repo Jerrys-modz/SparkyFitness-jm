@@ -42,6 +42,9 @@ vi.mock('../integrations/garminconnect/garminWeightPush.js', () => ({
 vi.mock('../models/sleepScoreRepository.js', () => ({
   backfillSleepScores: vi.fn(async () => 0),
 }));
+vi.mock('../integrations/garminconnect/garminWaterPush.js', () => ({
+  runScheduledWaterPush: vi.fn(),
+}));
 vi.mock('../integrations/intervals/intervalsNutritionPush.js', () => ({
   runNightlyNutritionPush: mocks.intervalsPush,
 }));
@@ -83,6 +86,15 @@ describe('scheduleBackgroundJobs', () => {
       expect.any(Function),
       expect.objectContaining({
         name: 'garmin-weight-push',
+        noOverlap: true,
+        distributed: true,
+      })
+    );
+    expect(mocks.schedule).toHaveBeenCalledWith(
+      '25 * * * *',
+      expect.any(Function),
+      expect.objectContaining({
+        name: 'garmin-water-push',
         noOverlap: true,
         distributed: true,
       })

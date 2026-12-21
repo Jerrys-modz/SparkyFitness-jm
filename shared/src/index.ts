@@ -360,6 +360,7 @@ export * from './schemas/database/RunGoals.zod.ts';
 export * from './schemas/database/GarminWeightPushes.zod.ts';
 export * from './schemas/database/ShoppingListItems.zod.ts';
 export * from './schemas/database/DietPhases.zod.ts';
+export * from './schemas/database/GarminWaterPushes.zod.ts';
 export * from './schemas/database/IntervalsNutritionPushes.zod.ts';
 export * from './schemas/database/Shoes.zod.ts';
 export * from './schemas/database/Bikes.zod.ts';
