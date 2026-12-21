@@ -638,6 +638,8 @@ export const fitnessTestsQueryKey = ['fitnessTests'] as const;
 
 /** The person's weekly running distance target and race (server-backed). */
 export const runGoalsQueryKey = ['runGoals'] as const;
+/** The blocks of training that lead up to the person's race. */
+export const seasonPlanQueryKey = ['seasonPlan'] as const;
 /** The person's own saved run programs. */
 export const customRunProgramsQueryKey = ['customRunPrograms'] as const;
 
