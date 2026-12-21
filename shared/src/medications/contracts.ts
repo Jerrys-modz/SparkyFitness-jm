@@ -191,6 +191,11 @@ export interface MedicationEntry {
 }
 
 export interface CreateMedicationEntryInput {
+  /**
+   * The dose's id, made by the phone: a repeat is answered with the stored dose
+   * instead of logging a second one. A server from before this ignores it.
+   */
+  id?: string;
   medication_id: string;
   schedule_id?: string | null;
   status?: MedicationEntryStatus;

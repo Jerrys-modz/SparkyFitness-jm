@@ -129,13 +129,15 @@ export function useSaveGoalSetup() {
       }
       try {
         const bodyFat = bodyFatFromOnboardingRange(answers.bodyFatRange);
-        await upsertCheckIn({
-          entryDate: today,
-          weight: submission.currentWeight,
-          height: submission.height,
-          ...(bodyFat !== null ? { bodyFatPercentage: bodyFat } : {}),
-          serverConfig,
-        });
+        await upsertCheckIn(
+          {
+            entryDate: today,
+            weight: submission.currentWeight,
+            height: submission.height,
+            ...(bodyFat !== null ? { bodyFatPercentage: bodyFat } : {}),
+          },
+          serverConfig
+        );
       } catch (error) {
         addLog(`Goal setup: check-in save failed: ${error}`, 'WARNING');
       }

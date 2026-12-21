@@ -192,7 +192,8 @@ export const createEntry = (
 
 export const updateEntry = (
   id: string,
-  body: UpdateMedicationEntryInput
+  body: UpdateMedicationEntryInput,
+  serverConfig?: ServerConfig
 ): Promise<MedicationEntry> =>
   apiFetch<MedicationEntry>({
     endpoint: `/api/v2/medications/entries/${id}`,
@@ -200,14 +201,19 @@ export const updateEntry = (
     operation: 'update entry',
     method: 'PUT',
     body,
+    serverConfig,
   });
 
-export const deleteEntry = (id: string): Promise<void> =>
+export const deleteEntry = (
+  id: string,
+  serverConfig?: ServerConfig
+): Promise<void> =>
   apiFetch<void>({
     endpoint: `/api/v2/medications/entries/${id}`,
     serviceName: SERVICE_NAME,
     operation: 'delete entry',
     method: 'DELETE',
+    serverConfig,
   });
 
 // --- GLP-1: pens / vials ---------------------------------------------------

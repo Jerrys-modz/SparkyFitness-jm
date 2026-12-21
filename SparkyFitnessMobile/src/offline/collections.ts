@@ -63,6 +63,31 @@ export const CACHE_COLLECTIONS = {
   immunizations: 'immunizations',
   /** Routines with due/done/streak state, keyed by YYYY-MM-DD. */
   routines: 'routines',
+  /** What was measured on a day, keyed by YYYY-MM-DD. */
+  checkInDay: 'check_in_day',
+  /** The newest measurements on or before a day, keyed by YYYY-MM-DD. */
+  checkInLatest: 'check_in_latest',
+  /** The person's custom measurement categories (one document). */
+  customCategories: 'custom_categories',
+  /** A day's custom measurements, keyed by YYYY-MM-DD. */
+  customEntryDay: 'custom_entry_day',
+  /** Newest manual custom values on or before a day, keyed by YYYY-MM-DD. */
+  customEntryLatest: 'custom_entry_latest',
+  /** A day's mood check-ins, keyed by YYYY-MM-DD. */
+  moodDay: 'mood_day',
+  /** The person's own moods (one document). */
+  customMoods: 'custom_moods',
+  /** Medications: all under the single key, the active ones under `active`. */
+  medications: 'medications',
+  /** A day's logged doses, keyed by YYYY-MM-DD. */
+  medicationDay: 'medication_day',
+  /** The fast in progress, as `{ fast }` (null when there is none). */
+  currentFast: 'current_fast',
+  /** Past fasts, newest first, keyed by how many were asked for. */
+  fastingHistory: 'fasting_history',
+  /** Fasting settings and totals (one document each). */
+  fastingPreferences: 'fasting_preferences',
+  fastingStats: 'fasting_stats',
   /** The person's saved custom reports (one document). */
   customReports: 'custom_reports',
   /** Markers the offline pack writes about itself. */

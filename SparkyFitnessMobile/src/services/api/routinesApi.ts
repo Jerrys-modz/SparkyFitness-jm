@@ -160,7 +160,8 @@ async function keepSavedTick(
 }
 
 /**
- * Tick or untick a routine for a day (online only; idempotent on the server),
+ * Tick or untick a routine for a day (idempotent on the server; screens go
+ * through `saveRoutineTick`, which also keeps a tick made with no connection),
  * on the given server: the one on screen when the tick was made. The answer
  * carries the updated routine (its due state and recomputed streak).
  */

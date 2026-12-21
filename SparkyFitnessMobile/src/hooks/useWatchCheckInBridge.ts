@@ -41,6 +41,8 @@ import {
   getQueuedWaterDrinkStatus,
 } from '../offline/waterHandOver';
 import { accountGeneration } from '../offline/accountGeneration';
+import { offlineFallbackUses } from '../offline/connection';
+import { readMedicationEntries, readMedications } from '../offline/medications';
 import {
   subscribeAccountChanged,
   subscribeUploadsConfirmed,
@@ -1168,7 +1170,7 @@ export function useWatchCheckInBridge(
   // read while Medications is off in the app: the watch then gets null.
   const { data: activeMedications } = useQuery({
     queryKey: medicationsListQueryKey({ activeOnly: true }),
-    queryFn: () => listMedications({ activeOnly: true }),
+    queryFn: () => readMedications({ activeOnly: true }),
     enabled: outboundActive && !medicationsOff,
   });
   const {
@@ -1179,7 +1181,8 @@ export function useWatchCheckInBridge(
       fromDate: summaryDate,
       toDate: summaryDate,
     }),
-    queryFn: () => listEntries({ fromDate: summaryDate, toDate: summaryDate }),
+    queryFn: () =>
+      readMedicationEntries({ fromDate: summaryDate, toDate: summaryDate }),
     enabled: outboundActive && !medicationsOff,
   });
   const medicationEntriesRenderedUpdatedAt =
@@ -3311,6 +3314,9 @@ export function useWatchCheckInBridge(
             )
           );
           let medRefetchSucceeded = false;
+          // An answer from the phone's saved copy proves nothing about what
+          // the server has.
+          const savedAnswersBefore = offlineFallbackUses();
           try {
             await Promise.all([
               ...dates.map((d) =>
@@ -3339,7 +3345,9 @@ export function useWatchCheckInBridge(
                   !targetEntryKeys.has(JSON.stringify(q.queryKey)),
               }),
             ]);
-            medRefetchSucceeded = areMedicationQueriesFresh(dates);
+            medRefetchSucceeded =
+              areMedicationQueriesFresh(dates) &&
+              offlineFallbackUses() === savedAnswersBefore;
           } catch (error) {
             addLog(
               `Watch direct medications refetch failed: ${String(error)}`,
@@ -3526,6 +3534,7 @@ export function useWatchCheckInBridge(
               : [today];
           const rangeStart = addDays(today, -(HISTORY_DAYS - 1));
           let checkInRefetchSucceeded = false;
+          const savedAnswersBefore = offlineFallbackUses();
           try {
             await Promise.all([
               ...dates.map((d) =>
@@ -3540,7 +3549,9 @@ export function useWatchCheckInBridge(
               ),
             ]);
             refreshHealthSyncCache(queryClient);
-            checkInRefetchSucceeded = areCheckInQueriesFresh(dates, rangeStart);
+            checkInRefetchSucceeded =
+              areCheckInQueriesFresh(dates, rangeStart) &&
+              offlineFallbackUses() === savedAnswersBefore;
           } catch (error) {
             addLog(
               `Watch direct check-in refetch failed: ${String(error)}`,
@@ -3569,6 +3580,7 @@ export function useWatchCheckInBridge(
         }
         case 'fasting': {
           let fastingRefetchSucceeded = false;
+          const savedAnswersBefore = offlineFallbackUses();
           try {
             await Promise.all([
               queryClient.invalidateQueries(
@@ -3579,7 +3591,9 @@ export function useWatchCheckInBridge(
                 queryKey: dailySummaryQueryKey(today),
               }),
             ]);
-            fastingRefetchSucceeded = areFastingQueriesFresh();
+            fastingRefetchSucceeded =
+              areFastingQueriesFresh() &&
+              offlineFallbackUses() === savedAnswersBefore;
           } catch (error) {
             addLog(
               `Watch direct fasting refetch failed: ${String(error)}`,

@@ -141,13 +141,17 @@ describe('useLogDose', () => {
     });
 
     await waitFor(() => {
-      expect(mockCreateEntry).toHaveBeenCalledWith({
-        medication_id: 'med-1',
-        schedule_id: 'sched-1',
-        status: 'taken',
-        entry_date: SELECTED_DATE,
-        taken_at: expect.any(String),
-      });
+      expect(mockCreateEntry).toHaveBeenCalledWith(
+        {
+          id: expect.any(String),
+          medication_id: 'med-1',
+          schedule_id: 'sched-1',
+          status: 'taken',
+          entry_date: SELECTED_DATE,
+          taken_at: expect.any(String),
+        },
+        undefined
+      );
     });
     expect(Toast.show).toHaveBeenCalledWith({
       type: 'success',
@@ -163,13 +167,17 @@ describe('useLogDose', () => {
     });
 
     await waitFor(() => {
-      expect(mockCreateEntry).toHaveBeenCalledWith({
-        medication_id: 'med-1',
-        schedule_id: 'sched-1',
-        status: 'skipped',
-        entry_date: SELECTED_DATE,
-        taken_at: undefined,
-      });
+      expect(mockCreateEntry).toHaveBeenCalledWith(
+        {
+          id: expect.any(String),
+          medication_id: 'med-1',
+          schedule_id: 'sched-1',
+          status: 'skipped',
+          entry_date: SELECTED_DATE,
+          taken_at: undefined,
+        },
+        undefined
+      );
     });
     expect(Toast.show).toHaveBeenCalledWith({
       type: 'info',
@@ -185,7 +193,7 @@ describe('useLogDose', () => {
     });
 
     await waitFor(() => {
-      expect(mockDeleteEntry).toHaveBeenCalledWith('entry-1');
+      expect(mockDeleteEntry).toHaveBeenCalledWith('entry-1', undefined);
     });
     expect(mockCreateEntry).not.toHaveBeenCalled();
     expect(Toast.show).toHaveBeenCalledWith({
@@ -202,7 +210,7 @@ describe('useLogDose', () => {
     });
 
     await waitFor(() => {
-      expect(mockDeleteEntry).toHaveBeenCalledWith('entry-1');
+      expect(mockDeleteEntry).toHaveBeenCalledWith('entry-1', undefined);
     });
     expect(Toast.show).toHaveBeenCalledWith({
       type: 'info',
@@ -218,11 +226,15 @@ describe('useLogDose', () => {
     });
 
     await waitFor(() => {
-      expect(mockUpdateEntry).toHaveBeenCalledWith('entry-1', {
-        schedule_id: 'sched-1',
-        status: 'taken',
-        taken_at: expect.any(String),
-      });
+      expect(mockUpdateEntry).toHaveBeenCalledWith(
+        'entry-1',
+        {
+          schedule_id: 'sched-1',
+          status: 'taken',
+          taken_at: expect.any(String),
+        },
+        undefined
+      );
     });
     expect(mockDeleteEntry).not.toHaveBeenCalled();
   });
@@ -237,11 +249,15 @@ describe('useLogDose', () => {
     });
 
     await waitFor(() => {
-      expect(mockUpdateEntry).toHaveBeenCalledWith('entry-1', {
-        schedule_id: 'sched-1',
-        status: 'taken',
-        taken_at: expect.any(String),
-      });
+      expect(mockUpdateEntry).toHaveBeenCalledWith(
+        'entry-1',
+        {
+          schedule_id: 'sched-1',
+          status: 'taken',
+          taken_at: expect.any(String),
+        },
+        undefined
+      );
     });
     expect(mockCreateEntry).not.toHaveBeenCalled();
   });
@@ -271,7 +287,8 @@ describe('useLogDose', () => {
 
     await waitFor(() => {
       expect(mockCreateEntry).toHaveBeenCalledWith(
-        expect.objectContaining({ schedule_id: 'sched-2', status: 'taken' })
+        expect.objectContaining({ schedule_id: 'sched-2', status: 'taken' }),
+        undefined
       );
     });
     expect(mockUpdateEntry).not.toHaveBeenCalled();
@@ -283,7 +300,7 @@ describe('useLogDose', () => {
       withEntry.result.current.toggleTaken(buildDue());
     });
     await waitFor(() => {
-      expect(mockDeleteEntry).toHaveBeenCalledWith('entry-1');
+      expect(mockDeleteEntry).toHaveBeenCalledWith('entry-1', undefined);
     });
 
     const withoutEntry = renderLogDose([]);
@@ -292,7 +309,8 @@ describe('useLogDose', () => {
     });
     await waitFor(() => {
       expect(mockCreateEntry).toHaveBeenCalledWith(
-        expect.objectContaining({ schedule_id: 'sched-1', status: 'taken' })
+        expect.objectContaining({ schedule_id: 'sched-1', status: 'taken' }),
+        undefined
       );
     });
   });
@@ -305,12 +323,16 @@ describe('useLogDose', () => {
     });
 
     await waitFor(() => {
-      expect(mockCreateEntry).toHaveBeenCalledWith({
-        medication_id: 'med-1',
-        status: 'prn_taken',
-        entry_date: SELECTED_DATE,
-        taken_at: expect.any(String),
-      });
+      expect(mockCreateEntry).toHaveBeenCalledWith(
+        {
+          id: expect.any(String),
+          medication_id: 'med-1',
+          status: 'prn_taken',
+          entry_date: SELECTED_DATE,
+          taken_at: expect.any(String),
+        },
+        undefined
+      );
     });
     expect(Toast.show).toHaveBeenCalledWith({
       type: 'success',
@@ -347,7 +369,7 @@ describe('useLogDose', () => {
 
     expect(Toast.hide).toHaveBeenCalled();
     await waitFor(() => {
-      expect(mockDeleteEntry).toHaveBeenCalledWith('prn-entry');
+      expect(mockDeleteEntry).toHaveBeenCalledWith('prn-entry', undefined);
     });
     await waitFor(() => {
       expect(Toast.show).toHaveBeenCalledWith({

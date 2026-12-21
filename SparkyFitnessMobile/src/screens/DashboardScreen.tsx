@@ -1087,6 +1087,41 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
     />
   );
 
+  // The cards that also work with no connection, from what the phone saved.
+  const renderTrackingCard = (cardKey: DashboardCardKey) => {
+    switch (cardKey) {
+      // Fasting is "now"-based, so the card is deliberately
+      // date-independent: it always reflects the current/active fast
+      // regardless of the date navigator. Do not wire it to
+      // `selectedDate`. Visibility is a local app setting toggled from
+      // Dashboard Settings; the goal alerts are reconciled by the
+      // headless `FastingGoalReconciler` in `App.tsx`, so hiding the
+      // card does not stop them.
+      case 'fasting':
+        return fastingCardVisible ? (
+          <FastingCard key="fasting" navigation={navigation} />
+        ) : null;
+      case 'medications':
+        return medicationsCardVisible ? (
+          <MedicationsCard key="medications" navigation={navigation} />
+        ) : null;
+      case 'mood':
+        return moodCardVisible ? (
+          <MoodCard key="mood" navigation={navigation} date={selectedDate} />
+        ) : null;
+      case 'routines':
+        return routinesCardShown && hasDashboardRoutines ? (
+          <RoutinesCard
+            key="routines"
+            variant="card"
+            selectedDate={selectedDate}
+          />
+        ) : null;
+      default:
+        return null;
+    }
+  };
+
   const renderOfflineDashboard = (
     daySummary: DailySummary,
     hasSavedSummary: boolean
@@ -1127,6 +1162,7 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
           />
         ) : null}
         {hydrationCardVisible ? renderHydrationGauge(daySummary) : null}
+        {orderedDashboardCards.map(renderTrackingCard)}
       </ScrollView>
     );
   };
@@ -1633,16 +1669,13 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
         // headless `FastingGoalReconciler` in `App.tsx`, so hiding the
         // card does not stop them.
         case 'fasting':
-          return fastingCardVisible ? (
-            <FastingCard key="fasting" navigation={navigation} />
-          ) : null;
+        case 'medications':
+        case 'mood':
+        case 'routines':
+          return renderTrackingCard(cardKey);
         case 'cycle':
           return cycleCardVisible ? (
             <CycleCard key="cycle" navigation={navigation} />
-          ) : null;
-        case 'medications':
-          return medicationsCardVisible ? (
-            <MedicationsCard key="medications" navigation={navigation} />
           ) : null;
         case 'symptoms':
           return symptomsCardVisible ? (
@@ -1651,10 +1684,6 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
               navigation={navigation}
               date={selectedDate}
             />
-          ) : null;
-        case 'mood':
-          return moodCardVisible ? (
-            <MoodCard key="mood" navigation={navigation} date={selectedDate} />
           ) : null;
         case 'progressPhotos':
           return progressPhotosCardVisible ? (
@@ -1737,14 +1766,6 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
             <OralCareCard
               key="oralCare"
               navigation={navigation}
-              selectedDate={selectedDate}
-            />
-          ) : null;
-        case 'routines':
-          return routinesCardShown && hasDashboardRoutines ? (
-            <RoutinesCard
-              key="routines"
-              variant="card"
               selectedDate={selectedDate}
             />
           ) : null;

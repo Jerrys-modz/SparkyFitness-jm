@@ -7,7 +7,10 @@ import medicationPenRepository from '../models/medicationPenRepository.js';
 import injectionRepository from '../models/injectionRepository.js';
 import titrationRepository from '../models/titrationRepository.js';
 import medicationEntryRepository from '../models/medicationEntryRepository.js';
-import { MedicationEntryReferenceError } from '../utils/medicationEntryErrors.js';
+import {
+  MedicationEntryIdTakenError,
+  MedicationEntryReferenceError,
+} from '../utils/medicationEntryErrors.js';
 import medicationDisplayPreferenceRepository from '../models/medicationDisplayPreferenceRepository.js';
 import glp1Service from '../services/glp1Service.js';
 import { canAccessUserData } from '../utils/permissionUtils.js';
@@ -387,6 +390,25 @@ describe('Medication Routes V2', () => {
         'diary',
         expect.anything()
       );
+    });
+
+    it('answers a repeat of a dose with an id with the stored one', async () => {
+      vi.mocked(canAccessUserData).mockResolvedValue(true);
+      const id = '6f1f3c1e-9d0a-4b3e-8a57-2f4f8f0c1a11';
+      const post = () =>
+        request(app)
+          .post('/api/v2/medications/entries')
+          .set('Cookie', cookie)
+          .send({ id, medication_id: UID, status: 'taken' });
+      vi.mocked(medicationEntryRepository.createOrReplayEntry)
+        .mockResolvedValueOnce({ entry: { id }, created: true })
+        .mockResolvedValueOnce({ entry: { id }, created: false })
+        .mockRejectedValueOnce(new MedicationEntryIdTakenError());
+
+      expect((await post()).statusCode).toBe(201);
+      expect((await post()).statusCode).toBe(200);
+      expect((await post()).statusCode).toBe(409);
+      expect(medicationEntryRepository.createEntry).not.toHaveBeenCalled();
     });
 
     it('rejects a supplement schedule dose change without diary access', async () => {

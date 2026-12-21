@@ -29,6 +29,17 @@ export function subscribeOfflineFallbackUsed(listener: Listener): () => void {
   };
 }
 
+let fallbackUses = 0;
+
+/**
+ * How often saved data stood in for the server so far. Code that needs proof
+ * of the server's own answer compares it before and after its reads.
+ */
+export function offlineFallbackUses(): number {
+  return fallbackUses;
+}
+
 export function notifyOfflineFallbackUsed(): void {
+  fallbackUses += 1;
   for (const listener of [...fallbackListeners]) listener();
 }

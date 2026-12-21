@@ -16,6 +16,7 @@ Open the app once while it can reach your server. It then saves what a workout n
 - your workout plans for the next two weeks
 - the workouts you logged in the last 7 days, so the Diary can show them
 - your units, plates and profile
+- your measurements and moods of the last 7 days, your medications with the doses of the last 14 days, today's routines and your current fast
 
 This refresh runs by itself when the app is open and connected, at most every six hours. You can also start it from **Settings → Offline → Refresh now**, which shows when the last refresh finished.
 
@@ -41,7 +42,7 @@ If it does not work, the app asks you to connect first. Then open it once while 
 - Finish the workout. The usual summary appears, and your feedback and the "update saved workout" answer are kept to send later.
 - Discard a workout.
 - Delete a saved workout from its detail screen. It disappears from your diary at once and is removed from the server when it can be reached.
-- See your workouts of the last 7 days in the **Diary**, and open them. Your food and workouts of the last 7 days are kept on the phone too. Sleep and the other diary entries need a connection, and the diary says so. Older days are not kept on the phone.
+- See your workouts of the last 7 days in the **Diary**, and open them. Your food and workouts of the last 7 days are kept on the phone too. Routines and measurements show too. Sleep and the other diary entries need a connection, and the diary says so. Older days are not kept on the phone.
 - Open your **Training programs** and **Training calendar** from the **Library** tab. They show what your phone last saved (the program and your place in it, your own programs, and the calendar for last, this and next month, plus your running goals, fitness tests, saved routes and shoes). Starting, changing or ticking off a program, and planning on the calendar, need your server.
 - Browse your saved workouts, your exercise library, your foods and your saved meals in the **Library** tab. Everything else in the Library (plans, reports) needs a connection, and the tab says so.
 
@@ -54,14 +55,30 @@ If it does not work, the app asks you to connect first. Then open it once while 
 
 Starting a run with no connection works. The training program, saved routes and suggested paces your phone already saved are still offered; anything it has not saved, and any change to a program, needs your server.
 
-- Log a drink with the **+** button on the Dashboard's water card (the Dashboard shows your calories and the water card while your server cannot be reached), with a quick-add drink, or with the water page on your Apple Watch. The drink is kept on your phone and uploads later, and the amount shown goes up at once. Each press is uploaded once: if the connection drops while uploading, sending it again does not add a second drink. Taking a drink off (**−**) works offline too: a drink still waiting is cancelled at once, otherwise your latest drink is removed from your server when it can be reached. A container linked to a food counts the same amount of water offline as it will once uploaded, and the food it logs (with its calories) shows in the Diary at once when that food is kept on the phone. The water total is the amount your server had at last load plus the drinks waiting, so it is correct after the upload.
+- Log a drink with the **+** button on the Dashboard's water card (the Dashboard shows your calories, water, fasting, medications, mood and routines while your server cannot be reached), with a quick-add drink, or with the water page on your Apple Watch. The drink is kept on your phone and uploads later, and the amount shown goes up at once. Each press is uploaded once: if the connection drops while uploading, sending it again does not add a second drink. Taking a drink off (**−**) works offline too: a drink still waiting is cancelled at once, otherwise your latest drink is removed from your server when it can be reached. A container linked to a food counts the same amount of water offline as it will once uploaded, and the food it logs (with its calories) shows in the Diary at once when that food is kept on the phone. The water total is the amount your server had at last load plus the drinks waiting, so it is correct after the upload.
 
 - Delete a food entry from the Diary with no connection. An entry that is still waiting to upload is taken out of the queue; one your server already has is removed when it can be reached, and it disappears from the Diary and the totals at once. You can change an entry with no connection: how much you ate, the serving, the meal, the date, the time and the note (tap it in the offline Diary, or use the serving sheet). The change shows at once, including in the calorie totals (an entry moved to another day leaves the first day and appears on the new one), and uploads later; an entry that is still waiting uploads with the new amount (a waiting entry can change only its amount). You can also edit a logged meal from the last week (its name, servings, ingredients, meal, date, time and note): it shows as one entry at once and uploads later. Photos and copying an entry need a connection. You can delete a logged meal offline: the whole meal leaves the Diary and the totals at once and is removed when your server can be reached.
 - Scan a barcode with no connection: a food in your library with that barcode is found and can be logged. A barcode your phone does not know needs a connection, because only your server can look it up with the food providers.
 - Create a new food and log it with no connection: a plain food (name, serving and nutrition, no picture, no extra servings, not imported from a provider) is kept on your phone with the entry and uploaded together, and the entry shows in the Diary at once. The food appears in your library after the upload. You can also make a plain new food only for your library, and log more of a food that is still waiting: it shows at the top of the offline food list until it uploads.
 - Log a saved meal with no connection: find it in Log food by name, log it, and it uploads later like a food entry. Meals you make up on the spot, label scans and AI photo logging still need a connection.
 
-These need a connection: deleting past workouts, creating new exercises or saved workouts, online exercise search, suggested alternatives, reports, label scans and AI photo food logging, and the AI assistant.
+## Daily tracking offline
+
+These are kept on your phone too, and shown at once in the Diary and on the Dashboard cards:
+
+| What | With no connection | Needs a connection |
+| --- | --- | --- |
+| **Measurements** | See and save weight, body measurements and custom measurements that are logged once a day | Custom measurements logged several times a day, progress photos, creating a measurement type |
+| **Routines** | Tick and untick them; the streak follows | Adding or changing a routine |
+| **Fasting** | See the current fast, start one and end it | Adding or changing a past fast, fasting settings |
+| **Moods** | Add, change and delete check-ins | Moods older than the last 7 days, creating a mood of your own |
+| **Medications** | See what is due, mark a dose taken or skipped, undo it, correct its time | Injections, refills, adding or changing a medication |
+
+A dose or a mood check-in keeps the time you logged it, not the time it uploads. If you change the same day's measurement on the phone while offline and on the website, the phone's value is used once it uploads.
+
+The last 7 days of measurements and moods and the last 14 days of doses are kept. The Dashboard shows these cards offline when they are turned on in its settings. Sleep, symptoms, cycle and reports need a connection.
+
+These also need a connection: deleting past workouts, creating new exercises or saved workouts, online exercise search, suggested alternatives, reports, label scans and AI photo food logging, and the AI assistant.
 
 When the app cannot reach your server, an **Offline** strip shows at the top of the screens that work from saved data. Tap it to check the connection again. Screens that need the server show a **Start a saved workout offline** button.
 
@@ -123,6 +140,8 @@ A workout started from your watch while the phone is offline works the same way:
 ## For self-hosters
 
 Offline workouts need a server from the same release or later. An older server cannot accept workouts started offline: they stay on the phone, show **The server did not accept it** in **Settings → Offline**, and upload after the server is updated. Workouts started online keep working with an older server.
+
+Mood check-ins and medication doses are protected against being logged twice only on a server from the same release or later. An older server still takes them, but if the connection drops in the middle of an upload it can add the entry a second time.
 
 Nothing new needs to be configured on the server.
 

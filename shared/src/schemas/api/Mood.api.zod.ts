@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { isDayString } from '../../utils/timezone.ts';
+import { clientRequestIdSchema } from './ClientRequestId.api.zod.ts';
 
 export const MOOD_RATING_MIN = 1;
 export const MOOD_RATING_MAX = 5;
@@ -44,6 +45,9 @@ const moodCheckinFieldsShape = {
 // v2 POST: every field optional; the route requires at least one of mood,
 // energy, focus, notes or tags.
 export const moodCheckinCreateBodySchema = z.object({
+  // The check-in's id, made by the phone: a repeat is answered with the stored
+  // check-in instead of adding a second one.
+  id: clientRequestIdSchema.optional(),
   mood_value: moodCheckinFieldsShape.mood_value.optional(),
   energy_value: moodCheckinFieldsShape.energy_value.optional(),
   focus_value: moodCheckinFieldsShape.focus_value.optional(),
