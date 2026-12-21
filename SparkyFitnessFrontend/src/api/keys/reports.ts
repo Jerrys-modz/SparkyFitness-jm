@@ -97,6 +97,9 @@ export const reportKeys = {
       query.line ?? null,
       { userId },
     ] as const,
+  trainingCalendars: ['reports', 'trainingCalendar'] as const,
+  trainingCalendar: (start: string, end: string, userId?: string) =>
+    ['reports', 'trainingCalendar', start, end, { userId }] as const,
   workoutDays: (startDate: string, endDate: string, userId?: string) =>
     ['reports', 'workoutDays', startDate, endDate, { userId }] as const,
 };

@@ -236,3 +236,71 @@ describe('rotating plans on the calendar', () => {
     expect(await planDays('2026-10-19', '2026-10-25')).toEqual([]);
   });
 });
+
+describe('clashes on the calendar', () => {
+  // Heavy legs on Friday 16 October, the only (long) run on Saturday 17.
+  const heavyLegs = {
+    id: 8,
+    plan_name: 'Legs',
+    schedule_type: 'weekly',
+    training_days: [],
+    start_day: '2026-10-01',
+    end_day: null,
+    assignments: [
+      {
+        id: 1,
+        day_of_week: 5,
+        session_index: null,
+        session_name: null,
+        name: 'Leg day',
+        modality: null,
+        is_preset: true,
+        minutes: null,
+        exercises: [
+          {
+            primary_muscles: ['quadriceps'],
+            secondary_muscles: [],
+            set_types: Array.from({ length: 6 }, () => 'normal'),
+          },
+        ],
+      },
+    ],
+  };
+  const longRunProgram = {
+    program_id: 'fiveToTenK',
+    enabled: true,
+    next_index: 0,
+    run_days: [6],
+    start_date: '2026-10-09',
+    end_date: null,
+    last_done_date: null,
+    completion_log: [],
+    workouts: Array.from({ length: 10 }, () => ({
+      plan: { steps: [{ seconds: 75 * 60 }] },
+    })),
+  };
+  beforeEach(() => {
+    mocks.getPlanTemplatesForCalendar.mockResolvedValue([heavyLegs]);
+    mocks.getRunProgram.mockResolvedValue(longRunProgram);
+  });
+  const conflictsIn = async (start: string, end: string) =>
+    (await getTrainingCalendar('u', 'u', start, end)).conflicts;
+
+  it('reports a leg day before the long run, the same for any range', async () => {
+    const [clash] = (await conflictsIn('2026-10-12', '2026-10-18'))!;
+    expect(clash).toMatchObject({
+      kind: 'legsBeforeLongRun',
+      day: '2026-10-16',
+      days: ['2026-10-16', '2026-10-17'],
+    });
+    // Either day alone still shows it, though the other is outside the range.
+    expect(await conflictsIn('2026-10-16', '2026-10-16')).toEqual([clash]);
+    expect(await conflictsIn('2026-10-17', '2026-10-17')).toEqual([clash]);
+    expect(await conflictsIn('2026-10-13', '2026-10-15')).toEqual([]);
+  });
+
+  it('reports no running clash to someone who cannot read the run program', async () => {
+    mocks.getRunProgram.mockResolvedValue(null);
+    expect(await conflictsIn('2026-10-12', '2026-10-18')).toEqual([]);
+  });
+});

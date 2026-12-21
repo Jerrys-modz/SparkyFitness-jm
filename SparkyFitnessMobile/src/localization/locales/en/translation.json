@@ -12324,6 +12324,26 @@
     "sheetBreakdown": "{{bar}} {{unit}} bar + {{plates}} {{unit}} of plates."
   },
   "trainingCalendar": {
+    "tips": {
+      "legsBeforeLongRun": {
+        "title": "Heavy legs before a long run",
+        "detail": "{{first}} is a heavy leg day and {{last}} is your long run. Moving the leg day leaves fresher legs for the run."
+      },
+      "legsBeforeHardRun": {
+        "title": "Heavy legs close to a hard run",
+        "detail": "{{first}} is a heavy leg day and {{last}} is a hard run. More space helps, and so does doing both on the same day."
+      },
+      "demandingDays": {
+        "title": "Demanding days in a row",
+        "detail": "Every day from {{first}} to {{last}} has a long run, a hard run or heavy legs. An easier day in between helps you recover."
+      },
+      "noRestDay": {
+        "title": "No rest day this week",
+        "detail": "Every day from {{first}} to {{last}} has a session planned. A day off helps you recover."
+      },
+      "dismiss": "Hide tips like this",
+      "restore": "Show hidden tips"
+    },
     "load": {
       "title": "Load by Sport",
       "subtitle": "Where your training load comes from: running, cycling, walking, strength and other.",

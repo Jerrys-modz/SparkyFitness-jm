@@ -1,6 +1,7 @@
 import pg from 'pg';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { getSystemClient, endPool } from '../db/poolManager.js';
+import { plannedLegSets } from '@workspace/shared';
 import exerciseService from '../services/exerciseService.js';
 import workoutPlanTemplateService from '../services/workoutPlanTemplateService.js';
 import workoutPlanTemplateRepository from '../models/workoutPlanTemplateRepository.js';
@@ -247,5 +248,43 @@ describe.runIf(RUN)('workout plan generated entries (#2677)', () => {
     expect(await daysOnCalendar()).toEqual([1, 5]);
     await update({ training_days: [] });
     expect(await daysOnCalendar()).toEqual([]);
+  });
+
+  it('hands the calendar the muscles and set types of each session', async () => {
+    await sys.query(
+      'UPDATE public.exercises SET primary_muscles = $2, secondary_muscles = $3 WHERE id = $1',
+      [EXERCISE, '["quadriceps"]', '["glutes"]']
+    );
+    const plan = await workoutPlanTemplateService.createWorkoutPlanTemplate(
+      OWNER,
+      {
+        plan_name: 'Muscle fixture',
+        start_date: TODAY,
+        is_active: true,
+        schedule_type: 'weekly',
+        assignments: [
+          { day_of_week: DOW, workout_preset_id: presetId },
+          {
+            day_of_week: DOW,
+            exercise_id: EXERCISE,
+            sets: [
+              { set_number: 1, set_type: 'warmup', reps: 8, weight: 20 },
+              { set_number: 2, set_type: 'normal', reps: 8, weight: 50 },
+            ],
+          },
+        ],
+      } as never
+    );
+    const onCalendar = (
+      await workoutPlanTemplateRepository.getPlanTemplatesForCalendar(
+        OWNER,
+        TODAY,
+        NEXT_WEEK
+      )
+    ).find((t) => t.id === Number(plan.id));
+    const sessions = onCalendar!.assignments.map((a) => a.exercises ?? []);
+    expect(sessions).toHaveLength(2);
+    expect(sessions.map((s) => s[0]!.set_types.length).sort()).toEqual([1, 2]);
+    expect(sessions.map((s) => plannedLegSets(s))).toEqual([1, 1]);
   });
 });

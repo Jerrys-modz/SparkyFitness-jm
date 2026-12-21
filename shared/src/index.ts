@@ -427,6 +427,7 @@ export * from './utils/runProgramEffort.ts';
 export * from './utils/runProgramPending.ts';
 export * from './utils/trainingLoad.ts';
 export * from './utils/trainingCalendar.ts';
+export * from './utils/trainingConflicts.ts';
 export * from './utils/trainingDays.ts';
 export * from './utils/runProgramLoad.ts';
 export * from './utils/runProgramReadiness.ts';

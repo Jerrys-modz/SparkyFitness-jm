@@ -13,6 +13,10 @@ import {
   classifyActivitySport,
   compareDays,
   computeFitnessFatigue,
+  conflictRange,
+  detectTrainingConflicts,
+  isHardRunPlan,
+  plannedLegSets,
   calendarEntryLinks,
   CURVE_DAYS,
   WARMUP_DAYS,
@@ -37,6 +41,7 @@ import {
   type PlanAssignmentInput,
   type PlanSlot,
   type PlanTemplateInput,
+  type ProgramPlanInput,
   type TrainingCalendarResponse,
 } from '@workspace/shared';
 
@@ -123,14 +128,21 @@ async function getTrainingCalendar(
       rawFirstDay !== null && rawFirstDay !== undefined
         ? Number(rawFirstDay)
         : 0;
+    // Clashes are judged over whole weeks around the range, so they too are the
+    // same whatever range is asked for.
+    const around = conflictRange(start, end, firstDayOfWeek);
+    const planStart =
+      compareDays(around.start, matchStart) < 0 ? around.start : matchStart;
+    const planEnd =
+      compareDays(around.end, matchEnd) > 0 ? around.end : matchEnd;
 
     const [rows, templates, program, zones, curveSessions, walking] =
       await Promise.all([
         reportRepository.getCalendarEntries(targetUserId, matchStart, matchEnd),
         workoutPlanTemplateRepository.getPlanTemplatesForCalendar(
           targetUserId,
-          matchStart,
-          matchEnd
+          planStart,
+          planEnd
         ),
         getRunProgram(targetUserId, authenticatedUserId),
         heartRateZoneService.resolveZonesForUser(targetUserId),
@@ -170,31 +182,22 @@ async function getTrainingCalendar(
       zones.floors
     );
 
-    const slots: PlanSlot[] = [];
-    if (program) {
-      slots.push(
-        ...programSlots(
-          {
-            programId: program.program_id,
-            activity: programActivity(program.program_id),
-            enabled: program.enabled,
-            total: program.workouts.length,
-            next: program.next_index,
-            minutes: program.workouts.map((w) => planMinutes(w.plan)),
-            schedule: {
-              runDays: program.run_days,
-              startDay: program.start_date,
-              endDay: program.end_date,
-            },
-            doneDay: program.last_done_date,
-            completions,
-          },
-          today,
-          matchStart,
-          matchEnd
-        )
-      );
-    }
+    const programInput: ProgramPlanInput | null = program && {
+      programId: program.program_id,
+      activity: programActivity(program.program_id),
+      enabled: program.enabled,
+      total: program.workouts.length,
+      next: program.next_index,
+      minutes: program.workouts.map((w) => planMinutes(w.plan)),
+      hard: program.workouts.map((w) => isHardRunPlan(w.plan)),
+      schedule: {
+        runDays: program.run_days,
+        startDay: program.start_date,
+        endDay: program.end_date,
+      },
+      doneDay: program.last_done_date,
+      completions,
+    };
 
     // Plans are user-owned and uncapped, so only a bounded part of them is read.
     const plans: PlanTemplateInput[] = templates
@@ -216,20 +219,19 @@ async function getTrainingCalendar(
             name: a.name,
             sport: assignmentSport(a.name, a.is_preset),
             minutes: a.minutes === null ? null : Number(a.minutes),
+            legSets: plannedLegSets(a.exercises ?? []),
           })),
       }));
-    slots.push(...weeklyPlanSlots(plans, matchStart, matchEnd));
     const nextByPlan = new Map<string, number[]>();
     // A plan with training days shows its coming sessions in any later range;
     // one without only has its next session, today.
-    const todayInRange =
-      compareDays(today, start) >= 0 && compareDays(today, end) <= 0;
     if (
-      compareDays(today, matchEnd) <= 0 &&
+      compareDays(today, planEnd) <= 0 &&
       plans.some(
         (p) =>
           p.scheduleType === 'sequential' &&
-          (todayInRange || (p.trainingDays?.length ?? 0) > 0)
+          (compareDays(today, planStart) >= 0 ||
+            (p.trainingDays?.length ?? 0) > 0)
       )
     ) {
       // The plan's own progression says which session is next.
@@ -245,19 +247,22 @@ async function getTrainingCalendar(
         );
       }
     }
-    slots.push(
-      ...sequentialSlots(
-        plans,
-        entries,
-        today,
-        todayInRange,
-        matchStart,
-        matchEnd,
-        nextByPlan
-      )
-    );
+    const slotsBetween = (from: string, to: string): PlanSlot[] => [
+      ...(programInput ? programSlots(programInput, today, from, to) : []),
+      ...weeklyPlanSlots(plans, from, to),
+      ...sequentialSlots(plans, entries, today, from, to, nextByPlan),
+    ];
 
-    const matched = matchPlan(slots, entries, today, zones.floors);
+    const matched = matchPlan(
+      slotsBetween(matchStart, matchEnd),
+      entries,
+      today,
+      zones.floors
+    );
+    const conflicts = detectTrainingConflicts(
+      slotsBetween(planStart, planEnd),
+      { today, firstDayOfWeek, planned: matched.planned }
+    ).filter((conflict) => conflict.days.some(inRange));
     // The margin only served matching: what is shown and totalled is the range.
     const planned = matched.planned.filter((item) => inRange(item.day));
     const completed = matched.completed.filter((item) => inRange(item.day));
@@ -275,6 +280,7 @@ async function getTrainingCalendar(
       today,
       planned,
       completed,
+      conflicts,
       weeks: weeklyTotals(planned, completed, start, end, firstDayOfWeek),
       sportLoad: sportLoadOf(completed, start, end, firstDayOfWeek),
       fitnessFatigue: { today: curve.today, status: curve.status },
@@ -299,11 +305,12 @@ function sequentialSlots(
   plans: readonly PlanTemplateInput[],
   entries: readonly CalendarEntry[],
   today: string,
-  todayInRange: boolean,
   start: string,
   end: string,
   nextByPlan: ReadonlyMap<string, readonly (number | string)[]>
 ): PlanSlot[] {
+  const todayInRange =
+    compareDays(today, start) >= 0 && compareDays(today, end) <= 0;
   const slots = new Map<string, PlanSlot>();
   const loggedToday = new Set<string>();
   for (const plan of plans) {

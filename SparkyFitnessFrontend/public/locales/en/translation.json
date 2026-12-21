@@ -6031,8 +6031,8 @@
   },
   "planTrainingDays": {
     "label": "Training days (optional)",
-    "set": "Coming sessions show on these days in the training calendar of the mobile app. A session you miss stays next.",
-    "hint": "Pick the days you plan to train to see coming sessions in the training calendar of the mobile app."
+    "set": "Coming sessions show on these days in the training calendar. A session you miss stays next.",
+    "hint": "Pick the days you plan to train to see coming sessions in the training calendar."
   },
   "addWorkoutPlanDialog": {
     "editTitle": "Edit Workout Plan",
@@ -11582,6 +11582,59 @@
       "issueInvalid": "Enter each weight as a number above 0.",
       "preview_one": "{{weights}} {{unit}} · {{count}} weight",
       "preview_other": "{{weights}} {{unit}} · {{count}} weights"
+    }
+  },
+  "trainingCalendar": {
+    "title": "Training calendar",
+    "back": "Exercises",
+    "intro": "Your training program and workout plans on one calendar, next to what you did.",
+    "entry": {
+      "description": "See your runs and lifting sessions together, what you did, and which days work against each other.",
+      "open": "Open training calendar"
+    },
+    "loadFailed": "Could not load your training calendar.",
+    "retry": "Try again",
+    "nothing": "Nothing planned or logged.",
+    "completed": "Completed",
+    "minutes": "{{minutes}} min",
+    "km": "km",
+    "miles": "mi",
+    "programWorkout": "{{name}} · workout {{number}}",
+    "workoutPlanFallback": "Workout plan",
+    "status": {
+      "done": "Done",
+      "partial": "Partly done",
+      "missed": "Missed",
+      "upcoming": "Upcoming",
+      "extra": "Not planned"
+    },
+    "sport": {
+      "running": "Running",
+      "cycling": "Cycling",
+      "walking": "Walking",
+      "cardio": "Cardio",
+      "strength": "Strength",
+      "other": "Other"
+    },
+    "tips": {
+      "legsBeforeLongRun": {
+        "title": "Heavy legs before a long run",
+        "detail": "{{first}} is a heavy leg day and {{last}} is your long run. Moving the leg day leaves fresher legs for the run."
+      },
+      "legsBeforeHardRun": {
+        "title": "Heavy legs close to a hard run",
+        "detail": "{{first}} is a heavy leg day and {{last}} is a hard run. More space helps, and so does doing both on the same day."
+      },
+      "demandingDays": {
+        "title": "Demanding days in a row",
+        "detail": "Every day from {{first}} to {{last}} has a long run, a hard run or heavy legs. An easier day in between helps you recover."
+      },
+      "noRestDay": {
+        "title": "No rest day this week",
+        "detail": "Every day from {{first}} to {{last}} has a session planned. A day off helps you recover."
+      },
+      "dismiss": "Hide tips like this",
+      "restore": "Show hidden tips"
     }
   },
   "trainingPrograms": {

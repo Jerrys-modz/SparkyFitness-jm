@@ -24,11 +24,11 @@ const PlanTrainingDays = ({ days, onChange }: PlanTrainingDaysProps) => {
         {days.length > 0
           ? t(
               'planTrainingDays.set',
-              'Coming sessions show on these days in the training calendar of the mobile app. A session you miss stays next.'
+              'Coming sessions show on these days in the training calendar. A session you miss stays next.'
             )
           : t(
               'planTrainingDays.hint',
-              'Pick the days you plan to train to see coming sessions in the training calendar of the mobile app.'
+              'Pick the days you plan to train to see coming sessions in the training calendar.'
             )}
       </p>
     </div>

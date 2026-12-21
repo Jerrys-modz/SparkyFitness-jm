@@ -75,7 +75,7 @@ This adds the program's exercises to your exercise library (the ones you do not 
 
 ### Training days
 
-With training days set, the plan's coming sessions show on those days in the mobile app's **Library > Training calendar**, next to your runs. Change them any time by editing the plan (**Exercises > Workout Plans** on the web, **Library > Workout plans** on mobile).
+With training days set, the plan's coming sessions show on those days in the [training calendar](/features/exercises/training-calendar), next to your runs. Change them any time by editing the plan (**Exercises > Workout Plans** on the web, **Library > Workout plans** on mobile).
 
 - The sessions stay in order and start over after the last one.
 - A session you miss stays next, and the rest move along with it. The calendar does not mark it as missed.

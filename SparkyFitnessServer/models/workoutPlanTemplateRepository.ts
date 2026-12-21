@@ -1,7 +1,12 @@
 import type { PoolClient } from 'pg';
 import { getClient } from '../db/poolManager.js';
 import { log } from '../config/logging.js';
-import { MAX_CALENDAR_PLANS, MAX_PLAN_ASSIGNMENTS } from '@workspace/shared';
+import {
+  EXERCISE_ENTRY_MAX_SETS,
+  MAX_CALENDAR_PLANS,
+  MAX_PLAN_ASSIGNMENTS,
+  type PlannedExerciseSets,
+} from '@workspace/shared';
 // @ts-expect-error TS(7016): Could not find a declaration file for module 'pg-format'.
 import format from 'pg-format';
 import {
@@ -653,6 +658,9 @@ async function getActiveWorkoutPlanForDate(
   }
 }
 
+/** Most exercises read per assignment, for its leg sets. */
+const MAX_CALENDAR_EXERCISES = 100;
+
 /** An active plan with each assignment's name and planned minutes. */
 export interface PlanCalendarTemplateRow {
   id: number;
@@ -670,13 +678,16 @@ export interface PlanCalendarTemplateRow {
     modality: string | null;
     is_preset: boolean;
     minutes: number | null;
+    /** The planned exercises, with their muscles and set types. */
+    exercises?: PlannedExerciseSets[];
   }[];
 }
 
 /**
  * The active plans that run on any day between two local days, for the training
  * calendar: each assignment with the preset or exercise it names and the
- * minutes its sets add up to (set times are seconds).
+ * minutes its sets add up to (set times are seconds), and the muscles and set
+ * types of its exercises.
  */
 async function getPlanTemplatesForCalendar(
   userId: string,
@@ -710,6 +721,34 @@ async function getPlanTemplatesForCalendar(
                              SELECT NULLIF(SUM(COALESCE(s.duration, 0)), 0) / 60.0
                              FROM workout_plan_assignment_sets s
                              WHERE s.assignment_id = a.id
+                           ),
+                           'exercises', (
+                             SELECT COALESCE(json_agg(json_build_object(
+                                      'primary_muscles', x2.primary_muscles,
+                                      'secondary_muscles', x2.secondary_muscles,
+                                      'set_types', x2.set_types)), '[]'::json)
+                             FROM (
+                               SELECT pex.primary_muscles, pex.secondary_muscles,
+                                      ARRAY(
+                                        SELECT ps.set_type
+                                        FROM workout_preset_exercise_sets ps
+                                        WHERE ps.workout_preset_exercise_id = pe.id
+                                        LIMIT $6
+                                      ) AS set_types
+                               FROM workout_preset_exercises pe
+                               JOIN exercises pex ON pex.id = pe.exercise_id
+                               WHERE pe.workout_preset_id = a.workout_preset_id
+                               UNION ALL
+                               SELECT e.primary_muscles, e.secondary_muscles,
+                                      ARRAY(
+                                        SELECT s.set_type
+                                        FROM workout_plan_assignment_sets s
+                                        WHERE s.assignment_id = a.id
+                                        LIMIT $6
+                                      ) AS set_types
+                               WHERE a.workout_preset_id IS NULL AND e.id IS NOT NULL
+                               LIMIT $7
+                             ) x2
                            )
                          ) AS item,
                          a.session_index, a.sort_order, a.id
@@ -731,7 +770,15 @@ async function getPlanTemplatesForCalendar(
          LIMIT $4
        ) t
        ORDER BY t.created_at ASC`,
-      [userId, startDate, endDate, MAX_CALENDAR_PLANS, MAX_PLAN_ASSIGNMENTS]
+      [
+        userId,
+        startDate,
+        endDate,
+        MAX_CALENDAR_PLANS,
+        MAX_PLAN_ASSIGNMENTS,
+        EXERCISE_ENTRY_MAX_SETS,
+        MAX_CALENDAR_EXERCISES,
+      ]
     );
     return result.rows as PlanCalendarTemplateRow[];
   } finally {

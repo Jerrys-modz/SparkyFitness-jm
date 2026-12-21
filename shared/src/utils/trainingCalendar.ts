@@ -7,6 +7,7 @@ import {
   type PlannedItem,
   type PlannedStatus,
   type SportLoad,
+  type TrainingCalendarResponse,
 } from '../schemas/api/TrainingCalendar.api.zod.ts';
 import type { ActivitySport } from './activitySport.ts';
 import { projectRuns, type ProgramSchedule } from './runProgramSchedule.ts';
@@ -14,6 +15,7 @@ import { addDays, compareDays, dayOfWeek, daysBetween } from './timezone.ts';
 import { weekStartOf } from './trainingConsistency.ts';
 import { FALLBACK_MAX_HR, percentMaxFloors } from './heartRateZones.ts';
 import { sessionLoad } from './trainingLoad.ts';
+import { HEAVY_LEG_SETS } from './trainingConflicts.ts';
 
 /**
  * Planned against completed work. What was PLANNED comes from the run program
@@ -227,6 +229,8 @@ export interface PlanSlot {
   plannedMinutes: number | null;
   /** Entries carrying one of these were logged as this item. */
   linkKeys: string[];
+  /** A hard run, or a session with many leg sets (see `trainingConflicts.ts`). */
+  demanding?: boolean;
 }
 
 const hasHeartRate = (bpm: number | null) =>
@@ -557,6 +561,8 @@ export interface ProgramPlanInput {
   next: number;
   /** Planned minutes of each workout, by index. */
   minutes: readonly number[];
+  /** Whether each workout is a hard run, by index. */
+  hard?: readonly boolean[];
   schedule: ProgramSchedule;
   /** The local day a program workout was last completed. */
   doneDay: string | null;
@@ -594,6 +600,7 @@ export function programSlots(
     workoutNumber: index + 1,
     plannedMinutes: input.minutes[index] ?? null,
     linkKeys: [`runProgram:${index}`],
+    demanding: input.hard?.[index] ?? false,
   });
   const slots: PlanSlot[] = [];
 
@@ -709,6 +716,8 @@ export interface PlanAssignmentInput {
   sport: LoadSportGroup;
   /** Planned minutes, when the plan gives sets with times. */
   minutes: number | null;
+  /** Planned working sets for the big leg muscles (`plannedLegSets`). */
+  legSets?: number;
 }
 
 export interface PlanTemplateInput {
@@ -748,6 +757,9 @@ export function planSessionSlot(
         ? null
         : known.reduce((sum, a) => sum + (a.minutes ?? 0), 0),
     linkKeys: assignments.map((a) => `plan:${a.id}`),
+    demanding:
+      assignments.reduce((sum, a) => sum + (a.legSets ?? 0), 0) >=
+      HEAVY_LEG_SETS,
   };
 }
 
@@ -840,4 +852,61 @@ export function sequentialPlanSlots(
     slots.push(planSessionSlot(template, day, session, assignments));
   }
   return slots;
+}
+
+// ---------------------------------------------------------------------------
+// Reading the response, for the web and mobile calendars
+// ---------------------------------------------------------------------------
+
+export interface DayItems {
+  planned: PlannedItem[];
+  completed: CompletedItem[];
+}
+
+/** What the training calendar holds for each day that has anything. */
+export function calendarItemsByDay(
+  data: TrainingCalendarResponse | undefined
+): Map<string, DayItems> {
+  const days = new Map<string, DayItems>();
+  const at = (day: string) => {
+    const found = days.get(day);
+    if (found) return found;
+    const created: DayItems = { planned: [], completed: [] };
+    days.set(day, created);
+    return created;
+  };
+  for (const item of data?.planned ?? []) at(item.day).planned.push(item);
+  for (const item of data?.completed ?? []) at(item.day).completed.push(item);
+  return days;
+}
+
+export interface DayMark {
+  key: string;
+  sport: LoadSportGroup;
+  /** A planned item's status, or `extra` for work nothing was planned for. */
+  status: PlannedStatus | 'extra';
+}
+
+/** What a day's cell draws: planned items first, then unplanned work. */
+export function dayMarks(items: DayItems): DayMark[] {
+  return [
+    ...items.planned.map((item): DayMark => ({
+      key: item.id,
+      sport: item.sport,
+      status: item.status,
+    })),
+    ...items.completed
+      // A completion that counted for an item planned on another day keeps its
+      // own mark here; it is hidden only when that item is on this same day.
+      .filter(
+        (item) =>
+          item.plannedItemId === null ||
+          !items.planned.some((p) => p.id === item.plannedItemId)
+      )
+      .map((item): DayMark => ({
+        key: item.id,
+        sport: item.sport,
+        status: item.plannedItemId === null ? 'extra' : 'done',
+      })),
+  ];
 }
