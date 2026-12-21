@@ -10,16 +10,17 @@ export const DASHBOARD_TABS = [
 
 export type DashboardTab = (typeof DASHBOARD_TABS)[number];
 
-/** A tab that cards live on; Summary only repeats cards from these. */
+/** A tab with its own cards; Summary repeats cards from these, plus At a Glance. */
 export type DashboardHomeTab = Exclude<DashboardTab, 'summary'>;
 
 export const DEFAULT_DASHBOARD_TAB: DashboardTab = 'summary';
 
 /**
  * The tab each card lives on. Ask Sparky has none: it sits at the top of every
- * tab. The record is total, so a new card has to be given a tab.
+ * tab. At a Glance lives on Summary itself, so being on Summary is its only switch.
+ * The record is total, so a new card has to be given a tab.
  */
-const HOME_TAB: Record<DashboardCardKey, DashboardHomeTab | null> = {
+const HOME_TAB: Record<DashboardCardKey, DashboardTab | null> = {
   askSparky: null,
   calorieRing: 'nutrition',
   macros: 'nutrition',
@@ -41,11 +42,41 @@ const HOME_TAB: Record<DashboardCardKey, DashboardHomeTab | null> = {
   routines: 'wellness',
   labResults: 'wellness',
   progressPhotos: 'wellness',
+  pinnedMetrics: 'summary',
+  meals: 'nutrition',
+  activityRings: 'activity',
+  workouts: 'activity',
+  steps: 'activity',
+  heartRate: 'activity',
+  sleep: 'wellness',
+  readiness: 'wellness',
 };
+
+/**
+ * Cards made for the tabs: they repeat what other cards of the single list
+ * already show, so that list leaves them out and looks as it did before.
+ */
+const TABS_ONLY_CARDS: ReadonlySet<DashboardCardKey> =
+  new Set<DashboardCardKey>([
+    'pinnedMetrics',
+    'meals',
+    'activityRings',
+    'workouts',
+    'steps',
+    'heartRate',
+    'sleep',
+    'readiness',
+  ]);
+
+/** The cards the single list draws, in order. */
+export const withoutTabsOnlyCards = (
+  keys: readonly DashboardCardKey[]
+): DashboardCardKey[] => keys.filter((key) => !TABS_ONLY_CARDS.has(key));
 
 /** The cards Summary repeats until the person picks their own. */
 const DEFAULT_SUMMARY_CARDS: readonly DashboardCardKey[] = [
   'calorieRing',
+  'pinnedMetrics',
   'dailyScores',
   'medications',
   'macros',
@@ -56,7 +87,7 @@ const DEFAULT_SUMMARY_CARDS: readonly DashboardCardKey[] = [
 export const resolveDashboardTab = (value: unknown): DashboardTab =>
   DASHBOARD_TABS.find((tab) => tab === value) ?? DEFAULT_DASHBOARD_TAB;
 
-export const homeTabOf = (key: DashboardCardKey): DashboardHomeTab | null =>
+export const homeTabOf = (key: DashboardCardKey): DashboardTab | null =>
   HOME_TAB[key];
 
 const isCardKey = (value: string): value is DashboardCardKey =>

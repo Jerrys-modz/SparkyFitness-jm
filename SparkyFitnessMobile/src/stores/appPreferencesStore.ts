@@ -45,8 +45,20 @@ import {
   type DashboardTab,
 } from '../constants/dashboardTabs';
 import {
+  DEFAULT_PINNED_METRICS,
+  MAX_PINNED_METRICS,
+  type PinnedMetricKey,
+} from '../constants/pinnedMetrics';
+import {
+  ACTIVITY_RING_KEYS,
+  type ActivityRingKey,
+  type ActivityRingStyle,
+} from '../constants/activityRings';
+import {
+  MAX_HEALTH_TREND_TILES,
   HEALTH_TREND_KEYS,
   type HealthTrendKey,
+  type HealthTrendsLayout,
 } from '../constants/healthTrends';
 import {
   DEFAULT_WATCH_NUTRIENTS,
@@ -70,6 +82,7 @@ import {
 } from '../constants/reports';
 import type { LanguagePreference } from '../localization';
 import type { TrendRange } from '../utils/trendRange';
+import type { HealthTrendDateRange } from '../types/healthTrends';
 import type { OwnershipFilter } from '../utils/shareStatus';
 import {
   clampTreadmillPercent,
@@ -112,6 +125,11 @@ export type FocusMediaDefault = 'expanded' | 'minimized';
 /** What a timed hold does at its planned length in the focus view. */
 export type FocusHoldAtZero = 'keep' | 'log';
 
+/** Each Health Trends graph's own window. */
+export type HealthTrendRanges = Partial<
+  Record<HealthTrendKey, HealthTrendDateRange>
+>;
+
 /** Which stat the active-workout log shows in its per-set metric column. */
 export type ActiveWorkoutMetricColumn =
   'rpe' | 'rir' | 'volume' | 'e1rm' | 'tenrm';
@@ -139,6 +157,13 @@ export const PREFERENCE_DEFAULTS = {
   calorieRingCardVisible: true,
   macrosCardVisible: true,
   exerciseCardVisible: true,
+  activityRingsCardVisible: true,
+  pinnedMetrics: [...DEFAULT_PINNED_METRICS] as PinnedMetricKey[],
+  pinnedAuto: true,
+  activityRingStyle: 'apple' as ActivityRingStyle,
+  standGoalHours: 12,
+  activityRingsCompact: false,
+  activityRingCustom: [...ACTIVITY_RING_KEYS] as ActivityRingKey[],
   hydrationCardVisible: true,
   caffeineCardVisible: true,
   bloodAlcoholCardVisible: true,
@@ -158,6 +183,12 @@ export const PREFERENCE_DEFAULTS = {
   challengesCardVisible: true,
   trainingLoadCardVisible: true,
   dailyScoresCardVisible: true,
+  workoutsCardVisible: true,
+  mealsCardVisible: true,
+  sleepCardVisible: true,
+  readinessCardVisible: true,
+  stepsCardVisible: true,
+  heartRateCardVisible: true,
   dashboardCardOrder: [...DASHBOARD_CARD_KEYS] as DashboardCardKey[],
   dashboardTabsEnabled: false,
   dashboardTab: DEFAULT_DASHBOARD_TAB as DashboardTab,
@@ -216,6 +247,11 @@ export const PREFERENCE_DEFAULTS = {
   pinnedCustomReportIds: [] as string[],
   activityChartOverlays: {} as ActivityChartOverlays,
   activityChartXAxis: 'time' as ActivityChartXAxis,
+  healthTrendRanges: {} as HealthTrendRanges,
+  healthTrendsLayout: 'pager' as HealthTrendsLayout,
+  healthTrendTiles: [] as HealthTrendKey[],
+  healthTrendsShowReportsLink: true,
+  healthTrendsShowRangeControl: true,
   addMenuCards: [...DEFAULT_ADD_MENU_CARDS] as AddMenuItemKey[],
   addMenuOrder: [...ADD_MENU_ITEM_KEYS] as AddMenuItemKey[],
   hiddenAddMenuItems: [] as AddMenuItemKey[],
@@ -272,6 +308,18 @@ export type AppPreferencesData = {
   calorieRingCardVisible: boolean;
   macrosCardVisible: boolean;
   exerciseCardVisible: boolean;
+  activityRingsCardVisible: boolean;
+  /** The metrics on the At a Glance strip, at most `MAX_PINNED_METRICS`. */
+  pinnedMetrics: PinnedMetricKey[];
+  /** Let the At a Glance strip choose its metrics; off uses `pinnedMetrics`. */
+  pinnedAuto: boolean;
+  activityRingStyle: ActivityRingStyle;
+  /** Hours stood in per day the Stand ring fills toward, 1 to 24. */
+  standGoalHours: number;
+  /** Smaller rings with a one-line legend. */
+  activityRingsCompact: boolean;
+  /** The rings drawn in the custom style; an empty list falls back to the Apple set. */
+  activityRingCustom: ActivityRingKey[];
   hydrationCardVisible: boolean;
   caffeineCardVisible: boolean;
   bloodAlcoholCardVisible: boolean;
@@ -291,6 +339,12 @@ export type AppPreferencesData = {
   challengesCardVisible: boolean;
   trainingLoadCardVisible: boolean;
   dailyScoresCardVisible: boolean;
+  workoutsCardVisible: boolean;
+  mealsCardVisible: boolean;
+  sleepCardVisible: boolean;
+  readinessCardVisible: boolean;
+  stepsCardVisible: boolean;
+  heartRateCardVisible: boolean;
   dashboardCardOrder: DashboardCardKey[];
   /** Splits the Dashboard into tabs; off keeps the single list. */
   dashboardTabsEnabled: boolean;
@@ -399,6 +453,13 @@ export type AppPreferencesData = {
   activityChartOverlays: ActivityChartOverlays;
   /** Whether the workout charts run along time or distance. */
   activityChartXAxis: ActivityChartXAxis;
+  /** Each graph's own window; a graph with no entry uses the default. */
+  healthTrendRanges: HealthTrendRanges;
+  healthTrendsLayout: HealthTrendsLayout;
+  /** The graphs shown as tiles in the tiles layout, at most `MAX_HEALTH_TREND_TILES`. */
+  healthTrendTiles: HealthTrendKey[];
+  healthTrendsShowReportsLink: boolean;
+  healthTrendsShowRangeControl: boolean;
   /** The four items in the + sheet's big card slots, in order. */
   addMenuCards: AddMenuItemKey[];
   /** Order of the rows under the cards in the + sheet. */
@@ -504,6 +565,13 @@ export interface AppPreferencesState extends AppPreferencesData {
   setCalorieRingCardVisible: (value: boolean) => void;
   setMacrosCardVisible: (value: boolean) => void;
   setExerciseCardVisible: (value: boolean) => void;
+  setActivityRingsCardVisible: (value: boolean) => void;
+  setPinnedMetric: (key: PinnedMetricKey, isPinned: boolean) => void;
+  setPinnedAuto: (value: boolean) => void;
+  setActivityRingStyle: (style: ActivityRingStyle) => void;
+  setStandGoalHours: (hours: number) => void;
+  setActivityRingsCompact: (value: boolean) => void;
+  setActivityRingCustom: (key: ActivityRingKey, isShown: boolean) => void;
   setHydrationCardVisible: (value: boolean) => void;
   setCaffeineCardVisible: (value: boolean) => void;
   setBloodAlcoholCardVisible: (value: boolean) => void;
@@ -523,6 +591,12 @@ export interface AppPreferencesState extends AppPreferencesData {
   setChallengesCardVisible: (value: boolean) => void;
   setTrainingLoadCardVisible: (value: boolean) => void;
   setDailyScoresCardVisible: (value: boolean) => void;
+  setWorkoutsCardVisible: (value: boolean) => void;
+  setMealsCardVisible: (value: boolean) => void;
+  setSleepCardVisible: (value: boolean) => void;
+  setReadinessCardVisible: (value: boolean) => void;
+  setStepsCardVisible: (value: boolean) => void;
+  setHeartRateCardVisible: (value: boolean) => void;
   setDashboardCardOrder: (order: DashboardCardKey[]) => void;
   setDashboardTabsEnabled: (value: boolean) => void;
   setDashboardTab: (tab: DashboardTab) => void;
@@ -595,6 +669,14 @@ export interface AppPreferencesState extends AppPreferencesData {
     overlay: ActivityStreamMetric | null
   ) => void;
   setActivityChartXAxis: (value: ActivityChartXAxis) => void;
+  setHealthTrendRange: (
+    key: HealthTrendKey,
+    range: HealthTrendDateRange
+  ) => void;
+  setHealthTrendsLayout: (layout: HealthTrendsLayout) => void;
+  setHealthTrendTile: (key: HealthTrendKey, isTile: boolean) => void;
+  setHealthTrendsShowReportsLink: (value: boolean) => void;
+  setHealthTrendsShowRangeControl: (value: boolean) => void;
   setAddMenuCards: (cards: AddMenuItemKey[]) => void;
   setAddMenuOrder: (order: AddMenuItemKey[]) => void;
   setAddMenuItemHidden: (key: AddMenuItemKey, isHidden: boolean) => void;
@@ -721,6 +803,29 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
         set({ calorieRingCardVisible: value }),
       setMacrosCardVisible: (value) => set({ macrosCardVisible: value }),
       setExerciseCardVisible: (value) => set({ exerciseCardVisible: value }),
+      setActivityRingsCardVisible: (value) =>
+        set({ activityRingsCardVisible: value }),
+      setPinnedAuto: (value) => set({ pinnedAuto: value }),
+      setPinnedMetric: (key, isPinned) =>
+        set((state) => {
+          const without = state.pinnedMetrics.filter((k) => k !== key);
+          if (!isPinned) return { pinnedMetrics: without };
+          if (state.pinnedMetrics.includes(key)) return {};
+          if (without.length >= MAX_PINNED_METRICS) return {};
+          return { pinnedMetrics: [...without, key] };
+        }),
+      setActivityRingStyle: (style) => set({ activityRingStyle: style }),
+      setActivityRingsCompact: (value) => set({ activityRingsCompact: value }),
+      setStandGoalHours: (hours) =>
+        set({ standGoalHours: Math.min(24, Math.max(1, Math.round(hours))) }),
+      setActivityRingCustom: (key, isShown) =>
+        set((state) => ({
+          activityRingCustom: withMembership(
+            state.activityRingCustom,
+            key,
+            isShown
+          ),
+        })),
       setHydrationCardVisible: (value) => set({ hydrationCardVisible: value }),
       setCaffeineCardVisible: (value) => set({ caffeineCardVisible: value }),
       setBloodAlcoholCardVisible: (value) =>
@@ -750,6 +855,12 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
         set({ trainingLoadCardVisible: value }),
       setDailyScoresCardVisible: (value) =>
         set({ dailyScoresCardVisible: value }),
+      setWorkoutsCardVisible: (value) => set({ workoutsCardVisible: value }),
+      setMealsCardVisible: (value) => set({ mealsCardVisible: value }),
+      setSleepCardVisible: (value) => set({ sleepCardVisible: value }),
+      setReadinessCardVisible: (value) => set({ readinessCardVisible: value }),
+      setStepsCardVisible: (value) => set({ stepsCardVisible: value }),
+      setHeartRateCardVisible: (value) => set({ heartRateCardVisible: value }),
       setDashboardCardOrder: (order) => set({ dashboardCardOrder: order }),
       setDashboardTabsEnabled: (value) => set({ dashboardTabsEnabled: value }),
       setDashboardTab: (tab) => set({ dashboardTab: tab }),
@@ -889,6 +1000,23 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
             isHidden
           ),
         })),
+      setHealthTrendRange: (key, range) =>
+        set((state) => ({
+          healthTrendRanges: { ...state.healthTrendRanges, [key]: range },
+        })),
+      setHealthTrendsShowReportsLink: (value) =>
+        set({ healthTrendsShowReportsLink: value }),
+      setHealthTrendsShowRangeControl: (value) =>
+        set({ healthTrendsShowRangeControl: value }),
+      setHealthTrendsLayout: (layout) => set({ healthTrendsLayout: layout }),
+      setHealthTrendTile: (key, isTile) =>
+        set((state) => {
+          const withoutKey = state.healthTrendTiles.filter((k) => k !== key);
+          if (!isTile) return { healthTrendTiles: withoutKey };
+          if (state.healthTrendTiles.includes(key)) return {};
+          if (withoutKey.length >= MAX_HEALTH_TREND_TILES) return {};
+          return { healthTrendTiles: [...withoutKey, key] };
+        }),
       setAddMenuCards: (cards) =>
         set((state) => {
           const resolved = resolveAddMenuCards(cards);
@@ -1076,6 +1204,13 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
         calorieRingCardVisible: state.calorieRingCardVisible,
         macrosCardVisible: state.macrosCardVisible,
         exerciseCardVisible: state.exerciseCardVisible,
+        activityRingsCardVisible: state.activityRingsCardVisible,
+        pinnedMetrics: state.pinnedMetrics,
+        pinnedAuto: state.pinnedAuto,
+        activityRingStyle: state.activityRingStyle,
+        standGoalHours: state.standGoalHours,
+        activityRingsCompact: state.activityRingsCompact,
+        activityRingCustom: state.activityRingCustom,
         hydrationCardVisible: state.hydrationCardVisible,
         caffeineCardVisible: state.caffeineCardVisible,
         bloodAlcoholCardVisible: state.bloodAlcoholCardVisible,
@@ -1095,6 +1230,12 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
         challengesCardVisible: state.challengesCardVisible,
         trainingLoadCardVisible: state.trainingLoadCardVisible,
         dailyScoresCardVisible: state.dailyScoresCardVisible,
+        workoutsCardVisible: state.workoutsCardVisible,
+        mealsCardVisible: state.mealsCardVisible,
+        sleepCardVisible: state.sleepCardVisible,
+        readinessCardVisible: state.readinessCardVisible,
+        stepsCardVisible: state.stepsCardVisible,
+        heartRateCardVisible: state.heartRateCardVisible,
         dashboardCardOrder: state.dashboardCardOrder,
         dashboardTabsEnabled: state.dashboardTabsEnabled,
         dashboardTab: state.dashboardTab,
@@ -1154,6 +1295,11 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
         pinnedCustomReportIds: state.pinnedCustomReportIds,
         activityChartOverlays: state.activityChartOverlays,
         activityChartXAxis: state.activityChartXAxis,
+        healthTrendRanges: state.healthTrendRanges,
+        healthTrendsLayout: state.healthTrendsLayout,
+        healthTrendTiles: state.healthTrendTiles,
+        healthTrendsShowReportsLink: state.healthTrendsShowReportsLink,
+        healthTrendsShowRangeControl: state.healthTrendsShowRangeControl,
         addMenuCards: state.addMenuCards,
         addMenuOrder: state.addMenuOrder,
         hiddenAddMenuItems: state.hiddenAddMenuItems,

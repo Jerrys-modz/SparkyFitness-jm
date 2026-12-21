@@ -39,6 +39,7 @@ import ActionSheet, {
   type ActionSheetItem,
   type ActionSheetRef,
 } from '../components/ActionSheet';
+import ActivityRingsCard from '../components/ActivityRingsCard';
 import CalorieRingCard from '../components/CalorieRingCard';
 import CycleCard from '../components/CycleCard';
 import DateNavigator from '../components/DateNavigator';
@@ -47,6 +48,39 @@ import ExerciseProgressCard from '../components/ExerciseProgressCard';
 import FastingCard from '../components/FastingCard';
 import HydrationReminderReconciler from '../components/HydrationReminderReconciler';
 import HealthTrendsPager from '../components/HealthTrendsPager';
+import HealthTrendTiles from '../components/HealthTrendTiles';
+import GlanceStrip from '../components/GlanceStrip';
+import HeartRateDashboardCard from '../components/dashboard/HeartRateDashboardCard';
+import MealsDashboardCard from '../components/dashboard/MealsDashboardCard';
+import ReadinessDashboardCard from '../components/dashboard/ReadinessDashboardCard';
+import SleepDashboardCard from '../components/dashboard/SleepDashboardCard';
+import StepsDashboardCard from '../components/dashboard/StepsDashboardCard';
+import SummaryStatusLine from '../components/dashboard/SummaryStatusLine';
+import WorkoutsDashboardCard from '../components/dashboard/WorkoutsDashboardCard';
+import type { HealthTrendKey } from '../constants/healthTrends';
+import { useToday } from '../hooks/useDeviceClock';
+import { useStandHours } from '../hooks/useStandHours';
+import { useStartPlanAssignment } from '../hooks/useStartPlanAssignment';
+import { useWorkoutHeartRateZones } from '../hooks/useWorkoutHeartRateZones';
+import { roundedEnergy } from '../utils/energyUnit';
+import {
+  ACTIVE_POINTS_DAILY_GOAL,
+  activePointsFromZones,
+  buildActivityRings,
+  resolveActivityRingKeys,
+} from '../utils/activityRings';
+import {
+  selectTileTrends,
+  summarizeHealthTrend,
+  type HealthTrendTileSummary,
+} from '../utils/healthTrendTiles';
+import { openExerciseSession } from '../utils/openExerciseSession';
+import {
+  coveredPinnedKeys,
+  pickGlanceMetrics,
+  pinnedTrendKeys,
+  resolveGlanceCandidates,
+} from '../utils/pinnedMetrics';
 import WeightPlateauCard from '../components/WeightPlateauCard';
 import { useCustomReportList } from '../hooks/useCustomReports';
 import { selectPinnedCustomReports } from '../utils/pinnedCustomReports';
@@ -121,6 +155,11 @@ import {
   customReportDataQueryKeyRoot,
   externalProvidersQueryKey,
   familyUsersQueryKey,
+  fitnessFatigueRootQueryKey,
+  heartRateRangeQueryKeyRoot,
+  mealTypesQueryKey,
+  sleepDayQueryKeyRoot,
+  workoutPlansRootQueryKey,
 } from '../hooks/queryKeys';
 import { refreshCycleSettings } from '../hooks/useCycleSettings';
 import { useDateColumnCollapsed } from '../hooks/useDateColumnCollapsed';
@@ -152,6 +191,7 @@ import {
   resolveDashboardTab,
   resolveHomeTabCards,
   resolveSummaryCards,
+  withoutTabsOnlyCards,
 } from '../constants/dashboardTabs';
 import { useMobileFeatures } from '../hooks/useMobileFeatures';
 import type { RootStackParamList, TabParamList } from '../types/navigation';
@@ -161,6 +201,8 @@ import type { NativeHeaderNavigation } from '../utils/nativeHeaderItems';
 import { getNetCarbsValue } from '../utils/nutrientUtils';
 import { weightFromKg } from '../utils/unitConversions';
 import { resolveWeightGoal } from '../utils/healthTrendGoals';
+
+const DEFAULT_TREND_RANGE: HealthTrendDateRange = '7d';
 
 const RANGE_SEGMENTS = (
   t: (key: string, options: { defaultValue: string }) => string
@@ -222,7 +264,13 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
   const goToNextDay = useDiaryDateStore((s) => s.goToNextDay);
   const goToToday = useDiaryDateStore((s) => s.goToToday);
   const syncTodayRollover = useDiaryDateStore((s) => s.syncTodayRollover);
-  const [trendsRange, setTrendsRange] = useState<HealthTrendDateRange>('7d');
+  // The graph on screen in the pager, whose range the control above it sets;
+  // null on a pinned custom chart, which shares one range of its own.
+  const [activeTrendKey, setActiveTrendKey] = useState<HealthTrendKey | null>(
+    null
+  );
+  const [customReportRange, setCustomReportRange] =
+    useState<HealthTrendDateRange>(DEFAULT_TREND_RANGE);
   const scrollViewRef = useRef<ScrollViewInstance>(null);
   const calendarRef = useRef<CalendarSheetRef>(null);
   const customAmountSheetRef = useRef<CustomWaterAmountSheetRef>(null);
@@ -428,6 +476,7 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
     enabled: isConnected,
   });
   const {
+    measurements,
     isLoading: isMeasurementsLoading,
     isError: isMeasurementsError,
     refetch: refetchMeasurements,
@@ -521,7 +570,7 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
   const orderedDashboardCards = useMemo(() => {
     const sharedOrder = resolveDashboardCardOrder(dashboardCardOrder);
     const cards = !dashboardTabsEnabled
-      ? sharedOrder
+      ? withoutTabsOnlyCards(sharedOrder)
       : dashboardTab === 'summary'
         ? resolveSummaryCards(dashboardSummaryCards)
         : resolveHomeTabCards(
@@ -540,10 +589,10 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
     dashboardTabCardOrders,
     isFeatureOn,
   ]);
-  // A card on a tab that is not open fetches nothing. With tabs off every card
-  // is on the one list, and only its own switch and feature decide.
+  // A card that is not on the open tab fetches nothing. With tabs off the one
+  // list holds every card but those made for the tabs.
   const isOnOpenTab = (key: DashboardCardKey) =>
-    !dashboardTabsEnabled || orderedDashboardCards.includes(key);
+    orderedDashboardCards.includes(key);
   const trendsOnOpenTab = isOnOpenTab('healthTrends');
   const caffeineOnOpenTab = isOnOpenTab('caffeine');
   // Height of the open tab's cards: a card can draw nothing by itself (no
@@ -570,11 +619,98 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
     [healthTrendOrder, hiddenHealthTrends, isFeatureOn]
   );
 
-  const { refetch: refetchTrends, ...trends } = useHealthTrends({
-    range: trendsRange,
-    enabled: isConnected && trendsOnOpenTab,
-    activeTrends: visibleTrends,
+  const healthTrendRanges = useAppPreferencesStore((s) => s.healthTrendRanges);
+  const setHealthTrendRange = useAppPreferencesStore(
+    (s) => s.setHealthTrendRange
+  );
+  const healthTrendsLayout = useAppPreferencesStore(
+    (s) => s.healthTrendsLayout
+  );
+  const healthTrendTiles = useAppPreferencesStore((s) => s.healthTrendTiles);
+  const showReportsLink = useAppPreferencesStore(
+    (s) => s.healthTrendsShowReportsLink
+  );
+  const showRangeControl = useAppPreferencesStore(
+    (s) => s.healthTrendsShowRangeControl
+  );
+  const tileTrends = useMemo(
+    () => selectTileTrends(visibleTrends, healthTrendTiles),
+    [visibleTrends, healthTrendTiles]
+  );
+  const glanceOnOpenTab = isOnOpenTab('pinnedMetrics');
+  const savedPinnedMetrics = useAppPreferencesStore((s) => s.pinnedMetrics);
+  const pinnedAuto = useAppPreferencesStore((s) => s.pinnedAuto);
+  // What the At a Glance strip may draw, before data and other cards narrow it down.
+  const glanceCandidates = useMemo(
+    () =>
+      glanceOnOpenTab
+        ? resolveGlanceCandidates(pinnedAuto, savedPinnedMetrics)
+        : [],
+    [glanceOnOpenTab, pinnedAuto, savedPinnedMetrics]
+  );
+  // Only the graphs something on screen draws are loaded: the Health Trends
+  // card's (the chosen ones in the tiles layout) and the strip's.
+  const loadedTrends = useMemo(() => {
+    const cardTrends =
+      healthTrendsLayout === 'tiles' ? tileTrends : visibleTrends;
+    return [
+      ...new Set([
+        ...(trendsOnOpenTab ? cardTrends : []),
+        ...pinnedTrendKeys(glanceCandidates),
+      ]),
+    ];
+  }, [
+    healthTrendsLayout,
+    tileTrends,
+    visibleTrends,
+    trendsOnOpenTab,
+    glanceCandidates,
+  ]);
+  const rangeOf = (key: HealthTrendKey): HealthTrendDateRange =>
+    healthTrendRanges[key] ?? DEFAULT_TREND_RANGE;
+
+  // Each graph has its own window, but a fetch covers one. One hook per window,
+  // each loading only the graphs set to it; a window nobody uses fetches nothing.
+  const trends7d = useHealthTrends({
+    range: '7d',
+    enabled: isConnected,
+    activeTrends: loadedTrends.filter((key) => rangeOf(key) === '7d'),
   });
+  const trends30d = useHealthTrends({
+    range: '30d',
+    enabled: isConnected,
+    activeTrends: loadedTrends.filter((key) => rangeOf(key) === '30d'),
+  });
+  const trends90d = useHealthTrends({
+    range: '90d',
+    enabled: isConnected,
+    activeTrends: loadedTrends.filter((key) => rangeOf(key) === '90d'),
+  });
+  const trendsByRange = {
+    '7d': trends7d,
+    '30d': trends30d,
+    '90d': trends90d,
+  } satisfies Record<HealthTrendDateRange, typeof trends7d>;
+  const trends = {
+    steps: trendsByRange[rangeOf('steps')].steps,
+    weight: trendsByRange[rangeOf('weight')].weight,
+    sleep: trendsByRange[rangeOf('sleep')].sleep,
+    hydration: trendsByRange[rangeOf('hydration')].hydration,
+    calories: trendsByRange[rangeOf('calories')].calories,
+    heartRate: trendsByRange[rangeOf('heartRate')].heartRate,
+    vo2max: trendsByRange[rangeOf('vo2max')].vo2max,
+    mood: trendsByRange[rangeOf('mood')].mood,
+    bloodPressure: trendsByRange[rangeOf('bloodPressure')].bloodPressure,
+    expenditure: trendsByRange[rangeOf('expenditure')].expenditure,
+  };
+  const { refetch: refetchTrends7d } = trends7d;
+  const { refetch: refetchTrends30d } = trends30d;
+  const { refetch: refetchTrends90d } = trends90d;
+  const refetchTrends = useCallback(
+    () =>
+      Promise.all([refetchTrends7d(), refetchTrends30d(), refetchTrends90d()]),
+    [refetchTrends7d, refetchTrends30d, refetchTrends90d]
+  );
 
   const { customNutrients, refetch: refetchCustomNutrients } =
     useCustomNutrients({ enabled: isConnected });
@@ -606,6 +742,9 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
   }, [trends.weight, weightUnit]);
   const weightGoal = resolveWeightGoal(profile?.target_weight, weightUnit);
   const weightTrendOptions = useWeightTrendOptions();
+  const distanceUnit: 'km' | 'miles' =
+    preferences?.default_distance_unit === 'miles' ? 'miles' : 'km';
+  const isToday = selectedDate === useToday();
 
   // CSS variable macro colors are theme-aware (lower saturation than hardcoded hex)
   const [
@@ -714,6 +853,54 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
   const dailyScoresCardVisible = useAppPreferencesStore(
     (s) => s.dailyScoresCardVisible
   );
+  const mealsCardVisible = useAppPreferencesStore((s) => s.mealsCardVisible);
+  const stepsCardVisible = useAppPreferencesStore((s) => s.stepsCardVisible);
+  const heartRateCardVisible = useAppPreferencesStore(
+    (s) => s.heartRateCardVisible
+  );
+  const sleepCardVisible = useAppPreferencesStore((s) => s.sleepCardVisible);
+  const readinessCardVisible = useAppPreferencesStore(
+    (s) => s.readinessCardVisible
+  );
+  const workoutsCardVisible = useAppPreferencesStore(
+    (s) => s.workoutsCardVisible
+  );
+  const startPlanAssignment = useStartPlanAssignment(navigation, {
+    enabled: isConnected && workoutsCardVisible && isOnOpenTab('workouts'),
+  });
+
+  const activityRingsCardVisible = useAppPreferencesStore(
+    (s) => s.activityRingsCardVisible
+  );
+  const activityRingStyle = useAppPreferencesStore((s) => s.activityRingStyle);
+  const activityRingCustom = useAppPreferencesStore(
+    (s) => s.activityRingCustom
+  );
+  const activityRingsCompact = useAppPreferencesStore(
+    (s) => s.activityRingsCompact
+  );
+  const standGoalHours = useAppPreferencesStore((s) => s.standGoalHours);
+  const ringsOnScreen =
+    activityRingsCardVisible && isOnOpenTab('activityRings');
+  const activityRingKeys = resolveActivityRingKeys(
+    activityRingStyle,
+    activityRingCustom
+  );
+  const drawsRing = (key: 'stand' | 'points') =>
+    (ringsOnScreen && activityRingKeys.includes(key)) ||
+    glanceCandidates.some(
+      (metric) => metric.kind === 'ring' && metric.key === key
+    );
+  // Stand hours are a HealthKit read, and Active points one request per workout
+  // with a heart rate, so neither happens unless its ring is on screen.
+  const standHours = useStandHours(selectedDate, drawsRing('stand'));
+  const dayHeartRateZones = useWorkoutHeartRateZones(
+    drawsRing('points')
+      ? (summary?.exerciseEntries ?? []).flatMap((session) =>
+          session.type === 'preset' ? session.exercises : [session]
+        )
+      : []
+  );
 
   // The card's day is fetched only while the card can show.
   const { sessions: mindfulSessions, totalMindfulMinutes } = useMindfulnessDay(
@@ -783,6 +970,12 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
       queryClient.invalidateQueries({ queryKey: ['mindfulness'] }),
       // The weight plateau card reads its own 90-day measurements range.
       queryClient.invalidateQueries({ queryKey: ['measurementsRange'] }),
+      // The cards made for the tabs own their queries.
+      queryClient.invalidateQueries({ queryKey: sleepDayQueryKeyRoot }),
+      queryClient.invalidateQueries({ queryKey: fitnessFatigueRootQueryKey }),
+      queryClient.invalidateQueries({ queryKey: heartRateRangeQueryKeyRoot }),
+      queryClient.invalidateQueries({ queryKey: mealTypesQueryKey }),
+      queryClient.invalidateQueries({ queryKey: workoutPlansRootQueryKey }),
       // MoodCard owns its own query.
       queryClient.invalidateQueries({ queryKey: moodEntriesRootQueryKey }),
       // LabResultsCard reads the lab markers and their latest values.
@@ -993,6 +1186,124 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
       preferences.show_net_carbs === true ||
       preferences.carb_display_basis === 'excluding_fiber';
 
+    // The figures the Exercise, Nutrients and Calorie cards show, so all agree.
+    const ringValues = {
+      move: {
+        current: roundedEnergy(summary.otherExerciseCalories, energyUnit),
+        goal: roundedEnergy(summary.exerciseCaloriesGoal, energyUnit),
+      },
+      exercise: {
+        current: summary.exerciseMinutes,
+        goal: summary.exerciseMinutesGoal,
+      },
+      stand: { current: standHours ?? 0, goal: standGoalHours },
+      steps: { current: measurements?.steps ?? 0, goal: summary.stepsGoal },
+      points: {
+        current: activePointsFromZones(dayHeartRateZones),
+        goal: ACTIVE_POINTS_DAILY_GOAL,
+      },
+    };
+    const goalValues = {
+      calories: {
+        current: roundedEnergy(eaten, energyUnit),
+        goal: roundedEnergy(eaten + remaining, energyUnit),
+      },
+      protein: {
+        current: summary.protein.consumed,
+        goal: summary.protein.goal,
+      },
+      carbs: { current: summary.carbs.consumed, goal: summary.carbs.goal },
+      fat: { current: summary.fat.consumed, goal: summary.fat.goal },
+      water: { current: summary.waterConsumed, goal: summary.waterGoal },
+    };
+    const trendInput = {
+      steps: trends.steps.data,
+      weight: weightSeries.data,
+      sleep: trends.sleep.data,
+      hydration: trends.hydration.data,
+      calories: trends.calories.data,
+      heartRate: trends.heartRate.data,
+      vo2max: trends.vo2max.data,
+      mood: trends.mood.data,
+      bloodPressure: trends.bloodPressure.data,
+      expenditure: trends.expenditure.data,
+    };
+    const glanceTrendSummaries: Partial<
+      Record<HealthTrendKey, HealthTrendTileSummary>
+    > = {};
+    for (const key of pinnedTrendKeys(glanceCandidates)) {
+      glanceTrendSummaries[key] = summarizeHealthTrend(key, trendInput);
+    }
+    // The strip drops metrics with no data and, when it chooses for itself,
+    // those another card on this tab already shows.
+    const glanceMetrics = pickGlanceMetrics({
+      auto: pinnedAuto,
+      candidates: glanceCandidates,
+      covered: coveredPinnedKeys({
+        activityRings: ringsOnScreen ? activityRingKeys : null,
+        exercise: exerciseCardVisible && isOnOpenTab('exercise'),
+        calorieRing: calorieRingCardVisible && isOnOpenTab('calorieRing'),
+        macros: macrosCardVisible && isOnOpenTab('macros'),
+        hydration: hydrationCardVisible && isOnOpenTab('hydration'),
+      }),
+      hasData: (metric) =>
+        metric.kind !== 'trend' ||
+        glanceTrendSummaries[metric.key]?.headline != null,
+    });
+
+    const trendsData = {
+      steps: trends.steps,
+      weight: weightSeries,
+      sleep: trends.sleep,
+      hydration: trends.hydration,
+      calories: trends.calories,
+      heartRate: trends.heartRate,
+      vo2max: trends.vo2max,
+      mood: trends.mood,
+      bloodPressure: trends.bloodPressure,
+      expenditure: trends.expenditure,
+      range: DEFAULT_TREND_RANGE,
+      ranges: healthTrendRanges,
+      weightUnit,
+      waterUnit: waterDisplayUnit,
+      hydrationGoals: trends.hydration.hydrationGoals,
+      weightGoal,
+      weightTrendOptions,
+      calorieGoals: trends.calories.calorieGoals,
+    };
+    const showsTiles = healthTrendsLayout === 'tiles';
+    // Pinned custom charts have no tile, so under the tiles they keep a pager.
+    const pagerTrends = showsTiles ? [] : visibleTrends;
+    const rangeTrendKey = showsTiles ? null : activeTrendKey;
+    const showsPager = !showsTiles || pinnedCustomReports.length > 0;
+    const trendsPager = (
+      <>
+        {showRangeControl &&
+          (rangeTrendKey !== null || pinnedCustomReports.length > 0) && (
+            <SegmentedControl
+              segments={RANGE_SEGMENTS(t)}
+              activeKey={
+                rangeTrendKey ? rangeOf(rangeTrendKey) : customReportRange
+              }
+              onSelect={(range) =>
+                rangeTrendKey
+                  ? setHealthTrendRange(rangeTrendKey, range)
+                  : setCustomReportRange(range)
+              }
+            />
+          )}
+        <HealthTrendsPager
+          {...trendsData}
+          visibleTrends={pagerTrends}
+          customReports={pinnedCustomReports}
+          customReportRange={customReportRange}
+          activePage={chartPage}
+          onPageSelected={setChartPage}
+          onActiveTrendChange={setActiveTrendKey}
+        />
+      </>
+    );
+
     const askSparkyCard = (
       <Pressable
         key="askSparky"
@@ -1083,11 +1394,14 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
                   }
                   className="flex-row justify-between items-center mb-2 px-1"
                 >
-                  <Text className="text-md font-bold text-text-secondary">
-                    {t('dashboard.nutrients', {
-                      defaultValue: 'Nutrients',
-                    })}
-                  </Text>
+                  <View className="flex-row items-center gap-2">
+                    <Icon name="food" size={18} color={accentColor} />
+                    <Text className="text-base font-bold text-text-primary">
+                      {t('dashboard.nutrients', {
+                        defaultValue: 'Nutrients',
+                      })}
+                    </Text>
+                  </View>
                   <View className="flex-row items-center">
                     <Text className="text-xs font-semibold text-accent-primary mr-1">
                       {t('common.details', { defaultValue: 'Details' })}
@@ -1210,9 +1524,12 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
                   })
                 }
               >
-                <Text className="text-md font-bold text-text-primary mb-4">
-                  {t('dashboard.food', { defaultValue: 'Food' })}
-                </Text>
+                <View className="flex-row items-center gap-2 mb-4">
+                  <Icon name="food" size={18} color={accentColor} />
+                  <Text className="text-base font-bold text-text-primary">
+                    {t('dashboard.food', { defaultValue: 'Food' })}
+                  </Text>
+                </View>
                 <Text className="text-text-muted text-sm text-center mb-4">
                   {t('dashboard.tapToAddFood', {
                     defaultValue: 'Tap to add food',
@@ -1321,56 +1638,32 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
               </Text>
               {/* Beside the heading, not around it: the heading stays a direct
                       child of the card's wrapper, which carries the card margin. */}
-              <Pressable
-                testID="dashboard-reports-link"
-                accessibilityRole="button"
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                onPress={() => navigation.navigate('Reports')}
-                className="flex-row items-center"
-                style={{ position: 'absolute', right: 0, top: 6 }}
-              >
-                <Text className="text-accent-primary font-medium">
-                  {t('dashboard.reportsLink', {
-                    defaultValue: 'Reports',
-                  })}
-                </Text>
-                <Icon
-                  name="chevron-forward"
-                  size={14}
-                  color={accentColor}
-                  style={{ marginLeft: 2 }}
-                />
-              </Pressable>
-              {(visibleTrends.length > 0 || pinnedCustomReports.length > 0) && (
-                <SegmentedControl
-                  segments={RANGE_SEGMENTS(t)}
-                  activeKey={trendsRange}
-                  onSelect={setTrendsRange}
-                />
+              {showReportsLink && (
+                <Pressable
+                  testID="dashboard-reports-link"
+                  accessibilityRole="button"
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  onPress={() => navigation.navigate('Reports')}
+                  className="flex-row items-center"
+                  style={{ position: 'absolute', right: 0, top: 6 }}
+                >
+                  <Text className="text-accent-primary font-medium">
+                    {t('dashboard.reportsLink', {
+                      defaultValue: 'Reports',
+                    })}
+                  </Text>
+                  <Icon
+                    name="chevron-forward"
+                    size={14}
+                    color={accentColor}
+                    style={{ marginLeft: 2 }}
+                  />
+                </Pressable>
               )}
-              <HealthTrendsPager
-                steps={trends.steps}
-                weight={weightSeries}
-                sleep={trends.sleep}
-                hydration={trends.hydration}
-                calories={trends.calories}
-                heartRate={trends.heartRate}
-                vo2max={trends.vo2max}
-                mood={trends.mood}
-                bloodPressure={trends.bloodPressure}
-                expenditure={trends.expenditure}
-                range={trendsRange}
-                weightUnit={weightUnit}
-                waterUnit={waterDisplayUnit}
-                hydrationGoals={trends.hydration.hydrationGoals}
-                weightGoal={weightGoal}
-                weightTrendOptions={weightTrendOptions}
-                calorieGoals={trends.calories.calorieGoals}
-                visibleTrends={visibleTrends}
-                customReports={pinnedCustomReports}
-                activePage={chartPage}
-                onPageSelected={setChartPage}
-              />
+              {showsTiles && (
+                <HealthTrendTiles {...trendsData} tileTrends={tileTrends} />
+              )}
+              {showsPager && trendsPager}
               <WeightPlateauCard enabled={isConnected} />
             </View>
           ) : null;
@@ -1426,6 +1719,114 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
               }
             />
           ) : null;
+        case 'pinnedMetrics':
+          return glanceMetrics.length > 0 ? (
+            <GlanceStrip
+              key="pinnedMetrics"
+              metrics={glanceMetrics}
+              ringValues={ringValues}
+              goalValues={goalValues}
+              trendSummaries={glanceTrendSummaries}
+              rangeFor={rangeOf}
+              weightUnit={weightUnit}
+              waterUnit={waterDisplayUnit}
+              onPressSettings={() =>
+                navigation.navigate('PinnedMetricsSettings')
+              }
+            />
+          ) : null;
+        case 'activityRings':
+          return activityRingsCardVisible ? (
+            <ActivityRingsCard
+              key="activityRings"
+              compact={activityRingsCompact}
+              rings={buildActivityRings(activityRingKeys, ringValues)}
+              onPressSettings={() =>
+                navigation.navigate('ActivityRingsSettings')
+              }
+            />
+          ) : null;
+        case 'meals':
+          return mealsCardVisible ? (
+            <MealsDashboardCard
+              key="meals"
+              foodEntries={summary.foodEntries}
+              goals={summary.goals}
+              calorieGoal={summary.calorieGoal}
+              onAddFood={(mealTypeId) =>
+                navigation.navigate('FoodSearch', {
+                  date: selectedDate,
+                  mealTypeId,
+                })
+              }
+              onOpenMeal={(group, label) =>
+                navigation.navigate('MealTypeDetail', {
+                  date: selectedDate,
+                  mealTypeId: group.mealTypeId ?? undefined,
+                  mealType: group.name,
+                  mealLabel: label,
+                })
+              }
+            />
+          ) : null;
+        case 'workouts':
+          return workoutsCardVisible ? (
+            <WorkoutsDashboardCard
+              key="workouts"
+              date={selectedDate}
+              isToday={isToday}
+              sessions={summary.exerciseEntries}
+              weightUnit={weightUnit}
+              distanceUnit={distanceUnit}
+              onOpenSession={(session) =>
+                openExerciseSession(navigation, session, distanceUnit)
+              }
+              onStartPlanned={(plan, assignment) => {
+                void startPlanAssignment(plan, assignment);
+              }}
+              onLog={() =>
+                navigation.navigate('ActivityAdd', { date: selectedDate })
+              }
+              onRecord={() => navigation.navigate('RecordActivity')}
+            />
+          ) : null;
+        case 'steps':
+          return stepsCardVisible ? (
+            <StepsDashboardCard
+              key="steps"
+              date={selectedDate}
+              steps={measurements?.steps ?? 0}
+              goal={summary.stepsGoal}
+              onOpenTrends={() => navigation.navigate('Reports')}
+            />
+          ) : null;
+        case 'heartRate':
+          return heartRateCardVisible ? (
+            <HeartRateDashboardCard
+              key="heartRate"
+              date={selectedDate}
+              sessions={summary.exerciseEntries}
+              onOpenReport={() => navigation.navigate('HeartRateReport')}
+            />
+          ) : null;
+        case 'sleep':
+          return sleepCardVisible ? (
+            <SleepDashboardCard
+              key="sleep"
+              date={selectedDate}
+              onOpenSleep={(entryId, day) =>
+                navigation.navigate('SleepDetail', { entryId, day })
+              }
+            />
+          ) : null;
+        case 'readiness':
+          return readinessCardVisible ? (
+            <ReadinessDashboardCard
+              key="readiness"
+              isToday={isToday}
+              onOpenDetails={() => navigation.navigate('ExerciseStatistics')}
+            />
+          ) : null;
         default:
           return null;
       }
@@ -1450,6 +1851,9 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
             />
           </View>
           {askSparkyVisible ? askSparkyCard : null}
+          {dashboardTab === 'summary' && (
+            <SummaryStatusLine date={selectedDate} isToday={isToday} />
+          )}
           <View
             testID="dashboard-tab-cards"
             onLayout={(event) =>

@@ -26,6 +26,7 @@ import {
   homeTabOf,
   resolveHomeTabCards,
   resolveSummaryCards,
+  withoutTabsOnlyCards,
 } from '../constants/dashboardTabs';
 import {
   useCustomNutrients,
@@ -192,6 +193,43 @@ const DashboardSettingsScreen: React.FC<DashboardSettingsScreenProps> = ({
     (s) => s.setDailyScoresCardVisible
   );
 
+  const activityRingsCardVisible = useAppPreferencesStore(
+    (s) => s.activityRingsCardVisible
+  );
+  const setActivityRingsCardVisible = useAppPreferencesStore(
+    (s) => s.setActivityRingsCardVisible
+  );
+  const workoutsCardVisible = useAppPreferencesStore(
+    (s) => s.workoutsCardVisible
+  );
+  const setWorkoutsCardVisible = useAppPreferencesStore(
+    (s) => s.setWorkoutsCardVisible
+  );
+  const mealsCardVisible = useAppPreferencesStore((s) => s.mealsCardVisible);
+  const setMealsCardVisible = useAppPreferencesStore(
+    (s) => s.setMealsCardVisible
+  );
+  const sleepCardVisible = useAppPreferencesStore((s) => s.sleepCardVisible);
+  const setSleepCardVisible = useAppPreferencesStore(
+    (s) => s.setSleepCardVisible
+  );
+  const readinessCardVisible = useAppPreferencesStore(
+    (s) => s.readinessCardVisible
+  );
+  const setReadinessCardVisible = useAppPreferencesStore(
+    (s) => s.setReadinessCardVisible
+  );
+  const stepsCardVisible = useAppPreferencesStore((s) => s.stepsCardVisible);
+  const setStepsCardVisible = useAppPreferencesStore(
+    (s) => s.setStepsCardVisible
+  );
+  const heartRateCardVisible = useAppPreferencesStore(
+    (s) => s.heartRateCardVisible
+  );
+  const setHeartRateCardVisible = useAppPreferencesStore(
+    (s) => s.setHeartRateCardVisible
+  );
+
   const dashboardCardOrder = useAppPreferencesStore(
     (s) => s.dashboardCardOrder
   );
@@ -260,6 +298,15 @@ const DashboardSettingsScreen: React.FC<DashboardSettingsScreenProps> = ({
     challenges: challengesCardVisible,
     trainingLoad: trainingLoadCardVisible,
     dailyScores: dailyScoresCardVisible,
+    activityRings: activityRingsCardVisible,
+    workouts: workoutsCardVisible,
+    meals: mealsCardVisible,
+    sleep: sleepCardVisible,
+    readiness: readinessCardVisible,
+    steps: stepsCardVisible,
+    heartRate: heartRateCardVisible,
+    // It lives on Summary, where being on the list is its switch.
+    pinnedMetrics: true,
   };
 
   const setCardVisibility = useCallback(
@@ -328,6 +375,27 @@ const DashboardSettingsScreen: React.FC<DashboardSettingsScreenProps> = ({
         case 'dailyScores':
           setDailyScoresCardVisible(isVisible);
           break;
+        case 'activityRings':
+          setActivityRingsCardVisible(isVisible);
+          break;
+        case 'workouts':
+          setWorkoutsCardVisible(isVisible);
+          break;
+        case 'meals':
+          setMealsCardVisible(isVisible);
+          break;
+        case 'sleep':
+          setSleepCardVisible(isVisible);
+          break;
+        case 'readiness':
+          setReadinessCardVisible(isVisible);
+          break;
+        case 'steps':
+          setStepsCardVisible(isVisible);
+          break;
+        case 'heartRate':
+          setHeartRateCardVisible(isVisible);
+          break;
       }
     },
     [
@@ -352,6 +420,13 @@ const DashboardSettingsScreen: React.FC<DashboardSettingsScreenProps> = ({
       setChallengesCardVisible,
       setTrainingLoadCardVisible,
       setDailyScoresCardVisible,
+      setActivityRingsCardVisible,
+      setWorkoutsCardVisible,
+      setMealsCardVisible,
+      setSleepCardVisible,
+      setReadinessCardVisible,
+      setStepsCardVisible,
+      setHeartRateCardVisible,
     ]
   );
 
@@ -381,7 +456,7 @@ const DashboardSettingsScreen: React.FC<DashboardSettingsScreenProps> = ({
     onSummary: boolean
   ): string => {
     const home = homeTabOf(key);
-    if (home === null) return cardSubtitle(key);
+    if (home === null || home === 'summary') return cardSubtitle(key);
     const tab = DASHBOARD_TAB_LABELS[home](t);
     if (!cardVisibilityMap[key]) {
       return t('dashboardSettings.turnedOffOnTab', {
@@ -399,10 +474,18 @@ const DashboardSettingsScreen: React.FC<DashboardSettingsScreenProps> = ({
           tab,
         });
   };
-  const configureCard = (key: DashboardCardKey) =>
-    key === 'healthTrends'
-      ? () => navigation.navigate('HealthTrendsSettings')
-      : undefined;
+  const configureCard = (key: DashboardCardKey) => {
+    switch (key) {
+      case 'healthTrends':
+        return () => navigation.navigate('HealthTrendsSettings');
+      case 'activityRings':
+        return () => navigation.navigate('ActivityRingsSettings');
+      case 'pinnedMetrics':
+        return () => navigation.navigate('PinnedMetricsSettings');
+      default:
+        return undefined;
+    }
+  };
 
   const queryClient = useQueryClient();
   const { isConnected } = useServerConnection();
@@ -545,7 +628,7 @@ const DashboardSettingsScreen: React.FC<DashboardSettingsScreenProps> = ({
       </Text>
       <View className="mb-6">
         <DashboardCardReorderList
-          cards={visibleCards}
+          cards={withoutTabsOnlyCards(visibleCards)}
           testIDPrefix="dashboard-card"
           title={cardTitle}
           subtitle={cardSubtitle}
@@ -575,6 +658,10 @@ const DashboardSettingsScreen: React.FC<DashboardSettingsScreenProps> = ({
           }
           onReorder={(order) =>
             setDashboardSummaryCards(mergeSubsetOrder(summaryCards, order))
+          }
+          // The other cards are set up on their own tab.
+          onConfigure={(key) =>
+            homeTabOf(key) === 'summary' ? configureCard(key) : undefined
           }
         />
       )}
