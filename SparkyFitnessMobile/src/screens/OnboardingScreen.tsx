@@ -51,6 +51,7 @@ import {
   type ProxyHeader,
 } from '../services/storage';
 import { addLog } from '../services/LogService';
+import { notifyNewCoachMessages } from '../services/coachNotificationService';
 import {
   clientCertificateConnectionHint,
   isClientCertificateSupported,
@@ -206,6 +207,7 @@ export default function OnboardingScreen({ navigation }: Props) {
   const finishWithConnection = async () => {
     void markCurrentVersionSeen();
     queryClient.invalidateQueries({ queryKey: serverConnectionQueryKey });
+    void notifyNewCoachMessages();
     // A new account (one that never finished or skipped goal setup on the web
     // or here) is offered the goal setup wizard; everyone else goes straight in.
     if (await shouldOfferGoalSetup()) {

@@ -368,7 +368,8 @@
       "mealReminders": "Meal reminders",
       "macroAlerts": "Macro alerts",
       "milestones": "Milestones",
-      "bodySignals": "Body signals"
+      "bodySignals": "Body signals",
+      "routines": "Routine reminders"
     },
     "moodCheckin": {
       "title": "How are you feeling?",
@@ -386,7 +387,8 @@
       "openCheckin": "Check in",
       "endFast": "End fast",
       "openCoach": "Open coach",
-      "logFuel": "Log it"
+      "logFuel": "Log it",
+      "markDone": "Done"
     },
     "permission": {
       "notificationsOff": "Notifications off",
@@ -468,6 +470,10 @@
       "titleVeryUnusual": "Your body looks clearly different from usual",
       "body": "Several overnight vitals moved away from your usual. How do you feel?",
       "bodyExplained": "Several overnight vitals moved away from your usual. Something you logged can explain it. Open to see."
+    },
+    "routine": {
+      "title": "Routine reminder",
+      "body": "Time for {{name}}"
     }
   },
   "activeWorkout": {
@@ -501,7 +507,15 @@
       "amrapBonusReps": "AMRAP bonus at reps",
       "amrapBonusMultiplier": "Increment multiple",
       "optionOff": "Off",
-      "failureHint": "A missed session holds the weight; once more sessions in a row miss than allowed, the next one drops by the deload % (10% if empty). An AMRAP (or failure) last set reaching the bonus reps multiplies the next increase (2× if empty)."
+      "failureHint": "A missed session holds the weight; once more sessions in a row miss than allowed, the next one drops by the deload % (10% if empty). An AMRAP (or failure) last set reaching the bonus reps multiplies the next increase (2× if empty).",
+      "doubleSummary": "Double · {{min}}–{{max}} reps · +{{value}} {{unit}}",
+      "modeDouble": "Double",
+      "repRange": "Rep Range / Set",
+      "repRangeMin": "Bottom of the range",
+      "repRangeMax": "Top of the range",
+      "repStep": "Rep step / session",
+      "repStepHint": "Reps go up at most to the top of the range. RPE and RIR are saved for your reports but do not change these suggestions.",
+      "failureHintDouble": "Missed: a set below the bottom, or no more reps than last time at this weight. After more misses in a row than allowed, the next session drops by the deload % (5% if empty) and the reps keep climbing. An AMRAP (or failure) last set reaching the bonus reps multiplies the next increase (2× if empty)."
     },
     "liveActivity": {
       "rest": "Rest",
@@ -952,7 +966,10 @@
     "copyFromYesterday": "Copy from yesterday",
     "copyFromYesterdayHint": "Repeat meals",
     "journal": "Journal",
-    "journalHint": "Reflect"
+    "journalHint": "Reflect",
+    "describeMeal": "Describe Meal",
+    "describeMealHint": "Type or speak",
+    "describeShort": "Describe"
   },
   "screens": {
     "foods": "Foods",
@@ -1829,7 +1846,9 @@
     "milestones": "Next milestone",
     "milestonesSubtitle": "Show the milestone you are closest to",
     "weightProgress": "Weight Progress",
-    "weightProgressSubtitle": "Show change from your starting weight, progress to goal and milestones"
+    "weightProgressSubtitle": "Show change from your starting weight, progress to goal and milestones",
+    "routines": "Routines",
+    "routinesSubtitle": "Show today's routines to tick off, with their streaks"
   },
   "diarySettings": {
     "updateFailed": "Failed to update setting.",
@@ -1950,7 +1969,10 @@
     "milestonesGroup": "Milestones",
     "bodySignals": "Body signals",
     "bodySignalsAlerts": "Morning alert",
-    "bodySignalsAlertsSubtitle": "Once in the morning, when several of last night’s vitals moved away from your usual"
+    "bodySignalsAlertsSubtitle": "Once in the morning, when several of last night’s vitals moved away from your usual",
+    "routines": "Routines",
+    "routineReminders": "Routine reminders",
+    "routineRemindersSubtitle": "A reminder at each routine's scheduled times"
   },
   "workoutSettings": {
     "variationSuggestions": "Variation suggestions",
@@ -2309,7 +2331,8 @@
       "unnamedSchedule": "a schedule",
       "modeUpdateNotApplied": "The requested supplement mode was not applied.",
       "nutrientsNotSaved": "The supplement was created, but its nutrient values were not saved because this account has no diary access.",
-      "nutrientsNotUpdated": "The nutrient changes were not saved."
+      "nutrientsNotUpdated": "The nutrient changes were not saved.",
+      "labelReadOnThisDevice": "Label read on this device"
     },
     "glp1": {
       "inventory": {
@@ -3051,7 +3074,10 @@
     "bodyweightPercentage": {
       "label": "Bodyweight %",
       "help": "Percentage of your body weight moved (e.g. 65% for push-ups)."
-    }
+    },
+    "saveConflictTitle": "Workout changed elsewhere",
+    "saveConflictMessage": "The server has a different copy of this workout. Save this phone's sets anyway, or keep it on this phone to compare later?",
+    "savePhonesSets": "Save this phone's sets"
   },
   "cycleCard": {
     "mode": {
@@ -3571,6 +3597,10 @@
     "bodySignals": {
       "title": "Body signals",
       "description": "Compare last night's resting heart rate, HRV, breathing, skin temperature and blood oxygen with your usual, and say when several move away at once. Off by default."
+    },
+    "routines": {
+      "title": "Routines",
+      "description": "Scheduled habits to tick off, such as brushing or skincare, with reminders and streaks. While it is off, routine reminders stop and come back when you turn it on."
     }
   },
   "measurements": {
@@ -3678,7 +3708,8 @@
       "lookupBarcode": "Couldn't look up this barcode. Please try again.",
       "offlineBarcode": "No connection. This barcode isn't in the foods saved on your phone.",
       "timeout": "Request timed out. Check your server connection.",
-      "retryOnDevice": "This iPhone could not read the label."
+      "retryOnDevice": "This iPhone could not read the label.",
+      "retryOnThisDevice": "This device could not read the label."
     },
     "permission": {
       "camera": "We need your permission to show the camera",
@@ -3752,7 +3783,9 @@
       "toggleArScale": "Toggle AR table scale"
     },
     "retryWithServer": "Read again with the server AI",
-    "retryOnDevice": "Read again on this iPhone"
+    "retryOnDevice": "Read again on this iPhone",
+    "labelReadOnThisDevice": "Label read on this device",
+    "retryOnThisDevice": "Read again on this device"
   },
   "cycleToday": {
     "menstrualFlow": "Menstrual Flow",
@@ -5294,7 +5327,8 @@
       "verifiedFood": "Verified food",
       "providerExpand_one": "{{provider}}, {{count}} result, tap to {{action}}",
       "providerExpand_other": "{{provider}}, {{count}} results, tap to {{action}}",
-      "providerChange": "Provider {{provider}}, tap to change"
+      "providerChange": "Provider {{provider}}, tap to change",
+      "describeMeal": "Describe meal"
     },
     "errors": {
       "detailsUnavailable": "Details unavailable",
@@ -6074,6 +6108,15 @@
       "body": "This permanently deletes your Sparky chat history. This cannot be undone.",
       "cancel": "Cancel",
       "clear": "Clear"
+    },
+    "mealEstimate": {
+      "title": "Meal estimate",
+      "untitled": "Meal",
+      "totals": "{{energy}} · P {{protein}} g · C {{carbs}} g · F {{fat}} g",
+      "itemAmount": "{{grams}} g · {{energy}}",
+      "more_one": "+{{count}} more",
+      "more_other": "+{{count}} more",
+      "review": "Review & log"
     }
   },
   "foodImagePicker": {
@@ -6949,7 +6992,16 @@
     "copying": "Copying...",
     "success": "Copied from yesterday",
     "failed": "Failed to copy from yesterday",
-    "loadError": "Could not load yesterday’s meals."
+    "loadError": "Could not load yesterday’s meals.",
+    "changePreference": "Change preference",
+    "askAgain": "Ask again when copying from yesterday",
+    "future": "Changes apply to future copies only.",
+    "nowHint": "All copied foods will use the current time of day.",
+    "originalHint": "Each food will keep its original time.",
+    "remember": "Don’t ask again on this device",
+    "resetHint": "Tap “Change preference” after copying to ask again.",
+    "useCurrentTime": "Set eaten time to the current time of day",
+    "preferenceError": "Could not load your saved copy preference."
   },
   "foodDelete": {
     "failed": "Failed to delete food",
@@ -9108,7 +9160,12 @@
     "deleteTitle": "Delete category",
     "deleteMessage": "Delete {{name}}? Measurements logged under it will no longer be available.",
     "deleteSuccess": "Category deleted",
-    "deleteFailed": "Failed to delete category"
+    "deleteFailed": "Failed to delete category",
+    "routineLabel": "Routine",
+    "routineEveryDay": "Every day",
+    "routineSpecificDays": "Specific days",
+    "routineEveryNDays": "Every {{days}} days",
+    "routineReminders": "Reminder times: {{times}}"
   },
   "customCategoryEdit": {
     "createTitle": "Add category",
@@ -9138,7 +9195,34 @@
       "required": "Name and measurement type are required."
     },
     "saveSuccess": "Category saved",
-    "saveFailed": "Failed to save category"
+    "saveFailed": "Failed to save category",
+    "dataTypeBoolean": "Yes / No",
+    "routine": {
+      "sectionTitle": "Routine",
+      "showAsRoutine": "Show as a routine",
+      "group": "Group (optional)",
+      "groupPlaceholder": "e.g. Care",
+      "notes": "Notes (optional)",
+      "notesPlaceholder": "Anything to remember about this routine",
+      "schedule": "Schedule",
+      "scheduleDaily": "Every day",
+      "scheduleSpecificDays": "Specific days",
+      "scheduleEveryNDays": "Every N days",
+      "daysHint": "Pick the days it is due.",
+      "intervalDays": "Every how many days?",
+      "duplicateReminder": "That reminder time is already set",
+      "startDate": "Start date (YYYY-MM-DD)",
+      "reminders": "Reminder times (optional)",
+      "remindersHint": "Reminders are sent by the mobile app, up to 3 a day.",
+      "removeReminder": "Remove reminder {{number}}",
+      "addReminder": "Add reminder",
+      "errors": {
+        "title": "Check the routine",
+        "days": "Pick at least one weekday.",
+        "interval": "Enter a number of days from 1 to 365.",
+        "startDate": "Enter the start date as YYYY-MM-DD."
+      }
+    }
   },
   "aiSettings": {
     "chatMcp": {
@@ -9165,7 +9249,22 @@
       "unavailable": "Not available on this device. It needs iOS 27 or later with Apple Intelligence turned on and ready.",
       "labelScan": {
         "title": "Scan Labels On Device",
-        "description": "Read nutrition labels with Apple Intelligence on this device. If it cannot read a label, the server AI provider is used instead."
+        "description": "Read nutrition labels with Apple Intelligence on this device. If it cannot read a label, the server AI provider is used instead.",
+        "androidDescription": "Read nutrition labels with Gemini Nano on this device. If it cannot read a label, the server AI provider is used instead."
+      },
+      "androidTitle": "On-device (Gemini Nano)",
+      "checking": "Checking on-device AI availability…",
+      "androidUnavailable": "Not available on this device. It needs a supported Android device with Android AICore and Gemini Nano.",
+      "downloadable": {
+        "title": "Model download required",
+        "description": "Download Gemini Nano to read nutrition and supplement labels on this device. Until it is ready, label scans use the server AI provider.",
+        "action": "Download model"
+      },
+      "downloading": {
+        "title": "Downloading Gemini Nano…",
+        "progress": "{{percent}}% ({{downloadedMb}} / {{totalMb}} MB)",
+        "indeterminate": "Downloading the on-device model. Label scans will use the server AI provider until this finishes.",
+        "action": "Downloading…"
       }
     }
   },
@@ -13303,7 +13402,8 @@
       "focusHabit": "Habit to focus on",
       "noHabit": "None yet",
       "openFeatures": "Open Features",
-      "pickHabit": "Pick a habit, or this coach stays quiet. Habits are yes/no custom measurements."
+      "pickHabit": "Pick a habit, or this coach stays quiet. Habits are yes/no custom measurements.",
+      "unavailableHabit": "Habit no longer available"
     },
     "aboutMe": {
       "title": "About me",
@@ -13465,7 +13565,10 @@
       "workout_duration_min": "Workout length",
       "workout_hard": "Workout was hard (1 = yes)",
       "workout_new_pr": "Workout set a record (1 = yes)",
-      "body_signal_count": "Overnight vitals away from your usual"
+      "body_signal_count": "Overnight vitals away from your usual",
+      "steps_pct_of_goal": "Steps (% of goal)",
+      "mood_pct_of_avg": "Mood today (% of your usual)",
+      "symptom_days_last_7": "Symptom days (last 7 days)"
     },
     "rules": {
       "recovery": {
@@ -14658,7 +14761,11 @@
       "save": "Use on Apple Watch",
       "saved": "Saved. Turn on fuel reminders when you start a run on your watch.",
       "hint": "Your watch offers this plan when you start a run on it, even without your phone. Reminders on the watch are separate from the ones on this phone."
-    }
+    },
+    "previousNotStopped": "Some reminders from your earlier plan could not be stopped yet. Stopping them is tried again next time.",
+    "stopFailed": "Some reminders could not be stopped. Stopping is tried again next time.",
+    "unstopped": "Some reminders from an earlier plan could not be stopped.",
+    "stopAgain": "Try stopping again"
   },
   "sleepScience": {
     "basedOnDays_one": "Based on {{count}} day",
@@ -15135,5 +15242,38 @@
     "wordCount_other": "{{count}} words",
     "pictureCount_one": "{{count}} picture",
     "pictureCount_other": "{{count}} pictures"
+  },
+  "foodDescribe": {
+    "blockedTitle": "Could not estimate this meal",
+    "blockedMessage": "The AI provider declined this description. Reword it and try again.",
+    "title": "Describe meal",
+    "cancel": "Cancel",
+    "estimate": "Estimate",
+    "estimating": "Estimating your meal…",
+    "descriptionLabel": "What did you eat?",
+    "descriptionHint": "e.g. ½ grilled chicken breast, a handful of greens, a slice of cheddar",
+    "inputLabel": "Meal description",
+    "placeholder": "Type or dictate your meal…",
+    "dictate": "Dictate meal",
+    "descriptionTooLong": "Description too long"
+  },
+  "routines": {
+    "title": "Routines",
+    "doneCount": "{{done}} of {{total}} done",
+    "nothingDue": "Nothing due today.",
+    "showNotDue_one": "Not due today ({{count}})",
+    "showNotDue_other": "Not due today ({{count}})",
+    "hideNotDue_one": "Hide not due today ({{count}})",
+    "hideNotDue_other": "Hide not due today ({{count}})",
+    "showNotes": "Show notes",
+    "hideNotes": "Hide notes",
+    "stateDone": "done",
+    "stateNotDone": "not done",
+    "toggleA11y": "{{name}}, {{state}}",
+    "streak_one": "🔥 {{count}} day",
+    "streak_other": "🔥 {{count}} days",
+    "errors": {
+      "save": "Could not save the routine."
+    }
   }
 }

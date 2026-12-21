@@ -196,7 +196,7 @@ export async function listOutboxByKind(
   kind: string
 ): Promise<OutboxRow[]> {
   const records = await db.all<OutboxRecord>(
-    `SELECT * FROM outbox WHERE server_config_id = ? AND kind = ?
+    `SELECT rowid, * FROM outbox WHERE server_config_id = ? AND kind = ?
      ORDER BY created_at, id`,
     [serverConfigId, kind]
   );
@@ -243,7 +243,9 @@ export async function updateOutboxRow(
   now: number = Date.now(),
   options: { onlyIfStatus?: OutboxStatus; onlyIfUpdatedAt?: number } = {}
 ): Promise<boolean> {
-  const sets: string[] = ['updated_at = ?'];
+  // Strictly increasing, so two writes in one millisecond still differ and a
+  // conditional write can tell the row changed.
+  const sets: string[] = ['updated_at = MAX(?, updated_at + 1)'];
   const params: SqlParam[] = [now];
   const set = (column: string, value: SqlParam) => {
     sets.push(`${column} = ?`);
@@ -296,14 +298,20 @@ export async function updateOutboxRow(
 export async function deleteUnconfirmedForEntity(
   db: OfflineDb,
   serverConfigId: string,
-  entityId: string
+  entityId: string,
+  // Given, only that account's rows go: another account on the same phone may
+  // hold waiting work under the same id.
+  userId?: string | null
 ): Promise<void> {
   await db.transaction(async (tx) => {
+    const ownerOnly = userId === undefined ? '' : ' AND user_id IS ?';
     const rows = await tx.all<{ id: string }>(
       `SELECT id FROM outbox
        WHERE server_config_id = ? AND entity_id = ?
-         AND status IN (${UNCONFIRMED_SQL})`,
-      [serverConfigId, entityId]
+         AND status IN (${UNCONFIRMED_SQL})${ownerOnly}`,
+      userId === undefined
+        ? [serverConfigId, entityId]
+        : [serverConfigId, entityId, userId]
     );
     for (const row of rows) {
       await tx.run(

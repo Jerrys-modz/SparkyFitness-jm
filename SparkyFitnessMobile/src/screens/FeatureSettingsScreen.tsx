@@ -437,6 +437,18 @@ function BodySignalsFeatureRows() {
       description={t('featureSettings.bodySignals.description', {
         defaultValue:
           "Compare last night's resting heart rate, HRV, breathing, skin temperature and blood oxygen with your usual, and say when several move away at once. Off by default.",
+function RoutinesFeatureRows() {
+  const { t } = useTranslation();
+  return (
+    <ChoiceFeatureRows
+      feature="routines"
+      icon="check-in"
+      title={t('featureSettings.routines.title', {
+        defaultValue: 'Routines',
+      })}
+      description={t('featureSettings.routines.description', {
+        defaultValue:
+          'Scheduled habits to tick off, such as brushing or skincare, with reminders and streaks. While it is off, routine reminders stop and come back when you turn it on.',
       })}
     />
   );
@@ -475,6 +487,8 @@ function FeatureRows({ feature }: { feature: FeatureKey }): ReactElement {
       return <BloodPressureFeatureRows />;
     case 'oralCare':
       return <OralCareFeatureRows />;
+    case 'routines':
+      return <RoutinesFeatureRows />;
     case 'symptoms':
       return <SymptomsFeatureRows />;
     case 'fasting':

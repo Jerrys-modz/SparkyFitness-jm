@@ -9,11 +9,16 @@ import type {
   UpdateRouteBody,
 } from '@workspace/shared';
 import { apiFetch } from './apiClient';
+import { accountGeneration } from '../../offline/accountGeneration';
 import { cachedRead } from '../../offline/cachedRead';
 import {
   CACHE_COLLECTIONS,
   SINGLE_DOCUMENT_KEY,
 } from '../../offline/collections';
+import {
+  removeCacheDocuments,
+  writeCacheDocument,
+} from '../../offline/writeThrough';
 
 const SERVICE = 'Routes API';
 
@@ -78,6 +83,27 @@ export const createRouteFromActivity = (
     body,
   });
 
+/** The saved copy follows an edit, so offline the route opens with the new line. */
+const rememberRoute =
+  (id: string, askedUnder: number) =>
+  async (updated: { route: Route }): Promise<{ route: Route }> => {
+    await writeCacheDocument(
+      askedUnder,
+      CACHE_COLLECTIONS.routes,
+      `route:${id}`,
+      updated
+    );
+    return updated;
+  };
+
+/** A deleted route leaves the saved copies, and the saved list is stale. */
+const forgetRoute = (id: string, askedUnder: number) => async () => {
+  await removeCacheDocuments(askedUnder, CACHE_COLLECTIONS.routes, [
+    `route:${id}`,
+    SINGLE_DOCUMENT_KEY,
+  ]);
+};
+
 export const updateRoute = (
   id: string,
   body: UpdateRouteBody
@@ -88,7 +114,7 @@ export const updateRoute = (
     operation: 'update route',
     method: 'PATCH',
     body,
-  });
+  }).then(rememberRoute(id, accountGeneration()));
 
 export const deleteRoute = (id: string): Promise<void> =>
   apiFetch<void>({
@@ -96,7 +122,7 @@ export const deleteRoute = (id: string): Promise<void> =>
     serviceName: SERVICE,
     operation: 'delete route',
     method: 'DELETE',
-  });
+  }).then(forgetRoute(id, accountGeneration()));
 
 /** Sends a saved route to the linked Garmin account as a course. */
 export const sendRouteToGarmin = (

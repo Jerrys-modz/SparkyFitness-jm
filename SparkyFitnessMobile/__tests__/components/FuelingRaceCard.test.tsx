@@ -5,6 +5,10 @@ import { useRunGoals } from '../../src/hooks/useRunGoals';
 import { getGutTrainingStartDay } from '../../src/services/gutTrainingStart';
 import { getTodayDate, addDays } from '../../src/utils/dateUtils';
 
+jest.mock('../../src/hooks/useDeviceClock', () => ({
+  useToday: () =>
+    jest.requireActual('../../src/utils/dateUtils').getTodayDate(),
+}));
 jest.mock('../../src/hooks/useRunGoals', () => ({ useRunGoals: jest.fn() }));
 jest.mock('../../src/services/gutTrainingStart', () => ({
   getGutTrainingStartDay: jest.fn(),
@@ -69,7 +73,7 @@ describe('FuelingRaceCard', () => {
 
     const status = await findByTestId('fueling-race-status');
     expect(status.props.children).toBe(
-      'This week practise 40 g/h. The race target is 90 g/h.'
+      'This week practise 30 g/h. The race target is 90 g/h.'
     );
     expect(getByText('Race: City 10K')).toBeTruthy();
     expect(getByText(/in 70 days/)).toBeTruthy();
@@ -85,7 +89,7 @@ describe('FuelingRaceCard', () => {
       <FuelingRaceCard targetCarbsPerHour={90} onUseAmount={onUseAmount} />
     );
     fireEvent.press(await findByTestId('fueling-race-use'));
-    expect(onUseAmount).toHaveBeenCalledWith(40);
+    expect(onUseAmount).toHaveBeenCalledWith(30);
   });
 
   it('warns when there is not enough time to build up', async () => {

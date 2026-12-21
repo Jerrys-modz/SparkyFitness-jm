@@ -11,18 +11,21 @@ import { addLog } from '../services/LogService';
 import type { IndoorDistanceEstimate } from '../services/stepDistance';
 import { getActiveServerConfigId } from '../services/storage';
 import type { RecordedPoint } from '../utils/gpsRecording';
-import { toLocalDateString } from '../utils/dateUtils';
+import { getDeviceTimezone, toLocalDateString } from '../utils/dateUtils';
 import { newUuid } from '../utils/ids';
+import { accountGeneration, savedCopyReadable } from './accountGeneration';
 import { getOfflineDb } from './db';
 import { notifyOutboxChanged } from './events';
 import {
   deleteUnconfirmedForEntity,
   enqueueOutbox,
+  getOutboxRow,
   listOutboxByKind,
   listUnconfirmedOutbox,
   updateOutboxRow,
 } from './outbox';
 import { signedInUserId } from './syncEngine';
+import type { OfflineDb } from './types';
 
 /** A finished phone recording: its entry, route and heart rate. */
 export const RUN_SAVE = 'run.save';
@@ -52,6 +55,8 @@ export interface QueuedRecordingPayload {
   appleZones: AppleWorkoutZoneDuration[] | null;
   /** What earlier attempts already did, so the next one carries on. */
   progress: RecordingSaveProgress;
+  /** The local day, time and zone when the run was queued; absent on older rows. */
+  recordedAt?: { entryDate: string; entryTime: string; timezone: string };
 }
 
 /** Payload of a `run.program_tick` row. */
@@ -81,6 +86,11 @@ export interface QueueRecordedRunInput {
   fitnessTest: Omit<CreateFitnessTestBody, 'exercise_entry_id'> | null;
   /** The program workout to tick off once the run is uploaded. */
   programTick: { programId: string; index: number } | null;
+  /**
+   * `accountGeneration()` from when the save began. Nothing is queued once the
+   * account has changed since, so a run never goes up under another account.
+   */
+  askedUnder?: number;
 }
 
 /**
@@ -97,13 +107,27 @@ export async function queueRecordedRun(
   try {
     const serverConfigId = await getActiveServerConfigId();
     if (!serverConfigId) return null;
+    // The saved identity is only trusted once an account change has finished
+    // clearing the previous account's copy.
+    if (!(await savedCopyReadable())) return null;
     const db = await getOfflineDb();
     const userId = await signedInUserId(db, serverConfigId);
+    if (
+      input.askedUnder !== undefined &&
+      accountGeneration() !== input.askedUnder
+    ) {
+      return null;
+    }
+    // With no signed-in account the upload would be parked as failed and never
+    // sent, so nothing is queued and the caller keeps the recording.
+    if (userId === null || userId === undefined) return null;
     // An earlier attempt that already created the entry hands its id on; a
     // recording from an older build has none of its own, so one is made now.
     const entryId =
       input.session.savedEntryId ?? input.session.entryClientId ?? newUuid();
-    const entryDate = toLocalDateString(new Date(input.session.startedAt));
+    const startedAt = new Date(input.session.startedAt);
+    const entryDate = toLocalDateString(startedAt);
+    const clockPart = (value: number) => String(value).padStart(2, '0');
     const payload: QueuedRecordingPayload = {
       source: 'gps',
       entryId,
@@ -118,6 +142,11 @@ export async function queueRecordedRun(
       progress: input.session.savedEntryId
         ? { entryId, form: input.session.savedForm ?? null }
         : {},
+      recordedAt: {
+        entryDate,
+        entryTime: `${clockPart(startedAt.getHours())}:${clockPart(startedAt.getMinutes())}`,
+        timezone: getDeviceTimezone(),
+      },
     };
     await db.transaction(async (tx) => {
       const saveRowId = await enqueueOutbox(tx, {
@@ -190,16 +219,45 @@ export async function discardQueuedRun(
   try {
     const serverConfigId = await getActiveServerConfigId();
     if (!serverConfigId) return { outcome: 'none' };
+    const askedUnder = accountGeneration();
+    // Nothing is removed for an account that is not known to be the one
+    // signed in: the removal would be queued with no owner and never sent.
+    if (!(await savedCopyReadable())) return { outcome: 'none' };
     const db = await getOfflineDb();
+    const userId = await signedInUserId(db, serverConfigId);
+    if (userId === null || accountGeneration() !== askedUnder) {
+      return { outcome: 'none' };
+    }
     const row = (await listUnconfirmedOutbox(db, serverConfigId)).find(
       (candidate) =>
-        candidate.kind === RUN_SAVE && candidate.entityId === entryId
+        candidate.kind === RUN_SAVE &&
+        candidate.entityId === entryId &&
+        candidate.userId === userId
     );
     if (!row) return { outcome: 'none' };
-    const onServer = Boolean(
-      (row.payload as QueuedRecordingPayload).progress?.entryId
-    );
-    await deleteUnconfirmedForEntity(db, serverConfigId, entryId);
+    // Decided inside the transaction that removes the row: an attempt may have
+    // started since it was read, and a create whose answer never arrived has
+    // no saved entry id yet. Either may have made the entry, so the removal
+    // is queued in the same step, never as a second one that could be lost.
+    const onServer = await db.transaction(async (tx) => {
+      const current = (await getOutboxRow(tx, row.id)) ?? row;
+      const saved = current.payload as QueuedRecordingPayload;
+      const maybeOnServer =
+        Boolean(saved.progress?.entryId) ||
+        current.status === 'sending' ||
+        current.attempts > 0;
+      await deleteUnconfirmedForEntity(tx, serverConfigId, entryId, userId);
+      if (maybeOnServer) {
+        await enqueueRunDelete(
+          tx,
+          serverConfigId,
+          entryId,
+          row.entryDate,
+          saved.progress?.entryId ?? entryId
+        );
+      }
+      return maybeOnServer;
+    });
     notifyOutboxChanged();
     return {
       outcome: onServer ? 'on_server' : 'removed',
@@ -211,6 +269,28 @@ export async function discardQueuedRun(
   }
 }
 
+/** Writes the removal row; a second one for the same run replaces the first. */
+async function enqueueRunDelete(
+  db: OfflineDb,
+  serverConfigId: string,
+  entryId: string,
+  entryDate: string | null,
+  // The entry's id on the server: the phone's own, unless an older server
+  // made its own and an attempt saved it.
+  serverEntryId: string = entryId
+): Promise<void> {
+  await enqueueOutbox(db, {
+    id: newUuid(),
+    serverConfigId,
+    userId: await signedInUserId(db, serverConfigId),
+    kind: RUN_DELETE,
+    entityId: entryId,
+    entryDate,
+    payload: { id: serverEntryId },
+    payloadVersion: RUN_PAYLOAD_VERSION,
+  });
+}
+
 /**
  * Queues the removal of a run that reached the server, for a person who
  * deletes it from the Diary while its upload was still going on. The Diary
@@ -218,22 +298,21 @@ export async function discardQueuedRun(
  */
 export async function queueRunDelete(
   entryId: string,
-  entryDate: string | null
+  entryDate: string | null,
+  // The entry's id on the server, when it is not the one the Diary shows.
+  serverEntryId: string = entryId
 ): Promise<boolean> {
   try {
     const serverConfigId = await getActiveServerConfigId();
     if (!serverConfigId) return false;
     const db = await getOfflineDb();
-    await enqueueOutbox(db, {
-      id: newUuid(),
+    await enqueueRunDelete(
+      db,
       serverConfigId,
-      userId: await signedInUserId(db, serverConfigId),
-      kind: RUN_DELETE,
-      entityId: entryId,
+      entryId,
       entryDate,
-      payload: { id: entryId },
-      payloadVersion: RUN_PAYLOAD_VERSION,
-    });
+      serverEntryId
+    );
     notifyOutboxChanged();
     return true;
   } catch (error) {
@@ -263,22 +342,41 @@ export async function noteZonesForQueuedRun(
     const serverConfigId = await getActiveServerConfigId();
     if (!serverConfigId) return { outcome: 'none' };
     const db = await getOfflineDb();
-    const row = (await listOutboxByKind(db, serverConfigId, RUN_SAVE))
-      .reverse()
-      .find(
-        (candidate) =>
-          (candidate.payload as QueuedRecordingPayload).session?.id ===
-          recordingId
+    // Written only onto the version just read: an upload attempt saving its
+    // progress meanwhile makes this a no-op, so it reads and writes again.
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const row = (await listOutboxByKind(db, serverConfigId, RUN_SAVE))
+        .reverse()
+        .find(
+          (candidate) =>
+            (candidate.payload as QueuedRecordingPayload).session?.id ===
+            recordingId
+        );
+      if (!row) return { outcome: 'none' };
+      const payload = row.payload as QueuedRecordingPayload;
+      if (row.status === 'synced') {
+        return {
+          outcome: 'on_server',
+          entryId: payload.progress?.entryId ?? payload.entryId,
+        };
+      }
+      const written = await updateOutboxRow(
+        db,
+        row.id,
+        { payload: { ...payload, appleZones: zones } },
+        undefined,
+        { onlyIfUpdatedAt: row.updatedAt }
       );
-    if (!row) return { outcome: 'none' };
-    const payload = row.payload as QueuedRecordingPayload;
-    if (row.status === 'synced') {
-      return { outcome: 'on_server', entryId: payload.entryId };
+      if (written) {
+        // An attempt that has the entry is past the point of reading the row
+        // again, so the caller posts these zones to the entry itself.
+        const entryId = payload.progress?.entryId;
+        return row.status === 'sending' && entryId
+          ? { outcome: 'on_server', entryId }
+          : { outcome: 'queued' };
+      }
     }
-    await updateOutboxRow(db, row.id, {
-      payload: { ...payload, appleZones: zones },
-    });
-    return { outcome: 'queued' };
+    return { outcome: 'none' };
   } catch (error) {
     addLog(`[Offline] Could not keep the heart rate zones: ${error}`, 'ERROR');
     return { outcome: 'none' };

@@ -9,9 +9,12 @@ import {
 } from '@workspace/shared';
 import { fetchMeasurementsRange } from '../services/api/measurementsApi';
 import { useAppPreferencesStore } from '../stores/appPreferencesStore';
-import { addDays, getTodayDate } from '../utils/dateUtils';
+import { addDays } from '../utils/dateUtils';
 import { measurementsRangeQueryKey } from './queryKeys';
+import { useToday } from './useDeviceClock';
 import { usePreferences } from './usePreferences';
+import { useProfile } from './useProfile';
+import { useWeightTrendOptions } from './useWeightTrendOptions';
 import { useRefetchOnFocus } from './useRefetchOnFocus';
 
 /** Weigh-ins read for the check, independent of any chart range. */
@@ -30,7 +33,8 @@ export function useWeightPlateau({ enabled = true }: { enabled?: boolean }): {
   const { preferences } = usePreferences({ enabled });
   const direction = weightGoalDirection(preferences);
   const active = enabled && direction !== 'none';
-  const today = getTodayDate();
+  const today = useToday();
+  const trendOptions = useWeightTrendOptions();
   const startDate = addDays(today, -(PLATEAU_LOOKBACK_DAYS - 1));
 
   const query = useQuery({
@@ -40,8 +44,12 @@ export function useWeightPlateau({ enabled = true }: { enabled?: boolean }): {
   });
   useRefetchOnFocus(query.refetch, active);
 
-  const dismissedEnd = useAppPreferencesStore(
-    (s) => s.weightPlateauDismissedEnd
+  const { profile } = useProfile();
+  const userId = profile?.id;
+  const dismissedEnd = useAppPreferencesStore((s) =>
+    userId && typeof s.weightPlateauDismissedEnd === 'object'
+      ? (s.weightPlateauDismissedEnd?.[userId] ?? null)
+      : null
   );
   const setDismissedEnd = useAppPreferencesStore(
     (s) => s.setWeightPlateauDismissedEnd
@@ -60,16 +68,24 @@ export function useWeightPlateau({ enabled = true }: { enabled?: boolean }): {
       date,
       weight,
     }));
-    return detectWeightPlateau(samples, direction, { today });
-  }, [active, query.data, direction, today]);
+    return detectWeightPlateau(samples, direction, {
+      today,
+      trend: trendOptions,
+    });
+  }, [active, query.data, direction, today, trendOptions]);
 
   return {
+    // The dismissal belongs to an account, so the card waits for the profile.
     plateau:
-      plateau && !isWeightPlateauDismissed(plateau, dismissedEnd)
+      plateau && userId && !isWeightPlateauDismissed(plateau, dismissedEnd)
         ? plateau
         : null,
     dismiss: () => {
-      if (plateau) setDismissedEnd(plateau.endDate);
+      // Hidden at once for this session. Saving to the device follows the
+      // preferences store's own write, like every other preference: if that
+      // write is lost (the app stops first, or storage fails), the calm
+      // notice can come back after a restart, which is harmless.
+      if (plateau && userId) setDismissedEnd(userId, plateau.endDate);
     },
   };
 }

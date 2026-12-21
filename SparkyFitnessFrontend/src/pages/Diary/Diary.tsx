@@ -1,3 +1,5 @@
+import { YesterdayChoiceDialog } from './CopyYesterdayButton';
+import { useCopyTime } from '@/hooks/Diary/useCopyTime';
 import { useState, useEffect, useMemo } from 'react';
 import { useOnChange } from '@/hooks/useOnChange';
 import { useTranslation } from 'react-i18next';
@@ -10,6 +12,9 @@ import DailyProgress from './DailyProgress';
 import WaterIntake from './WaterIntake';
 import CaffeineCard from './CaffeineCard';
 import BloodAlcoholCard from './BloodAlcoholCard';
+import RoutinesCard from './RoutinesCard';
+import { useWebFeatures } from '@/hooks/Settings/useWebFeatures';
+import { useRoutinesForDay } from '@/hooks/CheckIn/useRoutines';
 import DailyScoresCard from './DailyScoresCard';
 import WeightWidgetCard from './WeightWidgetCard';
 import { hasVisibleScores } from './dailyScoresVisibility';
@@ -34,6 +39,7 @@ import {
   Dumbbell,
   HeartPulse,
   Trophy,
+  ListChecks,
 } from 'lucide-react';
 import { DailyHealthMetricsCard } from '@/components/Health/DailyHealthMetricsCard';
 import { useDailyHealthMetrics } from '@/hooks/useGenericHealth';
@@ -144,6 +150,10 @@ const Diary = () => {
     useState<HTMLDivElement | null>(null);
 
   const currentUserId = activeUserId;
+  // A toast can outlive the meal card for the day that was copied.
+  const [editingCopyFor, setEditingCopyFor] = useState<string | null>(null);
+  const copyTimeChoice = useCopyTime(activeUserId);
+  const dateCopyChoice = useCopyTime(activeUserId, 'date');
   const { data: customNutrients, isLoading: customNutrientsLoading } =
     useCustomNutrients();
   const { data: availableMealTypes, isLoading: mealTypesLoading } =
@@ -284,6 +294,7 @@ const Diary = () => {
       await copyFoodEntries({
         sourceDate: selectedDate,
         sourceMealType: copySourceMealType,
+        ...(dateCopyChoice.enabled && { useCurrentTime: true }),
         targetDate,
         targetMealType,
       });
@@ -444,6 +455,14 @@ const Diary = () => {
   // Challenge standings: owner-only, and only read while the admin switch is on.
   const { available: challengesAvailable } = useChallengesAvailable();
   const { data: challengeList } = useChallenges(challengesAvailable);
+  const { isShown } = useWebFeatures();
+  const routinesEnabled = isShown('routines');
+  const { data: routinesData } = useRoutinesForDay(
+    selectedDate,
+    routinesEnabled
+  );
+  const hasRoutines =
+    routinesEnabled && (routinesData?.routines.length ?? 0) > 0;
   const myChallenges = useMemo(
     () =>
       challengesAvailable
@@ -537,6 +556,8 @@ const Diary = () => {
         seamless: true,
         render: () => (
           <MealCard
+            copyTimeChoice={copyTimeChoice}
+            onEditCopyPreference={() => setEditingCopyFor(activeUserId)}
             meal={{
               ...getMealData(
                 mealTypeObj.name,
@@ -610,6 +631,16 @@ const Diary = () => {
       });
     }
 
+    // Only while the Routines feature is on and the person has routines.
+    if (hasRoutines) {
+      list.push({
+        key: 'routines',
+        title: t('routines.title', 'Routines'),
+        icon: ListChecks,
+        render: () => <RoutinesCard date={selectedDate} />,
+      });
+    }
+
     // Last in the registry to match its default tile, which sits below
     // exercise; the grid positions by layout, but keeping the two in the same
     // order stops the next reader wondering which one is authoritative.
@@ -647,6 +678,8 @@ const Diary = () => {
     summaryData?.calorieBalance,
     calorieGoalPreference,
     visibleMealTypes,
+    activeUserId,
+    copyTimeChoice,
     selectedDate,
     dayTotals,
     foodEntries,
@@ -660,12 +693,19 @@ const Diary = () => {
     isActingOnBehalf,
     myChallenges,
     showDailyScores,
+    hasRoutines,
     t,
   ]);
 
   if (loading) return <div>{t('common.loading', 'Loading...')}</div>;
   return (
     <div className="space-y-6">
+      {editingCopyFor && editingCopyFor === activeUserId && (
+        <YesterdayChoiceDialog
+          choice={copyTimeChoice}
+          onClose={() => setEditingCopyFor(null)}
+        />
+      )}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2 border-b">
         <div />
         <div className="flex min-w-0 flex-wrap items-center gap-2 sm:ml-auto">
@@ -735,6 +775,8 @@ const Diary = () => {
           isOpen={isCopyDialogOpen}
           onClose={() => setIsCopyDialogOpen(false)}
           onCopy={handleCopyFoodEntries}
+          copyTimeChoice={dateCopyChoice}
+          shortcut={copyTimeChoice}
           sourceMealType={copySourceMealType}
         />
       )}

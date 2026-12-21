@@ -6,6 +6,11 @@ import type {
   FitnessTestResponse,
 } from '@workspace/shared';
 import { apiFetch } from './apiClient';
+import { cachedRead } from '../../offline/cachedRead';
+import {
+  CACHE_COLLECTIONS,
+  SINGLE_DOCUMENT_KEY,
+} from '../../offline/collections';
 import type { ServerConfig } from '../storage';
 import { cachedRead } from '../../offline/cachedRead';
 import {

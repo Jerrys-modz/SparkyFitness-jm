@@ -38,6 +38,7 @@ import {
   DEFAULT_CSV_FORMAT,
   PROGRESSION_HISTORY_SESSIONS,
   type ActivitySport,
+  type CreateExerciseEntryRequest,
   type CreatePresetSessionRequest,
   type PresetSessionExerciseRequest,
   type PresetSessionResponse,
@@ -1600,9 +1601,9 @@ async function addFreeExerciseDBExerciseToUserExercises(
       throw new Error('Free-Exercise-DB exercise not found.');
     }
     // Persist the path downloadImage actually wrote, not the upstream one:
-    // resolveImageFileName appends a URL hash (`0.jpg` -> `0_ab12cd34.jpg`), so
-    // storing the upstream `Name/0.jpg` pointed every thumbnail at a file that
-    // does not exist. Strip the `/uploads/exercises/` prefix to match the
+    // downloadImage appends a URL hash and a content hash (`0.jpg` ->
+    // `0_ab12cd34_0123456789ab.jpg`), so storing the upstream `Name/0.jpg`
+    // pointed every thumbnail at a file that does not exist. Strip the `/uploads/exercises/` prefix to match the
     // relative shape the wger importer stores.
     const localImagePaths = await Promise.all(
       // @ts-expect-error TS(2571): Object is of type 'unknown'.
@@ -3167,16 +3168,15 @@ function isExerciseEntryIdTaken(error: unknown): boolean {
  * second entry. Without an `id` it behaves exactly like `createExerciseEntry`.
  */
 async function createOrReplayExerciseEntry(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  authenticatedUserId: any,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  actingUserId: any,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  entryData: any,
+  authenticatedUserId: string,
+  actingUserId: string,
+  entryData: CreateExerciseEntryRequest,
   options: { skipDuplicateCheck?: boolean; entrySource?: string } = {}
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-): Promise<{ entry: any; replayed: boolean }> {
-  const clientEntryId: string | null = entryData?.id ?? null;
+): Promise<{
+  entry: Awaited<ReturnType<typeof createExerciseEntry>>;
+  replayed: boolean;
+}> {
+  const clientEntryId: string | null = entryData.id ?? null;
   const findOwn = async () => {
     if (clientEntryId === null) return null;
     const existing = await exerciseEntryDb.getExerciseEntryById(
@@ -3189,6 +3189,15 @@ async function createOrReplayExerciseEntry(
   };
   const stored = await findOwn();
   if (stored) return { entry: stored, replayed: true };
+  // An entry tied to a workout plan assignment is merged into the one already
+  // logged for that assignment and date, which would overwrite another entry
+  // and never store this id, so a repeat could not be recognised.
+  if (clientEntryId !== null && entryData.workout_plan_assignment_id) {
+    throw createServiceError(
+      400,
+      'An entry with its own id cannot be tied to a workout plan assignment.'
+    );
+  }
   try {
     const entry = await createExerciseEntry(
       authenticatedUserId,

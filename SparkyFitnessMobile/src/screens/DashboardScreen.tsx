@@ -50,6 +50,7 @@ import HydrationReminderReconciler from '../components/HydrationReminderReconcil
 import MealReminderReconciler from '../components/MealReminderReconciler';
 import MacroAlertReconciler from '../components/MacroAlertReconciler';
 import HealthTrendsPager from '../components/HealthTrendsPager';
+import WeightPlateauCard from '../components/WeightPlateauCard';
 import { useCustomReportList } from '../hooks/useCustomReports';
 import { selectPinnedCustomReports } from '../utils/pinnedCustomReports';
 import { useWeightTrendOptions } from '../hooks/useWeightTrendOptions';
@@ -76,6 +77,8 @@ import LabResultsCard from '../components/labs/LabResultsCard';
 import WeightProgressCard from '../components/reports/WeightProgressCard';
 import OralCareCard from '../components/oralCare/OralCareCard';
 import { oralCareQueryKeyRoot } from '../hooks/useOralCare';
+import RoutinesCard from '../components/RoutinesCard';
+import { routinesQueryKeyRoot, useRoutinesForDay } from '../hooks/useRoutines';
 import ChallengesCard from '../components/challenges/ChallengesCard';
 import NextMilestoneCard from '../components/milestones/NextMilestoneCard';
 import { challengesQueryKeyRoot } from '../hooks/useChallenges';
@@ -652,6 +655,17 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
   const oralCareCardVisible = useAppPreferencesStore(
     (s) => s.oralCareCardVisible
   );
+  const routinesCardVisible = useAppPreferencesStore(
+    (s) => s.routinesCardVisible
+  );
+  // The same day query the card reads: with no routines the card draws
+  // nothing, so it is left out of the grid rather than leaving an empty cell.
+  const routinesCardShown = routinesCardVisible && isFeatureOn('routines');
+  const { data: dashboardRoutines } = useRoutinesForDay(
+    selectedDate,
+    routinesCardShown
+  );
+  const hasDashboardRoutines = (dashboardRoutines?.routines.length ?? 0) > 0;
   const challengesCardVisible = useAppPreferencesStore(
     (s) => s.challengesCardVisible
   );
@@ -734,12 +748,15 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
       // MedicationsCard owns its own queries.
       queryClient.invalidateQueries({ queryKey: medicationsRootQueryKey }),
       queryClient.invalidateQueries({ queryKey: ['mindfulness'] }),
+      // The weight plateau card reads its own 90-day measurements range.
+      queryClient.invalidateQueries({ queryKey: ['measurementsRange'] }),
       // MoodCard owns its own query.
       queryClient.invalidateQueries({ queryKey: moodEntriesRootQueryKey }),
       // LabResultsCard reads the lab markers and their latest values.
       queryClient.invalidateQueries({ queryKey: labMarkersQueryKey }),
       queryClient.invalidateQueries({ queryKey: labLatestQueryKey }),
       queryClient.invalidateQueries({ queryKey: oralCareQueryKeyRoot }),
+      queryClient.invalidateQueries({ queryKey: routinesQueryKeyRoot }),
       // Cycle is one switch for the whole account, which the website or
       // another phone can turn on or off (#3864); CycleCard also owns its
       // cycles and pregnancy queries.
@@ -1409,6 +1426,14 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
                   <OralCareCard
                     key="oralCare"
                     navigation={navigation}
+                    selectedDate={selectedDate}
+                  />
+                ) : null;
+              case 'routines':
+                return routinesCardShown && hasDashboardRoutines ? (
+                  <RoutinesCard
+                    key="routines"
+                    variant="card"
                     selectedDate={selectedDate}
                   />
                 ) : null;

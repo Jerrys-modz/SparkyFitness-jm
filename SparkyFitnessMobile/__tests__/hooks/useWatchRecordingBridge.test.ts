@@ -604,4 +604,88 @@ describe('useWatchRecordingBridge', () => {
     expect(payload).not.toHaveProperty('pausedAt');
     expect(payload).not.toHaveProperty('paceSeconds');
   });
+
+  describe('Apple heart rate zones that arrive after Finish', () => {
+    const wireZones = [1, 2, 3, 4, 5].map((index) => ({
+      index,
+      minimumBpm: 100 + index * 10,
+      maximumBpm: 110 + index * 10,
+      seconds: 60 * index,
+    }));
+    const send = () =>
+      handlers.onRecordingHeartRate({
+        sessionId: 'rec-1',
+        clientId: 'batch-z',
+        samples: [],
+        appleZones: wireZones,
+      });
+    const flush = () => act(async () => undefined);
+
+    it('go straight to the entry when the run was saved to the server', async () => {
+      setSnapshot(baseSession);
+      renderHook(() => useWatchRecordingBridge(true));
+      (mockedService.savedRecordingEntryId as jest.Mock).mockReturnValue(
+        'entry-9'
+      );
+      (mockedService.peekAppleWorkoutZones as jest.Mock).mockReturnValue(
+        wireZones
+      );
+
+      send();
+      await flush();
+
+      expect(attachExerciseEntryWatchTelemetry).toHaveBeenCalledWith(
+        'entry-9',
+        expect.objectContaining({ appleZones: expect.any(Array) })
+      );
+      expect(noteZonesForQueuedRun).not.toHaveBeenCalled();
+    });
+
+    it('are kept with a run still waiting to upload', async () => {
+      setSnapshot(baseSession);
+      renderHook(() => useWatchRecordingBridge(true));
+      (mockedService.savedRecordingEntryId as jest.Mock).mockReturnValue(null);
+      jest
+        .mocked(noteZonesForQueuedRun)
+        .mockResolvedValue({ outcome: 'queued' });
+
+      send();
+      await flush();
+
+      expect(noteZonesForQueuedRun).toHaveBeenCalledWith(
+        'rec-1',
+        expect.arrayContaining([expect.objectContaining({ seconds: 60 })])
+      );
+      expect(attachExerciseEntryWatchTelemetry).not.toHaveBeenCalled();
+    });
+
+    it('are posted to the entry of a queued run once it has uploaded', async () => {
+      setSnapshot(baseSession);
+      renderHook(() => useWatchRecordingBridge(true));
+      (mockedService.savedRecordingEntryId as jest.Mock).mockReturnValue(null);
+      jest
+        .mocked(noteZonesForQueuedRun)
+        .mockResolvedValue({ outcome: 'on_server', entryId: 'entry-q' });
+
+      send();
+      await flush();
+
+      expect(attachExerciseEntryWatchTelemetry).toHaveBeenCalledWith(
+        'entry-q',
+        expect.objectContaining({ appleZones: expect.any(Array) })
+      );
+    });
+
+    it('are dropped quietly when the recording was never queued', async () => {
+      setSnapshot(baseSession);
+      renderHook(() => useWatchRecordingBridge(true));
+      (mockedService.savedRecordingEntryId as jest.Mock).mockReturnValue(null);
+      jest.mocked(noteZonesForQueuedRun).mockResolvedValue({ outcome: 'none' });
+
+      send();
+      await flush();
+
+      expect(attachExerciseEntryWatchTelemetry).not.toHaveBeenCalled();
+    });
+  });
 });

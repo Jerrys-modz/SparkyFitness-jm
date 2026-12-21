@@ -53,6 +53,26 @@ jest.mock('../../src/components/recording/ProgramWorkoutBadge', () => ({
   __esModule: true,
   default: () => null,
 }));
+// The power and dynamics cards read preferences and have their own tests; here
+// they only prove the screen hands them the stored trackpoints.
+jest.mock('../../src/components/exerciseStats/RunningPowerCard', () => {
+  const { Text } = require('react-native');
+  return {
+    __esModule: true,
+    default: ({ points }: { points: unknown[] }) => (
+      <Text>{`power card: ${points.length} points`}</Text>
+    ),
+  };
+});
+jest.mock('../../src/components/exerciseStats/RunningDynamicsCard', () => {
+  const { Text } = require('react-native');
+  return {
+    __esModule: true,
+    default: ({ points }: { points: unknown[] }) => (
+      <Text>{`dynamics card: ${points.length} points`}</Text>
+    ),
+  };
+});
 jest.mock('../../src/hooks/useBestEfforts', () => ({
   useBestEfforts: () => ({
     efforts: [

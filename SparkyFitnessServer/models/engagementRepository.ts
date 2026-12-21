@@ -31,6 +31,26 @@ interface WeightRow {
 
 // Every weigh-in from `startDate` (a user-timezone day string) on, oldest first,
 // for the shared plateau check.
+async function getWeightsSince(
+  userId: string,
+  startDate: string
+): Promise<WeightRow[]> {
+  const client = await getClient(userId);
+  try {
+    const result = await client.query(
+      `SELECT weight, entry_date FROM check_in_measurements
+       WHERE user_id = $1 AND weight IS NOT NULL AND entry_date >= $2
+         AND entry_date <= CURRENT_DATE + 1
+       ORDER BY entry_date ASC`,
+      [userId, startDate]
+    );
+    return result.rows as WeightRow[];
+  } finally {
+    client.release();
+  }
+}
+
+// The latest `limit` weigh-ins, newest first, for the coach signal.
 async function getRecentWeights(userId: string, limit = 7) {
   const client = await getClient(userId);
   try {

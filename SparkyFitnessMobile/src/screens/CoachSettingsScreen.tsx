@@ -8,6 +8,7 @@ import { formatDate } from '../utils/dateUtils';
 import {
   COACH_DIET_TYPES,
   COACH_TONES,
+  coachHabitCategories,
   getBuiltinCoach,
   MAX_COACH_CHECKIN_TIMES,
   MAX_COACH_MESSAGES_PER_DAY,
@@ -66,20 +67,38 @@ export default function CoachSettingsScreen({
   const updateBuiltin = useUpdateBuiltinCoach();
   const updateCustom = useUpdateCustomCoach();
   const checkIn = useCheckInNow();
-  const { data: categories = [] } = useCustomCategories();
+  const { data: categories = [], isSuccess: categoriesLoaded } =
+    useCustomCategories();
   // Habits are the yes/no custom measurements, as on the website.
   const habitOptions = [
     {
       label: t('coaches.settings.noHabit', { defaultValue: 'None yet' }),
       value: NOT_SET,
     },
-    ...categories
-      .filter((category) => category.data_type === 'boolean')
-      .map((category) => ({
-        label: category.display_name || category.name,
-        value: category.id,
-      })),
+    ...coachHabitCategories(categories).map((category) => ({
+      label: category.display_name || category.name,
+      value: category.id,
+    })),
   ];
+  // A saved habit that left the list (its type changed) stays visible.
+  const habitOptionsFor = (habitId: string) => {
+    // Until the categories load, a missing option only means "not loaded yet".
+    if (
+      !categoriesLoaded ||
+      habitOptions.some((option) => option.value === habitId)
+    ) {
+      return habitOptions;
+    }
+    return [
+      ...habitOptions,
+      {
+        label: t('coaches.settings.unavailableHabit', {
+          defaultValue: 'Habit no longer available',
+        }),
+        value: habitId,
+      },
+    ];
+  };
   // Sunday first, as the server's weekday numbers (0 to 6).
   const weekdayOptions = [
     t('coaches.weekdays.0', { defaultValue: 'Sunday' }),
@@ -447,12 +466,30 @@ export default function CoachSettingsScreen({
                             rightAccessory={
                               <BottomSheetPicker
                                 value={habitId}
-                                options={habitOptions}
+                                options={habitOptionsFor(habitId)}
                                 title={t('coaches.settings.focusHabit', {
                                   defaultValue: 'Habit to focus on',
                                 })}
                                 containerStyle={{ minWidth: 150 }}
-                                onSelect={(value) =>
+                                onSelect={(value) => {
+                                  // A habit that is no longer offered is
+                                  // shown only, never saved again.
+                                  if (
+                                    !habitOptions.some(
+                                      (option) => option.value === value
+                                    )
+                                  ) {
+                                    return;
+                                  }
+                                  // Picking what is saved changes nothing,
+                                  // unless a save is still on its way: then
+                                  // the last pick must still reach the queue.
+                                  if (
+                                    value === habitId &&
+                                    !updateBuiltin.isPending
+                                  ) {
+                                    return;
+                                  }
                                   updateBuiltin.mutate({
                                     key: builtinKey,
                                     body: {
@@ -461,8 +498,8 @@ export default function CoachSettingsScreen({
                                           value === NOT_SET ? null : value,
                                       },
                                     },
-                                  })
-                                }
+                                  });
+                                }}
                               />
                             }
                           />

@@ -19,6 +19,7 @@ import WeightProgressCard from '../components/reports/WeightProgressCard';
 import WaistToHeightCard from '../components/reports/WaistToHeightCard';
 import WeightLineChart from '../components/WeightLineChart';
 import ExpenditureReportCard from '../components/reports/ExpenditureReportCard';
+import WeightPlateauCard from '../components/WeightPlateauCard';
 import { useWeightTrendOptions } from '../hooks/useWeightTrendOptions';
 import WeightPlateauCard from '../components/WeightPlateauCard';
 import StepsBarChart from '../components/StepsBarChart';
@@ -426,6 +427,10 @@ const MeasurementsReportScreen: React.FC<
               endDate={reportWindow.endDate}
               chartRange={reportWindow.chartRange}
             />
+          ) : null}
+          {/* The plateau check reads its own last 90 days, not this period. */}
+          {isSectionShown('measurements.weightChart') ? (
+            <WeightPlateauCard enabled={isConnected} />
           ) : null}
         </>
       ) : (

@@ -5,6 +5,7 @@ import {
   coachRulesSchema,
   dailyOutlook,
   dayOfWeek,
+  deriveWorkoutSessionStatus,
   evaluateCoachRules,
   getBuiltinCoach,
   instantHourMinute,
@@ -12,6 +13,7 @@ import {
   isFeatureEnabledAnywhere,
   MILESTONE_COVERED_COACH_WINS,
   isPassiveEntry,
+  isPlannedEntryRow,
   localDateTimeToUtc,
   mergeBuiltinRules,
   slotPartOf,
@@ -27,7 +29,9 @@ import aiCoachRepository, {
   type CoachNudgeKind,
   type UserCoachRow,
 } from '../models/aiCoachRepository.js';
-import coachSignalRepository from '../models/coachSignalRepository.js';
+import coachSignalRepository, {
+  type RecentExerciseRow,
+} from '../models/coachSignalRepository.js';
 import cycleRepository from '../models/cycleRepository.js';
 import foodMisc from '../models/foodMisc.js';
 import preferenceRepository from '../models/preferenceRepository.js';
@@ -203,6 +207,9 @@ async function signalOptions(
       on('nutrition') ||
       hasSignal('calorie_goal_hit_streak_days') ||
       hasSignal('protein_goal_hit_streak_days'),
+    includeSteps: hasSignal('steps_pct_of_goal'),
+    includeMoodTrend: hasSignal('mood_pct_of_avg'),
+    includeSymptoms: hasSignal('symptom_days_last_7'),
     includeCycle: isFeatureEnabledAnywhere('cycle', {
       choices: null,
       cycleEnabled: cycle?.enabled ?? null,
@@ -420,6 +427,20 @@ export function personalRecordSinceDay(
   return since;
 }
 
+/** The last day a record was celebrated. A failed lookup only means no day is
+ * held back; it never stops the check-in. */
+async function lastCelebratedPrDay(userId: string): Promise<string | null> {
+  try {
+    return await aiCoachRepository.getLastDayWithSignal(
+      userId,
+      'new_prs_since_last_checkin'
+    );
+  } catch (error) {
+    log('warn', 'Coach check-in: record history lookup failed', error);
+    return null;
+  }
+}
+
 async function runCheckinForUser(
   candidate: CheckinCandidate,
   tz: string,
@@ -437,10 +458,7 @@ async function runCheckinForUser(
     aiCoachRepository.countNudgesForDay(userId, slot.day),
     aiCoachRepository.getNudgeKeysForDay(userId, slot.day),
     aiCoachRepository.countWinsForDay(userId, slot.day),
-    aiCoachRepository.getLastDayWithSignal(
-      userId,
-      'new_prs_since_last_checkin'
-    ),
+    lastCelebratedPrDay(userId),
   ]);
   let budget = candidate.max_messages_per_day - sentToday;
   let wins = winsToday;
@@ -518,6 +536,27 @@ async function runCheckinForUser(
   }
 }
 
+/** Whether a grouped preset session is still planned or in progress and should
+ * wait for completion before triggering an after-workout coach message. */
+function isUnfinishedPresetSession(
+  session: RecentExerciseRow['session']
+): boolean {
+  if (!session) return false;
+  if (
+    session.finished_at === null &&
+    session.sets.some((set) => (set.started_at ?? null) !== null)
+  ) {
+    return true;
+  }
+  const status = deriveWorkoutSessionStatus({
+    source: session.source,
+    finishedAt: session.finished_at,
+    hasPlanAssignment: session.has_plan_assignment,
+    sets: session.sets,
+  });
+  return status === 'planned' || status === 'in_progress';
+}
+
 /**
  * New workouts since the last scan: each can earn one short message from a
  * coach with an after-workout rule. A sync of old history stays quiet.
@@ -565,6 +604,13 @@ async function runWorkoutScanForUser(
       isPassiveEntry({
         name: row.exercise_name,
         durationMinutes: row.duration_minutes,
+      }) ||
+      isUnfinishedPresetSession(row.session) ||
+      isPlannedEntryRow({
+        source: row.source ?? null,
+        edited: row.edited ?? false,
+        sets: row.sets ?? null,
+        session: row.session ?? null,
       })
     ) {
       continue;
@@ -572,6 +618,12 @@ async function runWorkoutScanForUser(
     const key = row.exercise_preset_entry_id ?? row.id;
     sessions.set(key, [...(sessions.get(key) ?? []), row]);
   }
+  if (sessions.size === 0) return;
+
+  const alreadyNudged = await aiCoachRepository.findNudgedExerciseEntryIds(
+    userId,
+    [...sessions.keys()]
+  );
 
   const matrix = await exerciseStatsService
     .getPersonalRecordMatrix(userId)
@@ -589,6 +641,7 @@ async function runWorkoutScanForUser(
 
   for (const [sessionKey, entries] of sessions) {
     if (budget <= 0 || isShuttingDown()) break;
+    if (alreadyNudged.has(sessionKey)) continue;
     const first = entries[0];
     if (!first) continue;
     const workout = describeWorkout(first, tz, zones.floors);

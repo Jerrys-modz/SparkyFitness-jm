@@ -143,6 +143,8 @@ export function choiceFeatureLabel(
       return t('settings.features.nutriScore.title', 'Nutri-Score');
     case 'bodySignals':
       return t('bodySignals.title', 'Body signals');
+    case 'routines':
+      return t('routines.title', 'Routines');
   }
 }
 

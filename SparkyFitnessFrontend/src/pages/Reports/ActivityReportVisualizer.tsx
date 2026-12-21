@@ -45,8 +45,10 @@ import WorkoutReportVisualizer from './WorkoutReportVisualizer';
 import { ChartDataPoint } from '@/types/reports';
 import {
   buildWorkoutHeartRateSeries,
+  exerciseEntrySport,
   filterGpsTrackOutliers,
   pointsWithCoordinates,
+  withHeartRateSamples,
 } from '@workspace/shared';
 
 interface ActivityReportVisualizerProps {
@@ -123,6 +125,25 @@ const ActivityReportVisualizer = ({
         elevation: null,
       })),
     [hrBuckets, exerciseEntryId, entryRecord, timezone]
+  );
+  // Running power and dynamics are for runs only; a ride's watts are not
+  // classified against running critical power.
+  const isRun = exerciseEntry
+    ? exerciseEntrySport(exerciseEntry) === 'running'
+    : false;
+  const powerTrack = useMemo(
+    () =>
+      gpsPoints
+        ? withHeartRateSamples(
+            gpsPoints,
+            workoutHrSeries.flatMap((point) =>
+              point.heartRate
+                ? [{ timestamp: point.timestamp, bpm: point.heartRate }]
+                : []
+            )
+          )
+        : undefined,
+    [gpsPoints, workoutHrSeries]
   );
   const { data: dbLaps } = useWorkoutLaps(exerciseEntryId);
   const { data: dbHrZones } = useWorkoutHrZones(exerciseEntryId);
@@ -252,7 +273,13 @@ const ActivityReportVisualizer = ({
   );
   const sensorData = (key: keyof ChartDataPoint) =>
     allChartData.filter((data: ChartDataPoint) => Number(data[key] ?? 0) > 0);
-  const powerData = sensorData('power');
+  // Zero watts is a real reading; only a missing one is left out.
+  const powerData = allChartData.filter(
+    (data: ChartDataPoint) =>
+      typeof data.power === 'number' &&
+      Number.isFinite(data.power) &&
+      data.power >= 0
+  );
   const groundContactData = sensorData('groundContactTime');
   const verticalOscillationData = sensorData('verticalOscillation');
   const strideLengthData = sensorData('strideLength');
@@ -725,7 +752,7 @@ const ActivityReportVisualizer = ({
           />
         )}
 
-        {gpsPoints && <ActivityPowerCard points={gpsPoints} />}
+        {isRun && powerTrack && <ActivityPowerCard points={powerTrack} />}
         {powerData && powerData.length > 0 && (
           <ActivitySensorChart
             data={powerData}
@@ -734,11 +761,15 @@ const ActivityReportVisualizer = ({
             getXAxisLabel={getXAxisLabel}
             distanceUnit={distanceUnit}
             dataKey="power"
-            title={t('reports.activityReport.runPowerW')}
+            title={
+              isRun
+                ? t('reports.activityReport.runPowerW')
+                : t('reports.activityReport.powerW')
+            }
             color="#2563eb"
           />
         )}
-        {gpsPoints && <ActivityDynamicsCard points={gpsPoints} />}
+        {isRun && powerTrack && <ActivityDynamicsCard points={powerTrack} />}
         {groundContactData && groundContactData.length > 0 && (
           <ActivitySensorChart
             data={groundContactData}

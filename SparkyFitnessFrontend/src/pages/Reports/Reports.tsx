@@ -441,6 +441,9 @@ const Reports = () => {
       case 'measurements':
         return (
           <div className="space-y-6">
+            <ChartErrorBoundary>
+              <WeightPlateauCard />
+            </ChartErrorBoundary>
             {medicationMarks.available && (
               <label className="flex w-fit items-center gap-2 text-sm">
                 <Checkbox

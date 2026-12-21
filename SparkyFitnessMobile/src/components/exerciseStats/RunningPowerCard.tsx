@@ -17,11 +17,17 @@ import {
 } from '@workspace/shared';
 import { formatLocalizedNumber } from '../../localization';
 import RunSeriesChart from './RunSeriesChart';
+import { accountGeneration } from '../../offline/accountGeneration';
+import { getActiveServerConfigId } from '../../services/storage';
+import { serverOnScreen } from '../../hooks/serverOnScreen';
 import Button from '../ui/Button';
 import FormInput from '../FormInput';
 import { usePreferences } from '../../hooks/usePreferences';
 import { preferencesQueryKey } from '../../hooks/queryKeys';
-import { updatePreferences } from '../../services/api/preferencesApi';
+import {
+  rememberPreferences,
+  updatePreferences,
+} from '../../services/api/preferencesApi';
 
 interface RunningPowerCardProps {
   points: readonly RunSensorPoint[];
@@ -68,11 +74,36 @@ const RunningPowerCard: React.FC<RunningPowerCardProps> = ({ points }) => {
   const [draft, setDraft] = useState('');
   const client = useQueryClient();
   const save = useMutation({
-    mutationFn: (watts: number | null) =>
-      updatePreferences({ running_critical_power_watts: watts }),
-    onSuccess: async () => {
+    mutationFn: async (watts: number | null) => {
+      // The account the save belongs to, taken before the request goes out.
+      const generation = accountGeneration();
+      const serverConfig = serverOnScreen(client);
+      const serverConfigId =
+        serverConfig?.id ?? (await getActiveServerConfigId().catch(() => null));
+      // The request goes to the server it was started for, and not at all if
+      // the account changed while the id was being read.
+      if (accountGeneration() !== generation) {
+        throw new Error('Account changed before the save was sent');
+      }
+      const data = { running_critical_power_watts: watts };
+      const saved = serverConfig
+        ? await updatePreferences(data, serverConfig)
+        : await updatePreferences(data);
+      return { saved, generation, serverConfigId };
+    },
+    onSuccess: async ({ saved, generation, serverConfigId }) => {
+      // Another account took over while the save was out: its answer is not
+      // this account's to cache.
+      if (accountGeneration() !== generation) return;
       setEditing(false);
-      await client.invalidateQueries({ queryKey: preferencesQueryKey });
+      // The server's answer is the source of truth: keep it in the cache and
+      // the saved copy rather than refetching, which offline could bring back
+      // an older snapshot and recompute the zones from it.
+      await client.cancelQueries({ queryKey: preferencesQueryKey });
+      // The account can change while the cancel is awaited.
+      if (accountGeneration() !== generation) return;
+      client.setQueryData(preferencesQueryKey, saved);
+      if (saved) await rememberPreferences(saved, serverConfigId, generation);
     },
     onError: () =>
       Toast.show({
@@ -261,7 +292,7 @@ const RunningPowerCard: React.FC<RunningPowerCardProps> = ({ points }) => {
               <Button
                 variant="link"
                 testID="run-power-critical-power-save"
-                disabled={!draftValid}
+                disabled={!draftValid || save.isPending}
                 loading={save.isPending}
                 onPress={() => save.mutate(parsedDraft)}
               >
@@ -271,6 +302,7 @@ const RunningPowerCard: React.FC<RunningPowerCardProps> = ({ points }) => {
                 <Button
                   variant="link"
                   testID="run-power-critical-power-clear"
+                  disabled={save.isPending}
                   onPress={() => save.mutate(null)}
                 >
                   {t('exerciseStatistics.runPower.useEstimate', {

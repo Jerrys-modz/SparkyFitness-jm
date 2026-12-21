@@ -331,6 +331,8 @@ export interface WeightPlateau {
 export interface WeightPlateauOptions {
   /** Today's YYYY-MM-DD in the person's timezone; enables the staleness check. */
   today?: string;
+  /** The smoothing the person's chart uses; the 7-day average when omitted. */
+  trend?: WeightTrendOptions;
 }
 
 interface GoalModeSettings {
@@ -401,7 +403,11 @@ export function detectWeightPlateau(
   options: WeightPlateauOptions = {}
 ): WeightPlateau | null {
   if (direction === 'none') return null;
-  const logged = sortedLogged(toTrendSamples(samples));
+  // A weigh-in dated after today would stretch the daily trend across every
+  // day in between, so it is left out.
+  const logged = sortedLogged(toTrendSamples(samples)).filter(
+    (s) => !options.today || s.date <= options.today
+  );
   if (logged.length < PLATEAU_MIN_WEIGH_INS) return null;
   const first = logged[0]!.date;
   const last = logged[logged.length - 1]!;
@@ -412,7 +418,7 @@ export function detectWeightPlateau(
     return null;
   }
 
-  const trend = dailyTrendOf(logged);
+  const trend = dailyTrendOf(logged, options.trend);
   const end = trend.length - 1;
   const currentTrend = trend[end]!;
   const maxRate = currentTrend * PLATEAU_RATE_FRACTION_PER_WEEK;

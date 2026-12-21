@@ -6,14 +6,7 @@ import React, {
   useState,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  View,
-  Text,
-  ScrollView,
-  TextInput,
-  Pressable,
-  Platform,
-} from 'react-native';
+import { View, Text, ScrollView, TextInput, Pressable } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCSSVariable } from 'uniwind';
 import Toast from 'react-native-toast-message';
@@ -36,12 +29,12 @@ import { useScreenHeader } from '../hooks/useScreenHeader';
 import { requestNotificationPermission } from '../services/notifications';
 import {
   cancelFuelingSession,
-  getFuelingSession,
+  getFuelingStatus,
+  subscribeFuelingSession,
   startFuelingSession,
   type FuelingSession,
 } from '../services/fuelingReminders';
 import { addLog } from '../services/LogService';
-import { saveWatchFuelingPreference } from '../services/watchFuelingPreference';
 import { formatLocalizedNumber } from '../localization';
 import type { FoodItem } from '../types/foods';
 import type { FuelingFoodRef } from '../utils/fuelingLog';
@@ -128,6 +121,8 @@ const FuelingPlanScreen: React.FC<FuelingPlanScreenProps> = () => {
   >(null);
   const foodSheetRef = useRef<FuelFoodSheetRef>(null);
   const [session, setSession] = useState<FuelingSession | null>(null);
+  // Reminders of an earlier plan that could not be stopped yet.
+  const [unstopped, setUnstopped] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const header = useScreenHeader({
@@ -137,25 +132,43 @@ const FuelingPlanScreen: React.FC<FuelingPlanScreenProps> = () => {
 
   const refreshSession = useCallback(async () => {
     try {
-      setSession(await getFuelingSession());
+      // One read for both, so a failed read never hides Stop.
+      const status = await getFuelingStatus();
+      setSession(status.session);
+      setUnstopped(status.unstopped);
     } catch (error) {
       addLog(`Reading the fueling session failed: ${String(error)}`, 'ERROR');
+      // Unknown is not none: keep Stop on offer.
+      setUnstopped(true);
     }
   }, []);
 
   useEffect(() => {
     let cancelled = false;
-    getFuelingSession()
-      .then((current) => {
-        if (!cancelled) setSession(current);
-      })
-      .catch((error: unknown) => {
-        addLog(`Reading the fueling session failed: ${String(error)}`, 'ERROR');
-      });
+    (async () => {
+      const status = await getFuelingStatus();
+      if (!cancelled) {
+        setSession(status.session);
+        setUnstopped(status.unstopped);
+      }
+    })().catch((error: unknown) => {
+      addLog(`Reading the fueling session failed: ${String(error)}`, 'ERROR');
+      if (!cancelled) setUnstopped(true);
+    });
     return () => {
       cancelled = true;
     };
   }, []);
+
+  // Read the plan again when it changes elsewhere, such as the cleanup on an
+  // account change, so the screen never shows reminders that were cancelled.
+  useEffect(
+    () =>
+      subscribeFuelingSession(() => {
+        void refreshSession();
+      }),
+    [refreshSession]
+  );
 
   const durationMin =
     (parseWhole(hours) ?? 0) * 60 + (parseWhole(minutes) ?? 0);
@@ -327,19 +340,19 @@ const FuelingPlanScreen: React.FC<FuelingPlanScreenProps> = () => {
             : null,
       });
       if (result.status === 'scheduled') {
-        // The Apple Watch offers these as the starting point for a run begun on
-        // the wrist, so a run without the phone gets the same reminders.
-        void saveWatchFuelingPreference({
-          carbIntervalMin: plan.intervalMin ?? 25,
-          portionGrams: plan.portionGrams,
-          drinkIntervalMin: drinkPlan.intervalMin,
-          mlPerDrink: drinkPlan.mlPerDrink,
-        });
         Toast.show({
           type: 'success',
           text1: t('fuelingPlan.started', {
             defaultValue: 'Fueling reminders are set.',
           }),
+          ...(result.previousNotStopped
+            ? {
+                text2: t('fuelingPlan.previousNotStopped', {
+                  defaultValue:
+                    'Some reminders from your earlier plan could not be stopped yet. Stopping them is tried again next time.',
+                }),
+              }
+            : {}),
         });
       } else if (result.status === 'nothing_to_schedule') {
         Toast.show({
@@ -359,6 +372,8 @@ const FuelingPlanScreen: React.FC<FuelingPlanScreenProps> = () => {
       await refreshSession();
     } catch (error) {
       addLog(`Starting fueling reminders failed: ${String(error)}`, 'ERROR');
+      // The old session may already be gone; show what is really stored.
+      await refreshSession();
       Toast.show({
         type: 'error',
         text1: t('fuelingPlan.startFailed', {
@@ -381,25 +396,6 @@ const FuelingPlanScreen: React.FC<FuelingPlanScreenProps> = () => {
     t,
   ]);
 
-  // Gives the Apple Watch this plan to offer on its own start screen, without
-  // scheduling phone reminders (a run recorded with the phone along would
-  // otherwise be reminded twice).
-  const handleSaveForWatch = useCallback(async () => {
-    await saveWatchFuelingPreference({
-      carbIntervalMin: plan.intervalMin ?? 25,
-      portionGrams: plan.portionGrams,
-      drinkIntervalMin: drinkPlan.intervalMin,
-      mlPerDrink: drinkPlan.mlPerDrink,
-    });
-    Toast.show({
-      type: 'success',
-      text1: t('fuelingPlan.watch.saved', {
-        defaultValue:
-          'Saved. Turn on fuel reminders when you start a run on your watch.',
-      }),
-    });
-  }, [drinkPlan, plan, t]);
-
   const handleStop = useCallback(async () => {
     if (busy) return;
     setBusy(true);
@@ -408,10 +404,18 @@ const FuelingPlanScreen: React.FC<FuelingPlanScreenProps> = () => {
       await refreshSession();
     } catch (error) {
       addLog(`Stopping fueling reminders failed: ${String(error)}`, 'ERROR');
+      Toast.show({
+        type: 'error',
+        text1: t('fuelingPlan.stopFailed', {
+          defaultValue:
+            'Some reminders could not be stopped. Stopping is tried again next time.',
+        }),
+      });
+      await refreshSession();
     } finally {
       setBusy(false);
     }
-  }, [busy, refreshSession]);
+  }, [busy, refreshSession, t]);
 
   const number = (value: number) =>
     formatLocalizedNumber(value, { maximumFractionDigits: 0 });
@@ -741,6 +745,29 @@ const FuelingPlanScreen: React.FC<FuelingPlanScreenProps> = () => {
               </Text>
             </Pressable>
           </View>
+        ) : unstopped ? (
+          <View className="bg-surface rounded-xl p-4 mb-4">
+            <Text className="text-text-secondary text-sm">
+              {t('fuelingPlan.unstopped', {
+                defaultValue:
+                  'Some reminders from an earlier plan could not be stopped.',
+              })}
+            </Text>
+            <Pressable
+              testID="fueling-stop-again"
+              accessibilityRole="button"
+              onPress={handleStop}
+              disabled={busy}
+              className="mt-3 py-3 rounded-lg items-center border border-border-subtle"
+              style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}
+            >
+              <Text className="text-text-primary font-semibold">
+                {t('fuelingPlan.stopAgain', {
+                  defaultValue: 'Try stopping again',
+                })}
+              </Text>
+            </Pressable>
+          </View>
         ) : null}
 
         <Text className="text-text-secondary text-sm mb-1">
@@ -771,33 +798,6 @@ const FuelingPlanScreen: React.FC<FuelingPlanScreenProps> = () => {
               : t('fuelingPlan.start', { defaultValue: 'Set reminders' })}
           </Text>
         </Pressable>
-
-        {Platform.OS === 'ios' ? (
-          <View className="mt-3">
-            <Pressable
-              testID="fueling-save-watch"
-              accessibilityRole="button"
-              onPress={handleSaveForWatch}
-              disabled={!canStart}
-              className="py-3 rounded-xl items-center border border-border-subtle"
-              style={({ pressed }) => ({
-                opacity: !canStart ? 0.4 : pressed ? 0.7 : 1,
-              })}
-            >
-              <Text className="text-text-primary font-semibold">
-                {t('fuelingPlan.watch.save', {
-                  defaultValue: 'Use on Apple Watch',
-                })}
-              </Text>
-            </Pressable>
-            <Text className="text-text-secondary text-xs mt-1">
-              {t('fuelingPlan.watch.hint', {
-                defaultValue:
-                  'Your watch offers this plan when you start a run on it, even without your phone. Reminders on the watch are separate from the ones on this phone.',
-              })}
-            </Text>
-          </View>
-        ) : null}
 
         <FuelFoodSheet ref={foodSheetRef} onSelect={handleFoodSelected} />
 
