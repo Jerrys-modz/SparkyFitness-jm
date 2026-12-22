@@ -14084,7 +14084,8 @@
       "noFilterMatch": "No recipes match this filter",
       "showAll": "Show all",
       "importBodySources": "Paste a recipe link, text or a photo, or bring one in from your Mealie server, and match its ingredients to your foods.",
-      "importSource": "Link, text or photo"
+      "importSource": "Link, text or photo",
+      "importMealie": "Import Mealie ingredients"
     },
     "scaler": {
       "title": "Cook for",
@@ -14127,6 +14128,7 @@
         "NO_RECIPE_FOUND": "No recipe could be found there.",
         "AI_UNAVAILABLE": "Set up an AI service in Settings to read recipes from text or photos.",
         "AI_FAILED": "The AI service could not read the recipe. Try again.",
+        "IMAGE_UNREADABLE": "That photo could not be read. Try a smaller JPEG, PNG or WebP.",
         "generic": "The recipe could not be read. Try again."
       },
       "autoMatching": "Matching ingredients to your foods…",
