@@ -40,7 +40,7 @@ A hard run you did not start as a test, such as one synced from Garmin, can coun
 | Test row | The test, its result, and where it sits in the run ("From 10:00 to 35:00 into the run") with the threshold pace it gives. |
 | **Save as my fitness test** | Saves the run as that test. The run keeps its own date, so your training paces change, as for a guided test, only when it becomes your latest test; a newer test stays first and keeps setting them. The result screen opens. |
 
-The best stretch of the run counts: the fastest 5 km, the farthest 12 minutes, or the farthest 30 minutes (with the distance at its 10-minute mark). The best stretch is chosen, so a warm-up or cool-down is left out only when it falls outside that stretch. No stretch runs across a pause or a GPS dropout. A run with no GPS route (a treadmill run) is saved as a treadmill test with no incline correction. The card is gone once the run counts as a test; the **Fitness test** card shows the result instead.
+The best stretch of the run counts: the fastest 5 km, the farthest 12 minutes, or the farthest 30 minutes (with the distance at its 10-minute mark). The best stretch is chosen, so a warm-up or cool-down is left out only when it falls outside that stretch. On a run with a GPS route, no stretch runs across a pause or a GPS dropout. A treadmill run's pauses are not recorded, so on a treadmill the stretch can include one. A run with no GPS route (a treadmill run) is saved as a treadmill test with no incline correction. The card is gone once the run counts as a test; the **Fitness test** card shows the result instead.
 
 ## With an Apple Watch
 
