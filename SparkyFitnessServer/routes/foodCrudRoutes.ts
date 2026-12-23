@@ -4,7 +4,6 @@ import path from 'path';
 import { authenticate } from '../middleware/authMiddleware.js';
 import { resolveUploadPathWithinRoot } from '../utils/uploadsPath.js';
 import checkPermissionMiddleware from '../middleware/checkPermissionMiddleware.js';
-import { log } from '../config/logging.js';
 import {
   clientRequestIdSchema,
   FOOD_IMPORT_MAX_ROWS,
