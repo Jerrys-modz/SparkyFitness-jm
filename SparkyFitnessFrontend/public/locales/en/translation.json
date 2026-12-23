@@ -8217,7 +8217,9 @@
       "mindfulness": "Breathing and meditation",
       "offInMobileApp": "Currently off in the mobile app",
       "offOnWebsite": "Currently off on the website",
-      "skip": "Skip this step"
+      "skip": "Skip this step",
+      "appetite": "How hungry or full you are, and cravings",
+      "milestones": "Streaks, totals and firsts"
     }
   },
   "cycle": {

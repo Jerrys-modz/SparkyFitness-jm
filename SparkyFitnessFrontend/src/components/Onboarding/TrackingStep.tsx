@@ -31,6 +31,8 @@ const TRACKING_FEATURES = [
   'symptoms',
   'fasting',
   'mindfulness',
+  'appetite',
+  'milestones',
 ] as const satisfies readonly ChoiceFeatureKey[];
 type TrackingFeature = (typeof TRACKING_FEATURES)[number];
 type TrackingDraft = Partial<Record<TrackingFeature, boolean>>;
@@ -67,6 +69,13 @@ function trackingHint(t: TFunction, feature: TrackingFeature): string {
       return t('onboarding.tracking.fasting', 'A fasting timer and history');
     case 'mindfulness':
       return t('onboarding.tracking.mindfulness', 'Breathing and meditation');
+    case 'appetite':
+      return t(
+        'onboarding.tracking.appetite',
+        'How hungry or full you are, and cravings'
+      );
+    case 'milestones':
+      return t('onboarding.tracking.milestones', 'Streaks, totals and firsts');
   }
 }
 
