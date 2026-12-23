@@ -62,7 +62,10 @@ const ActivityFitnessTestCard: React.FC<{
         exercise_entry_id: exerciseEntryId,
         test_type: candidate.test_type,
       });
-      navigation.navigate('FitnessTestResult', { id: saved.id });
+      // A late save must not pull the person off a screen opened meanwhile.
+      if (navigation.isFocused()) {
+        navigation.navigate('FitnessTestResult', { id: saved.id });
+      }
     } catch {
       Toast.show({
         type: 'error',
@@ -89,11 +92,11 @@ const ActivityFitnessTestCard: React.FC<{
         {data.surface === 'indoor'
           ? t('fitnessTest.fromActivity.introIndoor', {
               defaultValue:
-                'This indoor run holds a hard stretch that can set your training paces. The best stretch counts, so a warm-up and cool-down do not. With no incline given it is counted as run.',
+                'This indoor run holds a hard stretch that can set your training paces. The fastest stretch of the required length counts, so on a short run it can include a warm-up or cool-down. With no incline given it is counted as run.',
             })
           : t('fitnessTest.fromActivity.intro', {
               defaultValue:
-                'This run holds a hard stretch that can set your training paces. The best stretch counts, so a warm-up and cool-down do not.',
+                'This run holds a hard stretch that can set your training paces. The fastest stretch of the required length counts, so on a short run it can include a warm-up or cool-down.',
             })}
       </Text>
       {data.candidates.map((candidate) => (

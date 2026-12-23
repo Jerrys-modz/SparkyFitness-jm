@@ -83,6 +83,7 @@ import {
   type TelemetryRunContext,
 } from './shared/telemetryBudget';
 import { refreshAndroidWidgetsFromServer } from './androidWidgetSyncService';
+import { refreshTrackerWidgetsFromServer } from './trackerWidgetRefresh';
 
 const isAppActive = (): boolean => AppState.currentState === 'active';
 
@@ -204,6 +205,15 @@ const performBackgroundSyncInternal = async (taskId: string): Promise<void> => {
       const message = error instanceof Error ? error.message : String(error);
       addLog(
         `[Background Sync] Android widget refresh failed: ${message}`,
+        'ERROR'
+      );
+    }
+    try {
+      await refreshTrackerWidgetsFromServer();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      addLog(
+        `[Background Sync] Fasting and medication widget refresh failed: ${message}`,
         'ERROR'
       );
     }

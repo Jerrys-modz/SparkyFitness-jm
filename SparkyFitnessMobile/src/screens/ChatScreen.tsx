@@ -972,6 +972,10 @@ function ComposerPhotoPickerButton({
                 type: 'image',
                 image: photo.dataUrl,
                 filename: photo.name,
+                // The one custom field the runtime keeps on a sent photo.
+                ...(photo.takenAt && {
+                  providerMetadata: { sparky: { takenAt: photo.takenAt } },
+                }),
               },
             ],
           });
@@ -1264,7 +1268,7 @@ function Composer({
           <ComposerPrimitive.Send
             disabled={recording || voiceBusy || pickerBusy ? true : undefined}
           >
-            <View className="bg-accent-primary rounded-full w-10 h-10 items-center justify-center">
+            <View className="bg-accent-fill rounded-full w-10 h-10 items-center justify-center">
               <Icon name="arrow-up" size={20} color="#ffffff" />
             </View>
           </ComposerPrimitive.Send>
@@ -1273,7 +1277,7 @@ function Composer({
           <ComposerPrimitive.Cancel asChild>
             <Pressable
               onPress={onStop}
-              className="bg-accent-primary rounded-full w-10 h-10 items-center justify-center"
+              className="bg-accent-fill rounded-full w-10 h-10 items-center justify-center"
             >
               <Icon name="stop" size={18} color="#ffffff" />
             </Pressable>

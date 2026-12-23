@@ -1,3 +1,4 @@
+import NutritionAverageSettings from '../components/reports/NutritionAverageSettings';
 import React, { useMemo } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -30,7 +31,6 @@ import { useMobileFeatures } from '../hooks/useMobileFeatures';
 import StatusView from '../components/StatusView';
 import Icon from '../components/Icon';
 import { formatTooltipDate } from '../components/charts/chartFormatting';
-import { average } from '../utils/mathUtils';
 import {
   buildNutrientAverages,
   percentChange,
@@ -94,10 +94,7 @@ const NutritionReportScreen: React.FC<NutritionReportScreenProps> = ({
     });
 
   const insights = report?.insights ?? null;
-  const averageCalories = useMemo(
-    () => average(report?.series.map((point) => point.calories) ?? []),
-    [report]
-  );
+  const averageCalories = insights?.averages?.calories ?? null;
 
   const { isConnected } = useServerConnection();
   const { customNutrients } = useCustomNutrients({ enabled: isConnected });
@@ -121,7 +118,8 @@ const NutritionReportScreen: React.FC<NutritionReportScreenProps> = ({
           report.points,
           report.previousPoints,
           report.dayGoalSets,
-          keys
+          keys,
+          true
         )
       : [];
   const nutrientRows = (items: NutrientAverage[]) =>
@@ -361,8 +359,8 @@ const NutritionReportScreen: React.FC<NutritionReportScreenProps> = ({
               ]
             : []),
           {
-            label: t('nutritionReport.daysLogged', {
-              defaultValue: 'Days logged',
+            label: t('nutritionReport.daysIncluded', {
+              defaultValue: 'Days included',
             }),
             value: t('nutritionReport.daysOfWindow', {
               defaultValue: '{{logged}} of {{total}}',
@@ -382,12 +380,28 @@ const NutritionReportScreen: React.FC<NutritionReportScreenProps> = ({
       {isSectionShown('nutrition.insights') ? (
         <ReportInsights lines={insightLines} testIDPrefix="nutrition" />
       ) : null}
+      {report?.rows && (
+        <NutritionAverageSettings
+          rows={report.rows}
+          canEdit={report.canEdit}
+          serverConfigId={report.serverConfigId}
+        />
+      )}
+      {report?.comparisonUnavailable && (
+        <Text className="text-text-secondary">
+          {t('nutritionReport.comparisonUnavailable', {
+            defaultValue:
+              'Previous-period comparison unavailable because daily tracking status could not be loaded for both periods.',
+          })}
+        </Text>
+      )}
       {isSectionShown('nutrition.chart') ? (
         <CaloriesBarChart
           data={report?.series ?? []}
           isLoading={false}
           isError={false}
           range={reportWindow.chartRange}
+          includedDays={report?.rows?.map((row) => row.reason === 'included')}
           averageCalories={averageCalories}
           goals={report?.goals}
         />
@@ -431,8 +445,8 @@ const NutritionReportScreen: React.FC<NutritionReportScreenProps> = ({
                   testID: 'nutrition-average-fat',
                 },
                 {
-                  label: t('nutritionReport.daysLogged', {
-                    defaultValue: 'Days logged',
+                  label: t('nutritionReport.daysIncluded', {
+                    defaultValue: 'Days included',
                   }),
                   value: t('nutritionReport.daysOfWindow', {
                     defaultValue: '{{logged}} of {{total}}',
@@ -616,8 +630,8 @@ const NutritionReportScreen: React.FC<NutritionReportScreenProps> = ({
           icon="chart-bar"
           iconTone="muted"
           inline
-          title={t('nutritionReport.empty', {
-            defaultValue: 'No food logged in this period',
+          title={t('nutritionReport.noCompletedDays', {
+            defaultValue: 'No days qualify for an average in this period',
           })}
         />
       )}

@@ -100,6 +100,7 @@ These tables are managed by Better Auth and are not exposed through family shari
 | `food_variants`                  | Serving size options for foods                                         |
 | `food_entries`                   | Logged meals/calories for the day                                      |
 | `food_entry_meals`               | Meal details associated with logged entries                            |
+| `meal_copy_operations` | Completed meal copy request IDs for safe retries |
 | `meals`                          | Custom meal templates                                                  |
 | `meal_foods`                     | Ingredients assigned to meals                                          |
 | `meal_types`                     | Custom meal type definitions (breakfast, lunch, etc.)                  |
@@ -254,6 +255,8 @@ Written only by the server (owner pool) after `services/challengeService.ts` has
 | `user_cycle_display_preferences`      | Cycle dashboard tile visibility                                                                                                                                                                                       |
 | `user_allergen_preferences`           | Allergen preferences                                                                                                                                                                                                  |
 | `user_ignored_updates`                | Records of skipped release updates                                                                                                                                                                                    |
+| `food_source_sync_jobs`                  | Bulk "Sync from source" job for one person: chosen options, progress counts and final status. Owner-only; finished jobs are swept after 7 days                               |
+| `food_source_sync_job_items`             | One food inside a `food_source_sync_jobs` job: snapshot name, claim state, outcome and skip/fail reason. Owner-only; deleted with the job                                                                |
 
 ### AI & Chat (Tier 1: Owner-Only)
 

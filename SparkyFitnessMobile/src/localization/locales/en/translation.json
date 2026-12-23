@@ -474,6 +474,11 @@
     "routine": {
       "title": "Routine reminder",
       "body": "Time for {{name}}"
+    },
+    "refill": {
+      "title": "Running low",
+      "body": "Time to refill {{name}}.",
+      "bodyHidden": "Time to refill a medication."
     }
   },
   "activeWorkout": {
@@ -2073,7 +2078,9 @@
     "bodySignalsAlertsSubtitle": "Once in the morning, when several of last night’s vitals moved away from your usual",
     "routines": "Routines",
     "routineReminders": "Routine reminders",
-    "routineRemindersSubtitle": "A reminder at each routine's scheduled times"
+    "routineRemindersSubtitle": "A reminder at each routine's scheduled times",
+    "fastingLiveTimer": "Fasting Timer",
+    "fastingLiveTimerSubtitle": "Show a live timer while you are fasting."
   },
   "workoutSettings": {
     "variationSuggestions": "Variation suggestions",
@@ -2118,7 +2125,9 @@
     "focusMediaSmall": "Small",
     "exerciseSearchLanguage": "Exercise search language",
     "exerciseSearchLanguageSubtitle": "Search online exercise databases, and name the exercises you add from them, in this language.",
-    "exerciseSearchLanguageApp": "Same as app"
+    "exerciseSearchLanguageApp": "Same as app",
+    "liveEvents": "Live workout webhooks",
+    "liveEventsHint": "Send workout, set and rest timer events to your server for subscribed webhooks. Requires a connection."
   },
   "restPeriod": {
     "title": "Rest period",
@@ -2679,6 +2688,26 @@
       "saved": "Dose updated",
       "saveFailed": "Failed to save: {{error}}",
       "site": "Injection site"
+    },
+    "stock": {
+      "title": "Stock",
+      "low": "Low stock",
+      "out": "Out of stock",
+      "servings": "servings",
+      "units": "units",
+      "daysLeft_one": "About {{count}} day left",
+      "daysLeft_other": "About {{count}} days left",
+      "notTracked": "Count what you have and Sparky subtracts each dose you log as taken.",
+      "refill": "Refill",
+      "edit": "Edit stock",
+      "track": "Track stock",
+      "onHand": "On hand ({{unit}})",
+      "unitsPerDose": "Used per dose",
+      "lowThreshold": "Low at or below ({{unit}})",
+      "lowDays": "Low when days left reach",
+      "stop": "Stop tracking",
+      "added": "Amount added ({{unit}})",
+      "saveFailed": "Failed to update stock"
     }
   },
   "scheduleSummary": {
@@ -3181,7 +3210,9 @@
     },
     "saveConflictTitle": "Workout changed elsewhere",
     "saveConflictMessage": "The server has a different copy of this workout. Save this phone's sets anyway, or keep it on this phone to compare later?",
-    "savePhonesSets": "Save this phone's sets"
+    "savePhonesSets": "Save this phone's sets",
+    "finishReplacedTitle": "Earlier workout not finished",
+    "finishReplacedMessage": "Another workout started before this one could be finished."
   },
   "cycleCard": {
     "mode": {
@@ -4124,7 +4155,8 @@
     "glycemicIndexMedium": "Medium",
     "glycemicIndexHigh": "High",
     "glycemicIndexVeryHigh": "Very High",
-    "saturatedFatCompact": "Sat. fat"
+    "saturatedFatCompact": "Sat. fat",
+    "netCarbs_short": "Net Carbs"
   },
   "foodNutrition": {
     "hideExtra": "Hide extra nutrients ▴",
@@ -4263,7 +4295,42 @@
     "nutriScoreCategoryCheese": "Cheese",
     "nutriScoreCategoryRedMeat": "Red meat",
     "nutriScoreCategoryUnset": "Not set",
-    "macroCalorieMismatch": "Entered energy does not match macros (~{{expected}} {{unit}})."
+    "macroCalorieMismatch": "Entered energy does not match macros (~{{expected}} {{unit}}).",
+    "sourceSync": "Sync from source",
+    "sourceSyncing": "Syncing…",
+    "sourceSyncTitle": "Sync from source?",
+    "sourceSyncNow": "Sync now",
+    "sourceSyncNowDesc": "Every serving takes the source’s nutrition and servings the source lists are added. Your servings, default serving and name stay. Unsaved changes on this screen are discarded.",
+    "sourceSyncWithDiary": "Sync and update past diary entries",
+    "sourceSyncWithDiaryDesc": "Also rewrites the diary entries you logged with this food.",
+    "sourceSyncUpdated": "Synced from source",
+    "sourceSyncUnchanged": "Already matches the source",
+    "sourceSyncNotSynced": "Not synced",
+    "sourceSyncFailed": "Could not sync this food from its source.",
+    "sourceSyncUnconfirmed": "It may have been saved in part. Open the food again to check.",
+    "sourceSyncServingsUpdated_one": "{{count}} serving updated",
+    "sourceSyncServingsUpdated_other": "{{count}} servings updated",
+    "sourceSyncServingsAdded_one": "{{count}} added",
+    "sourceSyncServingsAdded_other": "{{count}} added",
+    "sourceSyncDiaryEntries_one": "{{count}} diary entry updated",
+    "sourceSyncDiaryEntries_other": "{{count}} diary entries updated",
+    "sourceSyncWarnings": {
+      "no_unit_conversion": "Some servings match nothing at the source and were left unchanged.",
+      "meal_serving_conversion": "Some meal ingredients could not be converted and were left unchanged.",
+      "diary_sync_superseded": "Some diary entries were not updated because the food changed during the sync.",
+      "meal_update_failed": "Your meals that use this food could not be updated.",
+      "diary_update_failed": "Past diary entries could not be updated."
+    },
+    "sourceSyncReasons": {
+      "no_active_provider": "No active provider is configured for this food’s source.",
+      "source_not_found": "The source no longer has this food.",
+      "source_changed": "The food’s source changed during the sync.",
+      "missing_core_nutrition": "The source has no calories or macros for this food.",
+      "no_unit_conversion": "None of this food’s servings match the source.",
+      "missing_variant": "This food has no serving to update.",
+      "provider_error": "Could not read from the source.",
+      "food_not_found": "Food not found in your library."
+    }
   },
   "exerciseEffort": {
     "title": "Effort",
@@ -5260,7 +5327,9 @@
     "pickers": {
       "selectServing": "Select Serving",
       "convertTo": "Convert to",
-      "selectMeal": "Select Meal"
+      "selectMeal": "Select Meal",
+      "loggedServing": "{{serving}} — Logged",
+      "currentServing": "{{serving}} — Current"
     },
     "quantity": {
       "chips": {
@@ -7111,12 +7180,14 @@
     "foodFailed": "Failed to copy food",
     "successDays_one": "Meal copied to {{count}} day",
     "successDays_other": "Meal copied to {{count}} days",
-    "failedDays": "Copied to {{copied}} of {{total}} days",
     "failedDaysList": "Not copied: {{days}}",
     "jumpTitle": "Go to {{day}}?",
     "jumpMessage": "Open the day you copied to, or stay here to copy something else.",
     "jumpStay": "Stay",
-    "jumpGo": "Go to day"
+    "jumpGo": "Go to day",
+    "confirmedDays_one": "Confirmed {{copied}} of {{count}} day",
+    "confirmedDays_other": "Confirmed {{copied}} of {{count}} days",
+    "checkDays": "Check your diary before retrying: {{days}}"
   },
   "copyFromYesterday": {
     "title": "Copy from yesterday",
@@ -9078,7 +9149,11 @@
         "paceIn": "Pace ({{unit}})",
         "hr": "HR",
         "lapA11y": "Lap {{lap}}, show it on the charts"
-      }
+      },
+      "speed": "Speed",
+      "kmh": "{{value}} km/h",
+      "mph": "{{value}} mph",
+      "minimum": "Min {{value}}"
     },
     "load": {
       "title": "Training Load",
@@ -10614,7 +10689,6 @@
     "daysLogged": "Days logged",
     "dailyAverages": "Daily averages",
     "loadFailed": "Failed to load nutrition data",
-    "empty": "No food logged in this period",
     "kcalWithUnit": "{{value}} {{unit}}",
     "grams": "{{value}} g",
     "changeHint": "{{change}} vs previous {{days}} days",
@@ -10655,7 +10729,23 @@
     "insightDown": "Your average calories are down {{pct}}% on the previous period.",
     "insightWeekday": "{{weekday}} is your highest-calorie day, averaging {{kcal}}.",
     "insightStreak_one": "Your longest logging streak was {{count}} day.",
-    "insightStreak_other": "Your longest logging streak was {{count}} days."
+    "insightStreak_other": "Your longest logging streak was {{count}} days.",
+    "noCompletedDays": "No days qualify for an average in this period",
+    "daysIncluded": "Days included",
+    "coverage": "{{included}} of {{total}} days averaged · Faded bars excluded",
+    "reviewDays": "Review days and tracking filter",
+    "threshold": "Exclude days logged below this share of their calorie goal. This only estimates tracking completeness.",
+    "included": "Included",
+    "unlogged": "No food logged",
+    "unfinished": "Day in progress",
+    "belowGoal": "Below filter",
+    "partial": "Incomplete",
+    "complete": "Complete",
+    "auto": "Automatic",
+    "unavailable": "Daily status unavailable. Using recorded calories only.",
+    "comparisonUnavailable": "Previous-period comparison unavailable because daily tracking status could not be loaded for both periods.",
+    "saveUnconfirmed": "Could not confirm the change. The latest daily status may not be available yet.",
+    "saveFailed": "Could not save daily status."
   },
   "moodReport": {
     "title": "Mood",
@@ -15576,5 +15666,40 @@
     "goals": "Nutrition & hydration",
     "auto": "Choose for me",
     "autoSubtitle": "Show a few useful metrics, skipping anything another card already shows"
+  },
+  "mfaRequirement": {
+    "title": "Two-step sign-in required",
+    "keyBody": "Your server requires two-step sign-in, and an API key cannot set it up. Set it up on the website: this key works again once you have.",
+    "openWebsite": "Open website"
+  },
+  "mfaSetup": {
+    "title": "Set up two-step sign-in",
+    "startIntro": "Your server requires two-step sign-in for every account. Set up an authenticator app to continue.",
+    "passwordPlaceholder": "Your account password",
+    "passwordLabel": "Account password",
+    "setUpAuthenticator": "Set up an authenticator app",
+    "useEmailCodes": "Use email codes instead",
+    "openWebsite": "Set it up on the website instead",
+    "couldNotOpenWebsite": "Could not open the website.",
+    "recheck": "I've set it up on the website",
+    "notSetUpYet": "Two-step sign-in is not set up on this account yet.",
+    "authenticatorIntro": "Add this account to an authenticator app, then enter the 6-digit code it shows.",
+    "openAuthenticator": "Open authenticator app",
+    "noAuthenticatorApp": "No authenticator app was found. Copy the key and add it by hand.",
+    "keyHint": "No app opened? Copy this key and add it by hand:",
+    "copyKey": "Copy key",
+    "keyCopied": "Key copied",
+    "codeLabel": "6-digit code",
+    "verify": "Verify and turn on",
+    "doneIntro": "Two-step sign-in is on. Save your recovery codes: they are shown only once.",
+    "sessionNotSaved": "The app could not keep your sign-in. You will be asked to sign in again with a code.",
+    "copyCodes": "Copy recovery codes",
+    "codesCopied": "Recovery codes copied",
+    "continue": "Continue",
+    "failed": "Something went wrong. Please try again."
+  },
+  "fastingLiveTimer": {
+    "title": "Fasting",
+    "goalAt": "Goal at {{time}}"
   }
 }

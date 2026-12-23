@@ -863,6 +863,22 @@ const MealBuilder: React.FC<MealBuilderProps> = ({
       selectedVariant
     );
 
+    if (foodEntryId) {
+      const logged = editingMealFood?.mealFood;
+      updatedMealFood.food_entry_id = logged ? logged.food_entry_id : null;
+      if (logged) {
+        // The picker stands in a temporary food ID for a deleted food and
+        // the food ID for a missing variant. Neither is a new library link.
+        updatedMealFood.food_id = logged.food_id;
+        if (
+          !logged.food_id ||
+          (!logged.variant_id && selectedVariant.id === food.id)
+        ) {
+          updatedMealFood.variant_id = undefined;
+        }
+      }
+    }
+
     if (editingMealFood) {
       // Update existing meal food
       setMealFoods((prev) => {
@@ -1681,6 +1697,7 @@ const MealBuilder: React.FC<MealBuilderProps> = ({
                       <Button
                         variant="ghost"
                         size="icon"
+                        aria-label={t('common.edit', 'Edit')}
                         onClick={() => handleEditFoodInMeal(index)}
                       >
                         <Edit className="h-4 w-4" />

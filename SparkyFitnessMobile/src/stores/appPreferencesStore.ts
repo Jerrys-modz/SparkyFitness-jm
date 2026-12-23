@@ -170,6 +170,7 @@ export const PREFERENCE_DEFAULTS = {
   notificationsEnabled: true,
   restTimerNotificationsEnabled: true,
   fastingGoalNotificationsEnabled: true,
+  fastingLiveTimerEnabled: true,
   calorieRingCardVisible: true,
   macrosCardVisible: true,
   exerciseCardVisible: true,
@@ -250,6 +251,7 @@ export const PREFERENCE_DEFAULTS = {
   treadmillCorrectionPercent: 0,
   paceReferenceRace: null as PaceReferenceRace | null,
   paceReferenceOnWatch: false,
+  liveWorkoutEvents: false,
   restTimerSoundEnabled: true,
   restChimeThroughSilent: false,
   duckMusicDuringCues: false,
@@ -317,6 +319,7 @@ export const PREFERENCE_DEFAULTS = {
   chatConversationId: null as string | null,
   chatConversationServiceId: null as string | null,
   reportNutrientOrder: [] as string[],
+  nutritionMinimumPercent: 0,
   shownReportNutrients: [...DEFAULT_REPORT_NUTRIENTS] as string[],
   foodSearchOwnershipFilter: 'all' as OwnershipFilter,
   foodsLibraryOwnershipFilter: 'all' as OwnershipFilter,
@@ -334,6 +337,7 @@ export type AppPreferencesData = {
   notificationsEnabled: boolean;
   restTimerNotificationsEnabled: boolean;
   fastingGoalNotificationsEnabled: boolean;
+  fastingLiveTimerEnabled: boolean;
   calorieRingCardVisible: boolean;
   macrosCardVisible: boolean;
   exerciseCardVisible: boolean;
@@ -434,6 +438,7 @@ export type AppPreferencesData = {
   paceReferenceRace: PaceReferenceRace | null;
   /** Also put the race-based pace ranges on the program workout offered on the Apple Watch. */
   paceReferenceOnWatch: boolean;
+  liveWorkoutEvents: boolean;
   restTimerSoundEnabled: boolean;
   /**
    * Play the rest chime even with the ringer/silent switch off (#2506). On iOS
@@ -545,6 +550,8 @@ export type AppPreferencesData = {
   startChatConversation: (serviceConfigId: string | null) => void;
   /** Order of the nutrients the Nutrition report can average; unknown ones follow in catalog order. */
   reportNutrientOrder: string[];
+  /** Minimum logged share of the calorie goal for historical averages. Zero disables the estimate. */
+  nutritionMinimumPercent: number;
   /** Nutrients (standard keys or custom names) the Nutrition report's "Your nutrients" card shows. */
   shownReportNutrients: string[];
   /** Whether the watch's double-tap gesture logs the current set. */
@@ -607,6 +614,7 @@ export interface AppPreferencesState extends AppPreferencesData {
   setNotificationsEnabled: (value: boolean) => void;
   setRestTimerNotificationsEnabled: (value: boolean) => void;
   setFastingGoalNotificationsEnabled: (value: boolean) => void;
+  setFastingLiveTimerEnabled: (value: boolean) => void;
   setCalorieRingCardVisible: (value: boolean) => void;
   setMacrosCardVisible: (value: boolean) => void;
   setExerciseCardVisible: (value: boolean) => void;
@@ -688,6 +696,7 @@ export interface AppPreferencesState extends AppPreferencesData {
   setPaceReferenceOnWatch: (value: boolean) => void;
   setTreadmillCorrectionEnabled: (value: boolean) => void;
   setTreadmillCorrectionPercent: (value: number) => void;
+  setLiveWorkoutEvents: (value: boolean) => void;
   setRestTimerSoundEnabled: (value: boolean) => void;
   setRestChimeThroughSilent: (value: boolean) => void;
   setDuckMusicDuringCues: (value: boolean) => void;
@@ -748,6 +757,7 @@ export interface AppPreferencesState extends AppPreferencesData {
   setReportSectionHidden: (key: ReportSectionKey, isHidden: boolean) => void;
   hideTrainingTip: (kind: TrainingConflictKind) => void;
   showAllTrainingTips: () => void;
+  setNutritionMinimumPercent: (value: number) => void;
   setReportNutrientOrder: (order: string[]) => void;
   setReportNutrientShown: (key: string, isShown: boolean) => void;
   resetReportCustomization: () => void;
@@ -857,6 +867,8 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
         set({ restTimerNotificationsEnabled: value }),
       setFastingGoalNotificationsEnabled: (value) =>
         set({ fastingGoalNotificationsEnabled: value }),
+      setFastingLiveTimerEnabled: (value) =>
+        set({ fastingLiveTimerEnabled: value }),
       setCalorieRingCardVisible: (value) =>
         set({ calorieRingCardVisible: value }),
       setMacrosCardVisible: (value) => set({ macrosCardVisible: value }),
@@ -1000,6 +1012,7 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
         set({ treadmillCorrectionEnabled: value }),
       setTreadmillCorrectionPercent: (value) =>
         set({ treadmillCorrectionPercent: clampTreadmillPercent(value) }),
+      setLiveWorkoutEvents: (value) => set({ liveWorkoutEvents: value }),
       setRestTimerSoundEnabled: (value) =>
         set({ restTimerSoundEnabled: value }),
       setRestChimeThroughSilent: (value) =>
@@ -1205,6 +1218,8 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
           chatConversationId: newUuid(),
           chatConversationServiceId: serviceConfigId,
         }),
+      setNutritionMinimumPercent: (value) =>
+        set({ nutritionMinimumPercent: value }),
       setReportNutrientOrder: (order) => set({ reportNutrientOrder: order }),
       setReportNutrientShown: (key, isShown) =>
         set((state) => ({
@@ -1217,6 +1232,7 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
       resetReportCustomization: () =>
         set({
           reportNutrientOrder: [],
+          nutritionMinimumPercent: 0,
           shownReportNutrients: [...DEFAULT_REPORT_NUTRIENTS],
           reportOrder: [...REPORT_KEYS],
           hiddenReports: [],
@@ -1294,6 +1310,7 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
         notificationsEnabled: state.notificationsEnabled,
         restTimerNotificationsEnabled: state.restTimerNotificationsEnabled,
         fastingGoalNotificationsEnabled: state.fastingGoalNotificationsEnabled,
+        fastingLiveTimerEnabled: state.fastingLiveTimerEnabled,
         calorieRingCardVisible: state.calorieRingCardVisible,
         macrosCardVisible: state.macrosCardVisible,
         exerciseCardVisible: state.exerciseCardVisible,
@@ -1374,6 +1391,7 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
         treadmillCorrectionPercent: state.treadmillCorrectionPercent,
         paceReferenceRace: state.paceReferenceRace,
         paceReferenceOnWatch: state.paceReferenceOnWatch,
+        liveWorkoutEvents: state.liveWorkoutEvents,
         restTimerSoundEnabled: state.restTimerSoundEnabled,
         restChimeThroughSilent: state.restChimeThroughSilent,
         duckMusicDuringCues: state.duckMusicDuringCues,
@@ -1441,6 +1459,7 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
         chatConversationId: state.chatConversationId,
         chatConversationServiceId: state.chatConversationServiceId,
         reportNutrientOrder: state.reportNutrientOrder,
+        nutritionMinimumPercent: state.nutritionMinimumPercent,
         shownReportNutrients: state.shownReportNutrients,
         foodSearchOwnershipFilter: state.foodSearchOwnershipFilter,
         foodsLibraryOwnershipFilter: state.foodsLibraryOwnershipFilter,

@@ -26,6 +26,7 @@ import { useActiveWorkoutBarPadding } from '../components/ActiveWorkoutBar';
 import { useDailySummary, useServerConnection, useMealTypes } from '../hooks';
 import { useCopyFoodEntries } from '../hooks/useCopyFoodEntries';
 import { useOfferJumpToCopiedDay } from '../hooks/useOfferJumpToCopiedDay';
+import { subscribeAccountChanged } from '../offline/events';
 import { usePreferences } from '../hooks/usePreferences';
 import { useScreenHeader } from '../hooks/useScreenHeader';
 import { formatDateLabel } from '../utils/dateUtils';
@@ -71,7 +72,7 @@ const MealTypeDetailScreen: React.FC<MealTypeDetailScreenProps> = ({
     preferences?.show_net_carbs === true ||
     preferences?.carb_display_basis === 'excluding_fiber';
 
-  const { mealTypes } = useMealTypes();
+  const { mealTypes, allMealTypes } = useMealTypes();
 
   const [refreshing, setRefreshing] = useState(false);
 
@@ -104,9 +105,9 @@ const MealTypeDetailScreen: React.FC<MealTypeDetailScreenProps> = ({
         summary?.foodEntries ?? [],
         mealTypeId,
         mealTypeName,
-        mealTypes
+        allMealTypes
       ),
-    [summary?.foodEntries, mealTypeId, mealTypeName, mealTypes]
+    [summary?.foodEntries, mealTypeId, mealTypeName, allMealTypes]
   );
   const moveSheetRef = useRef<CopyMealSheetRef>(null);
   const diarySelection = useDiaryEntrySelection({
@@ -140,6 +141,12 @@ const MealTypeDetailScreen: React.FC<MealTypeDetailScreenProps> = ({
   );
 
   const offerJumpToCopiedDay = useOfferJumpToCopiedDay();
+  useEffect(() => {
+    // Reauthentication can leave this screen mounted. Dismiss the old
+    // selection now, before a late response could close a new copy sheet.
+    return subscribeAccountChanged(() => copySheetRef.current?.dismiss());
+  }, []);
+
   const {
     copyMeal,
     copyMealToDays,

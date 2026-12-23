@@ -10,6 +10,8 @@ struct exportWidgets: WidgetBundle {
         if #available(iOS 17.0, *) {
             customWidget()
         }
+        fastingWidget()
+        medicationWidget()
         if #available(iOS 18.0, *) {
             LogWaterControl()
             RemoveWaterControl()

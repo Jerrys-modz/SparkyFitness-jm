@@ -6,6 +6,7 @@ import { scheduleOpenFoodFactsAutoSyncOnStartup } from './openFoodFactsAutoSyncS
 import { startProviderSyncSchedulers } from './providerSyncScheduler.js';
 import { cleanupSessions } from '../auth.js';
 import { deleteExpiredJobs } from '../models/labReportScanJobRepository.js';
+import { runFoodSourceSyncTick } from './foodSourceSyncService.js';
 import { deleteExpiredTickets } from './passkeyTicketService.js';
 import { scheduleDemoMidnightReset } from './demoSeedService.js';
 import { log } from '../config/logging.js';
@@ -167,6 +168,20 @@ export async function scheduleBackgroundJobs(): Promise<void> {
         await runMilestoneJob();
       } catch (error) {
         log('error', '[CRON] Milestones failed:', error);
+      }
+    },
+    { noOverlap: true }
+  );
+  // Bulk food source sync: process queued jobs in small batches. Work is
+  // claimed per item, so overlapping ticks and multiple instances are safe.
+  scheduleJob(
+    'food-source-sync',
+    '*/15 * * * * *',
+    async () => {
+      try {
+        await runFoodSourceSyncTick();
+      } catch (error) {
+        log('error', '[CRON] Food source sync failed:', error);
       }
     },
     { noOverlap: true }

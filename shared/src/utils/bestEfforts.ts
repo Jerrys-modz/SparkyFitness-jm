@@ -118,7 +118,10 @@ function continuousSegments(
       const dt = sample.seconds - previous.seconds;
       const dm = sample.meters - previous.meters;
       if (dt > options.maxGapSeconds || dm / dt > options.maxSpeedMps) {
-        if (current.length > 1) segments.push(current);
+        // A pause just before the gap or jump has no movement after it to
+        // close the stretch either, so trim it as at the end of the run.
+        const closed = withoutStationaryTail(current, lastMoved, options);
+        if (closed.length > 1) segments.push(closed);
         current = [];
         lastMoved = null;
       } else if (dm > EPSILON) {
@@ -140,8 +143,26 @@ function continuousSegments(
     if (!lastMoved) lastMoved = sample;
     current.push(sample);
   });
-  if (current.length > 1) segments.push(current);
+  // The same at the very end of the run.
+  const closed = withoutStationaryTail(current, lastMoved, options);
+  if (closed.length > 1) segments.push(closed);
   return segments;
+}
+
+/**
+ * A stretch without a stationary tail longer than a gap: the clock ran but
+ * nothing was covered, so it is a pause, not part of an effort.
+ */
+function withoutStationaryTail(
+  segment: EffortSample[],
+  lastMoved: EffortSample | null,
+  options: BestEffortOptions
+): EffortSample[] {
+  const end = segment[segment.length - 1];
+  if (!lastMoved || !end) return segment;
+  if (end.seconds - lastMoved.seconds <= options.maxGapSeconds) return segment;
+  const at = segment.indexOf(lastMoved);
+  return at < 0 ? segment : segment.slice(0, at + 1);
 }
 
 /** Seconds at which a segment has covered `meters`, as early as it first did. */
@@ -362,18 +383,23 @@ export function bestEffortsFromSamples(
 
 /**
  * Samples from stored GPS trackpoints: ISO instants and the distance covered.
- * Uses the device's own cumulative distance when every point carries it (a
- * watch's figure matches the distance saved on the entry); otherwise sums the
- * great-circle legs between fixes, dropping any leg faster than
- * `maxSpeedMps`. Points with no usable time or position are
- * skipped and a repeated timestamp is one reading, so the first stands.
+ * Uses the device's own cumulative distance when at least two points with a
+ * GPS fix or a `dist` reading exist and every such point carries a finite,
+ * non-negative, non-decreasing `dist` (a watch's figure matches the distance
+ * saved on the entry), ignoring unrelated coordinate-free sensor-only points
+ * that carry neither coordinates nor `dist`; otherwise sums the great-circle
+ * legs between fixes, dropping any leg faster than `maxSpeedMps`. Points with
+ * no usable time, position, or distance are skipped and a repeated timestamp
+ * is one reading, so the first stands.
  */
 export function effortSamplesFromGpsTrack(
   points: readonly Pick<GpsTrackPoint, 't' | 'lat' | 'lon' | 'dist'>[],
   maxSpeedMps = Number.POSITIVE_INFINITY
 ): EffortSample[] {
-  // An indoor track has readings but no fixes: it is measured by the device's
-  // own distance, and measures nothing without it.
+  // Ignore coordinate-free sensor-only points (e.g. interleaved HR samples
+  // retained by keepTrackPoints) that carry neither a GPS fix nor a `dist`
+  // reading, so they never invalidate a track's device distance series or
+  // shadow a GPS/distance reading at the same timestamp.
   const timed = points
     .map((p) => ({
       ms: Date.parse(p.t),
@@ -381,7 +407,11 @@ export function effortSamplesFromGpsTrack(
       lon: p.lon,
       dist: p.dist,
     }))
-    .filter((p) => Number.isFinite(p.ms))
+    .filter(
+      (p) =>
+        Number.isFinite(p.ms) &&
+        (hasCoordinates(p) || typeof p.dist === 'number')
+    )
     .sort((a, b) => a.ms - b.ms)
     .filter(
       (p, i, all) => i === 0 || p.ms !== (all[i - 1] as { ms: number }).ms
@@ -389,32 +419,39 @@ export function effortSamplesFromGpsTrack(
   const first = timed[0];
   if (!first) return [];
 
-  const deviceDistance = timed.every(
-    (p, i) =>
-      typeof p.dist === 'number' &&
-      Number.isFinite(p.dist) &&
-      (i === 0 || p.dist >= ((timed[i - 1] as { dist: number }).dist ?? 0))
-  );
+  const deviceDistance =
+    timed.length >= 2 &&
+    timed.every(
+      (p, i) =>
+        typeof p.dist === 'number' &&
+        Number.isFinite(p.dist) &&
+        p.dist >= 0 &&
+        (i === 0 || p.dist >= (timed[i - 1] as { dist: number }).dist)
+    );
 
   if (!deviceDistance && !timed.some(hasCoordinates)) return [];
 
   const samples: EffortSample[] = [];
   let meters = 0;
-  timed.forEach((p, i) => {
-    const before = timed[i - 1];
+  let lastPositioned:
+    ((typeof timed)[number] & { lat: number; lon: number }) | null = null;
+  timed.forEach((p) => {
     if (deviceDistance) {
       meters = (p.dist as number) - (first.dist as number);
-    } else if (before) {
-      if (!hasCoordinates(before) || !hasCoordinates(p)) {
-        samples.push({ seconds: p.ms / 1000, meters });
-        return;
-      }
-      const leg = haversineMeters(before, p);
+      samples.push({ seconds: p.ms / 1000, meters });
+      return;
+    }
+    if (!hasCoordinates(p)) return;
+    if (lastPositioned) {
+      const leg = haversineMeters(lastPositioned, p);
       // A leg faster than the sport can go is a GPS jump (a jump and its
       // return would both count as distance), so its distance is dropped.
       // The device's own distance is trusted as recorded.
-      if (leg / ((p.ms - before.ms) / 1000) <= maxSpeedMps) meters += leg;
+      if (leg / ((p.ms - lastPositioned.ms) / 1000) <= maxSpeedMps) {
+        meters += leg;
+      }
     }
+    lastPositioned = p;
     samples.push({ seconds: p.ms / 1000, meters });
   });
   return samples;

@@ -493,8 +493,13 @@ export const milestonesQueryKey = ['milestones'] as const;
 export const coachNudgesQueryKey = (coachId: string) =>
   ['coaches', 'nudges', coachId] as const;
 
+export const nutritionTrendsRootQueryKey = ['nutritionTrends'] as const;
+export const nutritionCompletenessRoot = [
+  ...nutritionTrendsRootQueryKey,
+  'completeness',
+] as const;
 export const nutritionTrendsQueryKey = (startDate: string, endDate: string) =>
-  ['nutritionTrends', startDate, endDate] as const;
+  [...nutritionTrendsRootQueryKey, startDate, endDate] as const;
 
 /** Every cached food-entry range, whatever its days. */
 export const foodEntriesRangeRootQueryKey = ['foodEntriesRange'] as const;
@@ -573,6 +578,9 @@ export const heartRateSamplesQueryKey = (startDate: string, endDate: string) =>
 
 // --- Optional features (#3487) ---
 export const featureChoicesQueryKey = ['featureChoices'] as const;
+
+/** Whether the server requires two-step sign-in and this account has it. */
+export const mfaStatusQueryKey = ['mfaStatus'] as const;
 
 // --- Cycle & Pregnancy ---
 export const cycleSettingsQueryKey = ['cycleSettings'] as const;
