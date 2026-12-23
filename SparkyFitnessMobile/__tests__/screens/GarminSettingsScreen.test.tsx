@@ -225,7 +225,7 @@ describe('GarminSettingsScreen', () => {
         .UNSAFE_getAllByType(ActivityIndicator)
         .map((indicator) => indicator.props.color)
     ).toEqual(['#fff']);
-    expect(button.props.className).toContain('bg-accent-primary');
+    expect(button.props.className).toContain('bg-accent-fill');
 
     await act(async () => {
       answer('promptShown');

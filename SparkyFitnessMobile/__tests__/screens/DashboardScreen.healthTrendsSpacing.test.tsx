@@ -394,16 +394,16 @@ describe('DashboardScreen cards', () => {
         error: null,
         refetch: jest.fn(),
       };
-      jest.mocked(usePreferences).mockReturnValueOnce({
+      jest.mocked(usePreferences).mockReturnValue({
         ...loaded,
         preferences: { ...preferences, show_net_carbs: true },
       });
-      jest.mocked(useNutrientDisplayPreferences).mockReturnValueOnce({
+      jest.mocked(useNutrientDisplayPreferences).mockReturnValue({
         ...loaded,
         preferences: [],
         summaryNutrients: ['protein', 'carbs'],
       });
-      jest.mocked(useDailySummary).mockReturnValueOnce({
+      jest.mocked(useDailySummary).mockReturnValue({
         ...loaded,
         dataUpdatedAt: 0,
         summary: {
