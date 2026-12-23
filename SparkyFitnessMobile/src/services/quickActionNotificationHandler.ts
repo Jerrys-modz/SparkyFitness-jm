@@ -3,11 +3,11 @@ import * as Notifications from 'expo-notifications';
 import * as TaskManager from 'expo-task-manager';
 import { isDayString, localDateToDay } from '@workspace/shared';
 import { accountGeneration } from '../offline/accountGeneration';
-import { saveRoutineTick } from '../offline/routines';
 import { addLog } from './LogService';
 import { scheduleScopedCoachNotification } from './coachNotificationService';
 import { belongsToOtherServer } from './notificationServerScope';
 import { getActiveServerConfig, getSavedActiveServerConfigId } from './storage';
+import { setRoutineDone } from './api/routinesApi';
 import {
   cancelRoutineRemindersForDay,
   scheduleRoutineSnooze,
@@ -125,7 +125,7 @@ async function handleRoutineDone(
   ) {
     return;
   }
-  await saveRoutineTick({ routineId, date, done: true }, serverConfig);
+  await setRoutineDone(routineId, date, true, serverConfig);
   await cancelRoutineRemindersForDay(routineId, date);
   if (accountGeneration() === startedGeneration) {
     void queryClient.invalidateQueries({ queryKey: routinesQueryKeyRoot });

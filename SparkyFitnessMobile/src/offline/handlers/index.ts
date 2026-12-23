@@ -1,4 +1,3 @@
-import { registerDailyTrackingHandlers } from './dailyTracking';
 import { registerFoodCreateHandlers } from './foodCreate';
 import { registerFoodEntryDeleteHandlers } from './foodEntryDelete';
 import { registerFoodEntryUpdateHandlers } from './foodEntryUpdate';
@@ -32,5 +31,4 @@ export function registerAllOutboxHandlers(): void {
   registerFoodEntryMealDeleteHandlers();
   registerFoodEntryMealUpdateHandlers();
   registerFoodEntryUpdateHandlers();
-  registerDailyTrackingHandlers();
 }

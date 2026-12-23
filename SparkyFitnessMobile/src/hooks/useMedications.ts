@@ -9,21 +9,19 @@ import {
 import Toast from 'react-native-toast-message';
 
 import {
+  listMedications,
+  getMedication,
+  listEntries,
   createMedication,
   updateMedication,
   deleteMedication,
   createSchedule,
   updateSchedule,
   deleteSchedule,
+  createEntry,
+  updateEntry,
+  deleteEntry,
 } from '../services/api/medicationsApi';
-import {
-  addMedicationEntry,
-  changeMedicationEntry,
-  readMedication,
-  readMedicationEntries,
-  readMedications,
-  removeMedicationEntry,
-} from '../offline/medications';
 import {
   medicationsRootQueryKey,
   medicationsListQueryKey,
@@ -60,7 +58,7 @@ export function useMedications(opts?: { activeOnly?: boolean } & QueryOptions) {
   const { enabled, ...filters } = opts ?? {};
   const query = useQuery({
     queryKey: medicationsListQueryKey(filters),
-    queryFn: () => readMedications(filters),
+    queryFn: () => listMedications(filters),
     enabled: enabled ?? true,
   });
   useRefetchOnFocus(query.refetch, enabled ?? true);
@@ -70,7 +68,7 @@ export function useMedications(opts?: { activeOnly?: boolean } & QueryOptions) {
 export function useMedicationDetail(id: string, options?: QueryOptions) {
   const query = useQuery({
     queryKey: medicationDetailQueryKey(id),
-    queryFn: () => readMedication(id),
+    queryFn: () => getMedication(id),
     enabled: options?.enabled ?? true,
   });
   useRefetchOnFocus(query.refetch, options?.enabled ?? true);
@@ -87,7 +85,7 @@ export function useMedicationEntries(
   const { enabled, keepPrevious, ...filters } = opts ?? {};
   const query = useQuery({
     queryKey: medicationEntriesQueryKey(filters),
-    queryFn: () => readMedicationEntries(filters),
+    queryFn: () => listEntries(filters),
     enabled: enabled ?? true,
     placeholderData: keepPrevious ? keepPreviousData : undefined,
   });
@@ -185,7 +183,7 @@ export function useDeleteMedicationSchedule() {
 export function useCreateMedicationEntry() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: CreateMedicationEntryInput) => addMedicationEntry(body),
+    mutationFn: (body: CreateMedicationEntryInput) => createEntry(body),
     onSuccess: () => {
       invalidateMedicationEntryCaches(queryClient);
     },
@@ -201,7 +199,7 @@ export function useUpdateMedicationEntry() {
     }: {
       id: string;
       body: UpdateMedicationEntryInput;
-    }) => changeMedicationEntry(id, body),
+    }) => updateEntry(id, body),
     onSuccess: () => {
       invalidateMedicationEntryCaches(queryClient);
     },
@@ -211,7 +209,7 @@ export function useUpdateMedicationEntry() {
 export function useDeleteMedicationEntry() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => removeMedicationEntry(id),
+    mutationFn: (id: string) => deleteEntry(id),
     onSuccess: () => {
       invalidateMedicationEntryCaches(queryClient);
     },

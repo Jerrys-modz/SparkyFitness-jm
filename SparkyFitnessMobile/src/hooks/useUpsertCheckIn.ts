@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import Toast from 'react-native-toast-message';
-import { saveCheckIn } from '../offline/checkIns';
+import { upsertCheckIn } from '../services/api/measurementsApi';
 import {
   goalWeightPlanQueryKey,
   latestMeasurementsOnOrBeforeRootQueryKey,
@@ -30,7 +30,7 @@ export function useUpsertCheckIn(options?: { showErrorToast?: boolean }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (vars: UpsertCheckInVars) => saveCheckIn(vars),
+    mutationFn: (vars: UpsertCheckInVars) => upsertCheckIn(vars),
     onSuccess: (data, vars) => {
       queryClient.setQueryData<CheckInMeasurement>(
         measurementsQueryKey(vars.entryDate),

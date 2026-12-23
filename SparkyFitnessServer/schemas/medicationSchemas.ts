@@ -1,4 +1,3 @@
-import { clientRequestIdSchema } from '@workspace/shared';
 import { z } from 'zod/v4';
 import { optionalNullableNumber, optionalNullableInt } from './schema.utils.js';
 
@@ -250,8 +249,6 @@ export type SerumCurveQuery = z.infer<typeof SerumCurveQuerySchema>;
 // --------------------------------------------------------------------------
 export const CreateMedicationEntryBodySchema = z
   .object({
-    // Made by the phone, so a repeated upload cannot log the dose twice.
-    id: clientRequestIdSchema.optional(),
     medication_id: z.string().uuid(),
     schedule_id: z.string().uuid().nullable().optional(),
     status: z.enum(['taken', 'skipped', 'snoozed', 'prn_taken']).optional(),

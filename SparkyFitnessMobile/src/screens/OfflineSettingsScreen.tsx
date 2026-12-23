@@ -28,12 +28,6 @@ import { discardOwnerlessUpload } from '../offline/discardOwnerless';
 import { refreshOfflinePack } from '../offline/offlinePack';
 import Switch from '../components/ui/Switch';
 import { useAppPreferencesStore } from '../stores/appPreferencesStore';
-import { CHECK_IN_SAVE } from '../offline/checkIns';
-import { CUSTOM_MEASUREMENT_SET } from '../offline/customMeasurements';
-import { FAST_END, FAST_START } from '../offline/fasting';
-import { MEDICATION_ENTRY_SAVE } from '../offline/medications';
-import { MOOD_CHECKIN_SAVE } from '../offline/mood';
-import { ROUTINE_TICK } from '../offline/routines';
 import { RUN_SAVE } from '../offline/runHandOver';
 import { drainOutbox } from '../offline/syncEngine';
 import { usePreferences } from '../hooks/usePreferences';
@@ -103,20 +97,6 @@ function kindLabel(row: OutboxRow, t: TFunction): string {
   }
   if (row.kind.startsWith('water')) {
     return t('offline.kind.water', { defaultValue: 'Drink' });
-  }
-  switch (row.kind) {
-    case CHECK_IN_SAVE:
-    case CUSTOM_MEASUREMENT_SET:
-      return t('offline.kind.measurement', { defaultValue: 'Measurement' });
-    case ROUTINE_TICK:
-      return t('offline.kind.routine', { defaultValue: 'Routine' });
-    case FAST_START:
-    case FAST_END:
-      return t('offline.kind.fast', { defaultValue: 'Fast' });
-    case MOOD_CHECKIN_SAVE:
-      return t('offline.kind.mood', { defaultValue: 'Mood check-in' });
-    case MEDICATION_ENTRY_SAVE:
-      return t('offline.kind.medication', { defaultValue: 'Medication dose' });
   }
   return t('offline.kind.other', { defaultValue: 'Saved change' });
 }
@@ -388,7 +368,7 @@ const OfflineSettingsScreen: React.FC<OfflineSettingsScreenProps> = () => {
         <Text className="text-sm text-text-secondary mb-4">
           {t('offline.intro', {
             defaultValue:
-              'Workouts, recorded runs and rides, food, meals, new foods, drinks, measurements, routines, fasts, moods and medication doses can be logged without a connection. They are kept on this phone and uploaded when your server can be reached.',
+              'Workouts, recorded runs and rides, food, meals, new foods and drinks can be logged without a connection. They are kept on this phone and uploaded when your server can be reached.',
           })}
         </Text>
 

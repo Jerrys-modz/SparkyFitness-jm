@@ -485,29 +485,6 @@ describe('DashboardScreen with the server unreachable', () => {
     );
     expect(screen.queryByTestId('dashboard-reports-link')).toBeNull();
   });
-
-  it.each([true, false])(
-    'shows the fasting card as its switch says (%s)',
-    (visible) => {
-      const store = useAppPreferencesStore.getState();
-      store.setDashboardCardOrder(['fasting', 'hydration']);
-      store.setFastingCardVisible(visible);
-      renderDashboard();
-
-      expect(Boolean(screen.queryByTestId('fasting-card'))).toBe(visible);
-    }
-  );
-
-  it('shows the saved cards of every tab when Dashboard tabs are on', () => {
-    const store = useAppPreferencesStore.getState();
-    // Fasting lives on Nutrition, and Summary is the open tab.
-    store.setDashboardTabsEnabled(true);
-    store.setFastingCardVisible(true);
-    renderDashboard();
-
-    expect(screen.getByTestId('fasting-card')).toBeTruthy();
-  });
-
   describe('on a day with no saved summary', () => {
     const waitingOnly: DailySummary = {
       ...summary,

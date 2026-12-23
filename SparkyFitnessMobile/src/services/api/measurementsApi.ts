@@ -359,7 +359,7 @@ export const fetchLatestManualCustomEntriesOnOrBefore = async (
  * `undefined` fields are stripped by `JSON.stringify` and left unchanged
  * server-side. Pass `null` to explicitly clear a previously-saved value.
  */
-export interface UpsertCheckInParams {
+export const upsertCheckIn = async (params: {
   entryDate: string;
   weight?: number | null;
   neck?: number | null;
@@ -372,19 +372,15 @@ export interface UpsertCheckInParams {
   boneMassKg?: number | null;
   bodyWaterPercentage?: number | null;
   bmr?: number | null;
-}
-
-export const upsertCheckIn = async (
-  params: UpsertCheckInParams,
-  /** Send to this server, not whichever is active when the request goes out. */
-  serverConfig?: ServerConfig
-): Promise<CheckInMeasurement> => {
+  /** The account to send it to; the active one when omitted. */
+  serverConfig?: ServerConfig;
+}): Promise<CheckInMeasurement> => {
   return apiFetch<CheckInMeasurement>({
     endpoint: '/api/measurements/check-in',
     serviceName: 'Measurements API',
     operation: 'upsert check-in',
     method: 'POST',
-    serverConfig,
+    serverConfig: params.serverConfig,
     body: {
       entry_date: params.entryDate,
       weight: params.weight,
@@ -543,27 +539,23 @@ export const fetchDailyWatchMetrics = async (
 
 export const fetchCustomMeasurementsByDate = async (
   date: string,
-  byTimestamp = false,
-  serverConfig?: ServerConfig
+  byTimestamp = false
 ): Promise<CustomMeasurementEntry[]> => {
   return apiFetch<CustomMeasurementEntry[]>({
     endpoint: `/api/measurements/custom-entries/${date}${byTimestamp ? '?byTimestamp=true' : ''}`,
     serviceName: 'Measurements API',
     operation: 'fetch custom measurements by date',
-    serverConfig,
   });
 };
 
 export const saveCustomMeasurement = async (
-  payload: SaveCustomMeasurementPayload,
-  serverConfig?: ServerConfig
+  payload: SaveCustomMeasurementPayload
 ): Promise<CustomMeasurementEntry> => {
   return apiFetch<CustomMeasurementEntry>({
     endpoint: '/api/measurements/custom-entries',
     serviceName: 'Measurements API',
     operation: 'save custom measurement',
     method: 'POST',
-    serverConfig,
     body: {
       category_id: payload.category_id,
       value: payload.value,
@@ -576,16 +568,12 @@ export const saveCustomMeasurement = async (
   });
 };
 
-export const deleteCustomMeasurement = async (
-  id: string,
-  serverConfig?: ServerConfig
-): Promise<void> => {
+export const deleteCustomMeasurement = async (id: string): Promise<void> => {
   return apiFetch<void>({
     endpoint: `/api/measurements/custom-entries/${id}`,
     serviceName: 'Measurements API',
     operation: 'delete custom measurement',
     method: 'DELETE',
-    serverConfig,
   });
 };
 

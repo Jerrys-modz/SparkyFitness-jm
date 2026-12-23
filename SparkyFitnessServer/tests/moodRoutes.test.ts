@@ -477,39 +477,6 @@ describe('Mood Routes', () => {
       expect(moodRepository.upsertLegacyMoodEntry).not.toHaveBeenCalled();
     });
 
-    it('answers a repeat of a check-in with an id with the stored one', async () => {
-      const id = '6f1f3c1e-9d0a-4b3e-8a57-2f4f8f0c1a11';
-      const post = () =>
-        request(app)
-          .post('/mood')
-          .set(V2)
-          .send({ id, mood_value: 70, entry_date: '2026-10-20' });
-      vi.mocked(moodRepository.createOrReplayCheckin)
-        .mockResolvedValueOnce({ checkin: { id }, created: true } as never)
-        .mockResolvedValueOnce({ checkin: { id }, created: false } as never)
-        .mockResolvedValueOnce(null);
-
-      const first = await post().expect(201);
-      expect(first.body.id).toBe(id);
-      await post().expect(200);
-      await post().expect(409);
-
-      expect(moodRepository.createCheckin).not.toHaveBeenCalled();
-      expect(moodRepository.createOrReplayCheckin).toHaveBeenCalledWith(
-        'testUserId',
-        id,
-        expect.objectContaining({ moodValue: 70, entryDate: '2026-10-20' })
-      );
-    });
-
-    it('refuses an id that is not a uuid', async () => {
-      await request(app)
-        .post('/mood')
-        .set(V2)
-        .send({ id: 'nope', mood_value: 70 })
-        .expect(400);
-    });
-
     it('accepts an energy-only check-in and returns the row as stored', async () => {
       const res = await request(app)
         .post('/mood')

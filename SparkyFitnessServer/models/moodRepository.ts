@@ -118,48 +118,6 @@ async function createCheckin(
   }
 }
 
-/**
- * Inserts a manual check-in under an id the client made, or finds the one an
- * earlier request with that id already stored (its answer was lost). Null when
- * the id is taken by a check-in the user cannot see.
- */
-async function createOrReplayCheckin(
-  userId: string,
-  id: string,
-  input: MoodCheckinInput
-): Promise<{ checkin: MoodEntryRow; created: boolean } | null> {
-  const client = await getClient(userId); // User-specific operation
-  try {
-    const inserted = await client.query(
-      `INSERT INTO mood_entries
-         (id, user_id, mood_value, mood_tags, notes, entry_date, energy_value, focus_value, entry_timestamp, source)
-       VALUES ($1, $2, $3, COALESCE($4::text[], '{}'), $5, $6, $7::smallint, $8::smallint, COALESCE($9::timestamptz, now()), 'manual')
-       ON CONFLICT (id) DO NOTHING
-       RETURNING ${MOOD_ENTRY_COLUMNS}`,
-      [
-        id,
-        userId,
-        input.moodValue ?? null,
-        input.moodTags ?? null,
-        input.notes ?? null,
-        input.entryDate,
-        input.energyValue ?? null,
-        input.focusValue ?? null,
-        input.entryTimestamp ?? null,
-      ]
-    );
-    if (inserted.rows[0]) return { checkin: inserted.rows[0], created: true };
-    const stored = await client.query(
-      `SELECT ${MOOD_ENTRY_COLUMNS} FROM mood_entries
-        WHERE id = $1 AND user_id = $2`,
-      [id, userId]
-    );
-    return stored.rows[0] ? { checkin: stored.rows[0], created: false } : null;
-  } finally {
-    client.release();
-  }
-}
-
 /** One derived mood per (user, day, source); a re-sync updates it in place. */
 async function upsertDerivedMood(
   userId: string,
@@ -574,7 +532,6 @@ async function upsertMoodDisplayPreferences(
 
 export {
   createCheckin,
-  createOrReplayCheckin,
   hasManualCheckinAt,
   upsertDerivedMood,
   getLegacyMoodEntryForDate,
@@ -593,7 +550,6 @@ export {
 };
 export default {
   createCheckin,
-  createOrReplayCheckin,
   hasManualCheckinAt,
   upsertDerivedMood,
   getLegacyMoodEntryForDate,

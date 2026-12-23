@@ -13,20 +13,17 @@ import {
   type MoodCheckinUpdateBody,
 } from '@workspace/shared';
 import {
+  createMoodCheckin,
+  deleteMoodCheckin,
+  fetchCustomMoods,
   fetchLegacyMoodEntries,
+  fetchMoodCheckinsForDate,
   fetchMoodEntries,
   saveMoodEntry,
+  updateMoodCheckin,
   type MoodEntry,
   type SaveMoodEntryBody,
 } from '../services/api/moodApi';
-import {
-  addMoodCheckin,
-  changeMoodCheckin,
-  readCustomMoods,
-  readMoodDay,
-  readMoodRange,
-  removeMoodCheckin,
-} from '../offline/mood';
 import { addLog } from '../services/LogService';
 import { addDays, getTodayDate, normalizeDate } from '../utils/dateUtils';
 import { RANGE_DAYS, type HealthTrendDateRange } from '../types/healthTrends';
@@ -126,7 +123,7 @@ export function useMoodRange({ range, enabled = true }: UseMoodRangeOptions) {
 export function useMoodEntriesBetween(startDate: string, endDate: string) {
   const query = useQuery({
     queryKey: moodEntriesQueryKey(startDate, endDate),
-    queryFn: () => readMoodRange(startDate, endDate),
+    queryFn: () => fetchMoodEntries(startDate, endDate),
   });
   return useMemo<MoodEntry[]>(
     () =>
@@ -157,7 +154,7 @@ export function useMoodEntryForDate(date: string) {
 export function useCustomMoods() {
   const query = useQuery({
     queryKey: customMoodsQueryKey,
-    queryFn: readCustomMoods,
+    queryFn: fetchCustomMoods,
   });
   return query.data ?? [];
 }
@@ -208,7 +205,7 @@ export function useSaveMood() {
 export function useMoodCheckinsForDate(date: string) {
   const query = useQuery({
     queryKey: moodCheckinsQueryKey(date),
-    queryFn: () => readMoodDay(date),
+    queryFn: () => fetchMoodCheckinsForDate(date),
   });
   return {
     checkins: query.data ?? null,
@@ -233,7 +230,7 @@ function useInvalidateAfterMoodWrite() {
 export function useCreateMoodCheckin() {
   const invalidate = useInvalidateAfterMoodWrite();
   return useMutation({
-    mutationFn: (body: MoodCheckinCreateBody) => addMoodCheckin(body),
+    mutationFn: (body: MoodCheckinCreateBody) => createMoodCheckin(body),
     onSuccess: invalidate,
   });
 }
@@ -242,7 +239,7 @@ export function useUpdateMoodCheckin() {
   const invalidate = useInvalidateAfterMoodWrite();
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: MoodCheckinUpdateBody }) =>
-      changeMoodCheckin(id, body),
+      updateMoodCheckin(id, body),
     onSuccess: invalidate,
   });
 }
@@ -250,7 +247,7 @@ export function useUpdateMoodCheckin() {
 export function useDeleteMoodCheckin() {
   const invalidate = useInvalidateAfterMoodWrite();
   return useMutation({
-    mutationFn: (id: string) => removeMoodCheckin(id),
+    mutationFn: (id: string) => deleteMoodCheckin(id),
     onSuccess: invalidate,
   });
 }

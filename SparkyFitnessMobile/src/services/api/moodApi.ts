@@ -5,7 +5,6 @@ import {
   type MoodCheckinUpdateBody,
   type MoodRowSource,
 } from '@workspace/shared';
-import type { ServerConfig } from '../storage';
 import { apiFetch } from './apiClient';
 
 export interface MoodEntry {
@@ -107,9 +106,7 @@ export const fetchMoodCheckinsForDate = async (
 };
 
 export const createMoodCheckin = async (
-  body: MoodCheckinCreateBody,
-  /** Send to this server, not whichever is active when the request goes out. */
-  serverConfig?: ServerConfig
+  body: MoodCheckinCreateBody
 ): Promise<MoodEntry> =>
   normalizeMoodEntry(
     await apiFetch<RawMoodEntry>({
@@ -118,15 +115,13 @@ export const createMoodCheckin = async (
       operation: 'create mood check-in',
       method: 'POST',
       body,
-      serverConfig,
       headers: MOOD_V2_HEADERS,
     })
   );
 
 export const updateMoodCheckin = async (
   id: string,
-  body: MoodCheckinUpdateBody,
-  serverConfig?: ServerConfig
+  body: MoodCheckinUpdateBody
 ): Promise<MoodEntry> =>
   normalizeMoodEntry(
     await apiFetch<RawMoodEntry>({
@@ -135,21 +130,16 @@ export const updateMoodCheckin = async (
       operation: 'update mood check-in',
       method: 'PUT',
       body,
-      serverConfig,
       headers: MOOD_V2_HEADERS,
     })
   );
 
-export const deleteMoodCheckin = async (
-  id: string,
-  serverConfig?: ServerConfig
-): Promise<void> => {
+export const deleteMoodCheckin = async (id: string): Promise<void> => {
   await apiFetch<void>({
     endpoint: `/api/mood/${encodeURIComponent(id)}`,
     serviceName: SERVICE,
     operation: 'delete mood check-in',
     method: 'DELETE',
-    serverConfig,
     headers: MOOD_V2_HEADERS,
   });
 };

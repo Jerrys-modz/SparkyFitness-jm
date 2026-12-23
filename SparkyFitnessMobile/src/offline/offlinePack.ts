@@ -31,7 +31,6 @@ import {
 import { getOfflineDb } from './db';
 import { accountGeneration } from './accountGeneration';
 import { refreshRecentDailySummaries } from './dailySummaryCache';
-import { refreshDailyTracking } from './dailyTracking';
 import { refreshRecentDiaryDays, refreshRecentFoodDays } from './diaryDay';
 import { refreshFoodLibrary } from './foodLibrary';
 import { refreshTrainingPlans } from './trainingPlans';
@@ -431,15 +430,6 @@ async function refreshSteps(
   } catch (error) {
     addLog(
       `[Offline] Training programs and calendar not refreshed: ${error}`,
-      'WARNING'
-    );
-  }
-  // The day's check-in, routines, fast, mood and doses, on the same terms.
-  try {
-    await refreshDailyTracking(db, serverConfigId, startedUnder);
-  } catch (error) {
-    addLog(
-      `[Offline] Some of the day's check-ins not refreshed: ${error}`,
       'WARNING'
     );
   }

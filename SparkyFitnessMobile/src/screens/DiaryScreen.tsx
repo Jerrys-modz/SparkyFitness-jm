@@ -419,17 +419,15 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ navigation }) => {
 
   const { measurements, refetch: refetchMeasurements } = useMeasurements({
     date: selectedDate,
-    enabled: isConnected || isOffline,
+    enabled: isConnected,
   });
   const { hiddenCustomCategories, isEnabled: isFeatureOn } =
     useMobileFeatures();
   const { data: customMeasurements, refetch: refetchCustomMeasurements } =
-    useCustomMeasurementsByDate(selectedDate, {
-      enabled: isConnected || isOffline,
-    });
+    useCustomMeasurementsByDate(selectedDate, { enabled: isConnected });
   const { data: routinesData, refetch: refetchRoutines } = useRoutinesForDay(
     selectedDate,
-    (isConnected || isOffline) && isFeatureOn('routines')
+    isConnected && isFeatureOn('routines')
   );
   // A turned-off feature keeps its cached list; hidden routines must not keep
   // an otherwise empty day from showing as empty.
@@ -611,19 +609,6 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ navigation }) => {
     );
   };
 
-  const measurementsSection = (
-    <MeasurementsSummary
-      measurements={measurements}
-      customMeasurements={manualCustomMeasurements}
-      weightMode={weightMode}
-      bodyUnit={bodyUnit}
-      heightMode={heightMode}
-      onPress={() =>
-        navigation.navigate('MeasurementsAdd', { date: selectedDate })
-      }
-    />
-  );
-
   const renderOfflineDay = () => {
     const sessions = mergeWaitingWorkouts(
       offlineDay.saved ?? [],
@@ -669,7 +654,7 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ navigation }) => {
         >
           {t('offline.diaryNote', {
             defaultValue:
-              'Food, workouts, runs, routines and measurements from the last week are available offline. Sleep and the other entries need a connection.',
+              'Food, workouts and runs from the last week are available offline. Sleep and the other entries need a connection.',
           })}
         </Text>
         {summary ? (
@@ -684,11 +669,7 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ navigation }) => {
           />
         ) : null}
         {hasFoodDay ? renderFoodSection(offlineFood, true) : null}
-        {offlineDay.saved == null &&
-        sessions.length === 0 &&
-        !hasFoodDay &&
-        !hasRoutinesForDay &&
-        !hasAnyMeasurement ? (
+        {offlineDay.saved == null && sessions.length === 0 && !hasFoodDay ? (
           <StatusView
             inline
             icon="cloud-offline"
@@ -712,8 +693,6 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ navigation }) => {
             onPressWorkout={openWorkout}
           />
         )}
-        <RoutinesCard variant="section" selectedDate={selectedDate} />
-        {measurementsSection}
       </ScrollView>
     );
   };
@@ -878,7 +857,16 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ navigation }) => {
               navigation={navigation}
             />
             <RoutinesCard variant="section" selectedDate={selectedDate} />
-            {measurementsSection}
+            <MeasurementsSummary
+              measurements={measurements}
+              customMeasurements={manualCustomMeasurements}
+              weightMode={weightMode}
+              bodyUnit={bodyUnit}
+              heightMode={heightMode}
+              onPress={() =>
+                navigation.navigate('MeasurementsAdd', { date: selectedDate })
+              }
+            />
 
             {/* Below the measurements: both are the same check-in, keyed on
                 (user_id, entry_date) server-side. */}

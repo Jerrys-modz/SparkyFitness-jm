@@ -1181,22 +1181,6 @@ describe('DiaryScreen sleep cards', () => {
     );
   });
 
-  test('while offline the measurements kept on the phone are shown', () => {
-    mockUseServerConnection.mockReturnValue({
-      isConnected: false,
-      isLoading: false,
-      status: 'unreachable',
-      refetch: jest.fn(),
-    } as unknown as ReturnType<typeof useServerConnection>);
-
-    const { getByTestId } = renderScreen();
-
-    expect(mockUseMeasurements).toHaveBeenLastCalledWith(
-      expect.objectContaining({ enabled: true })
-    );
-    expect(getByTestId('measurements-summary')).toBeTruthy();
-  });
-
   test('a nap alone is enough to keep the day non-empty', () => {
     // Each sleep field independently suppresses the illustration, so a day holding
     // only an afternoon nap still renders as a real day.
