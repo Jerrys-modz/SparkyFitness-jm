@@ -111,7 +111,7 @@ class BuildStrengthWorkoutTests(unittest.TestCase):
 
     def test_an_explicit_zero_rest_adds_no_rest_step(self):
         sets = [{"reps": 8, "rest_seconds": 0}]
-        workout = build_strength_workout(
+        workout, _ = build_strength_workout(
             "x", [{"name": "Squat", "sets": sets}, {"name": "Deadlift", "sets": sets}]
         )
         keys = [s.get("stepType", {}).get("stepTypeKey") for s in steps_of(workout)]

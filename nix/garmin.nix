@@ -12,15 +12,14 @@ let
   pythonEnv = python3.withPackages (ps: [
     ps.fastapi
     ps.uvicorn
-    # Pinned like requirements.txt: finishing an MFA sign-in from its saved
-    # state, in a fresh process, needs 0.3.20 or later.
+    # Keep the version in step with requirements.txt.
     (ps.garminconnect.overridePythonAttrs {
-      version = "0.3.20";
+      version = "0.3.23";
       src = fetchFromGitHub {
         owner = "cyberjunky";
         repo = "python-garminconnect";
-        tag = "0.3.20";
-        hash = "sha256-3gVJTOIIGjIYqo5NvaIV/OHt0DxY16KCyokyJ9/bHiw=";
+        tag = "0.3.23";
+        hash = "sha256-FdnZHvkfTih32N+QW8R6wIM87pZZ+YJdYI/t2f2HlFA=";
       };
       dependencies = [
         ps.curl-cffi
@@ -49,7 +48,8 @@ stdenvNoCC.mkDerivation {
   doCheck = true;
   checkPhase = ''
     runHook preCheck
-    python -m compileall -q main.py routes.py schemas.py service.py course_push.py
+    python -m compileall -q *.py
+    python -c "import main"
     runHook postCheck
   '';
 
@@ -57,7 +57,7 @@ stdenvNoCC.mkDerivation {
     runHook preInstall
 
     appDir="$out/libexec/sparkyfitness-garmin"
-    install -Dm644 -t "$appDir" main.py routes.py schemas.py service.py course_push.py
+    install -Dm644 -t "$appDir" *.py
 
     makeWrapper ${pythonEnv.interpreter} "$out/bin/sparkyfitness-garmin" \
       --add-flags "-m uvicorn" \

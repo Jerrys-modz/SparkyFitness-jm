@@ -81,6 +81,18 @@ describe('a Garmin sign-in waiting for its MFA code', () => {
     ).rejects.toMatchObject({ name: 'ValidationError' });
   });
 
+  it('submits the password to Garmin once, even when the service fails', async () => {
+    post.mockRejectedValue({
+      isAxiosError: true,
+      message: 'Request failed with status code 500',
+      response: { status: 500, data: { detail: 'Garmin is down' } },
+    });
+    await expect(
+      garminConnectService.garminLogin('user-1', 'e', 'p')
+    ).rejects.toThrow('Failed to login to Garmin: Garmin is down');
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
   it('sends the code to Garmin once, even when the service fails', async () => {
     const sealed = await startSignIn();
     post.mockRejectedValue({

@@ -138,13 +138,16 @@ async function garminLogin(
 ): Promise<GarminLoginResponseDto> {
   let data: GarminServiceLoginResponse;
   try {
+    // No retries: each one would submit the password to Garmin again, and a
+    // Garmin outage during login answers with a 5xx.
     const response = await postWithRetry<GarminServiceLoginResponse>(
       `${GARMIN_MICROSERVICE_URL}/auth/garmin/login`,
       {
         user_id: userId,
         email: email,
         password: password,
-      }
+      },
+      0
     );
     data = response.data;
   } catch (error: unknown) {
