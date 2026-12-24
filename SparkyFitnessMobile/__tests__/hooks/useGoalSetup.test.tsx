@@ -151,8 +151,8 @@ describe('useSaveGoalSetup', () => {
         weight: 80,
         height: 180,
         bodyFatPercentage: 12,
-        serverConfig: testServer,
-      })
+      }),
+      testServer
     );
     expect(submitOnboarding).toHaveBeenCalledWith(
       expect.objectContaining({ sex: 'male', targetWeight: 78 }),

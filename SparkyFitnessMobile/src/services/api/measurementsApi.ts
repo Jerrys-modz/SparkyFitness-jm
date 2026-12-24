@@ -382,7 +382,6 @@ export const upsertCheckIn = async (
     serviceName: 'Measurements API',
     operation: 'upsert check-in',
     method: 'POST',
-    serverConfig: params.serverConfig,
     body: {
       entry_date: params.entryDate,
       weight: params.weight,

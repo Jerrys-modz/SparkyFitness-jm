@@ -9,10 +9,8 @@ import {
   type AppetiteMetricKey,
 } from '@workspace/shared';
 
-import {
-  createCustomCategory,
-  saveCustomMeasurement,
-} from '../services/api/measurementsApi';
+import { accountGeneration } from '../offline/accountGeneration';
+import { saveScore } from '../offline/wellnessWrites';
 import {
   appetiteTrendQueryKeyRoot,
   customCategoriesQueryKey,
@@ -52,38 +50,39 @@ export function useAppetiteCheckIn(
     [categoriesQuery.data, entriesQuery.data, variant]
   );
 
-  // IDs created by a save that then failed. The categories query still has the
-  // pre-save list until it refetches, and the server does not dedupe by name,
-  // so a retry must reuse these instead of creating them again.
-  const createdCategoryIds = useRef(new Map<string, string>());
+  // IDs added by a save that then failed. The categories query still has the
+  // older list until it refetches, and an older server would add them again.
+  // Kept per account: another one's ids mean nothing to the server.
+  const createdCategories = useRef({
+    account: accountGeneration(),
+    ids: new Map<string, string>(),
+  });
 
   const save = useMutation({
     mutationFn: async (values: AppetiteValues) => {
       // Sequential on purpose: two parallel first saves could each create the
-      // same category, and the server does not dedupe by name.
+      // same category.
       const known = appetiteCategoryIds(
         queryClient.getQueryData<CustomCategory[]>(customCategoriesQueryKey)
       );
+      // One account for every metric: a switch partway stops the rest.
+      const startedUnder = accountGeneration();
+      if (createdCategories.current.account !== startedUnder) {
+        createdCategories.current = { account: startedUnder, ids: new Map() };
+      }
+      const createdIds = createdCategories.current.ids;
       for (const metric of appetiteMetricsFor(variant)) {
-        let categoryId =
-          createdCategoryIds.current.get(metric.categoryName) ??
-          known[metric.key];
-        if (!categoryId) {
-          const created = await createCustomCategory({
+        await saveScore({
+          startedUnder,
+          entryDate: date,
+          categoryId: createdIds.get(metric.categoryName) ?? known[metric.key],
+          onCategory: (id) => createdIds.set(metric.categoryName, id),
+          category: {
             name: metric.categoryName,
             display_name: displayName(metric.key),
             ...APPETITE_CATEGORY_SETTINGS,
-          });
-          categoryId = String(created.id);
-          createdCategoryIds.current.set(metric.categoryName, categoryId);
-        }
-        await saveCustomMeasurement({
-          category_id: categoryId,
+          },
           value: String(values[metric.key]),
-          entry_date: date,
-          entry_hour: null,
-          entry_timestamp: new Date().toISOString(),
-          notes: '',
         });
       }
     },

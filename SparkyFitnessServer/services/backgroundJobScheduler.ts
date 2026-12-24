@@ -14,7 +14,6 @@ import { scheduledJobsDisabled } from '../utils/scheduledJobs.js';
 import { runNightlyWeightPush } from '../integrations/garminconnect/garminWeightPush.js';
 import { backfillSleepScores } from '../models/sleepScoreRepository.js';
 import { isShuttingDown } from '../utils/shutdownHooks.js';
-import { runNightlyWeightPush } from '../integrations/garminconnect/garminWeightPush.js';
 import { runScheduledWaterPush } from '../integrations/garminconnect/garminWaterPush.js';
 import { runNightlyNutritionPush } from '../integrations/intervals/intervalsNutritionPush.js';
 import {

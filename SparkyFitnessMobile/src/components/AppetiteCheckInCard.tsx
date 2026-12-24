@@ -14,6 +14,8 @@ import Button from './ui/Button';
 import { useAppetiteCheckIn } from '../hooks/useAppetiteCheckIn';
 import { appetiteMetricLabel } from '../utils/appetiteLabels';
 import { addLog } from '../services/LogService';
+import { toastIfKeptOnPhone } from '../offline/savedOnPhoneToast';
+import { queuedCount } from '../offline/wellnessQueue';
 
 const SCORES = Array.from(
   { length: APPETITE_SCORE_MAX - APPETITE_SCORE_MIN + 1 },
@@ -52,9 +54,11 @@ const AppetiteCheckInCard: React.FC<AppetiteCheckInCardProps> = ({
 
   const handleSave = () => {
     const values = { ...loadedValues, ...edits };
+    const queuedBefore = queuedCount();
     save.mutate(values, {
       onSuccess: () => {
         setEdits({});
+        if (toastIfKeptOnPhone(queuedBefore, t)) return;
         Toast.show({
           type: 'success',
           text1: isGlp
