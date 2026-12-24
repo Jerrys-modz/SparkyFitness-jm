@@ -268,12 +268,24 @@ for node in re.findall(r"<node [^>]*>", sys.stdin.read()):
     print((x1 + x2) // 2, (y1 + y2) // 2, "|", " | ".join(row))'
 }
 
-# Exact text, description or id. The last match wins: a sheet or dialog is
-# listed after the screen behind it.
+# Prints "x y" of an exact text, description or id. The last match wins: a sheet
+# or dialog is listed after the screen behind it. Android's "isn't responding"
+# dialog is common at this speed and hides everything else, so it is dismissed.
 find_xy() {
-  cmd_dump | awk -F ' [|] ' -v want="$1" \
-    '$2==want || $3==want || $4==want {xy=$1} END {if (xy) print xy; else exit 1}'
+  local screen xy
+  screen=$(cmd_dump) || return 1
+  xy=$(awk '/android:id\/aerr_wait/ {print $1, $2}' <<<"$screen")
+  if [ -n "$xy" ]; then
+    # shellcheck disable=SC2086
+    press $xy
+    sleep 3
+    screen=$(cmd_dump) || return 1
+  fi
+  awk -F ' [|] ' -v want="$1" \
+    '$2==want || $3==want || $4==want {xy=$1} END {if (xy) print xy; else exit 1}' <<<"$screen"
 }
+
+press() { adb_ shell input swipe "$1" "$2" "$1" "$2" 100; } # a plain tap is often dropped
 
 cmd_wait() {
   local end=$((SECONDS + ${2:-60}))
@@ -283,8 +295,6 @@ cmd_wait() {
   done
   die "'$1' did not appear"
 }
-
-press() { adb_ shell input swipe "$1" "$2" "$1" "$2" 100; } # a plain tap is often dropped
 
 cmd_tap() {
   if [ $# -eq 2 ]; then
