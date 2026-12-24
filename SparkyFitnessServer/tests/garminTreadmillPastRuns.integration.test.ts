@@ -13,7 +13,9 @@ import { endPool } from '../db/poolManager.js';
 import { setTreadmillPace } from '../models/garminTreadmillPaceRepository.js';
 import {
   fixPastTreadmillRuns,
+  getRunTreadmillPace,
   listPastTreadmillRuns,
+  setRunTreadmillPace,
 } from '../services/garmin/garminTreadmillPastRuns.js';
 
 function ownerClient() {
@@ -49,8 +51,8 @@ const RUN = await isDbReachable();
 const START = Date.parse('2026-01-05T10:00:00Z');
 
 /** Five minutes' walk, then 20 minutes run, as the watch guessed them. */
-const garminData = (typeKey: string) => ({
-  activity: { activityType: { typeKey } },
+const garminData = (typeKey: string, km: number) => ({
+  activity: { activityType: { typeKey }, distance: km },
   splits: {
     lapDTOs: [
       {
@@ -112,7 +114,7 @@ describe.runIf(RUN)('past treadmill runs', () => {
       `INSERT INTO exercise_entry_activity_details
          (exercise_entry_id, provider_name, detail_type, detail_data)
        VALUES ($1, 'garmin', 'full_activity_data', $2)`,
-      [id, JSON.stringify(garminData(typeKey))]
+      [id, JSON.stringify(garminData(typeKey, km))]
     );
   };
   const stored = async (id: string) => {
@@ -189,5 +191,47 @@ describe.runIf(RUN)('past treadmill runs', () => {
 
     expect(await listPastTreadmillRuns(userId)).toEqual([]);
     expect(await fixPastTreadmillRuns(userId, [ids.plain], 360)).toBe(0);
+  });
+
+  it('gives one run its own pace, and the watch laps back for none', async () => {
+    expect(await getRunTreadmillPace(userId, ids.plain)).toEqual({
+      available: true,
+      secPerKm: 360,
+    });
+    // From the watch's total again, not from the one an earlier pace gave.
+    expect(await setRunTreadmillPace(userId, ids.plain, 480)).toBe('saved');
+    const slower = await stored(ids.plain);
+    expect(slower.km).toBeCloseTo(2.8);
+    expect(slower.laps).toEqual([300, 2500]);
+    expect(slower.trackMeters).toBeCloseTo(2800, 0);
+
+    // The running and the walking still add up to its 3.8 km.
+    expect(await setRunTreadmillPace(userId, ids.calibrated, 380)).toBe(
+      'saved'
+    );
+    expect(await stored(ids.calibrated)).toMatchObject({
+      km: 3.8,
+      laps: [642, 3158],
+    });
+    // More running than the whole run was long.
+    expect(await setRunTreadmillPace(userId, ids.calibrated, 200)).toBe(
+      'does_not_fit'
+    );
+    expect((await getRunTreadmillPace(userId, ids.calibrated)).secPerKm).toBe(
+      380
+    );
+
+    expect(await setRunTreadmillPace(userId, ids.plain, null)).toBe('saved');
+    const back = await stored(ids.plain);
+    expect(back.km).toBeCloseTo(4.3);
+    expect(back.speed).toBeCloseTo(2);
+    expect(back.laps).toEqual([300, 4000]);
+  });
+
+  it("refuses an outdoor run and another person's run", async () => {
+    for (const id of [ids.outdoor, ids.others]) {
+      expect(await setRunTreadmillPace(userId, id, 360)).toBe('not_found');
+      expect((await getRunTreadmillPace(userId, id)).available).toBe(false);
+    }
   });
 });

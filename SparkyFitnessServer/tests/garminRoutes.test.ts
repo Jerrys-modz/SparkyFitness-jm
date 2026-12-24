@@ -19,7 +19,9 @@ import {
 } from '../models/garminTreadmillPaceRepository.js';
 import {
   fixPastTreadmillRuns,
+  getRunTreadmillPace,
   listPastTreadmillRuns,
+  setRunTreadmillPace,
 } from '../services/garmin/garminTreadmillPastRuns.js';
 import garminWaterPush from '../integrations/garminconnect/garminWaterPush.js';
 import {
@@ -46,7 +48,9 @@ vi.mock('../middleware/authMiddleware.js', () => ({
 
 vi.mock('../services/garmin/garminTreadmillPastRuns.js', () => ({
   fixPastTreadmillRuns: vi.fn(),
+  getRunTreadmillPace: vi.fn(),
   listPastTreadmillRuns: vi.fn(),
+  setRunTreadmillPace: vi.fn(),
 }));
 vi.mock('../models/garminTreadmillPaceRepository.js', () => ({
   getTreadmillPace: vi.fn(),
@@ -843,5 +847,36 @@ describe('Garmin past treadmill runs routes', () => {
       .post(path)
       .send({ ...body, entryIds: [] });
     expect(empty.statusCode).toBe(400);
+  });
+});
+
+describe('Garmin belt pace of one run routes', () => {
+  const id = '0b6fd5f0-6a35-4a5e-9f0c-0a4c1a3d2b10';
+  const path = `/integrations/garmin/treadmill-pace/runs/${id}`;
+
+  it('reads and saves the pace', async () => {
+    const run = { available: true, secPerKm: 400 };
+    vi.mocked(getRunTreadmillPace).mockResolvedValue(run);
+    expect((await request(app).get(path)).body).toEqual(run);
+    vi.mocked(setRunTreadmillPace).mockResolvedValue('saved');
+    const res = await request(app).put(path).send({ secPerKm: 400 });
+    expect(res.body).toEqual(run);
+    expect(setRunTreadmillPace).toHaveBeenCalledWith('user-123', id, 400);
+  });
+
+  it.each([
+    ['not_found', 404],
+    ['does_not_fit', 422],
+  ] as const)('answers %s with %i', async (result, status) => {
+    vi.mocked(setRunTreadmillPace).mockResolvedValue(result);
+    const res = await request(app).put(path).send({ secPerKm: 400 });
+    expect(res.statusCode).toBe(status);
+  });
+
+  it('refuses a bad id or pace', async () => {
+    const bad = path.replace(id, 'x');
+    expect((await request(app).get(bad)).statusCode).toBe(400);
+    const res = await request(app).put(path).send({ secPerKm: 'fast' });
+    expect(res.statusCode).toBe(400);
   });
 });

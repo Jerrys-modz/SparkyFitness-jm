@@ -2,6 +2,7 @@ import type {
   FixPastTreadmillRunsRequest,
   GarminTreadmillPace,
   PastTreadmillRuns,
+  RunTreadmillPace,
 } from '@workspace/shared';
 
 import { apiFetch } from './apiClient';
@@ -95,6 +96,28 @@ export const fixPastTreadmillRuns = (
     operation: 'fix past treadmill runs',
     method: 'POST',
     body,
+  });
+
+/** The belt pace one treadmill run was worked out with. */
+export const fetchRunTreadmillPace = (
+  entryId: string
+): Promise<RunTreadmillPace> =>
+  apiFetch<RunTreadmillPace>({
+    endpoint: `/api/integrations/garmin/treadmill-pace/runs/${encodeURIComponent(entryId)}`,
+    serviceName: SERVICE,
+    operation: 'fetch the belt pace of a run',
+  });
+
+export const saveRunTreadmillPace = (
+  entryId: string,
+  secPerKm: number | null
+): Promise<RunTreadmillPace> =>
+  apiFetch<RunTreadmillPace>({
+    endpoint: `/api/integrations/garmin/treadmill-pace/runs/${encodeURIComponent(entryId)}`,
+    serviceName: SERVICE,
+    operation: 'save the belt pace of a run',
+    method: 'PUT',
+    body: { secPerKm },
   });
 
 export const saveGarminTreadmillPace = (

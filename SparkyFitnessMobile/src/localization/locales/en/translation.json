@@ -8907,6 +8907,10 @@
       "overlayA11y": "Lay another metric over the {{metric}} chart",
       "laps": "Laps",
       "lapNumber": "Lap {{lap}}",
+      "beltPace": "Belt pace of this run",
+      "beltPaceWatch": "Watch",
+      "beltPaceError": "Could not use this pace. Check that it fits the distance of the run.",
+      "beltPaceHint": "Sets the running laps of this run only. Leave it empty to use the watch's own laps.",
       "runningPace": "Running pace {{value}}, without warm-up, recovery and cool-down laps",
       "lapsTable": {
         "lap": "Lap",

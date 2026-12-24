@@ -6558,6 +6558,10 @@
     },
     "noMapDataAvailable": "No map data available.",
     "activityReport": {
+      "beltPace": "Belt pace of this run",
+      "beltPaceError": "Could not use this pace. Check that it fits the distance of the run.",
+      "beltPaceHint": "Sets the running laps of this run only. Leave it empty to use the watch's own laps.",
+      "beltPaceWatch": "Watch",
       "provider": {
         "appleHealth": "Apple Health"
       },

@@ -2,6 +2,7 @@ import type {
   FixPastTreadmillRunsRequest,
   GarminTreadmillPace,
   PastTreadmillRuns,
+  RunTreadmillPace,
 } from '@workspace/shared';
 import { apiCall } from '@/api/api';
 
@@ -26,5 +27,22 @@ export const fixPastTreadmillRuns = async (
   apiCall('/integrations/garmin/treadmill-pace/past-runs', {
     method: 'POST',
     body,
+    suppressErrorToast: true,
+  });
+
+export const getRunTreadmillPace = async (
+  entryId: string
+): Promise<RunTreadmillPace> =>
+  apiCall(`/integrations/garmin/treadmill-pace/runs/${entryId}`, {
+    method: 'GET',
+  });
+
+export const setRunTreadmillPace = async (
+  entryId: string,
+  secPerKm: number | null
+): Promise<RunTreadmillPace> =>
+  apiCall(`/integrations/garmin/treadmill-pace/runs/${entryId}`, {
+    method: 'PUT',
+    body: { secPerKm },
     suppressErrorToast: true,
   });

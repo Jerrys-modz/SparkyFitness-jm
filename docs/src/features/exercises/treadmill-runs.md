@@ -66,6 +66,8 @@ Type minutes and seconds, such as 9:30, per kilometre or mile as in your setting
 | **Fix runs** | Saves the chosen runs. A run fixed this way is not offered again |
 | **Cancel** | Closes the list and changes nothing |
 
+If the belt was at another pace that day, open the run and change **Belt pace of this run**. On the web it is under the run's statistics, in the app under its laps. Only that run changes, and later syncs keep it. Leave the field empty to go back to the watch's own laps. A pace that would need more running than the distance of a calibrated run is refused.
+
 ## Cadence and stride on a watch run
 
 A watch run is saved as soon as it reaches the phone, which can be before the watch's steps reach Apple Health. When that happens the run is saved without cadence and stride, and the app measures it again every 15 minutes while it is open, for up to three days, until the steps arrive. It then adds them to the run you already have and teaches your stride if you entered the treadmill's distance. The app also looks back over the last three days for runs and walks saved without cadence, and measures those too.

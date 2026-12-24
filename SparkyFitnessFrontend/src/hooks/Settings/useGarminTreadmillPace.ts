@@ -4,11 +4,15 @@ import {
   fixPastTreadmillRuns,
   getGarminTreadmillPace,
   getPastTreadmillRuns,
+  getRunTreadmillPace,
   setGarminTreadmillPace,
+  setRunTreadmillPace,
 } from '@/api/Settings/garminTreadmillPace';
 import { useAuth } from '@/hooks/useAuth';
 
 const garminTreadmillPaceKey = ['garminTreadmillPace'] as const;
+const runTreadmillPaceKey = (entryId: string) =>
+  ['runTreadmillPace', entryId] as const;
 const pastTreadmillRunsKey = ['pastTreadmillRuns'] as const;
 
 export const useGarminTreadmillPace = (enabled: boolean) => {
@@ -59,6 +63,34 @@ export const useFixPastTreadmillRunsMutation = () => {
       errorMessage: t(
         'integrations.garminPastRunsError',
         'Could not fix the runs. Nothing was changed.'
+      ),
+    },
+  });
+};
+
+export const useRunTreadmillPace = (entryId: string, enabled: boolean) =>
+  useQuery({
+    queryKey: runTreadmillPaceKey(entryId),
+    queryFn: () => getRunTreadmillPace(entryId),
+    enabled,
+    retry: false,
+  });
+
+export const useSetRunTreadmillPaceMutation = (entryId: string) => {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (secPerKm: number | null) =>
+      setRunTreadmillPace(entryId, secPerKm),
+    onSuccess: (saved) => {
+      queryClient.setQueryData(runTreadmillPaceKey(entryId), saved);
+      // Paces feed the diary, the reports, best efforts and the coaches.
+      return queryClient.invalidateQueries();
+    },
+    meta: {
+      errorMessage: t(
+        'reports.activityReport.beltPaceError',
+        'Could not use this pace. Check that it fits the distance of the run.'
       ),
     },
   });

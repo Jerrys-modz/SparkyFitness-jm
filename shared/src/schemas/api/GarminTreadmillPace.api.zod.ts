@@ -43,3 +43,12 @@ export type PastTreadmillRuns = z.infer<typeof pastTreadmillRunsSchema>;
 export type FixPastTreadmillRunsRequest = z.infer<
   typeof fixPastTreadmillRunsSchema
 >;
+
+/** GET/PUT .../treadmill-pace/runs/:entryId: the belt pace of one run. */
+export const runTreadmillPaceSchema = z.object({
+  /** False when the entry is not a treadmill run a pace can be applied to. */
+  available: z.boolean(),
+  /** Null when the run keeps the watch's own distances. */
+  secPerKm: z.number().nullable(),
+});
+export type RunTreadmillPace = z.infer<typeof runTreadmillPaceSchema>;
