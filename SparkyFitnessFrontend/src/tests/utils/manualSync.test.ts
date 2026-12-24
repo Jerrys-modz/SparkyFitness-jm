@@ -53,7 +53,7 @@ describe('manualSyncRequest', () => {
   });
 
   it('covers every syncable type', () => {
-    expect(MANUAL_SYNC_PROVIDER_TYPES).toHaveLength(13);
+    expect(MANUAL_SYNC_PROVIDER_TYPES).toHaveLength(14);
   });
 
   it('adds the fullSync query only for Hevy and Liftosaur', () => {
