@@ -1,4 +1,8 @@
-import { GARMIN_PERSONAL_PROVIDER_TYPE } from '@workspace/shared';
+import {
+  GARMIN_PERSONAL_PROVIDER_TYPE,
+  type GarminTreadmillPace,
+} from '@workspace/shared';
+
 import { apiFetch } from './apiClient';
 
 const SERVICE = 'Garmin API';
@@ -72,6 +76,25 @@ export const fetchGarminLinked = async (): Promise<boolean> => {
     status.providerType !== GARMIN_PERSONAL_PROVIDER_TYPE
   );
 };
+
+/** The belt pace used for synced treadmill runs; null when it is off. */
+export const fetchGarminTreadmillPace = (): Promise<GarminTreadmillPace> =>
+  apiFetch<GarminTreadmillPace>({
+    endpoint: '/api/integrations/garmin/treadmill-pace',
+    serviceName: SERVICE,
+    operation: 'fetch treadmill pace',
+  });
+
+export const saveGarminTreadmillPace = (
+  secPerKm: number | null
+): Promise<GarminTreadmillPace> =>
+  apiFetch<GarminTreadmillPace>({
+    endpoint: '/api/integrations/garmin/treadmill-pace',
+    serviceName: SERVICE,
+    operation: 'save treadmill pace',
+    method: 'PUT',
+    body: { secPerKm },
+  });
 
 /** Sends the run program's next workout to Garmin Connect, scheduled on `date`. */
 export const pushRunWorkoutToGarmin = (

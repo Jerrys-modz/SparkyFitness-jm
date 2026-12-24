@@ -6641,6 +6641,13 @@
       "endDate": "End Date"
     },
     "activityReportLapTable": {
+      "type": {
+        "warmup": "Warm-up",
+        "active": "Active",
+        "recovery": "Recovery",
+        "rest": "Rest",
+        "cooldown": "Cool-down"
+      },
       "laps": "Laps",
       "lap": "Lap",
       "time": "Time",
@@ -6764,6 +6771,7 @@
       "heartRateTimeInZonesTitle": "Heart Rate Time in Zones",
       "timeInZoneSLabel": "Time in Zone (s)",
       "avgMovingPace": "Avg Moving Pace",
+      "runningPace": "Running Pace",
       "caloriesBreakdown": "Active / Resting",
       "elapsedTime": "Elapsed Time",
       "elevationRange": "Min / Max Elev",
@@ -9223,6 +9231,11 @@
     "zeppbridgeDisconnectConfirm": "Are you sure you want to disconnect ZeppBridge? This will deactivate the integration until you re-enable it. Data already imported is kept.",
     "zeppbridgeThirdPartyNote": "Third-party integration: it needs <repo>ZeppBridge</repo>, an independent project not supported by SparkyFitness, running on your own machine.",
     "zeppbridgeDuplicateNote": "If the Zepp app also writes to Apple Health or Health Connect and you sync that here too, the same night or workout can appear twice. Use one of the two.",
+    "garminTreadmillPaceError": "Could not save the treadmill pace.",
+    "garminTreadmillPaceHint": "The watch guesses distance on a treadmill. New treadmill runs from Garmin use this pace for their running laps instead. Leave it empty to turn it off.",
+    "garminTreadmillPaceInvalid": "Enter a pace as minutes and seconds, such as 9:30.",
+    "garminTreadmillPaceLabel": "Treadmill belt pace",
+    "garminTreadmillPaceOff": "Off",
     "garminWaterPushHint": "Every hour, water you log here for the last three days is sent. Water from Garmin or another app is never sent back.",
     "garminWaterPushLabel": "Send my water to Garmin Connect",
     "garminWaterPushNow": "Send water now",

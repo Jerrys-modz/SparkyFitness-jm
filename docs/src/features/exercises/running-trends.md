@@ -27,6 +27,10 @@ Only runs count. Walks, rides, hikes and gym cardio are left out, and so are run
 
 For paces that follow your current fitness rather than these runs, take a [fitness test](/features/exercises/fitness-tests).
 
+## Running pace
+
+A structured run from a Garmin watch labels each lap as warm-up, active, recovery, rest or cool-down. Open such a run to see its **Running pace**: the active laps only, so walking to warm up does not slow it. **Avg Pace** still covers the whole run. A run whose laps carry no labels shows no running pace.
+
 ## If it does not work
 
 The cards are missing. That means no run falls in the last twelve weeks: walks, rides and runs without a distance are left out. Log or import a run, then open the page again.

@@ -9,6 +9,7 @@ import {
   type RunProgramNextResponse,
 } from '@workspace/shared';
 import { loadUserTimezone } from '../utils/timezoneLoader.js';
+import { garminWorkoutName } from './garmin/garminWorkoutName.js';
 import { getRunProgram } from '../models/runProgramRepository.js';
 import { getWorkoutPresetById } from '../models/workoutPresetRepository.js';
 import {
@@ -69,19 +70,6 @@ export function toGarminRunSteps(steps: ProgramStep[]): GarminRunStep[] {
         }
       : {}),
   }));
-}
-
-export function garminWorkoutName(
-  programName: string | null,
-  week: number,
-  day: number,
-  title: string | null,
-  programId?: string | null
-): string {
-  const base =
-    programName?.trim() || (programId ? `Sparky ${programId}` : 'Sparky run');
-  const where = `W${week + 1}D${day + 1}`;
-  return title ? `${base} ${where}: ${title}` : `${base} ${where}`;
 }
 
 /**

@@ -2127,7 +2127,7 @@
     "focusMediaLarge": "Large",
     "focusMediaSmall": "Small",
     "exerciseSearchLanguage": "Exercise search language",
-    "exerciseSearchLanguageSubtitle": "Search online exercise databases, and name the exercises you add from them, in this language.",
+    "exerciseSearchLanguageSubtitle": "Search online exercise databases that support languages, and name the exercises you add from them, in this language. Free Exercise DB keeps its catalog names.",
     "exerciseSearchLanguageApp": "Same as app",
     "liveEvents": "Live workout webhooks",
     "liveEventsHint": "Send workout, set and rest timer events to your server for subscribed webhooks. Requires a connection."
@@ -9186,7 +9186,8 @@
       "speed": "Speed",
       "kmh": "{{value}} km/h",
       "mph": "{{value}} mph",
-      "minimum": "Min {{value}}"
+      "minimum": "Min {{value}}",
+      "runningPace": "Running pace {{value}}, without warm-up, recovery and cool-down laps"
     },
     "load": {
       "title": "Training Load",
@@ -11891,7 +11892,13 @@
     "watchScaleRaise_one": "Raised by {{percent}}. Learned from {{count}} run.",
     "watchScaleRaise_other": "Raised by {{percent}}. Learned from {{count}} runs.",
     "watchScaleSame_one": "The watch matches the treadmill. Learned from {{count}} run.",
-    "watchScaleSame_other": "The watch matches the treadmill. Learned from {{count}} runs."
+    "watchScaleSame_other": "The watch matches the treadmill. Learned from {{count}} runs.",
+    "garminSection": "Garmin treadmill runs",
+    "garminSectionHint": "A Garmin watch guesses distance on a treadmill. New treadmill runs from Garmin use this pace for their running laps instead. Leave it empty to turn it off.",
+    "garminPace": "Belt pace",
+    "garminPaceOff": "Off",
+    "garminPaceInvalid": "Enter a pace as minutes and seconds, such as 9:30.",
+    "garminPaceError": "Could not save the treadmill pace."
   },
   "fitnessTest": {
     "cue": {

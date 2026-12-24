@@ -987,6 +987,39 @@ describe('CardioSessionScreen', () => {
         expect(bandsOf().some((band) => band.selected)).toBe(false);
       });
 
+      it('gives the running pace without the warm-up and cool-down laps', () => {
+        const typed = (
+          index: number,
+          from: number,
+          to: number,
+          type: string
+        ) => ({
+          ...lap(index, from, to),
+          lap_type: type,
+        });
+        mockDetail.mockReturnValue(
+          detail({
+            route: telemetryRoute,
+            laps: [
+              typed(0, 0, 60, 'warmup'),
+              // 120 m in 36 s is 5:00 /km.
+              typed(1, 60, 96, 'active'),
+              typed(2, 96, 156, 'cooldown'),
+            ] as unknown as Detail['laps'],
+          })
+        );
+        const screen = render(<CardioSessionScreen {...props()} />);
+        expect(screen.getByTestId('running-pace')).toHaveTextContent(
+          /Running pace 5:00 \/km/
+        );
+      });
+
+      it('gives no running pace when the laps have no kind', () => {
+        mockDetail.mockReturnValue(detail({ route: telemetryRoute, laps }));
+        const screen = render(<CardioSessionScreen {...props()} />);
+        expect(screen.queryByTestId('running-pace')).toBeNull();
+      });
+
       it('shows no laps card for a single lap', () => {
         mockDetail.mockReturnValue(
           detail({

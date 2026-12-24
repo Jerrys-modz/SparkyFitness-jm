@@ -746,6 +746,7 @@ export const mealPlannerQueryKey = (start: string, end: string) =>
   [...mealPlannerQueryKeyRoot, start, end] as const;
 
 export const garminLinkedQueryKey = ['garminLinked'] as const;
+export const garminTreadmillPaceQueryKey = ['garminTreadmillPace'] as const;
 
 /** The setup wizard's weight, the weight progress start before any weigh-in. */
 export const onboardingStartWeightQueryKey = ['onboardingStartWeight'] as const;

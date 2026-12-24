@@ -11,6 +11,7 @@ import {
   withHeartRateSamples,
   classifyActivitySport,
   resolvedHeartRateZonesFromResponse,
+  runningPartOfLaps,
   type ActivitySport,
   powerCurve,
   trackHasPower,
@@ -27,6 +28,7 @@ import {
   METERS_PER_KM,
   METERS_PER_MILE,
   formatPace,
+  paceSecondsPerUnit,
 } from '../utils/gpsRecording';
 import {
   averageStreamSpeedMps,
@@ -301,6 +303,19 @@ const CardioSessionScreen: React.FC<CardioSessionScreenProps> = ({
     null
   );
   const laps = React.useMemo(() => lapRows(detail.laps), [detail.laps]);
+  // The active laps only; worth showing when a warm-up, recovery or cool-down
+  // lap was left out of them.
+  const runningPart = React.useMemo(
+    () => (isRun ? runningPartOfLaps(detail.laps) : null),
+    [isRun, detail.laps]
+  );
+  const runningPace = runningPart?.leavesOutLaps
+    ? paceSecondsPerUnit(
+        runningPart.distanceMeters,
+        runningPart.seconds,
+        unitMeters
+      )
+    : null;
   const [selectedLap, setSelectedLap] = React.useState<number | null>(null);
   // The point under a finger on the charts, marked on the route.
   const [routeHighlight, setRouteHighlight] = React.useState<{
@@ -536,6 +551,18 @@ const CardioSessionScreen: React.FC<CardioSessionScreenProps> = ({
               defaultValue: 'Laps',
             })}
           >
+            {runningPace != null ? (
+              <Text
+                testID="running-pace"
+                className="text-text-secondary text-sm mb-2"
+              >
+                {t('exerciseStatistics.cardio.runningPace', {
+                  defaultValue:
+                    'Running pace {{value}}, without warm-up, recovery and cool-down laps',
+                  value: `${formatPace(runningPace)} ${paceUnitLabel}`,
+                })}
+              </Text>
+            ) : null}
             <LapsTable
               laps={laps}
               unitMeters={unitMeters}
