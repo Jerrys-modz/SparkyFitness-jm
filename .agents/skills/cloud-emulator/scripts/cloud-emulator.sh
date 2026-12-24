@@ -310,8 +310,17 @@ cmd_tap() {
 cmd_type() { T=60 adb_ shell input text "$(printf %s "$1" | sed 's/ /%s/g')"; }
 cmd_back() { adb_ shell input keyevent 4; }
 cmd_shot() {
-  adb_ exec-out screencap -p >"$1"
-  ls -la "$1"
+  local i
+  for i in 1 2 3; do
+    # A busy emulator can send only part of the picture before the time limit.
+    T=60 adb_ exec-out screencap -p >"$1" || true
+    if file -b "$1" | grep -q '^PNG image' && [ "$(tail -c 8 "$1" | head -c 4)" = IEND ]; then
+      ls -la "$1"
+      return 0
+    fi
+    sleep 5
+  done
+  die "no complete screenshot after 3 tries"
 }
 
 cmd_signin() {

@@ -52,6 +52,7 @@ $E shot /path/shot.png       # 1080 x 2340
 $E api GET /measurements/check-in/2026-01-31    # check what was saved, as the demo account
 ```
 
+- For about five minutes after a boot everything is much slower, and the dashboard can sit on "Loading summary...". Use long waits then, such as `wait "Add" 400`.
 - Give the app 5 to 15 seconds after each tap, or use `wait`. A tap sent while the screen is still changing is lost: look, then tap again.
 - `dump` also lists the screen **behind** a sheet or dialog. `tap` takes the last exact match, which is normally the one in front. Do not search the dump loosely: "measure" also matched "Each score is measured against…" behind the menu.
 - Look at a screenshot before trusting a step, and look at every picture you hand over.
