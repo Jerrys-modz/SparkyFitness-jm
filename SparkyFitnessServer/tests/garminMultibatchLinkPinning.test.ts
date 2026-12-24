@@ -35,6 +35,11 @@ vi.mock('../models/externalProviderRepository.js', () => ({
     createExternalDataProvider: vi.fn(),
   },
 }));
+vi.mock('../models/garminPersonalApiRepository.js', () => ({
+  getGarminConnection: vi.fn(),
+  refreshPersonalApiToken: vi.fn(),
+  saveGarminPersonalApiConnection: vi.fn(),
+}));
 vi.mock('../models/garminWaterPushRepository.js', () => ({
   setPushSetting: vi.fn().mockResolvedValue(false),
   clearPushes: vi.fn().mockResolvedValue(undefined),
@@ -50,6 +55,8 @@ vi.mock('../models/workoutPresetRepository.js', () => ({
   getWorkoutPresetById: vi.fn(),
 }));
 
+const { getGarminConnection } =
+  await import('../models/garminPersonalApiRepository.js');
 const { default: garminConnectService } =
   await import('../integrations/garminconnect/garminConnectService.js');
 const { pushRunProgramWeekToGarmin, pushWorkoutPlanToGarmin } =
@@ -127,6 +134,18 @@ describe('multi-batch Garmin workout push link pinning', () => {
       external_user_id: 'guid-account-a',
       garth_dump: JSON.stringify(makeTokens('guid-account-a', 1)),
     };
+    // Data reads look the connection up themselves; answer with the same row.
+    vi.mocked(getGarminConnection).mockImplementation(async () =>
+      activeRow
+        ? {
+            providerType: 'garmin',
+            garthDump: activeRow.garth_dump,
+            apiKey: null,
+            accessToken: null,
+            tokenExpiresAt: null,
+          }
+        : null
+    );
     extraRows = [
       {
         id: 'prov-public-other',
