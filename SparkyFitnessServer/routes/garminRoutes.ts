@@ -323,90 +323,114 @@ router.post(
       if (!dateValidation.valid) {
         return res.status(400).json({ error: dateValidation.error });
       }
-      const healthWellnessData =
-        await garminConnectService.syncGarminHealthAndWellness(
+      // The Garmin row itself, as in the full sync below: it is either type.
+      const connection =
+        await externalProviderRepository.getExternalDataProviderByUserIdAndProviderName(
           userId,
-          startDate,
-          endDate,
-          metricTypes
+          'garmin'
         );
-      log(
-        'debug',
-        `healthWellnessData from Garmin microservice for user ${userId} from ${startDate} to ${endDate}: ${Object.entries(
-          healthWellnessData?.data ?? {}
-        )
-          .map(
-            ([metric, value]) =>
-              `${metric}=${Array.isArray(value) ? value.length : 1}`
-          )
-          .join(', ')}`
-      );
-      // Process the raw healthWellnessData using garminService
-      // This will handle storing raw stress data and derived mood
-      const processedGarminHealthData =
-        await garminService.processGarminHealthAndWellnessData(
+      const started = await startProviderSync(
+        syncClaimTarget(
           userId,
-          userId,
-          healthWellnessData.data,
-          startDate,
-          endDate
-        );
-      // Existing processing for other metrics (if any)
-      const processedHealthData = [];
-      log(
-        'info',
-        `[GARMIN_SYNC] Processing metrics from Garmin. Available metrics: ${Object.keys(healthWellnessData.data || {}).join(', ')}`
+          'garmin',
+          connection?.user_id === userId ? connection.id : null
+        ),
+        async () => {
+          const healthWellnessData =
+            await garminConnectService.syncGarminHealthAndWellness(
+              userId,
+              startDate,
+              endDate,
+              metricTypes
+            );
+          log(
+            'debug',
+            `healthWellnessData from Garmin microservice for user ${userId} from ${startDate} to ${endDate}: ${Object.entries(
+              healthWellnessData?.data ?? {}
+            )
+              .map(
+                ([metric, value]) =>
+                  `${metric}=${Array.isArray(value) ? value.length : 1}`
+              )
+              .join(', ')}`
+          );
+          // Process the raw healthWellnessData using garminService
+          // This will handle storing raw stress data and derived mood
+          const processedGarminHealthData =
+            await garminService.processGarminHealthAndWellnessData(
+              userId,
+              userId,
+              healthWellnessData.data,
+              startDate,
+              endDate
+            );
+          // Existing processing for other metrics (if any)
+          const processedHealthData = [];
+          log(
+            'info',
+            `[GARMIN_SYNC] Processing metrics from Garmin. Available metrics: ${Object.keys(healthWellnessData.data || {}).join(', ')}`
+          );
+          // Garmin's hydration total includes the water this app sent it.
+          // A copy, so garminRawData keeps what Garmin returned.
+          const measurementData = healthWellnessData.data
+            ? { ...healthWellnessData.data }
+            : healthWellnessData.data;
+          if (measurementData && Array.isArray(measurementData.hydration)) {
+            measurementData.hydration =
+              (await garminWaterPush.subtractPushedWater(
+                userId,
+                measurementData.hydration
+              )) ?? [];
+          }
+          processedHealthData.push(
+            ...parseGarminHealthMeasurements(measurementData)
+          );
+          log(
+            'info',
+            `[GARMIN_SYNC] Total processed health data items: ${processedHealthData.length}`
+          );
+          log(
+            'debug',
+            'Processed health data for measurementService:',
+            processedHealthData
+          );
+          let measurementServiceResult = {};
+          if (processedHealthData.length > 0) {
+            measurementServiceResult =
+              await measurementService.processHealthData(
+                processedHealthData,
+                userId,
+                userId
+              );
+          }
+          let processedSleepData = {};
+          if (
+            healthWellnessData.data &&
+            healthWellnessData.data.sleep &&
+            healthWellnessData.data.sleep.length > 0
+          ) {
+            processedSleepData = await garminService.processGarminSleepData(
+              userId,
+              userId,
+              healthWellnessData.data.sleep,
+              startDate,
+              endDate
+            );
+          }
+          return {
+            message: 'Health and wellness sync completed.',
+            garminRawData: healthWellnessData, // Keep raw data for debugging/reference
+            processedGarminHealthData: processedGarminHealthData,
+            processedMeasurements: measurementServiceResult,
+            processedSleep: processedSleepData,
+          };
+        }
       );
-      // Garmin's hydration total includes the water this app sent it.
-      const measurementData = healthWellnessData.data;
-      if (measurementData && Array.isArray(measurementData.hydration)) {
-        measurementData.hydration =
-          (await garminWaterPush.subtractPushedWater(
-            userId,
-            measurementData.hydration
-          )) ?? [];
+      if (!started) {
+        res.status(409).json(SYNC_ALREADY_RUNNING_RESPONSE);
+        return;
       }
-      processedHealthData.push(
-        ...parseGarminHealthMeasurements(measurementData)
-      );
-      log(
-        'info',
-        `[GARMIN_SYNC] Total processed health data items: ${processedHealthData.length}`
-      );
-      log(
-        'debug',
-        'Processed health data for measurementService:',
-        processedHealthData
-      );
-      let measurementServiceResult = {};
-      if (processedHealthData.length > 0) {
-        measurementServiceResult = await measurementService.processHealthData(
-          processedHealthData,
-          userId,
-          userId
-        );
-      }
-      let processedSleepData = {};
-      if (
-        healthWellnessData.data &&
-        healthWellnessData.data.sleep &&
-        healthWellnessData.data.sleep.length > 0
-      ) {
-        processedSleepData = await garminService.processGarminSleepData(
-          userId,
-          userId,
-          healthWellnessData.data.sleep,
-          startDate,
-          endDate
-        );
-      }
-      res.status(200).json({
-        message: 'Health and wellness sync completed.',
-        garminRawData: healthWellnessData, // Keep raw data for debugging/reference
-        processedGarminHealthData: processedGarminHealthData,
-        processedMeasurements: measurementServiceResult,
-        processedSleep: processedSleepData,
-      });
+      res.status(200).json(await started.running);
     } catch (error) {
       next(error);
     }
@@ -721,6 +745,9 @@ router.post(
           'garmin'
         );
       if (provider) {
+        // Reset first: a failure leaves the link in place, so retrying the
+        // unlink finds it and finishes the cleanup.
+        await garminWaterPush.resetForNewAccount(userId);
         await externalProviderRepository.deleteExternalDataProvider(
           provider.id,
           userId
@@ -766,6 +793,8 @@ router.post(
   '/sleep_data',
   authenticate,
   checkPermissionMiddleware('diary'),
+  // Sleep sessions belong to the check-in domain, as in the health sync.
+  checkPermissionMiddleware('checkin'),
   async (req, res, next) => {
     try {
       const userId = req.userId;
@@ -970,9 +999,11 @@ router.post(
  *               scope: { type: 'string', enum: [week, program], description: 'week (default) sends the next 7 days; program sends every workout the program has left.' }
  *     responses:
  *       200:
- *         description: '`{ status: "pushed", workouts: [{ date, name, workoutId, replaced }] }` or `{ status: "no_workout" }`.'
+ *         description: '`{ status: "pushed", workouts: [{ date, name, workoutId, replaced }], partial?, stoppedReason?, remainingWorkouts? }` or `{ status: "no_workout" }`.'
  *       400:
  *         description: Garmin is not linked or indoor is not a boolean.
+ *       409:
+ *         description: The Garmin link was removed or replaced before any batch was sent.
  */
 router.post(
   '/push-run-week',
@@ -991,12 +1022,10 @@ router.post(
           .status(400)
           .json({ error: 'scope must be "week" or "program".' });
       }
-      const provider =
-        await externalProviderRepository.getExternalDataProviderByUserIdAndProviderName(
-          req.userId,
-          'garmin'
-        );
-      if (!provider || provider.user_id !== req.userId) {
+      const linkSession = await garminConnectService.pinGarminLinkSession(
+        req.userId
+      );
+      if (!linkSession) {
         return res
           .status(400)
           .json({ error: 'Garmin Connect account not found for this user.' });
@@ -1005,7 +1034,8 @@ router.post(
         req.userId,
         req.authenticatedUserId,
         indoor === true,
-        scope ?? 'week'
+        scope ?? 'week',
+        linkSession
       );
       res.status(200).json(result);
     } catch (error) {
@@ -1111,11 +1141,13 @@ router.post(
  *               weeks: { type: 'integer', minimum: 1, maximum: 12 }
  *     responses:
  *       200:
- *         description: '`{ status: "pushed", from, to, workouts, skipped }` or `{ status: "no_workout" }`.'
+ *         description: '`{ status: "pushed", from, to, workouts, skipped, partial?, stoppedReason?, remainingWorkouts? }` or `{ status: "no_workout" }`.'
  *       400:
  *         description: Garmin not linked, a sequential plan, or invalid input.
  *       404:
  *         description: Plan not found.
+ *       409:
+ *         description: The Garmin link was removed or replaced before any batch was sent.
  */
 router.post(
   '/push-strength-plan',
@@ -1146,12 +1178,10 @@ router.post(
           .status(400)
           .json({ error: `weeks must be between 1 and ${MAX_PLAN_WEEKS}.` });
       }
-      const provider =
-        await externalProviderRepository.getExternalDataProviderByUserIdAndProviderName(
-          req.userId,
-          'garmin'
-        );
-      if (!provider || provider.user_id !== req.userId) {
+      const linkSession = await garminConnectService.pinGarminLinkSession(
+        req.userId
+      );
+      if (!linkSession) {
         return res
           .status(400)
           .json({ error: 'Garmin Connect account not found for this user.' });
@@ -1159,7 +1189,8 @@ router.post(
       const result = await pushWorkoutPlanToGarmin(
         req.userId,
         planId as string | number | undefined,
-        weeks as number | undefined
+        weeks as number | undefined,
+        linkSession
       );
       if (result.status === 'not_found') {
         return res.status(404).json({ error: 'Workout plan not found.' });

@@ -12,6 +12,9 @@ import { getClient } from '../db/poolManager.js';
 /** Thrown when an add would take the list past SHOPPING_LIST_LIMITS.maxItems. */
 export class ShoppingListFullError extends Error {}
 
+/** Thrown when merging lines would pass SHOPPING_LIST_LIMITS.maxQuantity. */
+export class ShoppingListQuantityError extends Error {}
+
 const SELECT = `SELECT s.id, s.name, s.quantity, s.unit, s.checked, s.food_id,
     s.meal_id, m.name AS meal_name, s.created_at
   FROM shopping_list_items s
@@ -73,6 +76,10 @@ export async function addShoppingItems(
   const client = await getClient(userId, authenticatedUserId);
   try {
     await client.query('BEGIN');
+    // Row locks cannot guard an empty list, so take a per-person lock first.
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
+      `shopping_list:${userId}`,
+    ]);
     const existing = await client.query(
       `SELECT id, name, quantity, unit, checked, food_id
          FROM shopping_list_items WHERE user_id = $1
@@ -89,9 +96,46 @@ export async function addShoppingItems(
         food_id: textOrNull(row.food_id),
       })
     );
-    const plan = planShoppingListAdd(lines, items);
+    // A food or recipe id only counts when the person can see it (row level
+    // security answers for the connection), so an id cannot be probed.
+    const lower = (id: string | null | undefined) => id?.toLowerCase() ?? '';
+    const distinct = (ids: (string | null | undefined)[]) =>
+      [...new Set(ids.map(lower))].filter(Boolean);
+    const foodIds = distinct(items.map((i) => i.food_id));
+    const mealIds = distinct(items.map((i) => i.meal_id));
+    const visible = async (table: 'foods' | 'meals', ids: unknown[]) => {
+      if (ids.length === 0) return new Set<string>();
+      const sql = `SELECT id FROM ${table} WHERE id = ANY($1)`;
+      const found = await client.query(sql, [ids]);
+      return new Set<string>(
+        found.rows.map((row: { id: string }) => String(row.id))
+      );
+    };
+    const [seenFoods, seenMeals] = await Promise.all([
+      visible('foods', foodIds),
+      visible('meals', mealIds),
+    ]);
+    const seenOnly = (id: string | null | undefined, seen: Set<string>) =>
+      seen.has(lower(id)) ? lower(id) : null;
+    const plan = planShoppingListAdd(
+      lines,
+      items.map((item) => ({
+        ...item,
+        food_id: seenOnly(item.food_id, seenFoods),
+        meal_id: seenOnly(item.meal_id, seenMeals),
+      }))
+    );
     if (lines.length + plan.inserts.length > SHOPPING_LIST_LIMITS.maxItems) {
       throw new ShoppingListFullError('The shopping list is full.');
+    }
+    const tooLarge = (quantity: number | null | undefined) =>
+      typeof quantity === 'number' &&
+      quantity > SHOPPING_LIST_LIMITS.maxQuantity;
+    if (
+      plan.updates.some((u) => tooLarge(u.quantity)) ||
+      plan.inserts.some((i) => tooLarge(i.quantity))
+    ) {
+      throw new ShoppingListQuantityError('That amount is too large.');
     }
     for (const update of plan.updates) {
       await client.query(

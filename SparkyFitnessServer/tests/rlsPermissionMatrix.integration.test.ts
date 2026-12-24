@@ -245,6 +245,9 @@ describe.runIf(RUN)('RLS permission matrix', () => {
     food_source_sync_jobs: 'owner',
     food_source_sync_job_items: 'owner',
     action_tags: 'owner',
+    journal_entries: 'owner',
+    journal_entry_photos: 'owner',
+    journal_user_settings: 'owner',
     shopping_list_items: 'owner',
     // diary
     exercise_entries: 'diary',

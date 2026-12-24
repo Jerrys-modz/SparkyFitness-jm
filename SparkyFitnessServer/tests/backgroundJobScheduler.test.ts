@@ -45,6 +45,9 @@ vi.mock('../models/sleepScoreRepository.js', () => ({
 vi.mock('../integrations/garminconnect/garminWaterPush.js', () => ({
   runScheduledWaterPush: vi.fn(),
 }));
+vi.mock('../integrations/garminconnect/garminWaterPush.js', () => ({
+  runScheduledWaterPush: vi.fn(),
+}));
 vi.mock('../integrations/intervals/intervalsNutritionPush.js', () => ({
   runNightlyNutritionPush: mocks.intervalsPush,
 }));

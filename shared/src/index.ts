@@ -235,6 +235,8 @@ export * from './nutrients/foodHealthScore.ts';
 export * from './nutrients/nutrientLevelThresholds.ts';
 export * from './utils/bodyComposition.ts';
 export * from './utils/timezone.ts';
+export * from './utils/mealCopyAttempts.ts';
+export * from './utils/mealTypeLabels.ts';
 export * from './utils/copyTimeChoice.ts';
 export * from './utils/calendar.ts';
 export * from './utils/entryTime.ts';
@@ -448,6 +450,7 @@ export * from './utils/racePlan.ts';
 export * from './utils/seasonPlan.ts';
 export * from './utils/fitnessTest.ts';
 export * from './constants/corosSportTypes.ts';
+export * from './constants/huaweiSportTypes.ts';
 export * from './schemas/api/FoodAssistant.api.zod.ts';
 export * from './schemas/database/FoodAssistant.zod.ts';
 export * from './schemas/database/Routes.zod.ts';
@@ -552,6 +555,7 @@ export {
 } from './glucose/context.ts';
 
 export * from './schemas/api/Chat.api.zod.ts';
+export * from './schemas/api/ChatWriteMode.api.zod.ts';
 export * from './schemas/api/Coaches.api.zod.ts';
 export * from './schemas/database/CoachProfile.zod.ts';
 export * from './schemas/database/UserCoaches.zod.ts';

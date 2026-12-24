@@ -116,6 +116,8 @@ export interface MedicationSchedule extends SharedScheduleRule {
 export type MedicationDetail = Medication & { schedules: MedicationSchedule[] };
 
 export interface CreateScheduleInput {
+  /** Picked by the mobile app so it can repeat the create; see `client_id`. */
+  id?: string;
   schedule_type_id: string;
   /** 'HH:MM' or 'HH:MM:SS'. Null for schedules without a fixed time (e.g. PRN). */
   time_of_day?: string | null;
@@ -138,9 +140,13 @@ export interface CreateScheduleInput {
 }
 
 /** source is set at creation and never updateable — the server ignores it on update. */
-export type UpdateScheduleInput = Partial<Omit<CreateScheduleInput, 'source'>>;
+export type UpdateScheduleInput = Partial<
+  Omit<CreateScheduleInput, 'source' | 'id'>
+>;
 
 export interface CreateMedicationInput {
+  /** Picked by the mobile app so it can repeat the create. */
+  id?: string;
   name: string;
   display_name?: string | null;
   type_id?: string | null;
@@ -169,7 +175,7 @@ export interface CreateMedicationInput {
   custom_fields?: Record<string, unknown>;
 }
 
-export type UpdateMedicationInput = Partial<CreateMedicationInput>;
+export type UpdateMedicationInput = Partial<Omit<CreateMedicationInput, 'id'>>;
 
 /**
  * Body of PUT /:id/stock. An omitted key is left as stored. `quantity` is a
@@ -182,6 +188,10 @@ export interface UpdateMedicationStockInput {
   units_per_dose?: number | null;
   low_stock_threshold?: number | null;
   low_stock_days?: number | null;
+  /** When `quantity` was counted, if that was before it is sent. */
+  counted_at?: string;
+  /** Repeats of the same refill are added once. */
+  refill_id?: string;
 }
 
 export interface MedicationEntry {
@@ -203,6 +213,8 @@ export interface MedicationEntry {
    * a re-sync updates this row instead of adding a second one.
    */
   source_id?: string | null;
+  /** Replay key from the mobile offline queue; see `client_id` on the table. */
+  client_id?: string | null;
   custom_fields: Record<string, unknown>;
   created_at: string;
   updated_at: string;
@@ -230,6 +242,8 @@ export interface CreateMedicationEntryInput {
   source?: string;
   schedules?: CreateScheduleInput[];
   custom_fields?: Record<string, unknown> | null;
+  /** Replay key from the mobile offline queue; see `client_id` on the table. */
+  client_id?: string;
 }
 
 export interface UpdateMedicationEntryInput {
@@ -240,6 +254,24 @@ export interface UpdateMedicationEntryInput {
   entry_date?: string | null;
   notes?: string | null;
   custom_fields?: Record<string, unknown> | null;
+  /**
+   * The status this caller observed before writing. The server rechecks it at
+   * commit time and answers 409 when the row moved on, so a batch action can
+   * never overwrite a decision recorded after the read. Omit for writers
+   * that did not read the row first.
+   */
+  expected_status?: MedicationEntryStatus;
+  /**
+   * The entry_date this caller observed; rechecked at commit time so a row
+   * moved to another day cannot be written through a stale read.
+   */
+  expected_entry_date?: string | null;
+  /**
+   * The schedule_id this caller observed (null for schedule-less entries);
+   * rechecked at commit time so a re-attributed row cannot be overwritten
+   * through a stale read.
+   */
+  expected_schedule_id?: string | null;
 }
 
 export interface ListMedicationsOptions {
@@ -283,6 +315,8 @@ export interface InjectionEntry {
   site: string | null;
   dose_mg: number | null;
   notes: string | null;
+  /** Replay key from the mobile offline queue; see `client_id` on the table. */
+  client_id?: string | null;
 }
 
 export interface TitrationStep {
@@ -333,6 +367,8 @@ export interface LogInjectionInput {
   dose_mg?: number | null;
   deduct_pen?: boolean;
   notes?: string | null;
+  /** Replay key from the mobile offline queue; see `client_id` on the table. */
+  client_id?: string;
 }
 
 // pen_id/deduct_pen are deliberately not editable: delete and re-log to change the pen.

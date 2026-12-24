@@ -94,6 +94,7 @@ export function buildNutritionInsights(
   previous: NutritionTrendPoint[],
   goals: (number | null)[],
   macroGoalSeries?: MacroGoalSeries,
+  today?: string,
   fullSeries?: NutritionTrendPoint[]
 ): NutritionInsights {
   // The range hook knows about real zero-calorie entries and manual overrides.
@@ -163,7 +164,7 @@ export function buildNutritionInsights(
     highest: toExtreme(byCalories[byCalories.length - 1]),
     lowest: logged.length > 1 ? toExtreme(byCalories[0]) : null,
     weekdayCalories: weekdayCalories(logged),
-    streaks: loggingStreaks(fullSeries ?? current),
+    streaks: loggingStreaks(fullSeries ?? current, today),
     macroGoals: macroGoalProgress(current, macroGoalSeries, prefiltered),
   };
 }
@@ -184,9 +185,13 @@ const weekdayCalories = (logged: NutritionTrendPoint[]) => {
     }));
 };
 
-const loggingStreaks = (current: NutritionTrendPoint[]): LoggingStreaks =>
+const loggingStreaks = (
+  current: NutritionTrendPoint[],
+  today?: string
+): LoggingStreaks =>
   streaksFromLoggedFlags(
-    current.map((point) => numeric(point, 'calories') > 0)
+    current.map((point) => numeric(point, 'calories') > 0),
+    current[current.length - 1]?.date === today
   );
 
 /**
@@ -194,7 +199,9 @@ const loggingStreaks = (current: NutritionTrendPoint[]): LoggingStreaks =>
  * Shared with the custom widget's logging streak so both count the same way.
  */
 export const streaksFromLoggedFlags = (
-  flags: readonly boolean[]
+  flags: readonly boolean[],
+  /** Whether the last flag is today, which may still be empty. */
+  lastIsToday = true
 ): LoggingStreaks => {
   let longest = 0;
   let run = 0;
@@ -204,7 +211,7 @@ export const streaksFromLoggedFlags = (
   }
   // Today is usually still empty in the morning, so it should not zero the streak.
   let end = flags.length - 1;
-  if (end >= 0 && !flags[end]) end -= 1;
+  if (end >= 0 && lastIsToday && !flags[end]) end -= 1;
   let currentRun = 0;
   for (let i = end; i >= 0 && flags[i]; i -= 1) currentRun += 1;
   return { current: currentRun, longest };
@@ -291,9 +298,11 @@ const goalFor = (goals: DailyGoals | null | undefined, key: string) => {
 };
 
 /**
- * Averages for a chosen list of nutrients, standard or custom, over the days anything was
- * logged. `goals` is indexed by the position of each point in `current`. A nutrient that
- * averaged zero is left out: it was not eaten, so a row of zeros says nothing.
+ * Averages for a chosen list of nutrients, standard or custom. A day counts toward one
+ * nutrient when anything was logged (calories above zero) or that nutrient itself was
+ * nonzero, matching the nutrient trend chart. `goals` is indexed by the position of each
+ * point in `current`. A nutrient that averaged zero is left out: it was not eaten, so a
+ * row of zeros says nothing.
  */
 export function buildNutrientAverages(
   current: NutritionTrendPoint[],
@@ -302,17 +311,20 @@ export function buildNutrientAverages(
   keys: readonly string[],
   prefiltered = false
 ): NutrientAverage[] {
-  const logged = prefiltered ? current : loggedPoints(current);
-  const previousLogged = prefiltered ? previous : loggedPoints(previous);
   const result: NutrientAverage[] = [];
   for (const key of keys) {
+    const eligible = (point: NutritionTrendPoint) =>
+      prefiltered ||
+      numeric(point, 'calories') > 0 ||
+      numeric(point, key) !== 0;
+    const logged = prefiltered ? current : current.filter(eligible);
+    const previousLogged = prefiltered ? previous : previous.filter(eligible);
     const mean = meanOf(logged, key);
     if (mean <= 0) continue;
     const targets: number[] = [];
     current.forEach((point, index) => {
       const target = goalFor(goals[index], key);
-      if ((prefiltered || numeric(point, 'calories') > 0) && target !== null)
-        targets.push(target);
+      if (eligible(point) && target !== null) targets.push(target);
     });
     const goal = average(targets);
     result.push({

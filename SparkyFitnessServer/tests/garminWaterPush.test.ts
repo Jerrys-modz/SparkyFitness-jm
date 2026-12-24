@@ -9,6 +9,7 @@ vi.mock('../models/garminWaterPushRepository.js', () => ({
   getUsersWithPushEnabled: vi.fn(),
   getSentWaterByDays: vi.fn(),
   deleteGarminWaterForDays: vi.fn(),
+  clearPushes: vi.fn(),
 }));
 vi.mock('../integrations/garminconnect/garminConnectService.js', () => ({
   default: { pushWaterChanges: vi.fn() },
@@ -20,10 +21,14 @@ vi.mock('../services/providerSyncClaim.js', () => ({
   startProviderSync: vi.fn(),
 }));
 vi.mock('../config/logging.js', () => ({ log: vi.fn() }));
+vi.mock('../utils/shutdownHooks.js', () => ({
+  isShuttingDown: vi.fn(() => false),
+}));
 
 import * as repo from '../models/garminWaterPushRepository.js';
 import garminConnectService from '../integrations/garminconnect/garminConnectService.js';
 import { startProviderSync } from '../services/providerSyncClaim.js';
+import { isShuttingDown } from '../utils/shutdownHooks.js';
 import {
   GarminWaterPushError,
   pushWater,
@@ -94,6 +99,22 @@ describe('pushWater', () => {
     );
     expect(repo.upsertPushes).toHaveBeenCalledWith('u1', [
       { entry_date: '2026-12-04', water_ml: 500 },
+    ]);
+  });
+
+  it('records only the part Garmin took of a split change', async () => {
+    vi.mocked(repo.getWaterDaysToPush).mockResolvedValue([
+      { entry_date: '2026-12-04', water_ml: 12500, sent_ml: 0 },
+    ]);
+    vi.mocked(garminConnectService.pushWaterChanges).mockResolvedValue({
+      results: [{ date: '2026-12-04', status: 'partial', change_ml: 10000 }],
+      error: 'Garmin refused part of the water for 2026-12-04',
+    });
+    await expect(pushWater('u1', '2026-12-04')).rejects.toBeInstanceOf(
+      GarminWaterPushError
+    );
+    expect(repo.upsertPushes).toHaveBeenCalledWith('u1', [
+      { entry_date: '2026-12-04', water_ml: 10000 },
     ]);
   });
 
@@ -170,6 +191,18 @@ describe('runScheduledWaterPush', () => {
       { userId: 'busy', providerId: 'p2' },
       expect.any(Function)
     );
+  });
+
+  it('starts no push when shutdown begins while the day check is pending', async () => {
+    vi.mocked(repo.getUsersWithPushEnabled).mockResolvedValue([
+      { user_id: 'busy', provider_id: 'p2' },
+    ]);
+    vi.mocked(repo.getWaterDaysToPush).mockImplementation(async () => {
+      vi.mocked(isShuttingDown).mockReturnValue(true);
+      return [{ entry_date: '2026-12-05', water_ml: 500, sent_ml: 0 }];
+    });
+    await runScheduledWaterPush();
+    expect(startProviderSync).not.toHaveBeenCalled();
   });
 
   it('never throws when the user list cannot be read', async () => {

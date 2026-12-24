@@ -1,5 +1,6 @@
 import { USER_ORIGINATED_SOURCES } from '@workspace/shared';
 import { getClient, getSystemClient } from '../db/poolManager.js';
+import { lockWaterAggregates } from './measurementRepository.js';
 
 /** A day whose water logged here differs from what Garmin has been sent. */
 export interface WaterDayToPush {
@@ -22,6 +23,21 @@ export async function getPushSetting(userId: string): Promise<boolean> {
     );
     const row = result.rows[0] as { garmin_push_water: boolean } | undefined;
     return row?.garmin_push_water ?? false;
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * Forgets what was sent, for when the Garmin account is unlinked or replaced:
+ * the next account is a different Garmin total that has received nothing.
+ */
+export async function clearPushes(userId: string): Promise<void> {
+  const client = await getClient(userId);
+  try {
+    await client.query('DELETE FROM garmin_water_pushes WHERE user_id = $1', [
+      userId,
+    ]);
   } finally {
     client.release();
   }
@@ -152,11 +168,26 @@ export async function deleteGarminWaterForDays(
   if (days.length === 0) return;
   const client = await getClient(userId);
   try {
+    await client.query('BEGIN');
+    await lockWaterAggregates(
+      client,
+      userId,
+      days.map((entryDate) => ({ entryDate, source: 'garmin' }))
+    );
+    await client.query(
+      `DELETE FROM water_intake_entries
+       WHERE user_id = $1 AND source = 'garmin' AND entry_date = ANY($2::date[])`,
+      [userId, days]
+    );
     await client.query(
       `DELETE FROM water_intake
        WHERE user_id = $1 AND source = 'garmin' AND entry_date = ANY($2::date[])`,
       [userId, days]
     );
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
   } finally {
     client.release();
   }

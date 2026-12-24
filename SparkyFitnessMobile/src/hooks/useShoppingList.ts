@@ -16,6 +16,7 @@ import {
   updateShoppingListItem,
 } from '../services/api/shoppingListApi';
 import { ApiError } from '../services/api/errors';
+import { accountGeneration } from '../offline/accountGeneration';
 import { shoppingListQueryKey } from './queryKeys';
 import { useRefetchOnFocus } from './useRefetchOnFocus';
 
@@ -54,8 +55,31 @@ function errorCode(error: unknown): string | null {
 export function useShoppingListMutations() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const setList = (list: ShoppingListResponse) =>
-    queryClient.setQueryData(shoppingListQueryKey, list);
+  const currentQuery = () =>
+    queryClient.getQueryCache().find({ queryKey: shoppingListQueryKey });
+  // A write remembers the account generation and, when there was one, the
+  // cache entry it started from.
+  const originOf = () => ({
+    query: currentQuery(),
+    generation: accountGeneration(),
+  });
+  // A login change clears the cache, so the cache entry that started a write
+  // is gone by then: an answer or a rollback for it must not be written into
+  // the next account's list.
+  const setListFor = (
+    origin: ReturnType<typeof originOf>,
+    list: ShoppingListResponse
+  ) => {
+    if (origin.generation !== accountGeneration()) return;
+    const now = currentQuery();
+    if (origin.query === now) {
+      queryClient.setQueryData(shoppingListQueryKey, list);
+    } else if (!origin.query && now) {
+      // The list was opened while this write was pending, so its first read
+      // may predate the write: read it again rather than overwrite it.
+      void queryClient.invalidateQueries({ queryKey: shoppingListQueryKey });
+    }
+  };
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: shoppingListQueryKey });
   const showError = (error: unknown) => {
@@ -75,15 +99,20 @@ export function useShoppingListMutations() {
 
   const addItems = useMutation({
     mutationFn: (items: NewShoppingListItem[]) => addShoppingListItems(items),
-    onSuccess: setList,
+    onMutate: () => ({ origin: originOf() }),
+    onSuccess: (list, _vars, context) => {
+      if (context) setListFor(context.origin, list);
+    },
     onError: showError,
+    onSettled: refresh,
   });
 
   const addMeal = useMutation({
     mutationFn: (body: AddMealToShoppingListBody) =>
       addMealToShoppingList(body),
-    onSuccess: (list) => {
-      setList(list);
+    onMutate: () => ({ origin: originOf() }),
+    onSuccess: (list, _vars, context) => {
+      if (context) setListFor(context.origin, list);
       Toast.show({
         type: 'success',
         text1: t('shoppingList.addedRecipe', {
@@ -92,10 +121,12 @@ export function useShoppingListMutations() {
       });
     },
     onError: showError,
+    onSettled: refresh,
   });
 
   // Ticking is optimistic so the list answers a tap at once in the shop.
   const update = useMutation({
+    scope: { id: 'shopping-list-item-update' },
     mutationFn: ({
       id,
       body,
@@ -105,19 +136,31 @@ export function useShoppingListMutations() {
     }) => updateShoppingListItem(id, body),
     onMutate: async ({ id, body }) => {
       await queryClient.cancelQueries({ queryKey: shoppingListQueryKey });
+      const origin = originOf();
       const previous =
         queryClient.getQueryData<ShoppingListResponse>(shoppingListQueryKey);
       if (previous) {
-        setList({
+        setListFor(origin, {
           items: previous.items.map((item) =>
             item.id === id ? { ...item, ...body } : item
           ),
         });
       }
-      return { previous };
+      return {
+        previous: previous?.items.find((item) => item.id === id),
+        origin,
+      };
     },
-    onError: (error, _vars, context) => {
-      if (context?.previous) setList(context.previous);
+    onError: (error, { id }, context) => {
+      const current =
+        queryClient.getQueryData<ShoppingListResponse>(shoppingListQueryKey);
+      // Put back only this line, so a removal that succeeded meanwhile stays.
+      if (context?.previous && current) {
+        const line = context.previous;
+        setListFor(context.origin, {
+          items: current.items.map((item) => (item.id === id ? line : item)),
+        });
+      }
       showError(error);
     },
     onSettled: refresh,
@@ -127,15 +170,18 @@ export function useShoppingListMutations() {
     mutationFn: (id: string) => deleteShoppingListItem(id),
     onMutate: async (id) => {
       await queryClient.cancelQueries({ queryKey: shoppingListQueryKey });
+      const origin = originOf();
       const previous =
         queryClient.getQueryData<ShoppingListResponse>(shoppingListQueryKey);
       if (previous) {
-        setList({ items: previous.items.filter((item) => item.id !== id) });
+        setListFor(origin, {
+          items: previous.items.filter((item) => item.id !== id),
+        });
       }
-      return { previous };
+      return { previous, origin };
     },
     onError: (error, _id, context) => {
-      if (context?.previous) setList(context.previous);
+      if (context?.previous) setListFor(context.origin, context.previous);
       showError(error);
     },
     onSettled: refresh,

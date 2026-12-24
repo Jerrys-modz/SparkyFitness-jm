@@ -1,5 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import {
+  AppState,
+  ScrollView,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKeepAwake } from 'expo-keep-awake';
@@ -72,6 +78,16 @@ export default function CookModeScreen({
   // Timers that have rung, so a tick that runs before the list re-renders
   // does not ring one again.
   const rung = useRef(new Set<string>());
+  const pingedEnd = useRef<number | null>(null);
+  // Whether the app was out of front since that ping was set, so a ping the
+  // OS muted in the foreground never counts as heard.
+  const wasAway = useRef(false);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') wasAway.current = true;
+    });
+    return () => sub.remove();
+  }, []);
 
   const header = useScreenHeader({
     topInset: 'android-only',
@@ -94,8 +110,18 @@ export default function CookModeScreen({
       if (done.length === 0) return;
       for (const timer of done)
         rung.current.add(`${timer.step}:${timer.endsAt}`);
-      fireSuccessHaptic();
-      playRestCompleteSound();
+      // A timer the phone already pinged for while the app was away has been
+      // heard; any other one that ended meanwhile still rings.
+      const heard = done.every(
+        (timer) =>
+          wasAway.current &&
+          timer.endsAt === pingedEnd.current &&
+          tick - timer.endsAt > 2000
+      );
+      if (!heard) {
+        fireSuccessHaptic();
+        playRestCompleteSound();
+      }
       setTimers((current) => current.filter((timer) => timer.endsAt > tick));
       setFinished((current) => {
         const next = new Set(current);
@@ -117,7 +143,13 @@ export default function CookModeScreen({
       void cancelCookingTimerNotification();
       return;
     }
-    void scheduleCookingTimerNotification((nextEnd - Date.now()) / 1000);
+    pingedEnd.current = null;
+    wasAway.current = AppState.currentState !== 'active';
+    void scheduleCookingTimerNotification((nextEnd - Date.now()) / 1000).then(
+      (scheduled) => {
+        if (scheduled) pingedEnd.current = nextEnd;
+      }
+    );
   }, [nextEnd]);
   useEffect(() => () => void cancelCookingTimerNotification(), []);
 

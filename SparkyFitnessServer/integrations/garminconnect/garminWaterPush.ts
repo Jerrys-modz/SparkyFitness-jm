@@ -15,6 +15,7 @@ import { addDays, todayInZone } from '@workspace/shared';
 import * as pushRepo from '../../models/garminWaterPushRepository.js';
 import { loadUserTimezone } from '../../utils/timezoneLoader.js';
 import { log } from '../../config/logging.js';
+import { isShuttingDown } from '../../utils/shutdownHooks.js';
 import { startProviderSync } from '../../services/providerSyncClaim.js';
 import garminConnectService from './garminConnectService.js';
 
@@ -49,12 +50,23 @@ export async function pushWater(
       change_ml: Math.round((d.water_ml - d.sent_ml) * 1000) / 1000,
     }))
   );
-  const taken = new Set(results.map((r) => r.date));
+  const byDate = new Map(results.map((r) => [r.date, r]));
   await pushRepo.upsertPushes(
     userId,
     days
-      .filter((d) => taken.has(d.entry_date))
-      .map((d) => ({ entry_date: d.entry_date, water_ml: d.water_ml }))
+      .filter((d) => byDate.has(d.entry_date))
+      .map((d) => {
+        const result = byDate.get(d.entry_date);
+        // A day Garmin took only part of records just that part, so the
+        // retry sends the rest and not the whole change again.
+        return {
+          entry_date: d.entry_date,
+          water_ml:
+            result?.status === 'partial'
+              ? d.sent_ml + result.change_ml
+              : d.water_ml,
+        };
+      })
   );
   const sent = results.filter((r) => r.status === 'sent').length;
   log(
@@ -119,6 +131,16 @@ export async function subtractPushedWater(
   return kept;
 }
 
+/**
+ * Called when the Garmin account is unlinked or replaced by another one: what
+ * was sent belongs to the old account, and the owner's opt-in was for it, so
+ * the record is dropped and sending is off until it is turned on again.
+ */
+export async function resetForNewAccount(userId: string): Promise<void> {
+  await pushRepo.setPushSetting(userId, false);
+  await pushRepo.clearPushes(userId);
+}
+
 export function setPushEnabled(
   userId: string,
   enabled: boolean
@@ -155,16 +177,22 @@ export async function runScheduledWaterPush(): Promise<void> {
     return;
   }
   for (const { user_id, provider_id } of users) {
+    // The user being pushed finishes; no further Garmin requests start.
+    if (isShuttingDown()) break;
     try {
       // Nothing changed: no claim, so the hour's Garmin sync is never
       // turned away for a push with nothing to send.
       if (!(await hasWaterToPush(user_id))) continue;
+      // Shutdown may have begun while that was read: start nothing new.
+      if (isShuttingDown()) break;
       // Claimed like a sync, so a push and a Garmin sync of the same account
       // never run at once: the sync reads Garmin's total only after the
       // push has recorded what it added.
       const started = await startProviderSync(
         { userId: user_id, providerId: provider_id },
         async () => {
+          // Begun while the claim was taken: skip, and the claim is released.
+          if (isShuttingDown()) return undefined;
           if (!(await pushRepo.getPushSetting(user_id))) return undefined;
           return pushWater(user_id);
         }
@@ -182,6 +210,7 @@ export async function runScheduledWaterPush(): Promise<void> {
 export default {
   pushWater,
   subtractPushedWater,
+  resetForNewAccount,
   runScheduledWaterPush,
   getPushStatus,
   setPushEnabled,

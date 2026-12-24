@@ -5,6 +5,8 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { toastIfKeptOnPhone } from '../offline/savedOnPhoneToast';
+import { queuedCount } from '../offline/wellnessQueue';
 import { useTranslation } from 'react-i18next';
 import i18n from '../localization/i18n';
 import {
@@ -1120,6 +1122,7 @@ const MeasurementsAddScreen: React.FC<Props> = ({ navigation, route }) => {
       // pending set; failed and not-yet-attempted rows stay dirty so the
       // refetch keeps their typed values and a retry sends only the rest.
       const remainingDirtyCustom = new Set(dirtyCustomKeysRef.current);
+      const queuedBefore = queuedCount();
       let customSucceeded = true;
 
       try {
@@ -1129,6 +1132,7 @@ const MeasurementsAddScreen: React.FC<Props> = ({ navigation, route }) => {
               await deleteCustomMutation.mutateAsync({
                 id: op.entryId,
                 entryDate: selectedDate,
+                categoryId: op.categoryId,
               });
               // A confirmed delete must never be retried: drop its tombstone so
               // a retry after a later partial failure cannot re-send the delete
@@ -1184,10 +1188,12 @@ const MeasurementsAddScreen: React.FC<Props> = ({ navigation, route }) => {
             guidedCheckIn.advance({ saved: true });
             return;
           }
-          Toast.show({
-            type: 'success',
-            text1: t('measurements.saved', { defaultValue: 'Saved' }),
-          });
+          if (!toastIfKeptOnPhone(queuedBefore, t)) {
+            Toast.show({
+              type: 'success',
+              text1: t('measurements.saved', { defaultValue: 'Saved' }),
+            });
+          }
           navigation.goBack();
           return;
         }

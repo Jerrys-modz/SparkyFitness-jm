@@ -632,8 +632,9 @@ export const symptomEntriesDetailedQueryKey = (
 export const symptomOngoingQueryKey = ['symptomOngoing'] as const;
 export const symptomDefinitionsQueryKey = ['symptomDefinitions'] as const;
 export const symptomOptionsQueryKey = ['symptomOptions'] as const;
+export const symptomFreeDaysRootQueryKey = ['symptomFreeDays'] as const;
 export const symptomFreeDaysQueryKey = (fromDate: string, toDate: string) =>
-  ['symptomFreeDays', fromDate, toDate] as const;
+  [...symptomFreeDaysRootQueryKey, fromDate, toDate] as const;
 
 // --- Medications ---
 export const medicationsRootQueryKey = ['medications'] as const;
@@ -646,6 +647,11 @@ export const medicationEntriesQueryKey = (opts?: {
   toDate?: string;
   medicationId?: string;
 }) => ['medications', 'entries', opts ?? {}] as const;
+/** Prefix matching every per-filter entries query, for wide reconciliation. */
+export const medicationEntriesRootQueryKey = [
+  'medications',
+  'entries',
+] as const;
 // GLP-1 keys live under the medications root so invalidateMedicationEntryCaches
 // (a dose or injection changes the merged entries feed) refreshes them too.
 export const glp1PensQueryKey = (medicationId: string) =>
@@ -712,6 +718,8 @@ export const glucoseSamplesQueryKeyRoot = ['glucoseSamples'] as const;
 export const glucoseContextQueryKeyRoot = ['glucoseContext'] as const;
 
 export const chatMcpServersQueryKey = ['chatMcpServers'] as const;
+
+export const chatWriteModeQueryKey = ['chatWriteMode'] as const;
 
 /** The user's immunization records, newest first. */
 export const immunizationsQueryKey = ['immunizations'] as const;

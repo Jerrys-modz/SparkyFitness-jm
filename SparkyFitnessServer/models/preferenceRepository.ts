@@ -1,3 +1,4 @@
+import type { DatabaseClient } from '../db/clientScope.js';
 import { getClient } from '../db/poolManager.js';
 import {
   MAX_FEATURE_CHOICES,
@@ -293,6 +294,17 @@ async function deleteUserPreferences(userId: any) {
     client.release();
   }
 }
+export async function getUserTimezoneWithClient(
+  client: DatabaseClient,
+  userId: string
+) {
+  const { rows } = await client.query<{ timezone: string | null }>(
+    'SELECT timezone FROM user_preferences WHERE user_id = $1',
+    [userId]
+  );
+  return rows[0]?.timezone;
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function getUserPreferences(userId: any) {
   const client = await getClient(userId); // User-specific operation

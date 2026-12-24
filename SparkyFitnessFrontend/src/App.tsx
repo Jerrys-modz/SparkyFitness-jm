@@ -130,6 +130,9 @@ const FitbitCallback = lazyWithChunkRecovery(
 const OuraCallback = lazyWithChunkRecovery(
   () => import('@/pages/Integrations/OuraCallback')
 );
+const HuaweiCallback = lazyWithChunkRecovery(
+  () => import('@/pages/Integrations/HuaweiCallback')
+);
 const GoogleHealthCallback = lazyWithChunkRecovery(
   () => import('@/pages/Integrations/GoogleHealthCallback')
 );
@@ -410,6 +413,11 @@ const router = createBrowserRouter([
       {
         path: '/oura/callback',
         Component: OuraCallback,
+        ErrorBoundary: RootErrorBoundary,
+      },
+      {
+        path: '/huawei/callback',
+        Component: HuaweiCallback,
         ErrorBoundary: RootErrorBoundary,
       },
       {
