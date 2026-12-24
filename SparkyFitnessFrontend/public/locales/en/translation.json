@@ -5537,7 +5537,7 @@
     "bodyFatPercentage": "Body Fat %",
     "useRecent": "Use Recent",
     "useLast": "Use last",
-    "useMostRecentForCalculation": "Use most recent Weight, Height, Waist, Neck, and Hips for body fat calculation",
+    "useMostRecentForCalculation": "Fill empty Weight, Height, Waist, Neck, and Hips with your last recorded values for the body fat calculation",
     "enterBodyFatPercentage": "Enter body fat percentage",
     "calculate": "Calculate",
     "notesOptional": "Notes (optional)",
@@ -5687,8 +5687,11 @@
         "obesity_1": "Obesity class I",
         "obesity_2": "Obesity class II",
         "obesity_3": "Obesity class III"
-      }
-    }
+      },
+      "recordedBodyFat": "This day already has a body fat value, so no estimate is shown. Calculations use your recorded value."
+    },
+    "bodyFatProfileRequired": "Set your gender in your profile to use this calculation.",
+    "bodyFatUncomputable": "These measurements do not produce a valid body fat percentage. Check the waist, neck, height, and hips values."
   },
   "mindfulness": {
     "title": "Mindfulness",
@@ -7098,7 +7101,6 @@
     "waistToHeightRatio": "Waist-to-height ratio",
     "waistToHipRatio": "Waist-to-hip ratio",
     "relativeFatMass": "Relative Fat Mass (estimate)",
-    "bodyFatEstimatePercentage": "Body Fat % (estimate)",
     "referenceLine": "Reference"
   },
   "sleepHealth": {
