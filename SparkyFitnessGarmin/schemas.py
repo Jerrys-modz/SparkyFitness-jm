@@ -53,12 +53,6 @@ class PushWaterRequest(BaseModel):
 
 class HealthAndWellnessRequest(BaseModel):
     user_id: str
-    tokens: str
-    entries: list[WaterChangeItem]
-
-
-class HealthAndWellnessRequest(BaseModel):
-    user_id: str
     tokens: str | None = None
     personal_api_token: str | None = None
     start_date: str
