@@ -6,8 +6,11 @@ import {
   dayOfWeek,
   projectRuns,
   todayInZone,
+  zone2TargetBand,
+  type HeartRateBand,
   type RunProgramNextResponse,
 } from '@workspace/shared';
+import heartRateZoneService from './heartRateZoneService.js';
 import { loadUserTimezone } from '../utils/timezoneLoader.js';
 import { getRunProgram } from '../models/runProgramRepository.js';
 import { getWorkoutPresetById } from '../models/workoutPresetRepository.js';
@@ -48,27 +51,53 @@ export type PushNextRunWorkoutResult =
     };
 
 /**
- * Only the person's own paces and heart-rate bands travel as watch targets;
- * a step with just an effort (the built-in programs) goes up as time only.
+ * The person's Zone 2 range when a workout has a Zone 2 step, otherwise null
+ * without reading their zones.
  */
-export function toGarminRunSteps(steps: ProgramStep[]): GarminRunStep[] {
-  return steps.map((step) => ({
-    kind: step.kind,
-    seconds: step.seconds,
-    ...(step.meters ? { meters: step.meters } : {}),
-    ...(step.pace
-      ? {
-          pace_min_seconds_per_km: step.pace.minSecondsPerKm,
-          pace_max_seconds_per_km: step.pace.maxSecondsPerKm,
-        }
-      : {}),
-    ...(step.heartRate
-      ? {
-          heart_rate_min_bpm: step.heartRate.minBpm,
-          heart_rate_max_bpm: step.heartRate.maxBpm,
-        }
-      : {}),
-  }));
+async function loadZone2Band(
+  userId: string,
+  workouts: readonly { plan: { steps: ProgramStep[] } }[]
+): Promise<HeartRateBand | null> {
+  const needed = workouts.some((workout) =>
+    workout.plan.steps.some((step) => step.effort === 'zone2')
+  );
+  if (!needed) return null;
+  return zone2TargetBand(
+    await heartRateZoneService.resolveZonesForUser(userId)
+  );
+}
+
+/**
+ * The person's own paces and heart-rate bands travel as watch targets, and a
+ * Zone 2 step without its own band is held to their Zone 2 range. A step with
+ * any other effort (the built-in programs) goes up as time only. The Garmin
+ * service uses a pace before a heart rate, except indoors.
+ */
+export function toGarminRunSteps(
+  steps: ProgramStep[],
+  zone2: HeartRateBand | null = null
+): GarminRunStep[] {
+  return steps.map((step) => {
+    const heartRate =
+      step.heartRate ?? (step.effort === 'zone2' ? zone2 : null);
+    return {
+      kind: step.kind,
+      seconds: step.seconds,
+      ...(step.meters ? { meters: step.meters } : {}),
+      ...(step.pace
+        ? {
+            pace_min_seconds_per_km: step.pace.minSecondsPerKm,
+            pace_max_seconds_per_km: step.pace.maxSecondsPerKm,
+          }
+        : {}),
+      ...(heartRate
+        ? {
+            heart_rate_min_bpm: heartRate.minBpm,
+            heart_rate_max_bpm: heartRate.maxBpm,
+          }
+        : {}),
+    };
+  });
 }
 
 export function garminWorkoutName(
@@ -106,7 +135,10 @@ export async function pushNextRunWorkoutToGarmin(
     due.title ?? null,
     program.program_id
   );
-  const steps = toGarminRunSteps(due.plan.steps);
+  const steps = toGarminRunSteps(
+    due.plan.steps,
+    await loadZone2Band(userId, [due])
+  );
   const workoutId = await garminConnectService.pushRunWorkout(userId, {
     name,
     date: day,
@@ -181,6 +213,10 @@ export async function pushRunProgramWeekToGarmin(
         }).filter((run) => wholeProgram || run.day <= lastDay);
   if (runs.length === 0) return { status: 'no_workout' };
 
+  const zone2 = await loadZone2Band(
+    userId,
+    runs.flatMap((run) => program.workouts[run.index] ?? [])
+  );
   const workouts = runs.flatMap((run) => {
     const due = program.workouts[run.index];
     if (!due) return [];
@@ -196,7 +232,7 @@ export async function pushRunProgramWeekToGarmin(
         date: run.day,
         activity: program.activity ?? programActivity(program.program_id),
         indoor,
-        steps: toGarminRunSteps(due.plan.steps),
+        steps: toGarminRunSteps(due.plan.steps, zone2),
       },
     ];
   });
