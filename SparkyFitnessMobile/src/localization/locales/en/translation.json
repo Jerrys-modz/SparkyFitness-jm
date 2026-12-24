@@ -167,7 +167,10 @@
       "managedByIOS": "Managed by iOS",
       "iosSettingsHint": "Change this app's language in iOS Settings",
       "openSettingsFailed": "Could not open iOS Settings",
-      "iosSubtitle": "{{language}} · {{managedBy}}"
+      "iosSubtitle": "{{language}} · {{managedBy}}",
+      "korean": "한국어",
+      "czech": "Čeština",
+      "bulgarian": "Български"
     },
     "lastSynced": "Last synced {{time}}",
     "addServer": "Tap to add a server",
@@ -3903,7 +3906,11 @@
       "logManually": "Log manually",
       "arScaleDetecting": "Detecting table...",
       "arScaleReady": "Table scale ready",
-      "arScaleOff": "AR scale off"
+      "arScaleOff": "AR scale off",
+      "arHintFindTable": "Slide the phone slowly side to side over the table",
+      "arHintTiltDown": "Tilt the phone to look down",
+      "arHintMoveHigher": "Move a little higher",
+      "arScaleFrame": "{{width}} × {{height}} {{unit}} · {{distance}} {{unit}} away"
     },
     "barcode": {
       "typeInstead": "Type Barcode Instead",
@@ -4459,7 +4466,9 @@
     "providerNotAllowedTitle": "AI provider not allowed",
     "providerNotAllowedMessage": "This AI provider points to a private network address. Ask an admin to configure it globally.",
     "providerUnreachableTitle": "Couldn't reach AI provider",
-    "providerUnreachableMessage": "Try again, or log this food manually."
+    "providerUnreachableMessage": "Try again, or log this food manually.",
+    "arScaleSent": "Also sent to AI: the photo covers {{width}} × {{height}} {{unit}} of the table.",
+    "arScaleSentDistance": "Camera distance: {{distance}} {{unit}}."
   },
   "serverSettingsUi": {
     "activeServerChanged": "Active server changed",
@@ -5944,7 +5953,8 @@
       "failed": "Could not look up a photo",
       "saveFailed": "Could not save the photo",
       "notFound": "Open Food Facts has no photo of this product.",
-      "unavailable": "Open Food Facts could not be asked. Check that it is switched on in your food providers."
+      "unavailable": "Open Food Facts could not be asked. Check that it is switched on in your food providers.",
+      "hasPhoto": "This food already has a photo. Reopen it to see the photo."
     },
     "warning": {
       "calories": "High in calories",
@@ -8329,7 +8339,12 @@
     "logManually": "Log manually instead",
     "weightHelp": "A total meal weight helps with portions, calories, and macros.",
     "descriptionHelp": "Mention sauces, oils, toppings, restaurant names, or anything hidden.",
-    "reviewHelp": "Photo estimates are a starting point. You'll be able to edit everything before it's logged."
+    "reviewHelp": "Photo estimates are a starting point. You'll be able to edit everything before it's logged.",
+    "tableScale": "Table scale",
+    "tableScaleFlat": "Hold flat, 25–35 cm up",
+    "tableScaleSteep": "Too steep",
+    "tableScaleTilted": "Tilted: less accurate",
+    "tableScaleHelp": "Turn it on with the badge at the top of the camera. Point down at the food on a table, from about 25 to 35 cm up, and slide the phone slowly side to side until the scale is ready. The measured size helps judge portions. It is approximate and does not weigh food."
   },
   "barcode": {
     "title": "Barcode",
@@ -13094,7 +13109,10 @@
     "unreachableTitle": "Can't reach your server",
     "unreachableSubtitle": "Check your connection or try again.",
     "tryAgain": "Try again",
-    "offlineWorkouts": "Start a saved workout offline"
+    "offlineWorkouts": "Start a saved workout offline",
+    "updateApp": "App update recommended",
+    "updateServer": "Server update recommended",
+    "versionMismatch": "App {{appVersion}} and server {{serverVersion}} differ. Some features may not work as expected."
   },
   "waterLog": {
     "title": "Drinks",

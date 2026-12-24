@@ -122,6 +122,8 @@ import { DASHBOARD_TWO_COLUMN_MIN_WIDTH } from '../components/ReadableWidthLayou
 import SegmentedControl, { type Segment } from '../components/SegmentedControl';
 import StatusView from '../components/StatusView';
 import { ServerStatusView } from '../components/ServerGate';
+import { useVersionWarning } from '../hooks/useVersionWarning';
+import VersionWarningBanner from '../components/VersionWarningBanner';
 import OfflineBanner from '../components/OfflineBanner';
 import type { DailySummary } from '../types/dailySummary';
 import { NUTRIENT_META, getNutrientLabel } from '../constants/nutrients';
@@ -333,7 +335,10 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
     isLoading: isConnectionLoading,
     status: connectionStatus,
     refetch: recheckConnection,
+    connectedServer,
   } = useServerConnection();
+  // Keep the version check mounted while switching days and loading summaries.
+  const versionNotice = useVersionWarning(connectedServer);
   // With the server away the Dashboard shows what the phone holds: the day's
   // totals (the last copy plus what is waiting to upload) and the water card.
   const isOffline = !isConnectionLoading && connectionStatus === 'unreachable';
@@ -966,12 +971,16 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
     }, [queryClient])
   );
 
+  // Any of these queries can put the Dashboard in its error state.
+  const refetchRequiredQueries = useCallback(
+    () => Promise.all([refetch(), refetchPreferences(), refetchMeasurements()]),
+    [refetch, refetchPreferences, refetchMeasurements]
+  );
+
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     await Promise.all([
-      refetch(),
-      refetchPreferences(),
-      refetchMeasurements(),
+      refetchRequiredQueries(),
       refetchTrends(),
       refetchCustomNutrients(),
       refetchNutrientPrefs(),
@@ -1033,9 +1042,7 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
     ]);
     setRefreshing(false);
   }, [
-    refetch,
-    refetchPreferences,
-    refetchMeasurements,
+    refetchRequiredQueries,
     refetchTrends,
     refetchCustomNutrients,
     refetchNutrientPrefs,
@@ -1195,22 +1202,38 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
     // Error state
     if (isError || isPreferencesError || isMeasurementsError) {
       return (
-        <StatusView
-          icon="alert-circle"
-          iconTone="danger"
-          iconSize={64}
-          title={t('dashboard.loadFailed', {
-            defaultValue: 'Failed to load summary',
-          })}
-          subtitle={t('dashboard.checkConnection', {
-            defaultValue: 'Please check your connection and try again.',
-          })}
-          action={{
-            label: t('common.retry', { defaultValue: 'Retry' }),
-            onPress: () => refetch(),
-            variant: 'primary',
+        <ScrollView
+          className="flex-1 px-4"
+          contentContainerStyle={{
+            flexGrow: 1,
+            paddingBottom: 80 + activeWorkoutBarPadding,
           }}
-        />
+          contentInsetAdjustmentBehavior={
+            usesNativeTabs ? 'automatic' : 'never'
+          }
+          automaticallyAdjustsScrollIndicatorInsets={usesNativeTabs}
+        >
+          <View className="grow justify-center">
+            <StatusView
+              inline
+              icon="alert-circle"
+              iconTone="danger"
+              iconSize={64}
+              title={t('dashboard.loadFailed', {
+                defaultValue: 'Failed to load summary',
+              })}
+              subtitle={t('dashboard.checkConnection', {
+                defaultValue: 'Please check your connection and try again.',
+              })}
+              action={{
+                label: t('common.retry', { defaultValue: 'Retry' }),
+                onPress: () => void refetchRequiredQueries(),
+                variant: 'primary',
+              }}
+            />
+          </View>
+          {versionNotice && <VersionWarningBanner warning={versionNotice} />}
+        </ScrollView>
       );
     }
 
@@ -1968,6 +1991,7 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
           />
         }
       >
+        {versionNotice && <VersionWarningBanner warning={versionNotice} />}
         {dashboardTabsEnabled ? renderTabbedCards() : cardsGrid}
       </ScrollView>
     );

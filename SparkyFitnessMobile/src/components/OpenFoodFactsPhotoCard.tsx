@@ -44,11 +44,38 @@ const OpenFoodFactsPhotoCard: React.FC<OpenFoodFactsPhotoCardProps> = ({
     },
   });
 
+  // The offer can be old: a photo may have been added elsewhere, or the
+  // barcode changed. Ask again at the moment of saving and use that answer,
+  // so a newer photo is never replaced and the picture matches the product.
   const save = useMutation({
-    mutationFn: (imageUrl: string) =>
-      updateFood(foodId, { images: [imageUrl] }),
-    onSuccess: (updated, imageUrl) => {
+    mutationFn: async (acceptedUrl: string) => {
+      const fresh = await findOpenFoodFactsPhoto(foodId);
+      if (fresh.status !== 'found' || !fresh.image_url) {
+        return { saved: false as const, status: fresh.status, nextUrl: null };
+      }
+      // A different picture than the one shown was not accepted: show it.
+      if (fresh.image_url !== acceptedUrl) {
+        return {
+          saved: false as const,
+          status: fresh.status,
+          nextUrl: fresh.image_url,
+        };
+      }
+      const updated = await updateFood(foodId, { images: [acceptedUrl] });
+      return {
+        saved: true as const,
+        updated,
+        imageUrl: acceptedUrl,
+      };
+    },
+    onSuccess: (result) => {
+      if (!result.saved) {
+        setOffered(result.nextUrl);
+        setOutcome(result.status);
+        return;
+      }
       setOffered(null);
+      const { updated, imageUrl } = result;
       onPhotoAdded(
         Array.isArray(updated.images) && updated.images.length > 0
           ? updated.images
@@ -77,12 +104,17 @@ const OpenFoodFactsPhotoCard: React.FC<OpenFoodFactsPhotoCardProps> = ({
       ? t('foodDetail.offPhoto.notFound', {
           defaultValue: 'Open Food Facts has no photo of this product.',
         })
-      : outcome === 'unavailable'
-        ? t('foodDetail.offPhoto.unavailable', {
+      : outcome === 'has_photo'
+        ? t('foodDetail.offPhoto.hasPhoto', {
             defaultValue:
-              'Open Food Facts could not be asked. Check that it is switched on in your food providers.',
+              'This food already has a photo. Reopen it to see the photo.',
           })
-        : null;
+        : outcome === 'unavailable'
+          ? t('foodDetail.offPhoto.unavailable', {
+              defaultValue:
+                'Open Food Facts could not be asked. Check that it is switched on in your food providers.',
+            })
+          : null;
 
   return (
     <View className="bg-surface rounded-xl p-4 gap-3" testID="off-photo-card">

@@ -15,6 +15,16 @@ jest.mock('../../src/services/api/foodsApi', () => ({
   updateFood: jest.fn(),
 }));
 
+jest.mock('../../src/components/SafeImage', () => {
+  const { Text } = jest.requireActual('react-native');
+  return {
+    __esModule: true,
+    default: ({ source }: { source: { uri: string } | null }) => (
+      <Text testID="off-photo-image">{source?.uri}</Text>
+    ),
+  };
+});
+
 jest.mock('react-native-toast-message', () => ({ show: jest.fn() }));
 
 const mockFind = findOpenFoodFactsPhoto as jest.MockedFunction<
@@ -53,6 +63,48 @@ describe('OpenFoodFactsPhotoCard (#3287)', () => {
       expect(onPhotoAdded).toHaveBeenCalledWith(['/uploads/foods/food-1/a.jpg'])
     );
     expect(mockUpdate).toHaveBeenCalledWith('food-1', { images: [PICTURE] });
+  });
+
+  it('does not save when the food gained a photo since the offer', async () => {
+    mockFind.mockResolvedValueOnce({ status: 'found', image_url: PICTURE });
+    mockFind.mockResolvedValueOnce({ status: 'has_photo', image_url: null });
+    const onPhotoAdded = jest.fn();
+    const screen = renderCard(onPhotoAdded);
+
+    fireEvent.press(screen.getByTestId('off-photo-find'));
+    fireEvent.press(await screen.findByTestId('off-photo-use'));
+
+    await waitFor(() => expect(mockFind).toHaveBeenCalledTimes(2));
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(onPhotoAdded).not.toHaveBeenCalled();
+  });
+
+  it('shows a different picture instead of saving one the user has not seen', async () => {
+    const OTHER =
+      'https://images.openfoodfacts.org/images/products/1/other.jpg';
+    mockFind.mockResolvedValueOnce({ status: 'found', image_url: PICTURE });
+    mockFind.mockResolvedValueOnce({ status: 'found', image_url: OTHER });
+    mockFind.mockResolvedValueOnce({ status: 'found', image_url: OTHER });
+    mockUpdate.mockResolvedValue({
+      images: ['/uploads/foods/food-1/b.jpg'],
+    } as never);
+    const onPhotoAdded = jest.fn();
+    const screen = renderCard(onPhotoAdded);
+
+    fireEvent.press(screen.getByTestId('off-photo-find'));
+    fireEvent.press(await screen.findByTestId('off-photo-use'));
+
+    await waitFor(() => expect(mockFind).toHaveBeenCalledTimes(2));
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(onPhotoAdded).not.toHaveBeenCalled();
+
+    // The preview now shows OTHER; accepting it saves OTHER, not the old one.
+    await waitFor(() =>
+      expect(screen.getByTestId('off-photo-image').props.children).toBe(OTHER)
+    );
+    fireEvent.press(await screen.findByTestId('off-photo-use'));
+    await waitFor(() => expect(onPhotoAdded).toHaveBeenCalled());
+    expect(mockUpdate).toHaveBeenCalledWith('food-1', { images: [OTHER] });
   });
 
   it('says so when Open Food Facts has no picture', async () => {

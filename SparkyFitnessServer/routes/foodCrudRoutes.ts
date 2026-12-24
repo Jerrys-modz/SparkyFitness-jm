@@ -1036,9 +1036,10 @@ router.post(
           code: 'INVALID_REQUEST',
         });
       }
-      const { frameWidthCm, frameHeightCm, cameraDistanceCm } =
+      const { frameWidthCm, frameHeightCm, cameraDistanceCm, imageNumber } =
         scaleResult.data;
       if (
+        (imageNumber !== undefined && imageNumber > photoImages.length) ||
         frameWidthCm > MAX_SCALE_DIMENSION_CM ||
         frameHeightCm > MAX_SCALE_DIMENSION_CM ||
         (cameraDistanceCm !== undefined &&
@@ -1053,6 +1054,7 @@ router.post(
         frameWidthCm,
         frameHeightCm,
         ...(cameraDistanceCm !== undefined ? { cameraDistanceCm } : {}),
+        ...(imageNumber !== undefined ? { imageNumber } : {}),
       };
     }
 
@@ -1314,7 +1316,10 @@ router.get(
       return res.status(404).json({ error: 'Food not found.' });
     }
     try {
-      const result = await findOpenFoodFactsPhoto(req.userId, id);
+      const result = await findOpenFoodFactsPhoto(
+        req.authenticatedUserId ?? req.userId,
+        id
+      );
       res.status(200).json(result);
     } catch (error) {
       const message = getErrorMessage(error);

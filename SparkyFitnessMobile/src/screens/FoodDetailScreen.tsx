@@ -894,6 +894,7 @@ const FoodDetailScreen: React.FC<FoodDetailScreenProps> = ({
 
         {canFindOffPhoto ? (
           <OpenFoodFactsPhotoCard
+            key={`${food.id}:${food.barcode ?? ''}`}
             foodId={food.id}
             onPhotoAdded={handleOffPhotoAdded}
           />
