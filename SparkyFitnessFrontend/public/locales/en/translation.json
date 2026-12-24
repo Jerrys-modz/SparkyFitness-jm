@@ -4843,7 +4843,8 @@
     "dismiss": "Dismiss",
     "apply": "Apply",
     "servingUnit_one": "serving",
-    "servingUnit_other": "servings"
+    "servingUnit_other": "servings",
+    "done": "Done"
   },
   "diary": {
     "nutritionSummary": "Nutrition Summary",
@@ -12015,8 +12016,6 @@
       "dates": "{{start}} to {{end}}",
       "running": "Running: {{days}}",
       "lifting": "Lifting: {{days}}",
-      "changeDaysOf": "Change the days of {{name}}",
-      "changeDays": "Change days",
       "runDays": "Run days",
       "liftingDays": "Lifting days",
       "start": "Start {{name}}",
@@ -12034,13 +12033,14 @@
         "raceDay": "Race day",
         "level": "How much you run now",
         "runDaysHint": "The weekday of your race is always added, so your long runs land on it.",
-        "liftingDaysHint": "Set on {{plan}} when a block starts. You can pick other days for each block later.",
+        "liftingDaysHint": "Set on {{plan}} when a block starts. After saving you can pick other days for each block.",
         "noDay": "Pick your race day.",
         "tooFewDays": "Pick at least two days to run.",
         "tooShort": "There is not enough time to get ready: this race takes at least {{weeks}} weeks from where you are. The earliest race day is {{date}}.",
         "block": "{{start}} to {{end}} · {{weeks}} weeks · {{days}}",
         "replaces": "Saving replaces your season plan. The program you are following keeps running until you start a block.",
-        "save": "Save season plan"
+        "save": "Save season plan",
+        "suggested": "Back to the suggested plan"
       },
       "distance": {
         "5k": "5K",
@@ -12055,7 +12055,20 @@
         "experienced": "A lot: longer distances too"
       },
       "loadError": "Could not load your season plan.",
-      "saveError": "Could not change your season plan. Please try again."
+      "saveError": "Could not change your season plan. Please try again.",
+      "programOption": "{{name}} · {{days}} days a week · {{weeks}} weeks",
+      "addProgram": "Add a program",
+      "gap": "Nothing planned from {{start}} · {{weeks}} weeks",
+      "change": "Change",
+      "changeBlock": "Change {{name}}",
+      "closeBlock": "Close {{name}}",
+      "program": "Program",
+      "firstDay": "First day",
+      "doesNotFit": "That does not fit. Every block needs at least two days to run, and enough weeks before the race.",
+      "removeBlock": "Remove this block",
+      "editBlocks": "Change blocks",
+      "runDaysOf": "Run days of {{name}}",
+      "liftingDaysOf": "Lifting days of {{name}}"
     },
     "banner": {
       "garminError": "Could not send the workout to Garmin Connect.",
