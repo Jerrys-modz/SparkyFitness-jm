@@ -11,7 +11,7 @@ Everything goes through `scripts/cloud-emulator.sh` in this folder. It works aro
 
 ## 1. Before you start
 
-- **It is slow.** Plan for about 40 minutes the first time on 4 cores and 16 GB: build about 20, boot about 7, install about 7. For web screenshots use `playwright-testing`, which takes a minute or two.
+- **It is slow.** Plan for about 40 minutes the first time on 4 cores and 16 GB: build 15 to 20, boot about 7, install about 7, sign-in about 5. For web screenshots use `playwright-testing`, which takes a minute or two.
 - **Ask first** unless the user has already asked for the emulator: it downloads several GB into the container (SDK, NDK, system image).
 - **Containers only.** It runs as root, creates a Postgres cluster and uses fixed ports (3010, 5455, 8443). Never run it on a developer's computer.
 - **Demo data only.** The account is `demo@example.com` in a throwaway database. Never sign in to a real server.
@@ -25,18 +25,18 @@ export SPARKY_EMU_DIR=<your scratch folder>/emulator   # default /tmp/sparky-emu
 pnpm install --frozen-lockfile
 
 $E sdk        # under a minute
-$E build      # about 20 minutes: run in the background
+$E build      # 15 to 20 minutes: run in the background
 $E server     # can run while the build does
 $E seed       # demo account with six weekly check-ins
 $E boot       # about 7 minutes: run in the background, only after the build ends
 $E install    # about 7 minutes: run in the background
 $E launch
-$E signin
+$E signin     # about 5 minutes: run in the background
 ```
 
 - It builds the checkout it is run from. To build another branch, add a `git worktree` for it, run `pnpm install` there, and set `SPARKY_REPO=<that path>`. Exported variables may not carry over between commands, so set both each time.
 - Run `build`, `boot` and `install` in the background, and check on them with `$E status` (what is running, last build line, free memory, processes killed for memory).
-- **Changed only TypeScript?** Run `stop-emulator`, `build`, `boot`, `install` again. Gradle keeps the compiled native code, so the build is much shorter. There is no Metro and no hot reload: this is a release build.
+- **Changed only TypeScript?** Run `stop-emulator`, `build`, `boot`, `install` again. Expect little saving: a rebuild after a one-line change took 12 minutes against 15. Batch your changes. There is no Metro and no hot reload: this is a release build.
 - Shells may not keep a variable like `E` between commands. Set it again, or write the path out.
 
 ## 3. Drive the app
@@ -63,10 +63,10 @@ $E api GET /measurements/check-in/2026-01-31    # check what was saved, as the d
 
 | What you see                                                       | Cause and fix                                                                                                                                                                                                     |
 | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `status` shows a killed process, or the build or emulator vanished | Out of memory. The build and the emulator must not run together; stop web dev servers too. Then run the step again: finished build tasks are kept.                                                                |
+| `status` shows a killed process, or the build or emulator vanished | Out of memory. The build and the emulator must not run together; stop web dev servers too. Then run the step again.                                                                                               |
 | Build stops with `429` or `Could not get resource`                 | Maven Central limits shared cloud addresses. The script uses Google's mirror and retries; if it still fails, wait and run `build` again.                                                                          |
 | `Software CPU emulation is not supported`                          | The emulator was started by hand without `ANDROID_I_WANT_MY_TCG=yes`. Use `boot`.                                                                                                                                 |
-| "System UI isn't responding"                                       | Normal at this speed. `wait` and `tap` dismiss it for you; with coordinates, `tap "Wait"` first.                                                                                                                                                                              |
+| "System UI isn't responding"                                       | Normal at this speed. `wait` and `tap` dismiss it for you; with coordinates, `tap "Wait"` first.                                                                                                                  |
 | "Could not reach server" at sign-in                                | The app allows 10 seconds and the first connection can take longer. `tap "Next"` again. If `$SPARKY_EMU_DIR/proxy.log` shows no request, run `server` again.                                                      |
 | Sign-in answers 503                                                | The database is down. Run `server` again.                                                                                                                                                                         |
 | Sign-in answers 403 `Invalid origin`                               | The server's `SPARKY_FITNESS_FRONTEND_URL` must be the address the app uses, `https://localhost:8443`.                                                                                                            |
