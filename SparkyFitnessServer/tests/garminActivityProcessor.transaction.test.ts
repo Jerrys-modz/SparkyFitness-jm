@@ -61,11 +61,20 @@ vi.mock('../services/garmin/garminExerciseMapper.js', () => ({
     .mockResolvedValue({ id: 'exercise-1', name: 'running' }),
 }));
 
+vi.mock('../models/garminTreadmillPaceRepository.js', () => ({
+  _paceForRunWithClient: vi.fn(),
+  _storeRunPaceWithClient: vi.fn(),
+}));
 vi.mock('../services/garmin/garminRunProgramCompletion.js', () => ({
   completeRunProgramFromGarmin: vi.fn(),
 }));
 
 import { completeRunProgramFromGarmin } from '../services/garmin/garminRunProgramCompletion.js';
+import {
+  _paceForRunWithClient,
+  _storeRunPaceWithClient,
+} from '../models/garminTreadmillPaceRepository.js';
+import { _bulkInsertExerciseEntryLapsWithClient } from '../models/workoutTelemetryRepository.js';
 import exerciseEntryRepository from '../models/exerciseEntry.js';
 import exercisePresetEntryRepository from '../models/exercisePresetEntryRepository.js';
 import activityDetailsRepository from '../models/activityDetailsRepository.js';
@@ -312,5 +321,74 @@ describe('run program completion', () => {
     ).mockResolvedValue({ entry: { id: 'entry-1' }, operation: 'updated' });
     await sync();
     expect(offered()).toEqual([]);
+  });
+});
+
+describe('treadmill belt pace', () => {
+  const treadmill = {
+    activity: {
+      ...simpleActivity.activity,
+      activityType: { typeKey: 'treadmill_running' },
+      distance: 4.3,
+      averageSpeed: 2.8,
+    },
+    splits: {
+      lapDTOs: [
+        {
+          lapIndex: 1,
+          startTimeGMT: '2026-08-01T07:00:00Z',
+          duration: 300,
+          distance: 300,
+          intensityType: 'WARMUP',
+        },
+        {
+          lapIndex: 2,
+          startTimeGMT: '2026-08-01T07:05:00Z',
+          duration: 1200,
+          distance: 4000,
+          intensityType: 'ACTIVE',
+        },
+      ],
+    },
+  };
+  const sync = (activity: unknown) =>
+    processActivitiesAndWorkouts(
+      UID,
+      { activities: [activity] },
+      '2026-08-01',
+      '2026-08-02',
+      'UTC'
+    );
+  const written = () =>
+    vi.mocked(exerciseEntryRepository._createExerciseEntryWithClient).mock
+      .calls[0]![2];
+
+  it('works out a new treadmill run from the pace and keeps the pace', async () => {
+    vi.mocked(_paceForRunWithClient).mockResolvedValue(360);
+    await sync(treadmill);
+    expect(written().distance).toBeCloseTo(3.633, 3);
+    expect(written().avg_speed_mps).toBeCloseTo((2.8 * 3.6333) / 4.3, 3);
+    const laps = vi.mocked(_bulkInsertExerciseEntryLapsWithClient).mock
+      .calls[0]![2];
+    expect(laps.map((lap) => Math.round(lap.distance_meters ?? 0))).toEqual([
+      300, 3333,
+    ]);
+    expect(_storeRunPaceWithClient).toHaveBeenCalledWith(
+      fakeClient,
+      UID,
+      'entry-1',
+      360
+    );
+  });
+
+  it('leaves the run as recorded with no pace, and never asks for an outdoor run', async () => {
+    vi.mocked(_paceForRunWithClient).mockResolvedValue(null);
+    await sync(treadmill);
+    expect(written().distance).toBe(4.3);
+    expect(_storeRunPaceWithClient).not.toHaveBeenCalled();
+
+    vi.mocked(_paceForRunWithClient).mockClear();
+    await sync(simpleActivity);
+    expect(_paceForRunWithClient).not.toHaveBeenCalled();
   });
 });

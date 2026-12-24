@@ -10,6 +10,10 @@ import { parseGarminHealthMeasurements } from '../integrations/garminconnect/gar
 import { log } from '../config/logging.js';
 import garminService from '../services/garminService.js';
 import garminWeightPush from '../integrations/garminconnect/garminWeightPush.js';
+import {
+  getTreadmillPace,
+  setTreadmillPace,
+} from '../models/garminTreadmillPaceRepository.js';
 import garminWaterPush from '../integrations/garminconnect/garminWaterPush.js';
 import {
   pushNextRunWorkoutToGarmin,
@@ -18,7 +22,7 @@ import {
   pushWorkoutPlanToGarmin,
   MAX_PLAN_WEEKS,
 } from '../services/garminWorkoutPushService.js';
-import { isDayString } from '@workspace/shared';
+import { garminTreadmillPaceSchema, isDayString } from '@workspace/shared';
 import {
   getGarminSyncPhaseErrors,
   isGarminServiceUnreachable,
@@ -1230,6 +1234,71 @@ router.post(
         return;
       }
       res.status(200).json(await started.running);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+/**
+ * @swagger
+ * /integrations/garmin/treadmill-pace:
+ *   get:
+ *     summary: The belt pace used for the distances of synced treadmill runs
+ *     tags: [Integrations]
+ *     security:
+ *       - cookieAuth: []
+ *     responses:
+ *       200:
+ *         description: "{ secPerKm }, null when it is off"
+ *   put:
+ *     summary: Set or clear the belt pace
+ *     description: Owner only. Applies to treadmill runs synced for the first time from now on.
+ *     tags: [Integrations]
+ *     security:
+ *       - cookieAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [secPerKm]
+ *             properties:
+ *               secPerKm: { type: number, nullable: true, minimum: 120, maximum: 1500 }
+ *     responses:
+ *       200:
+ *         description: "{ secPerKm }"
+ *       400:
+ *         description: secPerKm is not a treadmill pace
+ */
+router.get(
+  '/treadmill-pace',
+  authenticate,
+  requireSelfActor,
+  async (req, res, next) => {
+    try {
+      res.status(200).json({ secPerKm: await getTreadmillPace(req.userId) });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+router.put(
+  '/treadmill-pace',
+  authenticate,
+  requireSelfActor,
+  async (req, res, next) => {
+    try {
+      const body = garminTreadmillPaceSchema.safeParse(req.body);
+      if (!body.success) {
+        return res
+          .status(400)
+          .json({ error: 'secPerKm must be between 120 and 1500, or null' });
+      }
+      await setTreadmillPace(req.userId, body.data.secPerKm);
+      res.status(200).json(body.data);
     } catch (error) {
       next(error);
     }

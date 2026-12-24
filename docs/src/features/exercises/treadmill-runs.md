@@ -12,6 +12,7 @@ An indoor run has no GPS route, so its distance comes from your steps, your watc
 | Indoor on the phone, typed from the display | What you typed | Yes, if the correction is on |
 | Indoor on the watch, keeping the watch distance | The watch's own estimate | No |
 | Indoor on the watch, typed on the wrist | What you typed | Yes, if the correction is on |
+| Synced from Garmin | The watch's estimate, or your belt pace if you set one | See [Garmin treadmill runs](#garmin-treadmill-runs) |
 | Summary screen, **Treadmill distance** | What you typed | Yes, if the correction is on |
 
 A correction applies once, when a figure is read from the display. It never stacks on a distance from steps or from the watch. The app and the Apple Watch only; the web app does not record runs.
@@ -39,6 +40,23 @@ A watch guesses distance from arm swing, and the guess can be off by a steady am
 
 **Watch's own estimate** shows the raise or drop, such as "Raised by 9.6%", and how many runs it learned from. **Reset** forgets it. Saved runs never change.
 
+## Garmin treadmill runs
+
+A Garmin watch guesses treadmill distance from arm swing, so the lap paces can be well off. Set the pace you run at on the belt and new treadmill runs from Garmin use it.
+
+| Where | What to do |
+| --- | --- |
+| Web: **Settings** > **Developer & Integrations** > **Food & Exercise Data Providers**, on your Garmin Connect account | Enter **Treadmill belt pace** and press **Save** |
+| App: **Settings → Workout → Treadmill & stride**, under **Garmin treadmill runs** (shown while Garmin is linked) | Enter **Belt pace** and press **Save** |
+
+Type minutes and seconds, such as 9:30, per kilometre or mile as in your settings. Empty the field and save to turn it off.
+
+- Running laps get their time at that pace. Warm-up, recovery, rest and cool-down laps are treated as walking.
+- If you used **Calibrate & Save** on the watch, that total is kept and the walking laps share what the running did not cover. If the total does not fit the pace, the run is left as Garmin sent it.
+- It applies to runs that sync for the first time after you save. Runs already in your diary keep their distances, also when you change the pace later.
+- A run whose laps carry no labels is left as Garmin sent it.
+- For a run at another pace, edit its distance in the diary; later syncs keep your figure. If your program mixes speeds, leave the pace empty.
+
 ## Cadence and stride on a watch run
 
 A watch run is saved as soon as it reaches the phone, which can be before the watch's steps reach Apple Health. When that happens the run is saved without cadence and stride, and the app measures it again every 15 minutes while it is open, for up to three days, until the steps arrive. It then adds them to the run you already have and teaches your stride if you entered the treadmill's distance. The app also looks back over the last three days for runs and walks saved without cadence, and measures those too.
@@ -49,7 +67,7 @@ At Finish, the distance field is filled in from your steps. Leave it and nothing
 
 The summary screen's **Treadmill distance** card works the same way. When a correction applies, it shows what the machine showed next to what was saved, for example "Treadmill showed 5.20 km. Saved as 5.00 km with your +4% correction." A distance typed on the watch is corrected once, when the phone files the run.
 
-The stride comes from this phone's step counter, so it is only right for this phone. The correction describes one machine, and you may use a different treadmill at home and at the gym, or change phones. Neither needs a server setting, and the saved distance is already the corrected one. The cost is that a new phone starts with the typical stride and no correction.
+The stride comes from this phone's step counter, so it is only right for this phone. The correction describes one machine, and you may use a different treadmill at home and at the gym, or change phones. Neither needs a server setting (only the Garmin belt pace is kept on the server), and the saved distance is already the corrected one. The cost is that a new phone starts with the typical stride and no correction.
 
 ## If it does not work
 

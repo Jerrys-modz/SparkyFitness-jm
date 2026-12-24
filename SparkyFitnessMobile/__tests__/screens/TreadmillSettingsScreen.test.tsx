@@ -18,6 +18,11 @@ import { useAppPreferencesStore } from '../../src/stores/appPreferencesStore';
 
 let mockDistanceUnit: 'km' | 'miles' = 'km';
 
+// Covered by its own test; it needs a query client.
+jest.mock('../../src/components/GarminTreadmillPaceSetting', () => ({
+  __esModule: true,
+  default: () => null,
+}));
 jest.mock('../../src/hooks/useScreenHeader', () => ({
   useScreenHeader: jest.fn(() => null),
 }));

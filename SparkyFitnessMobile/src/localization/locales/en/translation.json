@@ -11605,6 +11605,12 @@
   },
   "treadmillSettings": {
     "title": "Treadmill & Stride",
+    "garminSection": "Garmin treadmill runs",
+    "garminSectionHint": "A Garmin watch guesses distance on a treadmill. New treadmill runs from Garmin use this pace for their running laps instead. Leave it empty to turn it off.",
+    "garminPace": "Belt pace",
+    "garminPaceOff": "Off",
+    "garminPaceInvalid": "Enter a pace as minutes and seconds, such as 9:30.",
+    "garminPaceError": "Could not save the treadmill pace.",
     "unitFeet": "ft",
     "unitMeters": "m",
     "strideSection": "Your stride",

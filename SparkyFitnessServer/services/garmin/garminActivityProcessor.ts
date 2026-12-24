@@ -16,7 +16,12 @@ import {
 import { instantToDay, todayInZone } from '@workspace/shared';
 import { upsertSamplesByDay } from '../healthMetricSampleWriter.js';
 import { loadUserTimezone } from '../../utils/timezoneLoader.js';
+import {
+  _paceForRunWithClient,
+  _storeRunPaceWithClient,
+} from '../../models/garminTreadmillPaceRepository.js';
 import { getOrCreateGarminExercise } from './garminExerciseMapper.js';
+import { applyBeltPace, isTreadmillRun } from './garminTreadmillPace.js';
 import {
   completeRunProgramFromGarmin,
   type NewGarminActivity,
@@ -1193,6 +1198,30 @@ export async function processGarminSimpleActivity(
       }));
   }
 
+  let laps = extractGarminLaps(activityData);
+  let gpsPoints = extractGarminGpsPoints(activityData);
+  const sourceId = activity.activityId?.toString() ?? null;
+  const watchMeters =
+    typeof activity.distance === 'number' ? activity.distance * 1000 : null;
+  const beltPace =
+    sourceId !== null && isTreadmillRun(activity.activityType?.typeKey)
+      ? await _paceForRunWithClient(client, userId, GARMIN_SOURCE, sourceId)
+      : null;
+  const belt =
+    beltPace === null
+      ? null
+      : applyBeltPace(laps, gpsPoints, watchMeters, beltPace);
+  let distanceKm = activity.distance;
+  if (belt) {
+    ({ laps, points: gpsPoints } = belt);
+    distanceKm = belt.totalMeters / 1000;
+    const factor = watchMeters ? belt.totalMeters / watchMeters : 1;
+    for (const key of ['avg_speed_mps', 'max_speed_mps'] as const) {
+      const speed = telemetryFields[key];
+      if (speed !== null) telemetryFields[key] = speed * factor;
+    }
+  }
+
   const exerciseEntryData = {
     exercise_id: exercise.id,
     exercise_name: activity.activityName || garminExerciseName,
@@ -1203,14 +1232,14 @@ export async function processGarminSimpleActivity(
     entry_date: entryDate,
     entry_time: entryTime,
     notes: `Garmin Activity: ${activity.activityName} (${activity.activityType?.typeKey})`,
-    distance: activity.distance,
+    distance: distanceKm,
     avg_heart_rate:
       activity.averageHR || activity.averageHeartRateInBeatsPerMinute
         ? Math.round(
             activity.averageHR || activity.averageHeartRateInBeatsPerMinute || 0
           )
         : null,
-    source_id: activity.activityId?.toString() ?? null,
+    source_id: sourceId,
     steps: Math.round(
       activity.steps || activity.totalSteps || activity.stepCount || 0
     ),
@@ -1229,6 +1258,9 @@ export async function processGarminSimpleActivity(
       GARMIN_SOURCE
     );
   writes?.entryIds.push(newEntry.id);
+  if (belt && beltPace !== null && operation === 'created') {
+    await _storeRunPaceWithClient(client, userId, newEntry.id, beltPace);
+  }
   if (operation === 'created' && activity.activityName) {
     writes?.newActivities?.push({
       entryId: String(newEntry.id),
@@ -1251,14 +1283,14 @@ export async function processGarminSimpleActivity(
   const totalKm =
     Number.isFinite(storedKm) && storedKm > 0
       ? storedKm
-      : typeof activity.distance === 'number'
-        ? activity.distance
+      : typeof distanceKm === 'number'
+        ? distanceKm
         : null;
-  const { laps, points: gpsPoints } = calibrateIndoorTelemetry(
-    extractGarminLaps(activityData),
-    extractGarminGpsPoints(activityData),
+  ({ laps, points: gpsPoints } = calibrateIndoorTelemetry(
+    laps,
+    gpsPoints,
     totalKm === null ? null : totalKm * 1000
-  );
+  ));
   if (laps.length > 0) {
     // The entry is kept across syncs, so last sync's laps go first: the lap
     // upsert alone would leave extra laps when Garmin reports fewer.
