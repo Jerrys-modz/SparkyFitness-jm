@@ -4,6 +4,7 @@ import {
   ExerciseSnapshotResponse,
   PresetSessionResponse,
   IndividualSessionResponse,
+  type LapType,
 } from '@workspace/shared';
 
 export interface ActivityDetailKeyValuePair {
@@ -89,6 +90,8 @@ export interface LapDTO {
   distance?: number;
   duration?: number;
   movingDuration?: number;
+  /** What the lap was for (warm-up, active, ...), when the source said. */
+  lapType?: LapType | null;
   elapsedDuration?: number;
   averageSpeed?: number;
   averageMovingSpeed?: number;

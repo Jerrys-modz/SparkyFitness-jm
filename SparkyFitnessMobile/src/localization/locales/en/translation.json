@@ -8907,6 +8907,7 @@
       "overlayA11y": "Lay another metric over the {{metric}} chart",
       "laps": "Laps",
       "lapNumber": "Lap {{lap}}",
+      "runningPace": "Running pace {{value}}, without warm-up, recovery and cool-down laps",
       "lapsTable": {
         "lap": "Lap",
         "distanceIn": "Dist ({{unit}})",

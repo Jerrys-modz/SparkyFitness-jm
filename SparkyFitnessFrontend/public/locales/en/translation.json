@@ -6520,6 +6520,13 @@
       "endDate": "End Date"
     },
     "activityReportLapTable": {
+      "type": {
+        "warmup": "Warm-up",
+        "active": "Active",
+        "recovery": "Recovery",
+        "rest": "Rest",
+        "cooldown": "Cool-down"
+      },
       "laps": "Laps",
       "lap": "Lap",
       "time": "Time",
@@ -6648,6 +6655,7 @@
       "heartRateTimeInZonesTitle": "Heart Rate Time in Zones",
       "timeInZoneSLabel": "Time in Zone (s)",
       "avgMovingPace": "Avg Moving Pace",
+      "runningPace": "Running Pace",
       "caloriesBreakdown": "Active / Resting",
       "elapsedTime": "Elapsed Time",
       "elevationRange": "Min / Max Elev",
