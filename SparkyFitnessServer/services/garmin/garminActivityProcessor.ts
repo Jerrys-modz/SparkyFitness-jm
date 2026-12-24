@@ -23,6 +23,7 @@ import {
   calibrateIndoorTelemetry,
   extractGarminHrZones,
   extractGarminTelemetryFields,
+  garminWorkoutEffort,
   findGroupForTimestamp,
   isValidCoordinate,
   ExtractedLap,
@@ -141,6 +142,11 @@ export interface GarminSyncWrites {
 }
 
 const GARMIN_SOURCE = 'garmin';
+
+/** A rating already on the entry, such as one given in the app, stays. */
+const KEEP_STORED_EFFORT = {
+  preserveExistingTelemetryColumns: ['workout_effort'],
+} as const;
 
 /**
  * Writes a sync's `full_activity_data` detail for an entry or a session,
@@ -931,6 +937,8 @@ export async function processGarminWorkoutSession(
         steps: Math.round(
           activity.steps || activity.totalSteps || activity.stepCount || 0
         ),
+        // The same on every exercise, as for a rating given in the app.
+        ...garminWorkoutEffort(sessionData),
       };
       if (exerciseEntryData.source_id) {
         // Garmin strength entries are keyed by position (<activityId>_<index>).
@@ -962,7 +970,8 @@ export async function processGarminWorkoutSession(
           { ...exerciseEntryData, sort_order: exerciseSortOrder },
           userId,
           GARMIN_SOURCE,
-          sessionId
+          sessionId,
+          KEEP_STORED_EFFORT
         );
 
       if (!newEntry || !newEntry.id) {
@@ -1206,6 +1215,7 @@ export async function processGarminSimpleActivity(
       ? Math.round(activity.waterEstimated)
       : null,
     ...telemetryFields,
+    ...garminWorkoutEffort(activityData),
     sets: extractedSets,
   };
   const { entry: newEntry } =
@@ -1214,7 +1224,9 @@ export async function processGarminSimpleActivity(
       userId,
       exerciseEntryData,
       userId,
-      GARMIN_SOURCE
+      GARMIN_SOURCE,
+      null,
+      KEEP_STORED_EFFORT
     );
   writes?.entryIds.push(newEntry.id);
   await replaceGarminActivityDetail(
