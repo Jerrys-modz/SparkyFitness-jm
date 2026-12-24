@@ -14,6 +14,10 @@ import {
   getTreadmillPace,
   setTreadmillPace,
 } from '../models/garminTreadmillPaceRepository.js';
+import {
+  fixPastTreadmillRuns,
+  listPastTreadmillRuns,
+} from '../services/garmin/garminTreadmillPastRuns.js';
 import garminWaterPush from '../integrations/garminconnect/garminWaterPush.js';
 import {
   pushNextRunWorkoutToGarmin,
@@ -22,7 +26,11 @@ import {
   pushWorkoutPlanToGarmin,
   MAX_PLAN_WEEKS,
 } from '../services/garminWorkoutPushService.js';
-import { garminTreadmillPaceSchema, isDayString } from '@workspace/shared';
+import {
+  fixPastTreadmillRunsSchema,
+  garminTreadmillPaceSchema,
+  isDayString,
+} from '@workspace/shared';
 import {
   getGarminSyncPhaseErrors,
   isGarminServiceUnreachable,
@@ -1299,6 +1307,84 @@ router.put(
       }
       await setTreadmillPace(req.userId, body.data.secPerKm);
       res.status(200).json(body.data);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+/**
+ * @swagger
+ * /integrations/garmin/treadmill-pace/past-runs:
+ *   get:
+ *     summary: Treadmill runs in the diary that the belt pace would change
+ *     description: Owner only. Changes nothing. Empty while the pace is off.
+ *     tags: [Integrations]
+ *     security:
+ *       - cookieAuth: []
+ *     responses:
+ *       200:
+ *         description: "{ runs: [{ entryId, day, name, paceBefore, paceAfter, distanceKmBefore, distanceKmAfter }] }"
+ *   post:
+ *     summary: Work the chosen past treadmill runs out from the belt pace
+ *     description: Owner only. All of the runs are saved or none.
+ *     tags: [Integrations]
+ *     security:
+ *       - cookieAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [entryIds, secPerKm]
+ *             properties:
+ *               entryIds: { type: array, items: { type: string, format: uuid } }
+ *               secPerKm: { type: number, description: The pace the runs were shown with }
+ *     responses:
+ *       200:
+ *         description: "{ fixed }, how many runs were changed"
+ *       400:
+ *         description: The runs or the pace are missing or invalid
+ *       409:
+ *         description: The belt pace changed since the runs were shown
+ */
+router.get(
+  '/treadmill-pace/past-runs',
+  authenticate,
+  requireSelfActor,
+  async (req, res, next) => {
+    try {
+      res.status(200).json({ runs: await listPastTreadmillRuns(req.userId) });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+router.post(
+  '/treadmill-pace/past-runs',
+  authenticate,
+  requireSelfActor,
+  async (req, res, next) => {
+    try {
+      const body = fixPastTreadmillRunsSchema.safeParse(req.body);
+      if (!body.success) {
+        return res
+          .status(400)
+          .json({ error: 'entryIds and secPerKm are required' });
+      }
+      const fixed = await fixPastTreadmillRuns(
+        req.userId,
+        body.data.entryIds,
+        body.data.secPerKm
+      );
+      if (fixed === null) {
+        return res
+          .status(409)
+          .json({ error: 'The belt pace changed. Look at the runs again.' });
+      }
+      res.status(200).json({ fixed });
     } catch (error) {
       next(error);
     }

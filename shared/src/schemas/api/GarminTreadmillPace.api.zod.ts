@@ -14,3 +14,32 @@ export const garminTreadmillPaceSchema = z.object({
 });
 
 export type GarminTreadmillPace = z.infer<typeof garminTreadmillPaceSchema>;
+
+const pastTreadmillRunSchema = z.object({
+  entryId: z.string(),
+  day: z.string(),
+  name: z.string(),
+  /** Pace of the running laps, seconds per km; null when it was not known. */
+  paceBefore: z.number().nullable(),
+  paceAfter: z.number(),
+  distanceKmBefore: z.number(),
+  distanceKmAfter: z.number(),
+});
+
+/** GET .../treadmill-pace/past-runs: runs in the diary the pace would change. */
+export const pastTreadmillRunsSchema = z.object({
+  runs: z.array(pastTreadmillRunSchema),
+});
+
+/** POST .../treadmill-pace/past-runs: the runs the person confirmed. */
+export const fixPastTreadmillRunsSchema = z.object({
+  entryIds: z.array(z.uuid()).min(1).max(500),
+  /** The pace the preview was made with, so a change since then is noticed. */
+  secPerKm: z.number(),
+});
+
+export type PastTreadmillRun = z.infer<typeof pastTreadmillRunSchema>;
+export type PastTreadmillRuns = z.infer<typeof pastTreadmillRunsSchema>;
+export type FixPastTreadmillRunsRequest = z.infer<
+  typeof fixPastTreadmillRunsSchema
+>;

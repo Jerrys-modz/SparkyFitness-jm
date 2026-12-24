@@ -11,6 +11,7 @@ import {
   saveGarminTreadmillPace,
 } from '../services/api/garminApi';
 import FormInput from './FormInput';
+import PastTreadmillRuns from './PastTreadmillRuns';
 import { SettingsRowGroup } from './SettingsRow';
 import Button from './ui/Button';
 
@@ -101,6 +102,13 @@ const GarminTreadmillPaceSetting: React.FC<Props> = ({ unit, unitLabel }) => {
             </Text>
           ) : null}
         </View>
+        {data.secPerKm !== null ? (
+          <PastTreadmillRuns
+            secPerKm={data.secPerKm}
+            unit={unit}
+            unitLabel={unitLabel}
+          />
+        ) : null}
       </SettingsRowGroup>
     </View>
   );

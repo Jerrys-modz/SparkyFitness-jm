@@ -151,7 +151,7 @@ jobs:
               - 'SparkyFitnessServer/ai/tools/exerciseTools.ts'
               - 'SparkyFitnessServer/ai/tools/pagination.ts'
               - 'SparkyFitnessServer/utils/exerciseLoadSql.ts'
-              - 'SparkyFitnessServer/tests/workoutSessionCounts.integration.test.ts'
+              - 'SparkyFitnessServer/tests/workoutSessionCounts.integration.test.ts tests/garminTreadmillPastRuns.integration.test.ts'
               - 'shared/src/utils/exerciseCalorieLink.ts'
               - 'SparkyFitnessServer/models/coachRepository.ts'
               - 'SparkyFitnessServer/models/reportRepository.ts'

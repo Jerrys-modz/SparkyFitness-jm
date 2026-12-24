@@ -17,6 +17,10 @@ import {
   getTreadmillPace,
   setTreadmillPace,
 } from '../models/garminTreadmillPaceRepository.js';
+import {
+  fixPastTreadmillRuns,
+  listPastTreadmillRuns,
+} from '../services/garmin/garminTreadmillPastRuns.js';
 import garminWaterPush from '../integrations/garminconnect/garminWaterPush.js';
 import {
   pushNextRunWorkoutToGarmin,
@@ -40,6 +44,10 @@ vi.mock('../middleware/authMiddleware.js', () => ({
   }),
 }));
 
+vi.mock('../services/garmin/garminTreadmillPastRuns.js', () => ({
+  fixPastTreadmillRuns: vi.fn(),
+  listPastTreadmillRuns: vi.fn(),
+}));
 vi.mock('../models/garminTreadmillPaceRepository.js', () => ({
   getTreadmillPace: vi.fn(),
   setTreadmillPace: vi.fn(),
@@ -805,4 +813,35 @@ describe('Garmin treadmill pace routes', () => {
       expect(setTreadmillPace).not.toHaveBeenCalled();
     }
   );
+});
+
+describe('Garmin past treadmill runs routes', () => {
+  const path = '/integrations/garmin/treadmill-pace/past-runs';
+  const body = {
+    entryIds: ['0b6fd5f0-6a35-4a5e-9f0c-0a4c1a3d2b10'],
+    secPerKm: 360,
+  };
+
+  it('lists the runs and fixes the chosen ones', async () => {
+    vi.mocked(listPastTreadmillRuns).mockResolvedValue([]);
+    expect((await request(app).get(path)).body).toEqual({ runs: [] });
+
+    vi.mocked(fixPastTreadmillRuns).mockResolvedValue(1);
+    const res = await request(app).post(path).send(body);
+    expect(res.body).toEqual({ fixed: 1 });
+    expect(fixPastTreadmillRuns).toHaveBeenCalledWith(
+      'user-123',
+      body.entryIds,
+      360
+    );
+  });
+
+  it('answers 409 when the pace changed, and 400 without runs', async () => {
+    vi.mocked(fixPastTreadmillRuns).mockResolvedValue(null);
+    expect((await request(app).post(path).send(body)).statusCode).toBe(409);
+    const empty = await request(app)
+      .post(path)
+      .send({ ...body, entryIds: [] });
+    expect(empty.statusCode).toBe(400);
+  });
 });

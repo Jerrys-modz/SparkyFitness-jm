@@ -53,9 +53,18 @@ Type minutes and seconds, such as 9:30, per kilometre or mile as in your setting
 
 - Running laps get their time at that pace. Warm-up, recovery, rest and cool-down laps are treated as walking.
 - If you used **Calibrate & Save** on the watch, that total is kept and the walking laps share what the running did not cover. If the total does not fit the pace, the run is left as Garmin sent it.
-- It applies to runs that sync for the first time after you save. Runs already in your diary keep their distances, also when you change the pace later.
+- It applies to runs that sync for the first time after you save. Runs already in your diary keep their distances, also when you change the pace later. To correct older runs, use **Fix past treadmill runs** below.
 - A run whose laps carry no labels is left as Garmin sent it.
 - For a run at another pace, edit its distance in the diary; later syncs keep your figure. If your program mixes speeds, leave the pace empty.
+
+**Fix past treadmill runs** shows under the saved pace when older Garmin treadmill runs would change, with how many.
+
+| Control | What it does |
+| --- | --- |
+| **Fix past treadmill runs** | Lists each run with its running pace and distance now and after the fix. Nothing changes yet |
+| Tick box (web) or switch (app) | Leaves out a run you did at another belt pace |
+| **Fix runs** | Saves the chosen runs. A run fixed this way is not offered again |
+| **Cancel** | Closes the list and changes nothing |
 
 ## Cadence and stride on a watch run
 

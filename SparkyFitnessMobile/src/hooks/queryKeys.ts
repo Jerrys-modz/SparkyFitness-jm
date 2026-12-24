@@ -699,6 +699,7 @@ export const bloodPressureRangeQueryKey = (
 
 export const garminLinkedQueryKey = ['garminLinked'] as const;
 export const garminTreadmillPaceQueryKey = ['garminTreadmillPace'] as const;
+export const pastTreadmillRunsQueryKey = ['pastTreadmillRuns'] as const;
 
 export const powerCurveRootQueryKey = ['powerCurve'] as const;
 export const powerCurveQueryKey = (today: string, days: number) =>
