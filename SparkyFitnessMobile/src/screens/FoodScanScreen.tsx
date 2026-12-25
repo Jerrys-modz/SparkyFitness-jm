@@ -920,14 +920,15 @@ const FoodScanScreen: React.FC<FoodScanScreenProps> = ({
         }).catch(() => ({ uri: captured.imageUri }));
         // Mark seen even if user retakes — the intro shouldn't reappear later.
         await markFoodPhotoIntroSeen();
+        const scaleContext = scaleMetadataToContext(captured.scaleMetadata);
         navigation.replace('FoodPhotoFlow', {
           screen: 'Improve',
           params: {
             date,
             photo: { uri: prepared.uri },
             mealTypeId: mealTypeId ?? undefined,
-            scaleContext:
-              scaleMetadataToContext(captured.scaleMetadata) ?? undefined,
+            scaleContext: scaleContext ?? undefined,
+            scaleMissing: scaleContext === null,
           },
         });
       } catch {

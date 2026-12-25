@@ -72,6 +72,8 @@ public class ArFoodCameraView: ExpoView, ARSCNViewDelegate {
   private let arView = ARSCNView(frame: .zero)
   private let arSession = ARSession()
   private var isRunning = false
+  /// Whether this phone can take full-resolution stills during the session.
+  private var capturesStills = false
   private var hasEmitted = false
   private var latestMetadata = ArScaleMetadata(
     available: true,
@@ -93,7 +95,8 @@ public class ArFoodCameraView: ExpoView, ARSCNViewDelegate {
   private var detailHeights: [UInt64: (height: Float, seen: TimeInterval)] = [:]
   private let detailLifetime: TimeInterval = 4
   private let minDetailCount = 15
-  /// Food is photographed from well within this; the floor is further away.
+  /// How far below the phone the table may be. Food is photographed from well
+  /// within this; the floor is further away.
   private let maxTableDistanceMetres: Float = 0.8
   /// Box around every camera position since tracking became normal. ARKit only
   /// learns real-world size from movement, so a still phone is not trusted.
@@ -103,9 +106,17 @@ public class ArFoodCameraView: ExpoView, ARSCNViewDelegate {
   private let steadySampleCount = 6
   private let steadySpreadMetres: Float = 0.01
   private let minCameraTravelMetres: Float = 0.08
-  /// Beyond this angle from straight down the far edge of the frame runs off
-  /// towards the horizon and the measured size stops meaning anything.
-  private let maxTiltDegrees: Float = 65
+  /// The last steady table height. It outlives a short miss, so a photo taken
+  /// just after the badge said ready is still measured.
+  private var steadyHeight: (height: Float, seen: TimeInterval)?
+  /// Past this angle from straight down the scale differs too much across the
+  /// photo to size food with. `MAX_TILT_DEGREES` in arScaleLabel.ts matches it.
+  private let maxTiltDegrees: Float = 30
+  /// Long edge of the saved photo, the size the app uploads.
+  private let maxPhotoPixels: CGFloat = 1600
+  /// ARKit gives no promise that a still ever arrives; the video frame is used
+  /// after this.
+  private let stillTimeout: TimeInterval = 3
   /// At most four scale updates per second reach JavaScript.
   private let emissionInterval: CFTimeInterval = 0.25
 
@@ -158,10 +169,19 @@ public class ArFoodCameraView: ExpoView, ARSCNViewDelegate {
     let configuration = ARWorldTrackingConfiguration()
     configuration.planeDetection = [.horizontal]
     configuration.environmentTexturing = .none
+    if #available(iOS 16.0, *),
+      let format = ARWorldTrackingConfiguration.recommendedVideoFormatForHighResolutionFrameCapturing
+    {
+      configuration.videoFormat = format
+      capturesStills = true
+    } else {
+      capturesStills = false
+    }
     arSession.run(configuration, options: [.resetTracking, .removeExistingAnchors])
     isRunning = true
     hasEmitted = false
     tableHeights = []
+    steadyHeight = nil
     detailHeights = [:]
     cameraMin = nil
     cameraMax = nil
@@ -224,7 +244,12 @@ public class ArFoodCameraView: ExpoView, ARSCNViewDelegate {
 
   private func emitCurrentStatus() {
     guard isRunning, let frame = arSession.currentFrame else { return }
-    let metadata = measureScale(frame: frame)
+    updateTableHeight(frame: frame)
+    let metadata = scaleMetadata(
+      tilt: tiltDegrees(frame.camera),
+      distance: tableDistance(frame: frame),
+      camera: frame.camera
+    )
     if hasEmitted && metadata.approximatelyEquals(latestMetadata) {
       return
     }
@@ -233,32 +258,44 @@ public class ArFoodCameraView: ExpoView, ARSCNViewDelegate {
     onScaleStatus(metadata.dictionary())
   }
 
-  /// World height of the mapped plane in view, or nil when there is none.
+  /// World height of the mapped table in view, or nil when there is none.
   /// Only mapped planes count: ARKit's single-frame estimate can land on top
   /// of the food, which makes everything measure too small.
   private func mappedPlaneHeight(in size: CGSize, below cameraHeight: Float) -> Float? {
+    guard size.width > 0, size.height > 0 else { return nil }
     var hits: [UUID: (count: Int, plane: ARPlaneAnchor, height: Float)] = [:]
     for x in [0.2, 0.5, 0.8] {
       for y in [0.25, 0.5, 0.75] {
         let point = CGPoint(x: size.width * x, y: size.height * y)
         guard
           let query = arView.raycastQuery(
-            from: point, allowing: .existingPlaneGeometry, alignment: .horizontal),
-          let hit = arSession.raycast(query).first,
-          let plane = hit.anchor as? ARPlaneAnchor
+            from: point, allowing: .existingPlaneGeometry, alignment: .horizontal)
         else { continue }
-        let height = hit.worldTransform.columns.3.y
-        guard height < cameraHeight else { continue }
-        hits[plane.identifier] = ((hits[plane.identifier]?.count ?? 0) + 1, plane, height)
+        // Every plane along the ray, so a plate does not hide the table below.
+        for hit in arSession.raycast(query) {
+          guard let plane = hit.anchor as? ARPlaneAnchor, !isFloor(plane) else { continue }
+          let height = hit.worldTransform.columns.3.y
+          let drop = cameraHeight - height
+          guard drop > 0, drop < maxTableDistanceMetres else { continue }
+          hits[plane.identifier] = ((hits[plane.identifier]?.count ?? 0) + 1, plane, height)
+        }
       }
     }
     func area(_ plane: ARPlaneAnchor) -> Float {
       return plane.planeExtent.width * plane.planeExtent.height
     }
-    // The surface filling most of the frame is the table, not a book or lid.
-    return hits.values.max {
-      ($0.count, area($0.plane)) < ($1.count, area($1.plane))
-    }?.height
+    // The table is the largest surface under a good part of the frame; a plate,
+    // book or lid is smaller, and a counter beside it is hit by few rays.
+    let mostHits = hits.values.map { $0.count }.max() ?? 0
+    let table = hits.values
+      .filter { $0.count * 3 >= mostHits }
+      .max { area($0.plane) < area($1.plane) }
+    return table?.height
+  }
+
+  private func isFloor(_ plane: ARPlaneAnchor) -> Bool {
+    if case .floor = plane.classification { return true }
+    return false
   }
 
   /// Height at which most tracked details sit. A ruler, a plate rim, crumbs
@@ -299,10 +336,10 @@ public class ArFoodCameraView: ExpoView, ARSCNViewDelegate {
       .map { levels[$0].height }
   }
 
-  /// Adds this frame's reading and returns the table height once the phone has
-  /// moved enough and the recent readings agree; nil until then.
-  private func steadyTableHeight(frame: ARFrame, in size: CGSize) -> Float? {
-    guard case .normal = frame.camera.trackingState else { return nil }
+  /// Adds this frame's reading. The table height counts as steady once the
+  /// phone has moved enough and the recent readings agree.
+  private func updateTableHeight(frame: ARFrame) {
+    guard case .normal = frame.camera.trackingState else { return }
     let column = frame.camera.transform.columns.3
     let position = simd_float3(column.x, column.y, column.z)
     let low = simd_min(cameraMin ?? position, position)
@@ -311,7 +348,7 @@ public class ArFoodCameraView: ExpoView, ARSCNViewDelegate {
     cameraMax = high
 
     // Read on every frame so the details are ready if the plane is lost.
-    let mapped = mappedPlaneHeight(in: size, below: position.y)
+    let mapped = mappedPlaneHeight(in: arView.bounds.size, below: position.y)
     let detail = detailLevelHeight(frame: frame, below: position.y)
     if let height = mapped ?? detail {
       tableHeightSeen = frame.timestamp
@@ -325,72 +362,36 @@ public class ArFoodCameraView: ExpoView, ARSCNViewDelegate {
       simd_distance(low, high) >= minCameraTravelMetres,
       sorted.count == steadySampleCount,
       sorted[sorted.count - 1] - sorted[0] <= steadySpreadMetres
-    else { return nil }
-    return sorted[sorted.count / 2]
+    else { return }
+    steadyHeight = (sorted[sorted.count / 2], frame.timestamp)
   }
 
-  /// Centre crop that makes the captured ARKit image match the aspect-fill
-  /// preview the user sees in `arView`.
-  private func previewCropRect(
-    for imageExtent: CGRect,
-    orientation: UIImage.Orientation
-  ) -> CGRect {
+  /// Degrees from looking straight down. The camera looks along its negative Z.
+  private func tiltDegrees(_ camera: ARCamera) -> Float {
+    let facingDown = min(1, max(0, camera.transform.columns.2.y))
+    return acos(facingDown) * 180 / .pi
+  }
+
+  /// Metres from the camera to the table along the centre of the photo, or nil
+  /// without a trustworthy reading.
+  private func tableDistance(frame: ARFrame) -> Float? {
     guard
-      imageExtent.width > 0, imageExtent.height > 0,
-      bounds.width > 0, bounds.height > 0
-    else {
-      return imageExtent
-    }
-    let isPortraitOutput = orientation == .right || orientation == .left
-    let targetPixelAspect = isPortraitOutput
-      ? bounds.height / bounds.width
-      : bounds.width / bounds.height
-    let currentAspect = imageExtent.width / imageExtent.height
-    var crop = imageExtent
-    if currentAspect > targetPixelAspect {
-      let width = imageExtent.height * targetPixelAspect
-      crop = CGRect(
-        x: imageExtent.midX - width / 2,
-        y: imageExtent.minY,
-        width: width,
-        height: imageExtent.height
-      )
-    } else if currentAspect < targetPixelAspect {
-      let height = imageExtent.width / targetPixelAspect
-      crop = CGRect(
-        x: imageExtent.minX,
-        y: imageExtent.midY - height / 2,
-        width: imageExtent.width,
-        height: height
-      )
-    }
-    let clamped = crop.integral.intersection(imageExtent)
-    return clamped.isNull || clamped.isEmpty ? imageExtent : clamped
+      case .normal = frame.camera.trackingState,
+      let steady = steadyHeight,
+      frame.timestamp - steady.seen <= tableHeightLifetime,
+      tiltDegrees(frame.camera) <= maxTiltDegrees
+    else { return nil }
+    let transform = frame.camera.transform
+    let drop = transform.columns.3.y - steady.height
+    return drop > 0 ? drop / transform.columns.2.y : nil
   }
 
-  private func currentImageOrientation() -> UIImage.Orientation {
-    let interfaceOrientation = window?.windowScene?.interfaceOrientation ?? .portrait
-    switch interfaceOrientation {
-    case .portrait:
-      return .right
-    case .portraitUpsideDown:
-      return .left
-    case .landscapeLeft:
-      return .down
-    case .landscapeRight:
-      return .up
-    case .unknown:
-      return .right
-    @unknown default:
-      return .right
-    }
-  }
-
-  private func measureScale(frame: ARFrame) -> ArScaleMetadata {
-    let cameraTransform = frame.camera.transform
-    // The camera looks along its negative Z axis.
-    let facingDown = min(1, max(0, cameraTransform.columns.2.y))
-    let tilt = acos(facingDown) * 180 / .pi
+  /// Size of the whole photo at the table, at the centre of the photo. A tilted
+  /// phone sees more table towards the top, which is left out: counting it
+  /// would make the food look larger than it is.
+  private func scaleMetadata(
+    tilt: Float, distance: Float?, camera: ARCamera
+  ) -> ArScaleMetadata {
     var metadata = ArScaleMetadata(
       available: true,
       planeDetected: false,
@@ -399,89 +400,119 @@ public class ArFoodCameraView: ExpoView, ARSCNViewDelegate {
       frameHeightCm: nil,
       tiltDegrees: round1(Double(tilt))
     )
-
-    let viewBounds = arView.bounds
-    guard viewBounds.width > 0, viewBounds.height > 0 else { return metadata }
-    let cameraHeight = cameraTransform.columns.3.y
-
-    guard
-      let tableHeight = steadyTableHeight(frame: frame, in: viewBounds.size),
-      tilt <= maxTiltDegrees, tableHeight < cameraHeight
-    else {
+    let focalX = Double(camera.intrinsics.columns.0.x)
+    let focalY = Double(camera.intrinsics.columns.1.y)
+    let sensor = camera.imageResolution
+    guard let distance, focalX > 0, focalY > 0, sensor.width > 0, sensor.height > 0 else {
       return metadata
     }
-
-    var table = matrix_identity_float4x4
-    table.columns.3.y = tableHeight
-    let orientation = window?.windowScene?.interfaceOrientation ?? .portrait
-    func onTable(_ x: CGFloat, _ y: CGFloat) -> simd_float3? {
-      return frame.camera.unprojectPoint(
-        CGPoint(x: x, y: y),
-        ontoPlane: table,
-        orientation: orientation,
-        viewportSize: viewBounds.size
-      )
-    }
-
-    guard
-      let middle = onTable(viewBounds.midX, viewBounds.midY),
-      let left = onTable(0, viewBounds.midY),
-      let right = onTable(viewBounds.width, viewBounds.midY)
-    else {
-      return metadata
-    }
-
-    let cameraPosition = simd_float3(
-      cameraTransform.columns.3.x,
-      cameraHeight,
-      cameraTransform.columns.3.z
-    )
+    let distanceCm = Double(distance) * 100
+    // The sensor image is landscape; an upright photo swaps its sides.
+    let sensorWidthCm = distanceCm * Double(sensor.width) / focalX
+    let sensorHeightCm = distanceCm * Double(sensor.height) / focalY
+    let orientation = photoOrientation()
+    let portrait = orientation == .right || orientation == .left
     metadata.planeDetected = true
-    metadata.cameraDistanceCm = round1(Double(simd_distance(middle, cameraPosition)) * 100)
-    let widthCm = Double(simd_distance(left, right)) * 100
-    metadata.frameWidthCm = round1(widthCm)
-    // Scale at the centre of the frame, not the table area in view: a tilted
-    // phone sees far more table towards the top, which would make the height
-    // (and so the food) look many times larger than it is.
-    metadata.frameHeightCm = round1(widthCm * Double(viewBounds.height / viewBounds.width))
+    metadata.cameraDistanceCm = round1(distanceCm)
+    metadata.frameWidthCm = round1(portrait ? sensorHeightCm : sensorWidthCm)
+    metadata.frameHeightCm = round1(portrait ? sensorWidthCm : sensorHeightCm)
     return metadata
+  }
+
+  /// How the landscape sensor image is turned upright.
+  private func photoOrientation() -> CGImagePropertyOrientation {
+    switch window?.windowScene?.interfaceOrientation ?? .portrait {
+    case .portraitUpsideDown:
+      return .left
+    case .landscapeLeft:
+      return .down
+    case .landscapeRight:
+      return .up
+    default:
+      return .right
+    }
   }
 
   // MARK: - Capture
 
-  static func captureActiveView() throws -> [String: Any?] {
+  static func captureActiveView(
+    completion: @escaping (Result<[String: Any], Error>) -> Void
+  ) {
     guard let view = ArFoodCameraRegistry.activeView else {
-      throw ArFoodCameraError.notRunning
+      completion(.failure(ArFoodCameraError.notRunning))
+      return
     }
-    return try view.capturePhoto()
+    view.capturePhoto(completion: completion)
   }
 
-  func capturePhoto() throws -> [String: Any?] {
-    guard isRunning, let frame = arSession.currentFrame else {
-      throw ArFoodCameraError.noFrame
+  /// Takes a full-resolution still where the phone can, else the current video
+  /// frame, and measures it. Call on the main queue; completes there once.
+  private func capturePhoto(
+    completion: @escaping (Result<[String: Any], Error>) -> Void
+  ) {
+    guard isRunning, let videoFrame = arSession.currentFrame else {
+      completion(.failure(ArFoodCameraError.noFrame))
+      return
     }
-    let metadata = measureScale(frame: frame)
-    latestMetadata = metadata
+    // The still may arrive with tracking briefly limited; the table was this
+    // far away when the shutter was pressed.
+    let shutterTilt = tiltDegrees(videoFrame.camera)
+    let shutterDistance = tableDistance(frame: videoFrame)
 
-    let pixelBuffer = frame.capturedImage
-    let ciImage = CIImage(cvPixelBuffer: pixelBuffer)
-    let context = CIContext(options: nil)
-    let orientation = currentImageOrientation()
-    let cropRect = previewCropRect(for: ciImage.extent, orientation: orientation)
-    guard let cgImage = context.createCGImage(ciImage, from: cropRect) else {
-      throw ArFoodCameraError.captureFailed
+    var finished = false
+    let finish: (ARFrame?) -> Void = { still in
+      guard !finished else { return }
+      finished = true
+      let frame = still ?? videoFrame
+      let ownDistance = self.tableDistance(frame: frame)
+      let metadata = self.scaleMetadata(
+        tilt: ownDistance == nil ? shutterTilt : self.tiltDegrees(frame.camera),
+        distance: ownDistance ?? shutterDistance,
+        camera: frame.camera
+      )
+      completion(
+        Result { () throws -> [String: Any] in
+          return [
+            "imageUri": try self.savePhoto(frame.capturedImage).absoluteString,
+            "scaleMetadata": metadata.dictionary(),
+          ]
+        })
     }
-    let image = UIImage(cgImage: cgImage, scale: 1.0, orientation: orientation)
-    guard let jpegData = image.jpegData(compressionQuality: 0.85) else {
+
+    guard #available(iOS 16.0, *), capturesStills else {
+      finish(nil)
+      return
+    }
+    arSession.captureHighResolutionFrame { still, _ in
+      DispatchQueue.main.async { finish(still) }
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + stillTimeout) { finish(nil) }
+  }
+
+  /// Writes the whole upright camera image, not just the part the preview
+  /// shows: the measured size describes all of it.
+  private func savePhoto(_ pixelBuffer: CVPixelBuffer) throws -> URL {
+    let upright = CIImage(cvPixelBuffer: pixelBuffer).oriented(photoOrientation())
+    let longEdge = max(upright.extent.width, upright.extent.height)
+    guard longEdge > 0 else { throw ArFoodCameraError.captureFailed }
+    let factor = min(1, maxPhotoPixels / longEdge)
+    let photo = upright.transformed(
+      by: CGAffineTransform(scaleX: factor, y: factor), highQualityDownsample: true)
+    let bounds = CGRect(
+      x: photo.extent.minX,
+      y: photo.extent.minY,
+      width: photo.extent.width.rounded(.down),
+      height: photo.extent.height.rounded(.down)
+    )
+    guard
+      let cgImage = CIContext(options: nil).createCGImage(photo, from: bounds),
+      let jpegData = UIImage(cgImage: cgImage).jpegData(compressionQuality: 0.85)
+    else {
       throw ArFoodCameraError.captureFailed
     }
     let fileURL = FileManager.default.temporaryDirectory
       .appendingPathComponent("ar-food-\(UUID().uuidString).jpg")
     try jpegData.write(to: fileURL, options: .atomic)
-
-    return [
-      "imageUri": fileURL.absoluteString,
-      "scaleMetadata": metadata.dictionary(),
-    ]
+    return fileURL
   }
 }

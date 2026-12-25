@@ -32,6 +32,7 @@ export interface ArScaleContext {
   frameWidthCm: number;
   frameHeightCm: number;
   cameraDistanceCm?: number;
+  tiltDegrees?: number;
 }
 
 export interface ArFoodPhotoCapture {
@@ -70,8 +71,8 @@ export function isArScaleSupported(): boolean {
 }
 
 /**
- * Captures the current AR camera frame as a JPEG in the cache directory and
- * returns it with the latest table measurements. Null when unsupported, not
+ * Takes a photo with the AR camera, saved as a JPEG in the cache directory, and
+ * returns it with its table measurements. Null when unsupported, not
  * running or capture fails.
  */
 export async function captureArFoodPhoto(): Promise<ArFoodPhotoCapture | null> {
@@ -100,7 +101,8 @@ export function scaleMetadataToContext(
   metadata: ArScaleMetadata | null | undefined
 ): ArScaleContext | null {
   if (!metadata || !metadata.planeDetected) return null;
-  const { frameWidthCm, frameHeightCm, cameraDistanceCm } = metadata;
+  const { frameWidthCm, frameHeightCm, cameraDistanceCm, tiltDegrees } =
+    metadata;
   if (
     typeof frameWidthCm !== 'number' ||
     !Number.isFinite(frameWidthCm) ||
@@ -122,6 +124,9 @@ export function scaleMetadataToContext(
     cameraDistanceCm > 0
   ) {
     context.cameraDistanceCm = cameraDistanceCm;
+  }
+  if (typeof tiltDegrees === 'number' && Number.isFinite(tiltDegrees)) {
+    context.tiltDegrees = tiltDegrees;
   }
   return context;
 }

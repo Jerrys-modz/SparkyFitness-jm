@@ -67,17 +67,12 @@ const ArScaleBadge: React.FC<Props> = ({ active, status, onToggle }) => {
                 })}
         </Text>
       </TouchableOpacity>
-      {ready &&
-      status?.frameWidthCm != null &&
-      status.frameHeightCm != null &&
-      status.cameraDistanceCm != null ? (
+      {ready && status?.cameraDistanceCm != null ? (
         <Text className="text-white text-xs mt-1 bg-black/55 rounded-full px-3 py-1 overflow-hidden">
-          {t('foodScan.photo.arScaleFrame', {
-            defaultValue:
-              '{{width}} × {{height}} {{unit}} · {{distance}} {{unit}} away',
+          {/* Not the photo's size: it covers more than the preview shows. */}
+          {t('foodScan.photo.arScaleDistance', {
+            defaultValue: '{{distance}} {{unit}} away',
             distance: formatArLength(status.cameraDistanceCm, unit),
-            width: formatArLength(status.frameWidthCm, unit),
-            height: formatArLength(status.frameHeightCm, unit),
             unit: unit === 'inches' ? 'in' : 'cm',
           })}
         </Text>
