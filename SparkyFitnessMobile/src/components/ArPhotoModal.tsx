@@ -16,6 +16,11 @@ import {
   type ArFoodPhotoCapture,
   type ArScaleStatus,
 } from '../../modules/ar-food-camera';
+import {
+  logArCapture,
+  logArCaptureError,
+  logArUnavailable,
+} from '../services/arScaleLog';
 import ArScaleBadge from './ArScaleBadge';
 import ArScaleGuide from './ArScaleGuide';
 import Icon from './Icon';
@@ -63,10 +68,12 @@ const ArPhotoModal: React.FC<Props> = ({
     if (capturing.current) return;
     capturing.current = true;
     try {
-      const photo = await captureArFoodPhoto();
+      const photo = await captureArFoodPhoto(logArCaptureError);
       if (closed.current) return;
-      if (photo) onCapture(photo);
-      else fail();
+      if (photo) {
+        logArCapture(photo.scaleMetadata);
+        onCapture(photo);
+      } else fail();
     } finally {
       capturing.current = false;
     }
@@ -97,7 +104,10 @@ const ArPhotoModal: React.FC<Props> = ({
             style={StyleSheet.absoluteFill}
             onScaleStatus={(next) => {
               if (next.available) setStatus(next);
-              else fail();
+              else {
+                logArUnavailable(next);
+                fail();
+              }
             }}
           />
         ) : null}
@@ -179,7 +189,7 @@ const ArPhotoModal: React.FC<Props> = ({
               <Text className="text-text-secondary text-sm">
                 {t('foodPhotoIntro.tableScaleHelp', {
                   defaultValue:
-                    'Turn it on with the badge at the top of the camera. Point down at the food on a table, from about 25 to 35 cm up, and slide the phone slowly side to side until the scale is ready. The measured size helps judge portions. It is approximate and does not weigh food.',
+                    'Turn it on with the badge at the top of the camera. Point down at the food on a table, from about 35 to 50 cm up, and slide the phone slowly side to side until the scale is ready. The measured size helps judge portions. It is approximate and does not weigh food.',
                 })}
               </Text>
               <ArScaleGuide />

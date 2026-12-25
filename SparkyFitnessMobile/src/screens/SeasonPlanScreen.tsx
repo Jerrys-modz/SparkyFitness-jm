@@ -8,7 +8,7 @@ import {
   seasonBlocksInput,
   seasonEditFrom,
   seasonToEdit,
-  type Season,
+  type TrainingSeason,
   type SeasonBlock,
   type SeasonBlockResponse,
   type SeasonFrame,
@@ -72,7 +72,7 @@ const SeasonPlanScreen: React.FC<Props> = () => {
     });
   };
 
-  const askStart = (season: Season, block: SeasonBlockResponse) =>
+  const askStart = (season: TrainingSeason, block: SeasonBlockResponse) =>
     Alert.alert(
       t('runPrograms.season.startTitle', {
         name: seasonBlockName(t, season, block.program_id),
@@ -144,7 +144,7 @@ const SeasonPlanScreen: React.FC<Props> = () => {
       : null;
   };
 
-  const view = (season: Season) => {
+  const view = (season: TrainingSeason) => {
     const status = seasonStatusOf(season, program ?? null, today);
     const { next, ready, over } = status;
     const { drafts, frame } = seasonToEdit(

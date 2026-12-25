@@ -2,7 +2,7 @@ import type {
   CustomRunProgramInput,
   RaceDistance,
   RaceLevel,
-  Season,
+  TrainingSeason,
   SeasonBlock,
   SeasonBlockResponse,
   UpsertRunProgramBody,
@@ -48,7 +48,7 @@ const mapBlock = (row: Row): SeasonBlockResponse => ({
 });
 
 /** Null when the person has none. */
-function mapSeason(rows: Row[]): Season | null {
+function mapSeason(rows: Row[]): TrainingSeason | null {
   const race = rows.at(-1);
   if (!race?.race_distance || !race.start_level) return null;
   return {
@@ -63,7 +63,7 @@ async function readSeason(
   client: Client,
   userId: string,
   lock = ''
-): Promise<Season | null> {
+): Promise<TrainingSeason | null> {
   const result = await client.query(
     `SELECT ${COLUMNS} FROM training_blocks
       WHERE user_id = $1 ORDER BY position ${lock}`,
@@ -95,7 +95,7 @@ async function inTransaction<T>(
   }
 }
 
-export async function getSeason(userId: string): Promise<Season | null> {
+export async function getSeason(userId: string): Promise<TrainingSeason | null> {
   const client = await getClient(userId);
   try {
     return await readSeason(client, userId);
@@ -166,7 +166,7 @@ export async function deleteSeason(userId: string): Promise<void> {
 export async function replaceWaitingBlocks(
   userId: string,
   waiting: readonly string[],
-  blocksFor: (season: Season) => readonly SeasonBlock[]
+  blocksFor: (season: TrainingSeason) => readonly SeasonBlock[]
 ): Promise<boolean> {
   return inTransaction(userId, async (client) => {
     const season = await readSeason(client, userId);
@@ -233,7 +233,7 @@ export interface BlockProgram {
 export async function startBlock(
   userId: string,
   id: string,
-  programFor: (block: SeasonBlockResponse, season: Season) => BlockProgram
+  programFor: (block: SeasonBlockResponse, season: TrainingSeason) => BlockProgram
 ): Promise<SeasonBlockResponse | null> {
   return inTransaction(userId, async (client) => {
     const season = await readSeason(client, userId, 'FOR UPDATE');

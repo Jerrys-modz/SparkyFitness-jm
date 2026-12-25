@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // @ts-expect-error TS7016 supertest typing
 import request from 'supertest';
 import express from 'express';
-import type { Season } from '@workspace/shared';
+import type { TrainingSeason } from '@workspace/shared';
 
 const repo = vi.hoisted(() => ({
   getSeason: vi.fn(),
@@ -60,7 +60,7 @@ app.use('/season', seasonPlanRoutes);
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const RACE_ID = '22222222-2222-4222-8222-222222222222';
-const season: Season = {
+const season: TrainingSeason = {
   race_date: '2026-05-10',
   race_distance: '10k',
   level: 'some',

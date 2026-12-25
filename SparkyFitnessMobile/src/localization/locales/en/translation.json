@@ -3922,7 +3922,7 @@
       "arHintFindTable": "Slide the phone slowly side to side over the table",
       "arHintTiltDown": "Tilt the phone to look down",
       "arHintMoveHigher": "Move a little higher",
-      "arScaleFrame": "{{width}} × {{height}} {{unit}} · {{distance}} {{unit}} away"
+      "arScaleDistance": "{{distance}} {{unit}} away"
     },
     "barcode": {
       "typeInstead": "Type Barcode Instead",
@@ -4480,7 +4480,8 @@
     "providerUnreachableTitle": "Couldn't reach AI provider",
     "providerUnreachableMessage": "Try again, or log this food manually.",
     "arScaleSent": "Also sent to AI: the photo covers {{width}} × {{height}} {{unit}} of the table.",
-    "arScaleSentDistance": "Camera distance: {{distance}} {{unit}}."
+    "arScaleSentDistance": "Camera distance: {{distance}} {{unit}}.",
+    "arScaleMissing": "This photo has no table scale, so the AI will judge sizes by eye. Retake it once the badge says ready for a better estimate."
   },
   "serverSettingsUi": {
     "activeServerChanged": "Active server changed",
@@ -6495,7 +6496,8 @@
       "addFood": "Add Food",
       "addedFood": "Food",
       "pickedRowSummaryWithUnit": "{{quantity}} {{unit}} · {{calories}} {{energyUnit}}",
-      "pickedFoodNote": "Added from your foods. Remove it and add it again to change the amount."
+      "pickedFoodNote": "Added from your foods. Remove it and add it again to change the amount.",
+      "measuredSize": "Size judged from the table scale: {{length}} × {{width}} {{unit}}, {{height}} {{unit}} high"
     },
     "match": {
       "useYourFood": "From your foods: {{name}} · tap to use it",
@@ -8353,10 +8355,10 @@
     "descriptionHelp": "Mention sauces, oils, toppings, restaurant names, or anything hidden.",
     "reviewHelp": "Photo estimates are a starting point. You'll be able to edit everything before it's logged.",
     "tableScale": "Table scale",
-    "tableScaleFlat": "Hold flat, 25–35 cm up",
+    "tableScaleFlat": "Hold flat, 35–50 cm up",
     "tableScaleSteep": "Too steep",
     "tableScaleTilted": "Tilted: less accurate",
-    "tableScaleHelp": "Turn it on with the badge at the top of the camera. Point down at the food on a table, from about 25 to 35 cm up, and slide the phone slowly side to side until the scale is ready. The measured size helps judge portions. It is approximate and does not weigh food."
+    "tableScaleHelp": "Turn it on with the badge at the top of the camera. Point down at the food on a table, from about 35 to 50 cm up, and slide the phone slowly side to side until the scale is ready. The measured size helps judge portions. It is approximate and does not weigh food."
   },
   "barcode": {
     "title": "Barcode",

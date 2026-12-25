@@ -4,7 +4,6 @@ import {
   resolveHeartRateZones,
 } from '@workspace/shared';
 import {
-  garminWorkoutName,
   pushNextRunWorkoutToGarmin,
   pushPresetToGarmin,
   pushRunProgramWeekToGarmin,
