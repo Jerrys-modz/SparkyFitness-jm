@@ -2780,7 +2780,8 @@
         "oura": "Oura Developer Portal",
         "googlehealth": "Google Cloud Console",
         "polar": "Polar AccessLink Admin",
-        "huawei": "HUAWEI Developers console"
+        "huawei": "HUAWEI Developers console",
+        "dexcom": "Dexcom Developer Portal"
       }
     },
     "aiService": {
@@ -3662,7 +3663,10 @@
       "theCanadianNutrientFileCNF3": "The Canadian Nutrient File (CNF) contains information published by Health Canada under the <site>Open Government Licence – Canada</site>. It is free, public, and requires no credentials. Supported languages are <strong>English (en)</strong> and <strong2>French (fr)</strong2>.",
       "forMoreDetailsSeeThe3": "For more details, see the official portal at <site>Canadian Nutrient File (Health Canada)</site>.",
       "theFreeExerciseDBProvider3": "The Free Exercise DB provider is public, free, and requires no credentials. It fetches exercise data directly from the community repository at <site>yuhonas/free-exercise-db on GitHub</site>.",
-      "theWgerProviderIsPublic3": "The wger provider is public, free, and requires no credentials. It fetches workout and exercise data directly from the official <site>wger Project Website</site>."
+      "theWgerProviderIsPublic3": "The wger provider is public, free, and requires no credentials. It fetches workout and exercise data directly from the official <site>wger Project Website</site>.",
+      "enterDexcomClientID": "Enter Dexcom Client ID",
+      "enterDexcomClientSecret": "Enter Dexcom Client Secret",
+      "dexcomIntegrationUsesOAuth2You2": "Dexcom integration uses OAuth2. You will be redirected to Dexcom to authorize access after adding the provider.<br/>In your <link>Dexcom Developer Portal</link>, you must set your redirect URI to:"
     },
     "externalProviderList": {
       "dragToReorderProvider": "Drag to reorder provider",
@@ -4064,6 +4068,12 @@
       "seasonal": {
         "title": "Seasonal effects",
         "description": "Snow around Christmas, fireworks around New Year, and your Year in Review on the Diary around them."
+      },
+      "recipeBook": {
+        "label": "Recipe book",
+        "discardChanges": "Discard recipe changes",
+        "paused": "Recipe book is off. Turn it back on to continue your draft.",
+        "description": "Show recipe details, filters, cooking instructions and imports from a link, text or photo. Saved meals stay available when this is off."
       }
     },
     "weeklyCalorieBudget": {
@@ -4173,6 +4183,26 @@
       },
       "loadError": "Could not load this chat setting.",
       "saveError": "Could not save this chat setting."
+    },
+    "measurementSources": {
+      "title": "Measurement Sources",
+      "description": "With ranking on, when two sources record the same body measurement or daily Active Calories, the higher one is kept, and your own entries always come first. Steps keep the highest total either way.",
+      "rank": "Rank sources",
+      "unranked": "not ranked yet",
+      "off": "Off: the last source to sync is kept.",
+      "moveUp": "Move {{source}} up",
+      "moveDown": "Move {{source}} down",
+      "saved": "Source order saved.",
+      "failedToLoad": "Failed to load measurement sources.",
+      "failedToSave": "Failed to save the source order."
+    },
+    "dexcomRegion": {
+      "label": "Region",
+      "us": "United States",
+      "eu": "Europe",
+      "jp": "Japan",
+      "sandbox": "Sandbox (test data)",
+      "help": "Pick the region your Dexcom account belongs to. Dexcom data arrives one hour late in the United States and three hours late elsewhere."
     }
   },
   "admin": {
@@ -8294,7 +8324,8 @@
       "offOnWebsite": "Currently off on the website",
       "skip": "Skip this step",
       "appetite": "How hungry or full you are, and cravings",
-      "milestones": "Streaks, totals and firsts"
+      "milestones": "Streaks, totals and firsts",
+      "recipeBook": "Recipes and cooking steps"
     }
   },
   "cycle": {
@@ -9316,6 +9347,13 @@
       "cancelled": "The Huawei authorization was cancelled.",
       "missingAuthorizationCodeInCallback": "Huawei did not authorize the app. Check that your app in HUAWEI Developers is approved for every permission listed in the guide.",
       "huaweiOAuthError": "Huawei Health OAuth Error"
+    },
+    "dexcomLinkError": "Failed to link Dexcom account.",
+    "dexcomLinkSuccess": "Dexcom account successfully linked!",
+    "dexcomCallback": {
+      "cancelled": "The Dexcom authorization was cancelled.",
+      "dexcomOAuthError": "Dexcom OAuth Error",
+      "missingAuthorizationCodeInCallback": "Missing authorization code in callback."
     }
   },
   "mealCreation": {

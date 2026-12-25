@@ -83,6 +83,7 @@ import withingsDataRoutes from './routes/withingsDataRoutes.js';
 import fitbitRoutes from './routes/fitbitRoutes.js';
 import ouraRoutes from './routes/ouraRoutes.js';
 import huaweiRoutes from './routes/huaweiRoutes.js';
+import dexcomRoutes from './routes/dexcomRoutes.js';
 import googleHealthRoutes from './routes/googleHealthRoutes.js';
 import polarRoutes from './routes/polarRoutes.js';
 import corosRoutes from './routes/corosRoutes.js';
@@ -165,6 +166,7 @@ import freeExerciseDBService from './integrations/freeexercisedb/FreeExerciseDBS
 import { downloadImage } from './utils/imageDownloader.js';
 import authRoutes from './routes/authRoutes.js';
 import mcpRoutes from './routes/mcpRoutes.js';
+import currentCredentialRoutes from './routes/auth/currentCredentialRoutes.js';
 import identityRoutes from './routes/identityRoutes.js';
 import oidcSettingsRoutes from './routes/oidcSettingsRoutes.js';
 import adminAuthRoutes from './routes/adminAuthRoutes.js';
@@ -844,7 +846,11 @@ export function createApp(): express.Express {
     '/api/ping',
   ];
 
-  // Apply authentication middleware to all protected routes
+  // Inspect the original headers and authenticate once before the general
+  // Bearer bridge runs. This route includes its own demo guard.
+  app.use('/api/identity', currentCredentialRoutes);
+
+  // Apply authentication middleware to all remaining protected routes
   app.use(async (req, res, next) => {
     if (req.path === '/api/api-docs' || req.path.startsWith('/api/api-docs/')) {
       const isPublicDocs =
@@ -933,6 +939,7 @@ export function createApp(): express.Express {
   app.use('/api/integrations/fitbit', fitbitRoutes);
   app.use('/api/integrations/oura', ouraRoutes);
   app.use('/api/integrations/huawei', huaweiRoutes);
+  app.use('/api/integrations/dexcom', dexcomRoutes);
   app.use('/api/integrations/googlehealth', googleHealthRoutes);
   app.use('/api/integrations/polar', polarRoutes);
   app.use('/api/integrations/coros', corosRoutes);

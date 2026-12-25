@@ -27,6 +27,7 @@ describe('manualSyncRequest', () => {
     ['strava', '/integrations/strava/sync', false],
     ['fitbit', '/integrations/fitbit/sync', false],
     ['oura', '/integrations/oura/sync', false],
+    ['dexcom', '/integrations/dexcom/sync', false],
     ['garmin', '/integrations/garmin/sync', false],
     ['garmin_personal', '/integrations/garmin/sync', false],
     ['googlehealth', '/integrations/googlehealth/sync', false],

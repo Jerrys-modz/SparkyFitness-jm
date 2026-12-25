@@ -62,6 +62,7 @@ import { MarkdownEditor } from '@/components/ui/MarkdownEditor';
 import { MarkdownView } from '@/components/ui/MarkdownView';
 import { RecipeDetailsEditor } from '@/components/recipes/RecipeDetailsEditor';
 import { ImportedIngredientsPanel } from '@/components/recipes/ImportedIngredientsPanel';
+import { PausedRecipeNotice } from '@/components/recipes/PausedRecipeNotice';
 import { MealMacroBars } from '@/components/recipes/MealMacroBars';
 import {
   emptyRecipeDraft,
@@ -122,6 +123,7 @@ interface MealBuilderProps {
   // `loggedMealId` is the diary meal a new food-diary log created.
   onSave?: (loggedMealId?: string) => void | Promise<void>;
   initialEntryTime?: string | null;
+  showRecipeBook?: boolean;
   /** Tags used on the person's other meals, offered in the recipe editor. */
   recipeTagSuggestions?: readonly string[];
   /** A recipe read from a web page, text or a photo: pre-fills a new meal and
@@ -227,6 +229,7 @@ const MealBuilder: React.FC<MealBuilderProps> = ({
   initialTotalAmount,
   onSave,
   initialEntryTime,
+  showRecipeBook = true,
   recipeTagSuggestions,
   importedRecipe,
 }) => {
@@ -273,7 +276,7 @@ const MealBuilder: React.FC<MealBuilderProps> = ({
   const [mealNotes, setMealNotes] = useState(initialNotes || '');
   // Steps, times, tags and source: only saved meals carry them, never a
   // logged diary meal.
-  const [recipeDraft, setRecipeDraft] = useState<RecipeDraft>(() =>
+  const [initialRecipe, setInitialRecipe] = useState<RecipeDraft>(() =>
     importedRecipe
       ? recipeDraftFromMeal({
           prep_minutes: importedRecipe.prepMinutes,
@@ -284,6 +287,9 @@ const MealBuilder: React.FC<MealBuilderProps> = ({
         })
       : emptyRecipeDraft()
   );
+  const [recipeDraft, setRecipeDraft] = useState(initialRecipe);
+  // A feature refresh can unmount the editor before the user commits a tag.
+  const [pendingRecipeTag, setPendingRecipeTag] = useState('');
   // The imported recipe's ingredient lines not matched to a food yet, and the
   // one being matched now (its name searches, its amount fills the selector).
   const [ingredientsToMatch, setIngredientsToMatch] = useState<
@@ -506,7 +512,10 @@ const MealBuilder: React.FC<MealBuilderProps> = ({
             setMealImageItems(toSavedImages(meal.images));
             setMealDescription(meal.description || '');
             setMealNotes(meal.notes || '');
-            setRecipeDraft(recipeDraftFromMeal(meal));
+            const savedRecipe = recipeDraftFromMeal(meal);
+            setInitialRecipe(savedRecipe);
+            setRecipeDraft(savedRecipe);
+            setPendingRecipeTag('');
             // A duplicate is always a fresh private meal owned by the current
             // user, even when cloning a Public, Family, or System meal.
             setIsPublic(isDuplicate ? false : meal.is_public || false);
@@ -1097,8 +1106,15 @@ const MealBuilder: React.FC<MealBuilderProps> = ({
       const { order: mealImageOrder, files: mealImageFiles } =
         splitPickerImages(mealImageItems);
 
-      const recipe = recipeDraftToFields(recipeDraft);
-      if (!recipe.ok) {
+      // An edit preserves omitted fields. A duplicate creates a new row, so
+      // copy the original recipe even if the editor has since been hidden.
+      const draftToSave = showRecipeBook
+        ? recipeDraft
+        : duplicateFromMealId
+          ? initialRecipe
+          : null;
+      const recipe = draftToSave ? recipeDraftToFields(draftToSave) : null;
+      if (recipe && !recipe.ok) {
         toast({
           title: t('mealBuilder.errorTitle', 'Error'),
           description: t(`recipes.errors.${recipe.error}`, {
@@ -1120,7 +1136,7 @@ const MealBuilder: React.FC<MealBuilderProps> = ({
         serving_unit: servingUnit,
         total_servings: persistedTotalServings,
         images: mealImageOrder,
-        ...recipe.fields,
+        ...recipe?.fields,
         foods: resolvedFoods.map((mf) => ({
           item_type: mf.item_type || 'food',
           food_id: mf.food_id,
@@ -1545,6 +1561,28 @@ const MealBuilder: React.FC<MealBuilderProps> = ({
       )}
     </div>
   );
+
+  // A preference refresh must not close the dialog: its discard confirmation
+  // and this component's matched foods and other edits still belong to the user.
+  if (
+    !showRecipeBook &&
+    (importedRecipe ||
+      pendingRecipeTag.trim() !== '' ||
+      JSON.stringify(recipeDraft) !== JSON.stringify(initialRecipe))
+  ) {
+    return (
+      <PausedRecipeNotice
+        onDiscardChanges={
+          importedRecipe
+            ? undefined
+            : () => {
+                setRecipeDraft(initialRecipe);
+                setPendingRecipeTag('');
+              }
+        }
+      />
+    );
+  }
 
   if (!ingredientsLoaded) {
     return (
@@ -2056,7 +2094,7 @@ const MealBuilder: React.FC<MealBuilderProps> = ({
         </Button>
       </div>
 
-      {autoMatch ? (
+      {showRecipeBook && autoMatch ? (
         <p className="text-sm text-muted-foreground">
           {autoMatch.state === 'matching'
             ? t(
@@ -2076,7 +2114,7 @@ const MealBuilder: React.FC<MealBuilderProps> = ({
         </p>
       ) : null}
 
-      {source === 'meal-management' ? (
+      {showRecipeBook && source === 'meal-management' ? (
         <ImportedIngredientsPanel
           ingredients={ingredientsToMatch}
           onMatch={(ingredient) => {
@@ -2218,10 +2256,14 @@ const MealBuilder: React.FC<MealBuilderProps> = ({
         what this screen is for, and a full recipe above them would push them
         off-screen.
       */}
-      {source === 'meal-management' ? (
+      {showRecipeBook && source === 'meal-management' ? (
         <RecipeDetailsEditor
           value={recipeDraft}
           onChange={setRecipeDraft}
+          pendingTag={{
+            value: pendingRecipeTag,
+            onChange: setPendingRecipeTag,
+          }}
           tagSuggestions={recipeTagSuggestions}
         />
       ) : null}

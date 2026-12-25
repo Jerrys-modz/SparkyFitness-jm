@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import {
   Activity,
   Apple,
+  BookOpen,
   Gauge,
   HeartPulse,
   ListChecks,
@@ -373,6 +374,21 @@ function AiCoachesFeatureRow() {
   );
 }
 
+function RecipeBookFeatureRow() {
+  const { t } = useTranslation();
+  return (
+    <ChoiceFeatureRow
+      feature="recipeBook"
+      icon={BookOpen}
+      label={choiceFeatureLabel(t, 'recipeBook')}
+      description={t(
+        'settings.features.recipeBook.description',
+        'Show recipe details, filters, cooking instructions and imports from a link, text or photo. Saved meals stay available when this is off.'
+      )}
+    />
+  );
+}
+
 function SeasonalFeatureRow() {
   const { t } = useTranslation();
   return (
@@ -447,6 +463,8 @@ function FeatureRow({ feature }: { feature: FeatureKey }): ReactElement {
       return <AppetiteFeatureRow />;
     case 'aiCoaches':
       return <AiCoachesFeatureRow />;
+    case 'recipeBook':
+      return <RecipeBookFeatureRow />;
     case 'recipesTab':
       // App-only for now (`platforms: ['mobile']`), so the website never
       // offers it; an empty row keeps this switch total.

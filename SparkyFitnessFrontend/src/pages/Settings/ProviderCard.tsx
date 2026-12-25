@@ -44,6 +44,7 @@ import {
   useConnectGoogleHealthMutation,
   useConnectOuraMutation,
   useConnectHuaweiMutation,
+  useConnectDexcomMutation,
   useConnectPolarMutation,
   useConnectStravaMutation,
   useConnectWithingsMutation,
@@ -52,6 +53,7 @@ import {
   useDisconnectGoogleHealthMutation,
   useDisconnectOuraMutation,
   useDisconnectHuaweiMutation,
+  useDisconnectDexcomMutation,
   useDisconnectPolarMutation,
   useDisconnectStravaMutation,
   useDisconnectWithingsMutation,
@@ -61,6 +63,7 @@ import {
   useManualSyncGoogleHealthMutation,
   useManualSyncOuraMutation,
   useManualSyncHuaweiMutation,
+  useManualSyncDexcomMutation,
   useManualSyncPolarMutation,
   useManualSyncStravaMutation,
   useSyncHevyMutation,
@@ -112,6 +115,10 @@ const PROVIDER_PORTALS: Record<string, { label: string; url: string }> = {
   huawei: {
     label: 'HUAWEI Developers Console',
     url: 'https://developer.huawei.com/consumer/en/console',
+  },
+  dexcom: {
+    label: 'Dexcom Developer Portal',
+    url: 'https://developer.dexcom.com',
   },
   withings: {
     label: 'Withings Developer Dashboard',
@@ -207,6 +214,8 @@ export const ProviderCard = ({
     useConnectOuraMutation();
   const { mutate: handleConnectHuawei, isPending: isConnectHuaweiPending } =
     useConnectHuaweiMutation();
+  const { mutate: handleConnectDexcom, isPending: isConnectDexcomPending } =
+    useConnectDexcomMutation();
   const {
     mutate: handleConnectGoogleHealth,
     isPending: isConnectGoogleHealthPending,
@@ -230,6 +239,10 @@ export const ProviderCard = ({
     mutate: handleDisconnectHuawei,
     isPending: isDisconnectHuaweiPending,
   } = useDisconnectHuaweiMutation();
+  const {
+    mutate: handleDisconnectDexcom,
+    isPending: isDisconnectDexcomPending,
+  } = useDisconnectDexcomMutation();
   const {
     mutate: handleDisconnectGoogleHealth,
     isPending: isDisconnectGoogleHealthPending,
@@ -259,6 +272,8 @@ export const ProviderCard = ({
     useManualSyncOuraMutation();
   const { mutate: handleManualSyncHuawei, isPending: isSyncHuaweiPending } =
     useManualSyncHuaweiMutation();
+  const { mutate: handleManualSyncDexcom, isPending: isSyncDexcomPending } =
+    useManualSyncDexcomMutation();
   const { mutate: handleManualSyncGarmin, isPending: isSyncGarminPending } =
     useManualSyncGarminMutation();
   const { mutate: handleManualSyncPolar, isPending: isSyncPolarPending } =
@@ -333,6 +348,9 @@ export const ProviderCard = ({
       case 'huawei':
         handleManualSyncHuawei({ startDate, endDate, ...mock });
         break;
+      case 'dexcom':
+        handleManualSyncDexcom({ startDate, endDate, ...mock });
+        break;
       case 'polar':
         handleManualSyncPolar({
           providerId: provider.id,
@@ -403,6 +421,7 @@ export const ProviderCard = ({
     isConnectFitbitPending ||
     isConnectOuraPending ||
     isConnectHuaweiPending ||
+    isConnectDexcomPending ||
     isConnectGoogleHealthPending ||
     isConnectPolarPending ||
     isConnectStravaPending ||
@@ -411,6 +430,7 @@ export const ProviderCard = ({
     isDisconnectFitbitPending ||
     isDisconnectOuraPending ||
     isDisconnectHuaweiPending ||
+    isDisconnectDexcomPending ||
     isDisconnectGoogleHealthPending ||
     isDisconnectGarminPending ||
     isDisconnectPolarPending ||
@@ -421,6 +441,7 @@ export const ProviderCard = ({
     isSyncFitbitPending ||
     isSyncOuraPending ||
     isSyncHuaweiPending ||
+    isSyncDexcomPending ||
     isSyncGarminPending ||
     isSyncGoogleHealthPending ||
     isSyncPolarPending ||
@@ -552,6 +573,15 @@ export const ProviderCard = ({
           disconnect: () => handleDisconnectHuawei(),
           sync: () => setIsSyncDialogOpen(true),
           lastSync: provider.huawei_last_sync_at,
+          tokenExpires: null,
+          hasToken: isLinked && provider.is_active,
+        };
+      case 'dexcom':
+        return {
+          connect: () => handleConnectDexcom(),
+          disconnect: () => handleDisconnectDexcom(),
+          sync: () => setIsSyncDialogOpen(true),
+          lastSync: provider.dexcom_last_sync_at,
           tokenExpires: null,
           hasToken: isLinked && provider.is_active,
         };
@@ -1409,6 +1439,7 @@ export const ProviderCard = ({
         'fitbit',
         'oura',
         'huawei',
+        'dexcom',
         'googlehealth',
         'withings',
         'polar',

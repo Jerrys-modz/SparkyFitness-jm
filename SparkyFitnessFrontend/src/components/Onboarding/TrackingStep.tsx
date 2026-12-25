@@ -30,6 +30,7 @@ const TRACKING_FEATURES = [
   'routines',
   'symptoms',
   'fasting',
+  'recipeBook',
   'mindfulness',
   'appetite',
   'milestones',
@@ -67,6 +68,8 @@ function trackingHint(t: TFunction, feature: TrackingFeature): string {
       );
     case 'fasting':
       return t('onboarding.tracking.fasting', 'A fasting timer and history');
+    case 'recipeBook':
+      return t('onboarding.tracking.recipeBook', 'Recipes and cooking steps');
     case 'mindfulness':
       return t('onboarding.tracking.mindfulness', 'Breathing and meditation');
     case 'appetite':

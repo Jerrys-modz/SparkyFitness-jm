@@ -1346,7 +1346,8 @@ async function upsertCheckInMeasurements(
       authenticatedUserId,
       actingUserId,
       entryDate,
-      measurements
+      measurements,
+      'manual'
     );
     if (measurements?.weight !== undefined && measurements?.weight !== null) {
       await checkDietPhaseTargetsAfterWeight(authenticatedUserId, actingUserId);
@@ -1454,7 +1455,8 @@ async function updateCheckInMeasurements(
         authenticatedUserId,
         actingUserId,
         entryDate,
-        updateData
+        updateData,
+        'manual'
       );
     if (!updatedMeasurement) {
       log(
