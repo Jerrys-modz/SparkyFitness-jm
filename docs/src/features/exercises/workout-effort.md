@@ -6,11 +6,11 @@ Workout effort is how hard a workout felt, from 1 (easy) to 10 (maximal). It is 
 
 ## Where the rating comes from
 
-| Where you rate | What happens |
-| :--- | :--- |
-| The **SparkyFitness Watch app**, on the summary screen after a strength workout or a walk or run recorded on the watch | Saved to the workout in the diary and, on watchOS 11 or later, to Apple Health as the workout's effort score |
-| **Apple Health**, for a workout recorded by another app or by the Apple Workout app (rated on the watch or in the Fitness app) | Read in on the next health sync and shown on the matching diary entry |
-| A **Garmin watch** that asks how the workout felt after you save it, or Garmin Connect | Read in when that day syncs from Garmin. A rating already in SparkyFitness stays as it is |
+| Where you rate                                                                                                                 | What happens                                                                                                 |
+| :----------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------- |
+| The **SparkyFitness Watch app**, on the summary screen after a strength workout or a walk or run recorded on the watch         | Saved to the workout in the diary and, on watchOS 11 or later, to Apple Health as the workout's effort score |
+| **Apple Health**, for a workout recorded by another app or by the Apple Workout app (rated on the watch or in the Fitness app) | Read in on the next health sync and shown on the matching diary entry                                        |
+| A **Garmin watch** that asks how the workout felt after you save it, or Garmin Connect                                         | Read in when that day syncs from Garmin. A rating already in SparkyFitness stays as it is                    |
 
 The Watch app asks "How hard was that?" on the summary screen. On Wear OS it asks only after a strength workout in the new workout view.
 
@@ -32,7 +32,7 @@ A strength workout stores the same rating on every exercise in the session, so i
 
 ## Training programs
 
-When a run recorded on the watch completes a training-program workout, its rating also counts as that workout's "How hard was that?" answer. That answer drives the program's suggestions to repeat a hard workout or skip ahead after an easy one, so you no longer need to answer it in the diary afterwards.
+When a run recorded on the watch completes a training-program workout, its rating also counts as that workout's "How hard was that?" answer. That answer drives the program's suggestions to repeat a hard workout or skip ahead after an easy one, so you no longer need to answer it in the diary afterwards. The same goes for a program workout you run and rate on a Garmin watch, once it syncs. An answer you already gave is kept.
 
 ## Good to know
 
