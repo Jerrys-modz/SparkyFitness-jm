@@ -3,7 +3,10 @@ import type {
   ExtractedLap,
 } from './garminTelemetryExtractors.js';
 
-const TREADMILL_TYPES = new Set(['treadmill_running', 'indoor_running']);
+export const TREADMILL_TYPES: ReadonlySet<string> = new Set([
+  'treadmill_running',
+  'indoor_running',
+]);
 
 /** Slower than this by the watch's own reading, the person stood on the rails. */
 const MIN_RUNNING_MPS = 1;

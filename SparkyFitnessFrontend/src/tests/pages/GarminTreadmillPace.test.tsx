@@ -17,6 +17,11 @@ jest.mock('@/contexts/PreferencesContext', () => ({
   usePreferences: () => ({ distanceUnit: 'miles' }),
 }));
 
+// Covered by its own test.
+jest.mock('@/pages/Settings/PastTreadmillRunsDialog', () => ({
+  PastTreadmillRunsDialog: () => null,
+}));
+
 const mockPace = jest.fn();
 const mockSet = jest.fn();
 jest.mock('@/hooks/Settings/useGarminTreadmillPace', () => ({

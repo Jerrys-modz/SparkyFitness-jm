@@ -52,6 +52,10 @@ jest.mock('../../src/components/recording/ActivityFitnessTestCard', () => ({
   __esModule: true,
   default: () => null,
 }));
+jest.mock('../../src/components/RunBeltPace', () => ({
+  __esModule: true,
+  default: () => null,
+}));
 jest.mock('../../src/components/recording/ProgramWorkoutBadge', () => ({
   __esModule: true,
   default: () => null,

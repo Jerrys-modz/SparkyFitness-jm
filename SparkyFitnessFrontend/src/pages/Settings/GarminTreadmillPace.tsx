@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useActiveUser } from '@/contexts/ActiveUserContext';
 import { usePreferences } from '@/contexts/PreferencesContext';
+import { PastTreadmillRunsDialog } from './PastTreadmillRunsDialog';
 import {
   useGarminTreadmillPace,
   useSetGarminTreadmillPaceMutation,
@@ -87,6 +88,9 @@ export const GarminTreadmillPace = ({
           'The watch guesses distance on a treadmill. New treadmill runs from Garmin use this pace for their running laps instead. Leave it empty to turn it off.'
         )}
       </p>
+      {data.secPerKm !== null && (
+        <PastTreadmillRunsDialog secPerKm={data.secPerKm} unit={unit} />
+      )}
     </form>
   );
 };

@@ -18,6 +18,10 @@ import {
 } from '@/hooks/Exercises/useExercises';
 import { useResolvedHeartRateZones } from '@/hooks/Settings/useHeartRateZones';
 
+// Covered by its own test.
+jest.mock('@/pages/Reports/RunBeltPace', () => ({
+  RunBeltPace: () => null,
+}));
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (

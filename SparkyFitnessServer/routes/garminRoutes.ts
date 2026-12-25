@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { resolveMockDataOptions } from '../utils/mockDataOptions.js';
 import express from 'express';
 import { authenticate } from '../middleware/authMiddleware.js';
@@ -14,6 +15,12 @@ import {
   getTreadmillPace,
   setTreadmillPace,
 } from '../models/garminTreadmillPaceRepository.js';
+import {
+  fixPastTreadmillRuns,
+  getRunTreadmillPace,
+  listPastTreadmillRuns,
+  setRunTreadmillPace,
+} from '../services/garmin/garminTreadmillPastRuns.js';
 import garminWaterPush from '../integrations/garminconnect/garminWaterPush.js';
 import {
   pushNextRunWorkoutToGarmin,
@@ -23,6 +30,7 @@ import {
   MAX_PLAN_WEEKS,
 } from '../services/garminWorkoutPushService.js';
 import {
+  fixPastTreadmillRunsSchema,
   GARMIN_PERSONAL_PROVIDER_TYPE,
   garminTreadmillPaceSchema,
   isDayString,
@@ -1486,6 +1494,180 @@ router.put(
       }
       await setTreadmillPace(req.userId, body.data.secPerKm);
       res.status(200).json(body.data);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+/**
+ * @swagger
+ * /integrations/garmin/treadmill-pace/past-runs:
+ *   get:
+ *     summary: Treadmill runs in the diary that the belt pace would change
+ *     description: Owner only. Changes nothing. Empty while the pace is off.
+ *     tags: [Integrations]
+ *     security:
+ *       - cookieAuth: []
+ *     responses:
+ *       200:
+ *         description: "{ runs: [{ entryId, day, name, paceBefore, paceAfter, distanceKmBefore, distanceKmAfter }] }"
+ *   post:
+ *     summary: Work the chosen past treadmill runs out from the belt pace
+ *     description: Owner only. All of the runs are saved or none.
+ *     tags: [Integrations]
+ *     security:
+ *       - cookieAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [entryIds, secPerKm]
+ *             properties:
+ *               entryIds: { type: array, items: { type: string, format: uuid } }
+ *               secPerKm: { type: number, description: The pace the runs were shown with }
+ *     responses:
+ *       200:
+ *         description: "{ fixed }, how many runs were changed"
+ *       400:
+ *         description: The runs or the pace are missing or invalid
+ *       409:
+ *         description: The belt pace changed since the runs were shown
+ */
+router.get(
+  '/treadmill-pace/past-runs',
+  authenticate,
+  requireSelfActor,
+  async (req, res, next) => {
+    try {
+      res.status(200).json({ runs: await listPastTreadmillRuns(req.userId) });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+router.post(
+  '/treadmill-pace/past-runs',
+  authenticate,
+  requireSelfActor,
+  async (req, res, next) => {
+    try {
+      const body = fixPastTreadmillRunsSchema.safeParse(req.body);
+      if (!body.success) {
+        return res
+          .status(400)
+          .json({ error: 'entryIds and secPerKm are required' });
+      }
+      const fixed = await fixPastTreadmillRuns(
+        req.userId,
+        body.data.entryIds,
+        body.data.secPerKm
+      );
+      if (fixed === null) {
+        return res
+          .status(409)
+          .json({ error: 'The belt pace changed. Look at the runs again.' });
+      }
+      res.status(200).json({ fixed });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+const runParamsSchema = z.object({ entryId: z.uuid() });
+
+/**
+ * @swagger
+ * /integrations/garmin/treadmill-pace/runs/{entryId}:
+ *   get:
+ *     summary: The belt pace one treadmill run was worked out with
+ *     description: Owner only.
+ *     tags: [Integrations]
+ *     security:
+ *       - cookieAuth: []
+ *     parameters:
+ *       - { in: path, name: entryId, required: true, schema: { type: string, format: uuid } }
+ *     responses:
+ *       200:
+ *         description: "{ available, secPerKm }"
+ *   put:
+ *     summary: Set the belt pace of one treadmill run
+ *     description: Owner only. Null goes back to the watch's own laps.
+ *     tags: [Integrations]
+ *     security:
+ *       - cookieAuth: []
+ *     parameters:
+ *       - { in: path, name: entryId, required: true, schema: { type: string, format: uuid } }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [secPerKm]
+ *             properties:
+ *               secPerKm: { type: number, nullable: true }
+ *     responses:
+ *       200:
+ *         description: "{ available, secPerKm }"
+ *       400:
+ *         description: The entry id or the pace is invalid
+ *       404:
+ *         description: Not a synced Garmin treadmill run
+ *       422:
+ *         description: The pace does not fit the distance of the run
+ */
+router.get(
+  '/treadmill-pace/runs/:entryId',
+  authenticate,
+  requireSelfActor,
+  async (req, res, next) => {
+    try {
+      const params = runParamsSchema.safeParse(req.params);
+      if (!params.success) {
+        return res.status(400).json({ error: 'entryId must be a UUID' });
+      }
+      res
+        .status(200)
+        .json(await getRunTreadmillPace(req.userId, params.data.entryId));
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+router.put(
+  '/treadmill-pace/runs/:entryId',
+  authenticate,
+  requireSelfActor,
+  async (req, res, next) => {
+    try {
+      const params = runParamsSchema.safeParse(req.params);
+      const body = garminTreadmillPaceSchema.safeParse(req.body);
+      if (!params.success || !body.success) {
+        return res
+          .status(400)
+          .json({ error: 'entryId and a valid secPerKm are required' });
+      }
+      const { secPerKm } = body.data;
+      const result = await setRunTreadmillPace(
+        req.userId,
+        params.data.entryId,
+        secPerKm
+      );
+      if (result === 'not_found') {
+        return res.status(404).json({ error: 'Treadmill run not found.' });
+      }
+      if (result === 'does_not_fit') {
+        return res.status(422).json({
+          error: 'This pace does not fit the distance of the run.',
+        });
+      }
+      res.status(200).json({ available: true, secPerKm });
     } catch (error) {
       next(error);
     }

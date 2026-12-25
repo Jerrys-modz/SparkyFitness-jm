@@ -8,6 +8,7 @@ import { ActivityElevationChart } from '@/components/ExerciseCharts/ActivityElev
 import { ActivityHeartRateChart } from '@/components/ExerciseCharts/ActivityHeartRateChart';
 import { ActivityHeartRateZonesChart } from '@/components/ExerciseCharts/ActivityHeartRateZoneChart';
 import { ActivityPaceChart } from '@/components/ExerciseCharts/ActivityPaceChart';
+import { RunBeltPace } from './RunBeltPace';
 import { ActivityStatsGrid } from '@/components/ExerciseCharts/ActivityStatsGrid';
 import ZoomableChart from '@/components/ZoomableChart';
 import { usePreferences } from '@/contexts/PreferencesContext';
@@ -866,6 +867,7 @@ const ActivityReportVisualizer = ({
           weather={weatherFormatted}
           gear={gearFormatted}
         />
+        {providerName === 'garmin' && <RunBeltPace entryId={exerciseEntryId} />}
       </div>
 
       {(allChartData.length > 0 || workoutHrSeries.length > 0) && (

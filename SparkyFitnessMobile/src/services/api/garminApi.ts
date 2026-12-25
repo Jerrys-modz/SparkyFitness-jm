@@ -1,6 +1,9 @@
 import {
   GARMIN_PERSONAL_PROVIDER_TYPE,
+  type FixPastTreadmillRunsRequest,
   type GarminTreadmillPace,
+  type PastTreadmillRuns,
+  type RunTreadmillPace,
 } from '@workspace/shared';
 
 import { apiFetch } from './apiClient';
@@ -83,6 +86,47 @@ export const fetchGarminTreadmillPace = (): Promise<GarminTreadmillPace> =>
     endpoint: '/api/integrations/garmin/treadmill-pace',
     serviceName: SERVICE,
     operation: 'fetch treadmill pace',
+  });
+
+/** Treadmill runs in the diary that the belt pace would change. */
+export const fetchPastTreadmillRuns = (): Promise<PastTreadmillRuns> =>
+  apiFetch<PastTreadmillRuns>({
+    endpoint: '/api/integrations/garmin/treadmill-pace/past-runs',
+    serviceName: SERVICE,
+    operation: 'fetch past treadmill runs',
+  });
+
+export const fixPastTreadmillRuns = (
+  body: FixPastTreadmillRunsRequest
+): Promise<{ fixed: number }> =>
+  apiFetch<{ fixed: number }>({
+    endpoint: '/api/integrations/garmin/treadmill-pace/past-runs',
+    serviceName: SERVICE,
+    operation: 'fix past treadmill runs',
+    method: 'POST',
+    body,
+  });
+
+/** The belt pace one treadmill run was worked out with. */
+export const fetchRunTreadmillPace = (
+  entryId: string
+): Promise<RunTreadmillPace> =>
+  apiFetch<RunTreadmillPace>({
+    endpoint: `/api/integrations/garmin/treadmill-pace/runs/${encodeURIComponent(entryId)}`,
+    serviceName: SERVICE,
+    operation: 'fetch the belt pace of a run',
+  });
+
+export const saveRunTreadmillPace = (
+  entryId: string,
+  secPerKm: number | null
+): Promise<RunTreadmillPace> =>
+  apiFetch<RunTreadmillPace>({
+    endpoint: `/api/integrations/garmin/treadmill-pace/runs/${encodeURIComponent(entryId)}`,
+    serviceName: SERVICE,
+    operation: 'save the belt pace of a run',
+    method: 'PUT',
+    body: { secPerKm },
   });
 
 export const saveGarminTreadmillPace = (

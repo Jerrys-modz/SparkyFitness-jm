@@ -74,7 +74,7 @@ export async function _storeRunPaceWithClient(
   client: PoolClient,
   userId: string,
   entryId: string,
-  secPerKm: number
+  secPerKm: number | null
 ): Promise<void> {
   await client.query(
     'UPDATE exercise_entries SET treadmill_pace_sec_per_km = $3 WHERE id = $1 AND user_id = $2',

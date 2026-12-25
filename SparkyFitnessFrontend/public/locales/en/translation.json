@@ -6683,6 +6683,10 @@
     },
     "noMapDataAvailable": "No map data available.",
     "activityReport": {
+      "beltPace": "Belt pace of this run",
+      "beltPaceError": "Could not use this pace. Check that it fits the distance of the run.",
+      "beltPaceHint": "Sets the running laps of this run only. Leave it empty to use the watch's own laps.",
+      "beltPaceWatch": "Watch",
       "provider": {
         "appleHealth": "Apple Health"
       },
@@ -9235,6 +9239,12 @@
     "zeppbridgeDisconnectConfirm": "Are you sure you want to disconnect ZeppBridge? This will deactivate the integration until you re-enable it. Data already imported is kept.",
     "zeppbridgeThirdPartyNote": "Third-party integration: it needs <repo>ZeppBridge</repo>, an independent project not supported by SparkyFitness, running on your own machine.",
     "zeppbridgeDuplicateNote": "If the Zepp app also writes to Apple Health or Health Connect and you sync that here too, the same night or workout can appear twice. Use one of the two.",
+    "garminPastRunsDone": "Your past treadmill runs are fixed.",
+    "garminPastRunsError": "Could not fix the runs. Nothing was changed.",
+    "garminPastRunsFix": "Fix {{count}} run(s)",
+    "garminPastRunsHint": "This is the pace of the running laps now and after the fix. Untick a run you did at another belt pace.",
+    "garminPastRunsOpen": "Fix past treadmill runs ({{count}})",
+    "garminPastRunsTitle": "Fix past treadmill runs",
     "garminTreadmillPaceError": "Could not save the treadmill pace.",
     "garminTreadmillPaceHint": "The watch guesses distance on a treadmill. New treadmill runs from Garmin use this pace for their running laps instead. Leave it empty to turn it off.",
     "garminTreadmillPaceInvalid": "Enter a pace as minutes and seconds, such as 9:30.",

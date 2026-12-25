@@ -21,6 +21,7 @@ import {
   _storeRunPaceWithClient,
 } from '../../models/garminTreadmillPaceRepository.js';
 import { getOrCreateGarminExercise } from './garminExerciseMapper.js';
+import { storeLapsAndTrackWithClient } from './garminTelemetryStore.js';
 import { applyBeltPace, isTreadmillRun } from './garminTreadmillPace.js';
 import {
   completeRunProgramFromGarmin,
@@ -1286,30 +1287,26 @@ export async function processGarminSimpleActivity(
       : typeof distanceKm === 'number'
         ? distanceKm
         : null;
-  ({ laps, points: gpsPoints } = calibrateIndoorTelemetry(
-    laps,
-    gpsPoints,
-    totalKm === null ? null : totalKm * 1000
-  ));
-  if (laps.length > 0) {
-    // The entry is kept across syncs, so last sync's laps go first: the lap
-    // upsert alone would leave extra laps when Garmin reports fewer.
-    await workoutTelemetryRepo._deleteExerciseEntryLapsWithClient(
-      client,
-      userId,
-      [newEntry.id]
-    );
-    await workoutTelemetryRepo._bulkInsertExerciseEntryLapsWithClient(
-      client,
-      userId,
-      laps.map(({ startMs: _startMs, endMs: _endMs, ...lap }) => ({
-        user_id: userId,
-        exercise_entry_id: newEntry.id,
-        entry_date: entryDate,
-        ...lap,
-      }))
-    );
-  }
+  // The person corrected this run's distance: share that total out instead.
+  const corrected =
+    belt &&
+    beltPace !== null &&
+    totalKm !== null &&
+    Math.abs(totalKm * 1000 - belt.totalMeters) > 1
+      ? applyBeltPace(
+          extractGarminLaps(activityData),
+          extractGarminGpsPoints(activityData),
+          totalKm * 1000,
+          beltPace
+        )
+      : null;
+  ({ laps, points: gpsPoints } =
+    corrected ??
+    calibrateIndoorTelemetry(
+      laps,
+      gpsPoints,
+      totalKm === null ? null : totalKm * 1000
+    ));
 
   const hasRoute = gpsPoints.some((pt) =>
     isValidCoordinate(pt.latitude, pt.longitude)
@@ -1326,18 +1323,14 @@ export async function processGarminSimpleActivity(
       writes.heartRateSeries.push({ entryId: newEntry.id, readings });
     }
   }
-  if (gpsPoints.length > 0) {
-    await workoutTelemetryRepo._bulkInsertExerciseEntryGpsPointsWithClient(
-      client,
-      userId,
-      gpsPoints.map(({ timestampMs: _timestampMs, ...pt }) => ({
-        user_id: userId,
-        exercise_entry_id: newEntry.id,
-        entry_date: entryDate,
-        ...pt,
-      }))
-    );
-  }
+  await storeLapsAndTrackWithClient(
+    client,
+    userId,
+    newEntry.id,
+    entryDate,
+    laps,
+    gpsPoints
+  );
 
   await attachHrZones(client, userId, entryDate, newEntry.id, activityData);
 }

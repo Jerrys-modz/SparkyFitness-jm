@@ -9199,7 +9199,11 @@
       "kmh": "{{value}} km/h",
       "mph": "{{value}} mph",
       "minimum": "Min {{value}}",
-      "runningPace": "Running pace {{value}}, without warm-up, recovery and cool-down laps"
+      "runningPace": "Running pace {{value}}, without warm-up, recovery and cool-down laps",
+      "beltPace": "Belt pace of this run",
+      "beltPaceWatch": "Watch",
+      "beltPaceError": "Could not use this pace. Check that it fits the distance of the run.",
+      "beltPaceHint": "Sets the running laps of this run only. Leave it empty to use the watch's own laps."
     },
     "load": {
       "title": "Training Load",
@@ -11910,7 +11914,11 @@
     "garminPace": "Belt pace",
     "garminPaceOff": "Off",
     "garminPaceInvalid": "Enter a pace as minutes and seconds, such as 9:30.",
-    "garminPaceError": "Could not save the treadmill pace."
+    "garminPaceError": "Could not save the treadmill pace.",
+    "pastRunsOpen": "Fix past treadmill runs ({{count}})",
+    "pastRunsHint": "This is the pace of the running laps now and after the fix. Turn off a run you did at another belt pace.",
+    "pastRunsFix": "Fix {{count}} run(s)",
+    "pastRunsError": "Could not fix the runs. Nothing was changed."
   },
   "fitnessTest": {
     "cue": {
