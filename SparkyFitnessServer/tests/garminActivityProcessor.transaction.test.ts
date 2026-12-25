@@ -153,7 +153,9 @@ describe('processActivitiesAndWorkouts transaction boundary', () => {
       UID,
       expect.objectContaining({ exercise_id: 'exercise-1', source_id: '42' }),
       UID,
-      'garmin'
+      'garmin',
+      null,
+      { preserveExistingTelemetryColumns: ['workout_effort'] }
     );
     // The write runs before the cleanup, so the cleanup can keep it.
     const createOrder = vi.mocked(
@@ -164,6 +166,34 @@ describe('processActivitiesAndWorkouts transaction boundary', () => {
     ).mock.invocationCallOrder[0];
     expect(createOrder).toBeLessThan(deleteOrder);
     expect(clientRelease).toHaveBeenCalled();
+  });
+
+  it('stores a rating given on the watch, and no key when there is none', async () => {
+    const createdWith = async (effort?: unknown) => {
+      vi.mocked(
+        exerciseEntryRepository._createExerciseEntryWithClient
+      ).mockClear();
+      await processActivitiesAndWorkouts(
+        UID,
+        {
+          activities: [
+            {
+              ...simpleActivity,
+              activity: { ...simpleActivity.activity, workout_effort: effort },
+            },
+          ],
+        },
+        '2026-08-01',
+        '2026-08-02',
+        'UTC'
+      );
+      return vi.mocked(exerciseEntryRepository._createExerciseEntryWithClient)
+        .mock.calls[0][2];
+    };
+    expect(await createdWith(7)).toMatchObject({ workout_effort: 7 });
+    for (const effort of [undefined, null, 0, 11, 6.5]) {
+      expect(await createdWith(effort)).not.toHaveProperty('workout_effort');
+    }
   });
 
   it('replaces the activity detail instead of adding another copy', async () => {
