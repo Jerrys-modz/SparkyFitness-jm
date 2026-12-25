@@ -60,6 +60,7 @@ import {
   pointsWithCoordinates,
   runningPartOfLaps,
   withHeartRateSamples,
+  zone2ShareOfRun,
 } from '@workspace/shared';
 
 interface ActivityReportVisualizerProps {
@@ -160,6 +161,41 @@ const ActivityReportVisualizer = ({
   const { data: dbHrZones, isLoading: hrZonesLoading } =
     useWorkoutHrZones(exerciseEntryId);
   const resolvedZones = useResolvedHeartRateZones(timezone);
+  const zone2Share = useMemo(() => {
+    if (!isRun || !dbLaps?.length || resolvedZones.isDefault) return null;
+    const trackHr = (gpsPoints ?? []).flatMap((point) =>
+      point.hr ? [{ timestamp: Date.parse(point.t), bpm: point.hr }] : []
+    );
+    const samples =
+      trackHr.length > 0
+        ? trackHr
+        : workoutHrSeries.flatMap((point) =>
+            point.heartRate
+              ? [{ timestamp: point.timestamp, bpm: point.heartRate }]
+              : []
+          );
+    return zone2ShareOfRun(dbLaps, samples, resolvedZones.resolved);
+  }, [
+    isRun,
+    dbLaps,
+    gpsPoints,
+    workoutHrSeries,
+    resolvedZones.isDefault,
+    resolvedZones.resolved,
+  ]);
+  const zone2ShareLine = zone2Share ? (
+    <p data-testid="zone2-share" className="text-sm text-muted-foreground">
+      {t('reports.activityReport.zone2Share', {
+        defaultValue:
+          'While running: {{inZone}}% in Zone 2 ({{lower}} to {{upper}} bpm), {{above}}% above it and {{below}}% below it.',
+        inZone: zone2Share.inZonePercent,
+        above: zone2Share.abovePercent,
+        below: zone2Share.belowPercent,
+        lower: zone2Share.lowerBpm,
+        upper: zone2Share.upperBpm,
+      })}
+    </p>
+  ) : null;
 
   // `||` (not `&&`): render the loading state until every source has settled, so we
   // never flash a chart built from partial data while a slower query is still in flight.
@@ -763,6 +799,7 @@ const ActivityReportVisualizer = ({
             zoneMethod={hrZoneMethod}
           />
         )}
+        {zone2ShareLine}
       </div>
     );
   }
@@ -998,6 +1035,7 @@ const ActivityReportVisualizer = ({
             zoneMethod={hrZoneMethod}
           />
         )}
+        {zone2ShareLine}
       </div>
 
       {(() => {

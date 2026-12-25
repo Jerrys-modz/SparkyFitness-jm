@@ -31,6 +31,12 @@ For paces that follow your current fitness rather than these runs, take a [fitne
 
 A structured run from a Garmin watch labels each lap as warm-up, active, recovery, rest or cool-down. Open such a run to see its **Running pace**: the active laps only, so walking to warm up does not slow it. **Avg Pace** still covers the whole run. A run whose laps carry no labels shows no running pace.
 
+## Time in Zone 2
+
+Under **Heart Rate Zones** on the same runs, one line says how much of the running was in Zone 2, above it and below it. Walking laps are left out, so they cannot make a hard run look easy. **Pace by Heart Rate Zone** on the app's cardio statistics shows whether your Zone 2 pace improves from month to month.
+
+The line needs your own zones (a date of birth, a max heart rate or custom zones) and a heart rate for at least half of the running.
+
 ## If it does not work
 
 The cards are missing. That means no run falls in the last twelve weeks: walks, rides and runs without a distance are left out. Log or import a run, then open the page again.
