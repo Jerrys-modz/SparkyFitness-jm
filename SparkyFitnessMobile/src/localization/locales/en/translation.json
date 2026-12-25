@@ -11918,9 +11918,11 @@
     "garminPaceOff": "Off",
     "garminPaceInvalid": "Enter a pace as minutes and seconds, such as 9:30.",
     "garminPaceError": "Could not save the treadmill pace.",
-    "pastRunsOpen": "Fix past treadmill runs ({{count}})",
+    "pastRunsOpen_one": "Fix past treadmill runs ({{count}})",
+    "pastRunsOpen_other": "Fix past treadmill runs ({{count}})",
     "pastRunsHint": "This is the pace of the running laps now and after the fix. Turn off a run you did at another belt pace.",
-    "pastRunsFix": "Fix {{count}} run(s)",
+    "pastRunsFix_one": "Fix {{count}} run",
+    "pastRunsFix_other": "Fix {{count}} runs",
     "pastRunsError": "Could not fix the runs. Nothing was changed."
   },
   "fitnessTest": {

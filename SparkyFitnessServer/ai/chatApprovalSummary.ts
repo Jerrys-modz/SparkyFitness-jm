@@ -241,7 +241,6 @@ async function summarize(
     'update_entry',
     'update_medication',
     'set_run_program_schedule',
-    'set_running_goals',
     // Same order as the executor's VALID_ACTIONS: the later one wins.
     'update_food',
     'update_food_variant',

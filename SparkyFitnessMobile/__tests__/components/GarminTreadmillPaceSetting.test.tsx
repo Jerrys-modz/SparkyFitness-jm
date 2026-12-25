@@ -116,7 +116,7 @@ it('shows past runs before and after, and fixes only the chosen ones', async () 
   expect(mockFix).not.toHaveBeenCalled();
 
   fireEvent(screen.getByLabelText(/Saturday run/), 'valueChange', false);
-  fireEvent.press(screen.getByText('Fix 1 run(s)'));
+  fireEvent.press(screen.getByText('Fix 1 run'));
   await waitFor(() =>
     expect(mockFix.mock.calls[0]?.[0]).toEqual({
       entryIds: ['a'],

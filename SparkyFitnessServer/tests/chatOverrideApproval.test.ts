@@ -83,6 +83,7 @@ const ADD_ACTIONS: Readonly<Record<string, readonly string[]>> = {
     'create_medication',
     'add_schedule',
   ],
+  sparky_manage_run_program: ['create_own_run_program'],
   sparky_manage_symptoms: [
     'create_definition',
     'log_entry',

@@ -139,7 +139,11 @@ describe('useCoachTemplateText', () => {
     rerender(<TemplateText />);
     expect(
       getByText(
-        'Your week: your weighted average intake was about 150% of your calorie target over 6 logged days.'
+        catalogText(
+          'pl',
+          'coaches.templates.weekly_review.weekly_average_intake',
+          { average_intake_percent_of_target: '150', days_logged: '6' }
+        )
       )
     ).toBeTruthy();
   });

@@ -55,6 +55,8 @@ const PastTreadmillRuns: React.FC<Props> = ({ secPerKm, unit, unitLabel }) => {
       <Button variant="link" onPress={() => setOpen(true)}>
         {t('treadmillSettings.pastRunsOpen', {
           defaultValue: 'Fix past treadmill runs ({{count}})',
+          defaultValue_one: 'Fix past treadmill runs ({{count}})',
+          defaultValue_other: 'Fix past treadmill runs ({{count}})',
           count: runs.length,
         })}
       </Button>
@@ -118,7 +120,9 @@ const PastTreadmillRuns: React.FC<Props> = ({ secPerKm, unit, unitLabel }) => {
           }
         >
           {t('treadmillSettings.pastRunsFix', {
-            defaultValue: 'Fix {{count}} run(s)',
+            defaultValue: 'Fix {{count}} runs',
+            defaultValue_one: 'Fix {{count}} run',
+            defaultValue_other: 'Fix {{count}} runs',
             count: chosen.length,
           })}
         </Button>
