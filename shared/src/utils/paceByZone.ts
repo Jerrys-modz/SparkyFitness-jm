@@ -9,12 +9,19 @@ import { heartRateZoneFor } from './heartRateZones.ts';
  * Monthly average running pace for each heart-rate zone, from logged runs.
  * Pure, so web and mobile read the same figures. A run is placed in the zone
  * its average heart rate falls in, so this is a trend of "how fast you run at
- * the same effort", not a measurement of time spent in a zone.
+ * the same effort", not a measurement of time spent in a zone. A structured
+ * run counts by its running laps only, so walking neither slows the pace nor
+ * moves the run to an easier zone.
  */
 
 /** The fields of an activity this needs (a subset of the stats query item). */
 export interface PaceByZoneActivity extends RunningTrendsActivity {
   movingDurationMinutes?: number | null;
+  runningPart?: {
+    distanceMeters: number;
+    durationSeconds: number;
+    avgHeartRate: number | null;
+  } | null;
 }
 
 export interface PaceByZoneMonth {
@@ -94,11 +101,16 @@ export function buildPaceByZone(
     { seconds: number; meters: number; runs: number }
   >();
   for (const activity of activities) {
-    const meters = activity.distanceMeters;
-    const hr = activity.avgHeartRate;
+    // Without a heart rate for the running laps, the whole run is all there is.
+    const running =
+      activity.runningPart?.avgHeartRate != null ? activity.runningPart : null;
+    const meters = running?.distanceMeters ?? activity.distanceMeters;
+    const hr = running?.avgHeartRate ?? activity.avgHeartRate;
     if (meters == null || !(meters >= MIN_RUN_METERS)) continue;
     if (hr == null || hr < MIN_PLAUSIBLE_HR || hr > MAX_PLAUSIBLE_HR) continue;
-    const minutes = activity.movingDurationMinutes ?? activity.durationMinutes;
+    const minutes = running
+      ? running.durationSeconds / 60
+      : (activity.movingDurationMinutes ?? activity.durationMinutes);
     if (!(minutes >= MIN_RUN_MINUTES)) continue;
     if (!isRunningActivity(activity)) continue;
     const day = activity.entryDate.slice(0, 10);
