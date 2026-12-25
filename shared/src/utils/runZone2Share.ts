@@ -10,11 +10,21 @@ export interface TimedLap {
   end_time: string | Date;
 }
 
-export interface RunZone2Share {
-  /** Whole percents of the measured running time; they add up to 100. */
+/** Measured running time against zone 2, in milliseconds. */
+export interface RunZone2Time {
+  inZoneMs: number;
+  aboveMs: number;
+  belowMs: number;
+}
+
+/** Whole percents of the measured running time; they add up to 100. */
+export interface Zone2Percents {
   inZonePercent: number;
   abovePercent: number;
   belowPercent: number;
+}
+
+export interface RunZone2Share extends Zone2Percents {
   lowerBpm: number;
   upperBpm: number;
 }
@@ -26,24 +36,49 @@ const MAX_GAP_MS = 60_000;
 const MIN_COVERAGE = 0.5;
 
 /**
- * How much of a run's running, its active laps, was spent in heart rate zone 2.
- * The walking of a warm-up, recovery or cool-down is left out, so it cannot
- * make a hard run look easy. Null when a lap has no kind, when heart rate
- * covers less than half of the running, or when percentage zones rest on the
- * typical max heart rate, which says nothing about the person.
+ * The person's zone 2, or null when percentage zones rest on the typical max
+ * heart rate, which says nothing about the person.
  */
-export function zone2ShareOfRun(
-  laps: readonly TimedLap[],
-  samples: readonly { timestamp: number; bpm: number }[],
+export function ownZone2Range(
   resolved: ResolvedHeartRateZones
-): RunZone2Share | null {
+): { lowerBpm: number; upperBpm: number } | null {
   if (
     resolved.maxHrSource === 'fallback' &&
     resolved.effectiveMethod === 'percent_max'
   ) {
     return null;
   }
-  const range = heartRateZoneRange(resolved, 2);
+  return heartRateZoneRange(resolved, 2);
+}
+
+/** Null when there is no measured time. */
+export function zone2Percents(time: RunZone2Time): Zone2Percents | null {
+  const measured = time.inZoneMs + time.aboveMs + time.belowMs;
+  if (!(measured > 0)) return null;
+  const inZonePercent = Math.round((time.inZoneMs / measured) * 100);
+  const abovePercent = Math.min(
+    100 - inZonePercent,
+    Math.round((time.aboveMs / measured) * 100)
+  );
+  return {
+    inZonePercent,
+    abovePercent,
+    belowPercent: 100 - inZonePercent - abovePercent,
+  };
+}
+
+/**
+ * How much of a run's running, its active laps, was spent in heart rate zone 2.
+ * The walking of a warm-up, recovery or cool-down is left out, so it cannot
+ * make a hard run look easy. Null when a lap has no kind, when heart rate
+ * covers less than half of the running, or without zones of the person's own.
+ */
+export function zone2TimeOfRun(
+  laps: readonly TimedLap[],
+  samples: readonly { timestamp: number; bpm: number }[],
+  resolved: ResolvedHeartRateZones
+): RunZone2Time | null {
+  const range = ownZone2Range(resolved);
   const aboveFloor = resolved.floors[2];
   if (!range || aboveFloor === undefined) return null;
 
@@ -82,15 +117,17 @@ export function zone2ShareOfRun(
 
   const measured = below + inZone + above;
   if (measured < runningMs * MIN_COVERAGE) return null;
-  const inZonePercent = Math.round((inZone / measured) * 100);
-  const abovePercent = Math.min(
-    100 - inZonePercent,
-    Math.round((above / measured) * 100)
-  );
-  return {
-    inZonePercent,
-    abovePercent,
-    belowPercent: 100 - inZonePercent - abovePercent,
-    ...range,
-  };
+  return { inZoneMs: inZone, aboveMs: above, belowMs: below };
+}
+
+/** `zone2TimeOfRun` as percents, with the zone 2 range they are against. */
+export function zone2ShareOfRun(
+  laps: readonly TimedLap[],
+  samples: readonly { timestamp: number; bpm: number }[],
+  resolved: ResolvedHeartRateZones
+): RunZone2Share | null {
+  const range = ownZone2Range(resolved);
+  const time = zone2TimeOfRun(laps, samples, resolved);
+  const percents = time && zone2Percents(time);
+  return range && percents ? { ...percents, ...range } : null;
 }
