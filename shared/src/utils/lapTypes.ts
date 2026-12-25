@@ -34,11 +34,14 @@ export interface TypedLap {
   lap_type?: string | null;
   distance_meters?: number | string | null;
   duration_seconds?: number | string | null;
+  avg_heart_rate?: number | string | null;
 }
 
 export interface RunningPart {
   distanceMeters: number;
   seconds: number;
+  /** Average over the active laps by time; null when one has no heart rate. */
+  avgHeartRate: number | null;
   /** True when a warm-up, recovery, rest or cool-down lap was left out. */
   leavesOutLaps: boolean;
 }
@@ -54,6 +57,7 @@ export function runningPartOfLaps(
   let distanceMeters = 0;
   let seconds = 0;
   let leavesOutLaps = false;
+  let beats: number | null = 0;
   for (const lap of laps) {
     if (!lap.lap_type) return null;
     if (lap.lap_type !== 'active') {
@@ -66,6 +70,16 @@ export function runningPartOfLaps(
     if (!(distance > 0) || !(duration > 0)) continue;
     distanceMeters += distance;
     seconds += duration;
+    const heartRate = Number(lap.avg_heart_rate ?? 0);
+    beats =
+      beats !== null && heartRate > 0 ? beats + heartRate * duration : null;
   }
-  return distanceMeters > 0 ? { distanceMeters, seconds, leavesOutLaps } : null;
+  return distanceMeters > 0
+    ? {
+        distanceMeters,
+        seconds,
+        avgHeartRate: beats === null ? null : beats / seconds,
+        leavesOutLaps,
+      }
+    : null;
 }
