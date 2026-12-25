@@ -240,3 +240,32 @@ export function splitIdList(value: unknown): unknown {
     .map((id) => id.trim().replace(/^["']|["']$/g, ''))
     .filter((id) => id.length > 0);
 }
+
+/**
+ * Reads null, a blank, a left-out value and the given words as null, for a
+ * field where null means something. Some MCP clients cannot send a real null.
+ */
+export const nullFrom =
+  (...words: string[]) =>
+  (value: unknown): unknown =>
+    value === undefined ||
+    (typeof value === 'string' &&
+      ['', 'null', 'none', ...words].includes(
+        value
+          .trim()
+          .toLowerCase()
+          .replace(/[\s_-]+/g, ' ')
+      ))
+      ? null
+      : value;
+
+/**
+ * Whether a value asks to clear a field: null, or the word for it. A blank is
+ * left alone, since a client may send one for a field it did not fill in.
+ */
+export const asksToClear = (value: unknown): boolean =>
+  value === null ||
+  (typeof value === 'string' &&
+    ['null', 'none'].includes(value.trim().toLowerCase()));
+export const clearedAsNull = (value: unknown): unknown =>
+  asksToClear(value) ? null : blankAsUndefined(value);

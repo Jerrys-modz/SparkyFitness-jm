@@ -1,5 +1,5 @@
 import { findFoodByExactName } from './tools/foodNameResolution.js';
-import { splitIdList } from './tools/schemas/common.js';
+import { asksToClear, splitIdList } from './tools/schemas/common.js';
 import foodRepository from '../models/foodRepository.js';
 import { getExerciseEntryById } from '../models/exerciseEntry.js';
 import exerciseDb from '../models/exercise.js';
@@ -485,10 +485,9 @@ async function summarize(
       case 'sparky_manage_run_program': {
         if (action === 'set_running_goals') {
           kind = 'change';
-          phrase =
-            args.race_date === null
-              ? 'Clear the race in your running goals'
-              : 'Clear part of your running goals';
+          phrase = asksToClear(args.race_date)
+            ? 'Clear the race in your running goals'
+            : 'Clear part of your running goals';
           break;
         }
         if (
