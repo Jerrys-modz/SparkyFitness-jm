@@ -17,7 +17,7 @@ export function garminWorkoutName(
 /**
  * True when a Garmin activity was recorded from the sent workout `name`.
  * Garmin names such an activity after its workout, puts the place in front of
- * an outdoor one ("Sanford - Sparky run W9D3") and can number a copy at the
+ * an outdoor one ("Springfield - Sparky run W9D3") and can number a copy at the
  * end ("Sparky run W9D3.1").
  */
 export function isActivityOfWorkout(
