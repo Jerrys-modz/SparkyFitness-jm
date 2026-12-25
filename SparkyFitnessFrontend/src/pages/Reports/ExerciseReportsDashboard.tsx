@@ -79,6 +79,8 @@ import {
 import { useRunningTrends } from '@/hooks/Reports/useRunningTrends';
 import { useVo2MaxReadings } from '@/hooks/Reports/useVo2MaxReadings';
 import { useProfileQuery } from '@/hooks/Settings/useProfile';
+import { usePaceByZone } from '@/hooks/Reports/usePaceByZone';
+import { PaceByZoneCard } from '@/components/ExerciseCharts/PaceByZoneCard';
 import { RunningTrendsCard } from '@/components/ExerciseCharts/RunningTrendsCard';
 import { BestEffortsCard } from '@/components/ExerciseCharts/BestEffortsCard';
 import { FitnessTestsCard } from '@/components/ExerciseCharts/FitnessTestsCard';
@@ -231,6 +233,11 @@ const ExerciseReportsDashboard = ({
   const { trends: runningTrends } = useRunningTrends(
     heatmapToday,
     toWeekStart(firstDayOfWeek),
+    activeUserId ?? undefined
+  );
+  const paceByZone = usePaceByZone(
+    heatmapToday,
+    timezone,
     activeUserId ?? undefined
   );
   const raceTimes = useMemo(
@@ -1015,6 +1022,14 @@ const ExerciseReportsDashboard = ({
               formatWeekLabel={(weekStart) =>
                 formatDateInUserTimezone(weekStart, 'MMM d')
               }
+            />
+          )}
+          {paceByZone?.some((zone) =>
+            zone.months.some((month) => month.runs > 0)
+          ) && (
+            <PaceByZoneCard
+              zones={paceByZone}
+              distanceUnit={distanceUnit === 'miles' ? 'miles' : 'km'}
             />
           )}
           {bestEfforts && bestEfforts.efforts.length > 0 && (

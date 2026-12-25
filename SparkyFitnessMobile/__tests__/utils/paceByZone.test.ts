@@ -131,4 +131,28 @@ describe('buildPaceByZone', () => {
     );
     expect(zone2!.months.every((m) => m.runs === 0)).toBe(true);
   });
+
+  it('counts a structured run by its running laps only', () => {
+    // With the walking, 6:40 /km at 125 bpm; the running was 5:20 at 140.
+    const structured = (avgHeartRate: number | null) =>
+      buildPaceByZone(
+        [
+          run('2026-04-10', 400, 125, {
+            runningPart: {
+              distanceMeters: 4000,
+              durationSeconds: 1280,
+              avgHeartRate,
+            },
+          }),
+        ],
+        FLOORS,
+        { today: TODAY }
+      ).map((zone) => {
+        const pace = zone.months[3]!.paceSecondsPerKm;
+        return pace === null ? null : Math.round(pace);
+      });
+    expect(structured(140)).toEqual([null, 320]);
+    // No heart rate for the running: the whole run is all there is.
+    expect(structured(null)).toEqual([400, null]);
+  });
 });
