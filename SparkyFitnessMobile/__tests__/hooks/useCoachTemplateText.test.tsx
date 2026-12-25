@@ -126,8 +126,8 @@ describe('useCoachTemplateText', () => {
       )
     ).toBeTruthy();
 
-    // Non-English catalogs still holding the legacy `weekly` adherence key must
-    // not describe average intake as adherence.
+    // The weekly review reads the average intake key, never a catalog's legacy
+    // `weekly` adherence key.
     mockMessage = coachMessage({
       builtinKey: 'weekly_review',
       templateKey: 'coaches.templates.weekly_review.weekly',
