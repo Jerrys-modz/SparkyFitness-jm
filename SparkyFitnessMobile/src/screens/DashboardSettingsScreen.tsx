@@ -1,7 +1,12 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import {
+  SettingsTarget,
+  SettingsTargetScrollView,
+  NotSearchable,
+} from '../components/SettingsTarget';
 import React, { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCSSVariable } from 'uniwind';
 import Toast from 'react-native-toast-message';
@@ -621,22 +626,24 @@ const DashboardSettingsScreen: React.FC<DashboardSettingsScreenProps> = ({
     }
 
     return (
-      <SettingsRowGroup>
-        {customNutrients.map((cn) => (
-          <SettingsRow
-            key={cn.id}
-            title={cn.name}
-            subtitle={cn.unit}
-            rightAccessory={
-              <Switch
-                accessibilityLabel={cn.name}
-                value={base.includes(cn.name)}
-                onValueChange={(value) => handleToggle(cn.name, value)}
-              />
-            }
-          />
-        ))}
-      </SettingsRowGroup>
+      <NotSearchable reason="your own nutrients">
+        <SettingsRowGroup>
+          {customNutrients.map((cn) => (
+            <SettingsRow
+              key={cn.id}
+              title={cn.name}
+              subtitle={cn.unit}
+              rightAccessory={
+                <Switch
+                  accessibilityLabel={cn.name}
+                  value={base.includes(cn.name)}
+                  onValueChange={(value) => handleToggle(cn.name, value)}
+                />
+              }
+            />
+          ))}
+        </SettingsRowGroup>
+      </NotSearchable>
     );
   };
 
@@ -688,62 +695,69 @@ const DashboardSettingsScreen: React.FC<DashboardSettingsScreenProps> = ({
         />
       )}
       {summaryCandidates.length > 0 && (
-        <SettingsRowGroup
-          className="mt-4"
-          title={t('dashboardSettings.addToSummary', {
-            defaultValue: 'Add to Summary',
-          })}
-        >
-          {summaryCandidates.map((key) => (
-            <SettingsRow
-              key={key}
-              title={cardTitle(key)}
-              subtitle={homeTabSubtitle(key, false)}
-              rightAccessory={
-                <Pressable
-                  testID={`dashboard-summary-add-${key}`}
-                  onPress={() =>
-                    setDashboardSummaryCards([...summaryCards, key])
-                  }
-                  accessibilityRole="button"
-                  accessibilityLabel={t('dashboardSettings.addCardToSummary', {
-                    defaultValue: 'Add {{name}} to Summary',
-                    name: cardTitle(key),
-                  })}
-                  hitSlop={8}
-                  className="min-h-11 flex-row items-center"
-                >
-                  <Icon name="add-circle" size={18} color={accentColor} />
-                  <Text className="text-accent-primary font-medium ml-1">
-                    {t('dashboardSettings.add', { defaultValue: 'Add' })}
-                  </Text>
-                </Pressable>
-              }
-            />
-          ))}
-        </SettingsRowGroup>
+        <NotSearchable reason="the cards of the dashboard layout">
+          <SettingsRowGroup
+            className="mt-4"
+            title={t('dashboardSettings.addToSummary', {
+              defaultValue: 'Add to Summary',
+            })}
+          >
+            {summaryCandidates.map((key) => (
+              <SettingsRow
+                key={key}
+                title={cardTitle(key)}
+                subtitle={homeTabSubtitle(key, false)}
+                rightAccessory={
+                  <Pressable
+                    testID={`dashboard-summary-add-${key}`}
+                    onPress={() =>
+                      setDashboardSummaryCards([...summaryCards, key])
+                    }
+                    accessibilityRole="button"
+                    accessibilityLabel={t(
+                      'dashboardSettings.addCardToSummary',
+                      {
+                        defaultValue: 'Add {{name}} to Summary',
+                        name: cardTitle(key),
+                      }
+                    )}
+                    hitSlop={8}
+                    className="min-h-11 flex-row items-center"
+                  >
+                    <Icon name="add-circle" size={18} color={accentColor} />
+                    <Text className="text-accent-primary font-medium ml-1">
+                      {t('dashboardSettings.add', { defaultValue: 'Add' })}
+                    </Text>
+                  </Pressable>
+                }
+              />
+            ))}
+          </SettingsRowGroup>
+        </NotSearchable>
       )}
     </>
   );
 
   const renderTabSections = () => (
     <>
-      <SettingsRowGroup>
-        <SettingsRow
-          title={DASHBOARD_CARD_TITLES.askSparky(t)}
-          subtitle={t('dashboardSettings.askSparkyOnEveryTab', {
-            defaultValue: 'At the top of every tab',
-          })}
-          rightAccessory={
-            <Switch
-              testID="dashboard-ask-sparky-switch"
-              accessibilityLabel={DASHBOARD_CARD_TITLES.askSparky(t)}
-              value={askSparkyVisible}
-              onValueChange={setAskSparkyVisible}
-            />
-          }
-        />
-      </SettingsRowGroup>
+      <NotSearchable reason="the cards of the dashboard layout">
+        <SettingsRowGroup>
+          <SettingsRow
+            title={DASHBOARD_CARD_TITLES.askSparky(t)}
+            subtitle={t('dashboardSettings.askSparkyOnEveryTab', {
+              defaultValue: 'At the top of every tab',
+            })}
+            rightAccessory={
+              <Switch
+                testID="dashboard-ask-sparky-switch"
+                accessibilityLabel={DASHBOARD_CARD_TITLES.askSparky(t)}
+                value={askSparkyVisible}
+                onValueChange={setAskSparkyVisible}
+              />
+            }
+          />
+        </SettingsRowGroup>
+      </NotSearchable>
       <Text className="text-text-secondary text-sm mb-4">
         {t('dashboardSettings.tabsDescription', {
           defaultValue:
@@ -804,7 +818,7 @@ const DashboardSettingsScreen: React.FC<DashboardSettingsScreenProps> = ({
   return (
     <View className="flex-1 bg-background">
       {header}
-      <ScrollView
+      <SettingsTargetScrollView
         contentContainerStyle={{
           padding: 16,
           paddingTop: 16,
@@ -814,28 +828,30 @@ const DashboardSettingsScreen: React.FC<DashboardSettingsScreenProps> = ({
           usesNativeHeader ? 'automatic' : 'never'
         }
       >
-        <SettingsRowGroup>
-          <SettingsRow
-            title={t('dashboardSettings.tabs', {
-              defaultValue: 'Dashboard tabs',
-            })}
-            subtitle={t('dashboardSettings.tabsSubtitle', {
-              defaultValue:
-                'Split the Dashboard into Summary, Nutrition, Activity and Wellness',
-            })}
-            subtitleNumberOfLines={0}
-            rightAccessory={
-              <Switch
-                testID="dashboard-tabs-switch"
-                accessibilityLabel={t('dashboardSettings.tabs', {
-                  defaultValue: 'Dashboard tabs',
-                })}
-                value={dashboardTabsEnabled}
-                onValueChange={setDashboardTabsEnabled}
-              />
-            }
-          />
-        </SettingsRowGroup>
+        <SettingsTarget id="dashboardTabs" spaced>
+          <SettingsRowGroup>
+            <SettingsRow
+              title={t('dashboardSettings.tabs', {
+                defaultValue: 'Dashboard tabs',
+              })}
+              subtitle={t('dashboardSettings.tabsSubtitle', {
+                defaultValue:
+                  'Split the Dashboard into Summary, Nutrition, Activity and Wellness',
+              })}
+              subtitleNumberOfLines={0}
+              rightAccessory={
+                <Switch
+                  testID="dashboard-tabs-switch"
+                  accessibilityLabel={t('dashboardSettings.tabs', {
+                    defaultValue: 'Dashboard tabs',
+                  })}
+                  value={dashboardTabsEnabled}
+                  onValueChange={setDashboardTabsEnabled}
+                />
+              }
+            />
+          </SettingsRowGroup>
+        </SettingsTarget>
 
         {dashboardTabsEnabled ? renderTabSections() : renderSingleList()}
         {visibleCards.length < orderedCards.length && (
@@ -849,14 +865,16 @@ const DashboardSettingsScreen: React.FC<DashboardSettingsScreenProps> = ({
           />
         )}
 
-        <Text className="text-base font-semibold text-text-primary mb-4">
-          {t('dashboardSettings.customNutrientDisplay', {
-            defaultValue: 'Custom Nutrient Display',
-          })}
-        </Text>
+        <SettingsTarget id="dashboardNutrients" spaced>
+          <Text className="text-base font-semibold text-text-primary mb-4">
+            {t('dashboardSettings.customNutrientDisplay', {
+              defaultValue: 'Custom Nutrient Display',
+            })}
+          </Text>
+        </SettingsTarget>
 
         {renderContent()}
-      </ScrollView>
+      </SettingsTargetScrollView>
     </View>
   );
 };

@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { NotSearchable } from '../components/SettingsTarget';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -143,27 +144,29 @@ const HealthTrendsSettingsScreen: React.FC<HealthTrendsSettingsScreenProps> = ({
           })}
         </Text>
 
-        <Text className="text-text-primary text-lg font-semibold mb-2">
-          {t('healthTrendsSettings.layout', { defaultValue: 'Layout' })}
-        </Text>
-        <SegmentedControl
-          segments={[
-            {
-              key: 'pager',
-              label: t('healthTrendsSettings.layoutPager', {
-                defaultValue: 'Swipe',
-              }),
-            },
-            {
-              key: 'tiles',
-              label: t('healthTrendsSettings.layoutTiles', {
-                defaultValue: 'Tiles',
-              }),
-            },
-          ]}
-          activeKey={layout}
-          onSelect={setLayout}
-        />
+        <NotSearchable reason="part of Health Trends">
+          <Text className="text-text-primary text-lg font-semibold mb-2">
+            {t('healthTrendsSettings.layout', { defaultValue: 'Layout' })}
+          </Text>
+          <SegmentedControl
+            segments={[
+              {
+                key: 'pager',
+                label: t('healthTrendsSettings.layoutPager', {
+                  defaultValue: 'Swipe',
+                }),
+              },
+              {
+                key: 'tiles',
+                label: t('healthTrendsSettings.layoutTiles', {
+                  defaultValue: 'Tiles',
+                }),
+              },
+            ]}
+            activeKey={layout}
+            onSelect={setLayout}
+          />
+        </NotSearchable>
 
         {layout === 'tiles' && (
           <View className="mt-4">
@@ -230,151 +233,162 @@ const HealthTrendsSettingsScreen: React.FC<HealthTrendsSettingsScreenProps> = ({
           })}
         />
         {customReports.length > 0 && (
-          <SettingsRowGroup
-            className="mt-4"
-            title={t('healthTrendsSettings.customCharts', {
-              defaultValue: 'Custom charts',
-            })}
-            subtitle={t('healthTrendsSettings.customChartsHint', {
-              defaultValue:
-                'Your custom charts, shown after the graphs above in the order pinned. Pin up to {{max}}.',
-              max: MAX_PINNED_CUSTOM_REPORTS,
-            })}
-          >
-            {customReports.map((report) => {
-              const pinnedIndex = pinnedCustomReportIds.indexOf(report.id);
-              const pinned = pinnedIndex !== -1;
-              const inactive = pinned && !activeReportIds.includes(report.id);
-              return (
-                <SettingsRow
-                  key={report.id}
-                  title={report.name}
-                  subtitle={
-                    inactive
-                      ? t('healthTrendsSettings.customChartInactive', {
-                          defaultValue:
-                            'Not shown: {{max}} other charts are already on the Dashboard.',
-                          max: MAX_PINNED_CUSTOM_REPORTS,
-                        })
-                      : undefined
-                  }
-                  testID={`custom-report-pin-row-${report.id}`}
-                  rightAccessory={
-                    <View className="flex-row items-center gap-2">
-                      {pinned ? (
-                        <>
-                          <Pressable
-                            testID={`custom-report-up-${report.id}`}
-                            accessibilityRole="button"
-                            accessibilityLabel={t(
-                              'healthTrendsSettings.moveEarlier',
-                              {
-                                defaultValue: 'Move {{name}} earlier',
-                                name: report.name,
-                              }
-                            )}
-                            disabled={pinnedIndex === 0}
-                            hitSlop={8}
-                            style={{ opacity: pinnedIndex === 0 ? 0.3 : 1 }}
-                            onPress={() => moveCustomReportPin(report.id, -1)}
-                          >
-                            <Icon
-                              name="chevron-up"
-                              size={20}
-                              color={textSecondary}
-                            />
-                          </Pressable>
-                          <Pressable
-                            testID={`custom-report-down-${report.id}`}
-                            accessibilityRole="button"
-                            accessibilityLabel={t(
-                              'healthTrendsSettings.moveLater',
-                              {
-                                defaultValue: 'Move {{name}} later',
-                                name: report.name,
-                              }
-                            )}
-                            disabled={
-                              pinnedIndex === pinnedCustomReportIds.length - 1
-                            }
-                            hitSlop={8}
-                            style={{
-                              opacity:
+          <NotSearchable reason="your own charts">
+            <SettingsRowGroup
+              className="mt-4"
+              title={t('healthTrendsSettings.customCharts', {
+                defaultValue: 'Custom charts',
+              })}
+              subtitle={t('healthTrendsSettings.customChartsHint', {
+                defaultValue:
+                  'Your custom charts, shown after the graphs above in the order pinned. Pin up to {{max}}.',
+                max: MAX_PINNED_CUSTOM_REPORTS,
+              })}
+            >
+              {customReports.map((report) => {
+                const pinnedIndex = pinnedCustomReportIds.indexOf(report.id);
+                const pinned = pinnedIndex !== -1;
+                const inactive = pinned && !activeReportIds.includes(report.id);
+                return (
+                  <SettingsRow
+                    key={report.id}
+                    title={report.name}
+                    subtitle={
+                      inactive
+                        ? t('healthTrendsSettings.customChartInactive', {
+                            defaultValue:
+                              'Not shown: {{max}} other charts are already on the Dashboard.',
+                            max: MAX_PINNED_CUSTOM_REPORTS,
+                          })
+                        : undefined
+                    }
+                    testID={`custom-report-pin-row-${report.id}`}
+                    rightAccessory={
+                      <View className="flex-row items-center gap-2">
+                        {pinned ? (
+                          <>
+                            <Pressable
+                              testID={`custom-report-up-${report.id}`}
+                              accessibilityRole="button"
+                              accessibilityLabel={t(
+                                'healthTrendsSettings.moveEarlier',
+                                {
+                                  defaultValue: 'Move {{name}} earlier',
+                                  name: report.name,
+                                }
+                              )}
+                              disabled={pinnedIndex === 0}
+                              hitSlop={8}
+                              style={{ opacity: pinnedIndex === 0 ? 0.3 : 1 }}
+                              onPress={() => moveCustomReportPin(report.id, -1)}
+                            >
+                              <Icon
+                                name="chevron-up"
+                                size={20}
+                                color={textSecondary}
+                              />
+                            </Pressable>
+                            <Pressable
+                              testID={`custom-report-down-${report.id}`}
+                              accessibilityRole="button"
+                              accessibilityLabel={t(
+                                'healthTrendsSettings.moveLater',
+                                {
+                                  defaultValue: 'Move {{name}} later',
+                                  name: report.name,
+                                }
+                              )}
+                              disabled={
                                 pinnedIndex === pinnedCustomReportIds.length - 1
-                                  ? 0.3
-                                  : 1,
-                            }}
-                            onPress={() => moveCustomReportPin(report.id, 1)}
-                          >
-                            <Icon
-                              name="chevron-down"
-                              size={20}
-                              color={textSecondary}
-                            />
-                          </Pressable>
-                        </>
-                      ) : null}
-                      <Switch
-                        accessibilityLabel={report.name}
-                        testID={`custom-report-pin-${report.id}`}
-                        value={pinned}
-                        disabled={!pinned && pinLimitReached}
-                        onValueChange={(value) =>
-                          setCustomReportPinned(
-                            report.id,
-                            value,
-                            knownReportIds
-                          )
-                        }
-                      />
-                    </View>
-                  }
-                />
-              );
-            })}
-          </SettingsRowGroup>
+                              }
+                              hitSlop={8}
+                              style={{
+                                opacity:
+                                  pinnedIndex ===
+                                  pinnedCustomReportIds.length - 1
+                                    ? 0.3
+                                    : 1,
+                              }}
+                              onPress={() => moveCustomReportPin(report.id, 1)}
+                            >
+                              <Icon
+                                name="chevron-down"
+                                size={20}
+                                color={textSecondary}
+                              />
+                            </Pressable>
+                          </>
+                        ) : null}
+                        <Switch
+                          accessibilityLabel={report.name}
+                          testID={`custom-report-pin-${report.id}`}
+                          value={pinned}
+                          disabled={!pinned && pinLimitReached}
+                          onValueChange={(value) =>
+                            setCustomReportPinned(
+                              report.id,
+                              value,
+                              knownReportIds
+                            )
+                          }
+                        />
+                      </View>
+                    }
+                  />
+                );
+              })}
+            </SettingsRowGroup>
+          </NotSearchable>
         )}
         <Text className="text-text-primary text-lg font-semibold mt-4 mb-2">
           {t('healthTrendsSettings.display', { defaultValue: 'Display' })}
         </Text>
-        <SettingsRowGroup>
-          <SettingsRow
-            title={t('healthTrendsSettings.showRangeControl', {
-              defaultValue: 'Range selector',
-            })}
-            subtitle={t('healthTrendsSettings.showRangeControlSubtitle', {
-              defaultValue: 'Show 7d, 30d and 90d above the graphs',
-            })}
-            rightAccessory={
-              <Switch
-                testID="health-trends-range-switch"
-                accessibilityLabel={t('healthTrendsSettings.showRangeControl', {
-                  defaultValue: 'Range selector',
-                })}
-                value={showRangeControl}
-                onValueChange={setShowRangeControl}
-              />
-            }
-          />
-          <SettingsRow
-            title={t('healthTrendsSettings.showReportsLink', {
-              defaultValue: 'Reports link',
-            })}
-            subtitle={t('healthTrendsSettings.showReportsLinkSubtitle', {
-              defaultValue: 'Show a Reports link beside the heading',
-            })}
-            rightAccessory={
-              <Switch
-                testID="health-trends-reports-switch"
-                accessibilityLabel={t('healthTrendsSettings.showReportsLink', {
-                  defaultValue: 'Reports link',
-                })}
-                value={showReportsLink}
-                onValueChange={setShowReportsLink}
-              />
-            }
-          />
-        </SettingsRowGroup>
+        <NotSearchable reason="part of Health Trends">
+          <SettingsRowGroup>
+            <SettingsRow
+              title={t('healthTrendsSettings.showRangeControl', {
+                defaultValue: 'Range selector',
+              })}
+              subtitle={t('healthTrendsSettings.showRangeControlSubtitle', {
+                defaultValue: 'Show 7d, 30d and 90d above the graphs',
+              })}
+              rightAccessory={
+                <Switch
+                  testID="health-trends-range-switch"
+                  accessibilityLabel={t(
+                    'healthTrendsSettings.showRangeControl',
+                    {
+                      defaultValue: 'Range selector',
+                    }
+                  )}
+                  value={showRangeControl}
+                  onValueChange={setShowRangeControl}
+                />
+              }
+            />
+            <SettingsRow
+              title={t('healthTrendsSettings.showReportsLink', {
+                defaultValue: 'Reports link',
+              })}
+              subtitle={t('healthTrendsSettings.showReportsLinkSubtitle', {
+                defaultValue: 'Show a Reports link beside the heading',
+              })}
+              rightAccessory={
+                <Switch
+                  testID="health-trends-reports-switch"
+                  accessibilityLabel={t(
+                    'healthTrendsSettings.showReportsLink',
+                    {
+                      defaultValue: 'Reports link',
+                    }
+                  )}
+                  value={showReportsLink}
+                  onValueChange={setShowReportsLink}
+                />
+              }
+            />
+          </SettingsRowGroup>
+        </NotSearchable>
         {items.length < orderedKeys.length && (
           <FeaturesOffNotice
             className="mt-4"

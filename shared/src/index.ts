@@ -586,6 +586,7 @@ export * from './utils/widgetLayout.ts';
 export * from './constants/aiRequestTimeout.ts';
 export * from './schemas/database/LabReportScanJobs.zod.ts';
 export * from './utils/searchNormalize.ts';
+export * from './utils/settingsSearch.ts';
 export * from './utils/carbBasis.ts';
 export * from './utils/foodServingUnit.ts';
 export * from './schemas/database/UserWebhooks.zod.ts';

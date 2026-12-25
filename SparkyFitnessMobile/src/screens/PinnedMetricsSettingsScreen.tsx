@@ -1,9 +1,13 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useActiveWorkoutBarPadding } from '../components/ActiveWorkoutBar';
+import {
+  SettingsTarget,
+  SettingsTargetScrollView,
+} from '../components/SettingsTarget';
 import SettingsRow, { SettingsRowGroup } from '../components/SettingsRow';
 import Switch from '../components/ui/Switch';
 import {
@@ -81,7 +85,7 @@ const PinnedMetricsSettingsScreen: React.FC<
   return (
     <View className="flex-1 bg-background">
       {header}
-      <ScrollView
+      <SettingsTargetScrollView
         contentContainerStyle={{
           padding: 16,
           paddingBottom: insets.bottom + 80 + activeWorkoutBarPadding,
@@ -90,26 +94,28 @@ const PinnedMetricsSettingsScreen: React.FC<
           usesNativeHeader ? 'automatic' : 'never'
         }
       >
-        <SettingsRowGroup>
-          <SettingsRow
-            title={t('pinnedMetrics.auto', { defaultValue: 'Choose for me' })}
-            subtitle={t('pinnedMetrics.autoSubtitle', {
-              defaultValue:
-                'Show a few useful metrics, skipping anything another card already shows',
-            })}
-            subtitleNumberOfLines={0}
-            rightAccessory={
-              <Switch
-                testID="pinned-auto-switch"
-                accessibilityLabel={t('pinnedMetrics.auto', {
-                  defaultValue: 'Choose for me',
-                })}
-                value={auto}
-                onValueChange={setAuto}
-              />
-            }
-          />
-        </SettingsRowGroup>
+        <SettingsTarget id="pinnedAuto" spaced>
+          <SettingsRowGroup>
+            <SettingsRow
+              title={t('pinnedMetrics.auto', { defaultValue: 'Choose for me' })}
+              subtitle={t('pinnedMetrics.autoSubtitle', {
+                defaultValue:
+                  'Show a few useful metrics, skipping anything another card already shows',
+              })}
+              subtitleNumberOfLines={0}
+              rightAccessory={
+                <Switch
+                  testID="pinned-auto-switch"
+                  accessibilityLabel={t('pinnedMetrics.auto', {
+                    defaultValue: 'Choose for me',
+                  })}
+                  value={auto}
+                  onValueChange={setAuto}
+                />
+              }
+            />
+          </SettingsRowGroup>
+        </SettingsTarget>
         {!auto && (
           <Text className="text-text-secondary text-sm mb-4">
             {t('pinnedMetrics.settingsDescription', {
@@ -169,7 +175,7 @@ const PinnedMetricsSettingsScreen: React.FC<
               </View>
             </View>
           ))}
-      </ScrollView>
+      </SettingsTargetScrollView>
     </View>
   );
 };

@@ -11,6 +11,7 @@ import WatchConnectivity, {
 } from '../../modules/watch-connectivity';
 import { useActiveWorkoutBarPadding } from '../components/ActiveWorkoutBar';
 import SettingsRow from '../components/SettingsRow';
+import { NotSearchable } from '../components/SettingsTarget';
 import Button from '../components/ui/Button';
 import Switch from '../components/ui/Switch';
 import { GarminPagesSection } from '../components/GarminPagesSection';
@@ -214,23 +215,25 @@ function SimulatorSwitch() {
       <Text className="text-text-primary text-base font-semibold mb-1">
         {t('garminSettings.developerTitle', { defaultValue: 'Development' })}
       </Text>
-      <SettingsRow
-        title={t('garminSettings.simulatorTitle', {
-          defaultValue: 'Connect IQ simulator (ADB)',
-        })}
-        subtitle={t('garminSettings.simulatorHint', {
-          defaultValue:
-            'Talk to the Connect IQ simulator on your computer instead of a watch. Run adb forward tcp:7381 tcp:7381, then choose Connection > Start in the simulator. Use a trusted network: while it is on, the phone listens for the simulator.',
-        })}
-        subtitleNumberOfLines={0}
-        rightAccessory={
-          <Switch
-            testID="garmin-simulator-switch"
-            value={on}
-            onValueChange={onValueChange}
-          />
-        }
-      />
+      <NotSearchable reason="development builds only">
+        <SettingsRow
+          title={t('garminSettings.simulatorTitle', {
+            defaultValue: 'Connect IQ simulator (ADB)',
+          })}
+          subtitle={t('garminSettings.simulatorHint', {
+            defaultValue:
+              'Talk to the Connect IQ simulator on your computer instead of a watch. Run adb forward tcp:7381 tcp:7381, then choose Connection > Start in the simulator. Use a trusted network: while it is on, the phone listens for the simulator.',
+          })}
+          subtitleNumberOfLines={0}
+          rightAccessory={
+            <Switch
+              testID="garmin-simulator-switch"
+              value={on}
+              onValueChange={onValueChange}
+            />
+          }
+        />
+      </NotSearchable>
       {changed && !failed && (
         <Text
           testID="garmin-simulator-restart"

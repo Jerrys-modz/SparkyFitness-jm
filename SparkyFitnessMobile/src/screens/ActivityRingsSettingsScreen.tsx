@@ -1,9 +1,13 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useActiveWorkoutBarPadding } from '../components/ActiveWorkoutBar';
+import {
+  SettingsTarget,
+  SettingsTargetScrollView,
+} from '../components/SettingsTarget';
 import SegmentedControl from '../components/SegmentedControl';
 import StepperInput, { useStepperDraft } from '../components/StepperInput';
 import {
@@ -55,7 +59,7 @@ const ActivityRingsSettingsScreen: React.FC<
   return (
     <View className="flex-1 bg-background">
       {header}
-      <ScrollView
+      <SettingsTargetScrollView
         contentContainerStyle={{
           padding: 16,
           paddingBottom: insets.bottom + 80 + activeWorkoutBarPadding,
@@ -71,53 +75,59 @@ const ActivityRingsSettingsScreen: React.FC<
           })}
         </Text>
 
-        <Text className="text-text-primary text-lg font-semibold mb-2">
-          {t('activityRings.size', { defaultValue: 'Size' })}
-        </Text>
-        <SegmentedControl
-          segments={[
-            {
-              key: 'standard',
-              label: t('activityRings.sizeStandard', {
-                defaultValue: 'Standard',
-              }),
-            },
-            {
-              key: 'compact',
-              label: t('activityRings.sizeCompact', {
-                defaultValue: 'Compact',
-              }),
-            },
-          ]}
-          activeKey={compact ? 'compact' : 'standard'}
-          onSelect={(key) => setCompact(key === 'compact')}
-        />
+        <SettingsTarget id="ringSize">
+          <Text className="text-text-primary text-lg font-semibold mb-2">
+            {t('activityRings.size', { defaultValue: 'Size' })}
+          </Text>
+          <SegmentedControl
+            segments={[
+              {
+                key: 'standard',
+                label: t('activityRings.sizeStandard', {
+                  defaultValue: 'Standard',
+                }),
+              },
+              {
+                key: 'compact',
+                label: t('activityRings.sizeCompact', {
+                  defaultValue: 'Compact',
+                }),
+              },
+            ]}
+            activeKey={compact ? 'compact' : 'standard'}
+            onSelect={(key) => setCompact(key === 'compact')}
+          />
+        </SettingsTarget>
 
-        <Text className="text-text-primary text-lg font-semibold mt-4 mb-2">
-          {t('activityRings.style', { defaultValue: 'Style' })}
-        </Text>
-        <SegmentedControl
-          segments={[
-            {
-              key: 'apple',
-              label: t('activityRings.styleApple', {
-                defaultValue: 'Move',
-              }),
-            },
-            {
-              key: 'google',
-              label: t('activityRings.styleGoogle', {
-                defaultValue: 'Points',
-              }),
-            },
-            {
-              key: 'custom',
-              label: t('activityRings.styleCustom', { defaultValue: 'Custom' }),
-            },
-          ]}
-          activeKey={style}
-          onSelect={setStyle}
-        />
+        <SettingsTarget id="ringStyle">
+          <Text className="text-text-primary text-lg font-semibold mt-4 mb-2">
+            {t('activityRings.style', { defaultValue: 'Style' })}
+          </Text>
+          <SegmentedControl
+            segments={[
+              {
+                key: 'apple',
+                label: t('activityRings.styleApple', {
+                  defaultValue: 'Move',
+                }),
+              },
+              {
+                key: 'google',
+                label: t('activityRings.styleGoogle', {
+                  defaultValue: 'Points',
+                }),
+              },
+              {
+                key: 'custom',
+                label: t('activityRings.styleCustom', {
+                  defaultValue: 'Custom',
+                }),
+              },
+            ]}
+            activeKey={style}
+            onSelect={setStyle}
+          />
+        </SettingsTarget>
 
         {style === 'apple' && (
           <Text className="text-sm text-text-secondary mt-2">
@@ -181,41 +191,43 @@ const ActivityRingsSettingsScreen: React.FC<
           </View>
         )}
         {STAND_HOURS_SUPPORTED && (
-          <View className="mt-4">
-            <Text className="text-text-primary text-lg font-semibold mb-2">
-              {t('activityRings.standGoal', { defaultValue: 'Stand goal' })}
-            </Text>
-            <View className="flex-row items-center">
-              <StepperInput
-                {...standDraft}
-                keyboardType="number-pad"
-                accessibilityLabels={{
-                  decrement: t('activityRings.standGoalDecrease', {
-                    defaultValue: 'Decrease stand goal',
-                  }),
-                  input: t('activityRings.standGoal', {
-                    defaultValue: 'Stand goal',
-                  }),
-                  increment: t('activityRings.standGoalIncrease', {
-                    defaultValue: 'Increase stand goal',
-                  }),
-                }}
-              />
-              <Text className="text-text-secondary text-sm ml-3">
-                {t('activityRings.standGoalUnit', {
-                  defaultValue: 'hours a day',
+          <SettingsTarget id="standGoal">
+            <View className="mt-4">
+              <Text className="text-text-primary text-lg font-semibold mb-2">
+                {t('activityRings.standGoal', { defaultValue: 'Stand goal' })}
+              </Text>
+              <View className="flex-row items-center">
+                <StepperInput
+                  {...standDraft}
+                  keyboardType="number-pad"
+                  accessibilityLabels={{
+                    decrement: t('activityRings.standGoalDecrease', {
+                      defaultValue: 'Decrease stand goal',
+                    }),
+                    input: t('activityRings.standGoal', {
+                      defaultValue: 'Stand goal',
+                    }),
+                    increment: t('activityRings.standGoalIncrease', {
+                      defaultValue: 'Increase stand goal',
+                    }),
+                  }}
+                />
+                <Text className="text-text-secondary text-sm ml-3">
+                  {t('activityRings.standGoalUnit', {
+                    defaultValue: 'hours a day',
+                  })}
+                </Text>
+              </View>
+              <Text className="text-text-secondary text-sm mt-2">
+                {t('activityRings.standDescription', {
+                  defaultValue:
+                    'Stand hours are read from Apple Health on this device and are not uploaded.',
                 })}
               </Text>
             </View>
-            <Text className="text-text-secondary text-sm mt-2">
-              {t('activityRings.standDescription', {
-                defaultValue:
-                  'Stand hours are read from Apple Health on this device and are not uploaded.',
-              })}
-            </Text>
-          </View>
+          </SettingsTarget>
         )}
-      </ScrollView>
+      </SettingsTargetScrollView>
     </View>
   );
 };

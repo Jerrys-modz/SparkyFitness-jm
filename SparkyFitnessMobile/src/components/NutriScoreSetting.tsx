@@ -1,4 +1,5 @@
 import { ActivityIndicator } from 'react-native';
+import { NotSearchable } from './SettingsTarget';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -51,15 +52,17 @@ export default function NutriScoreSetting({
   });
   if (isError)
     return (
-      <SettingsRow
-        title={regionTitle}
-        subtitle={t('settings.nutriScore.loadFailed', {
-          defaultValue: 'Could not load preference. Tap to retry.',
-        })}
-        onPress={() => {
-          void refetch();
-        }}
-      />
+      <NotSearchable reason="the caller wraps the setting">
+        <SettingsRow
+          title={regionTitle}
+          subtitle={t('settings.nutriScore.loadFailed', {
+            defaultValue: 'Could not load preference. Tap to retry.',
+          })}
+          onPress={() => {
+            void refetch();
+          }}
+        />
+      </NotSearchable>
     );
 
   const regionLabels: Record<FrontOfPackRegion, string> = {
@@ -86,7 +89,7 @@ export default function NutriScoreSetting({
     );
 
   return (
-    <>
+    <NotSearchable reason="the caller wraps the setting">
       <SettingsRow
         title={regionTitle}
         subtitle={t('settings.nutriScore.regionSubtitle', {
@@ -131,6 +134,6 @@ export default function NutriScoreSetting({
           onPress={onOpenThresholds}
         />
       ) : null}
-    </>
+    </NotSearchable>
   );
 }

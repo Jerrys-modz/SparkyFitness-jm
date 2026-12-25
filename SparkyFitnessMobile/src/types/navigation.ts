@@ -100,6 +100,9 @@ export type TabParamList = {
   Settings: undefined;
 };
 
+/** `settingId` is the setting Settings search asked a screen to show. */
+export type SettingsTargetParams = { settingId?: string } | undefined;
+
 export type RootStackParamList = {
   Onboarding: undefined;
   Tabs: NavigatorScreenParams<TabParamList>;
@@ -122,8 +125,8 @@ export type RootStackParamList = {
     sourceEntries: FoodEntry[];
     selectedEntryIds: string[];
   };
-  CycleSettings: undefined;
-  FeatureSettings: undefined;
+  CycleSettings: SettingsTargetParams;
+  FeatureSettings: SettingsTargetParams;
   CycleOnboarding: undefined;
   /** Goal setup wizard; `fromSignIn` when opened right after first sign-in. */
   GoalSetup: { fromSignIn?: boolean } | undefined;
@@ -370,7 +373,7 @@ export type RootStackParamList = {
   Milestones: undefined;
   SubstancesReport: undefined;
   MeasurementsReport: undefined;
-  ReportsSettings: undefined;
+  ReportsSettings: SettingsTargetParams;
   NutritionReport: undefined;
   SleepAnalytics: undefined;
   MoodReport: undefined;
@@ -438,7 +441,7 @@ export type RootStackParamList = {
         duplicateOf?: Exercise;
       }
     | { mode: 'edit-exercise'; exercise: Exercise; returnKey: string };
-  AiSettings: undefined;
+  AiSettings: SettingsTargetParams;
   /** Add an AI service, or edit one of the person's own with `serviceId`. */
   AiServiceForm: { serviceId?: string } | undefined;
   FoodScan:
@@ -556,7 +559,7 @@ export type RootStackParamList = {
   };
   ActivityDetail: { session: IndividualSessionResponse };
   FastingDetail: undefined;
-  FastingSettings: undefined;
+  FastingSettings: SettingsTargetParams;
   MindfulnessDetail: { selectedDate?: string } | undefined;
   /** Logs a mindful session for `date`, or edits `session` when one is passed. */
   MindfulnessLog:
@@ -578,7 +581,7 @@ export type RootStackParamList = {
   SleepDetail: { entryId: string; day: string };
   /** `coachId` opens a coach's thread (#2013); omitted is the Sparky chat. */
   Chat: { coachId?: string | null } | undefined;
-  ChatSettings: undefined;
+  ChatSettings: SettingsTargetParams;
   Logs: undefined;
   Sync: undefined;
   ImportHistory: undefined;
@@ -595,7 +598,7 @@ export type RootStackParamList = {
   ProgressPhotoCompare: { angle?: PhotoType } | undefined;
   /** Cross-fading time-lapse of every photo for one angle, oldest to newest. */
   ProgressPhotoTimelapse: { angle?: PhotoType } | undefined;
-  CalorieSettings: undefined;
+  CalorieSettings: SettingsTargetParams;
   /**
    * Without params this edits today's goals. `presetId` edits that goal
    * preset; `newPreset` starts a new one from today's goals.
@@ -614,37 +617,37 @@ export type RootStackParamList = {
   BikeComponentForm: { bikeId: string; componentId?: string };
   Machines: undefined;
   MachineForm: { machineId?: string };
-  FoodSettings: undefined;
+  FoodSettings: SettingsTargetParams;
   CustomNutrients: undefined;
   CustomNutrientForm: { nutrientId?: string } | undefined;
   NutrientDisplaySettings: undefined;
   AllergenSettings: undefined;
-  DashboardSettings: undefined;
+  DashboardSettings: SettingsTargetParams;
   HealthTrendsSettings: undefined;
-  CoachSettings: undefined;
-  ActivityRingsSettings: undefined;
-  PinnedMetricsSettings: undefined;
-  WatchSettings: undefined;
+  CoachSettings: SettingsTargetParams;
+  ActivityRingsSettings: SettingsTargetParams;
+  PinnedMetricsSettings: SettingsTargetParams;
+  WatchSettings: SettingsTargetParams;
   GarminSettings: undefined;
   WatchComplications: undefined;
   WatchComplicationEdit: { complicationId?: string } | undefined;
-  AddMenuSettings: undefined;
+  AddMenuSettings: SettingsTargetParams;
   Widgets: undefined;
   WidgetEditor: { layoutId?: string } | undefined;
-  DiarySettings: undefined;
-  OfflineSettings: undefined;
+  DiarySettings: SettingsTargetParams;
+  OfflineSettings: SettingsTargetParams;
   CustomCategories: undefined;
   CustomCategoryEdit: { categoryId?: string } | undefined;
-  WorkoutSettings: undefined;
-  WarmupSettings: undefined;
+  WorkoutSettings: SettingsTargetParams;
+  WarmupSettings: SettingsTargetParams;
   NutrientLevelThresholds: undefined;
-  TreadmillSettings: undefined;
-  HeartRateZonesSettings: undefined;
-  ServerSettings: undefined;
+  TreadmillSettings: { settingId?: string } | undefined;
+  HeartRateZonesSettings: SettingsTargetParams;
+  ServerSettings: SettingsTargetParams;
   PasskeySettings: undefined;
   ChangePassword: undefined;
-  AppSettings: undefined;
-  NotificationSettings: undefined;
+  AppSettings: SettingsTargetParams;
+  NotificationSettings: SettingsTargetParams;
   About: undefined;
   WhatsNew: undefined;
   MedicationsList: undefined;
