@@ -19,7 +19,9 @@ import { loadUserTimezone } from '../../utils/timezoneLoader.js';
 import { getOrCreateGarminExercise } from './garminExerciseMapper.js';
 import {
   completeRunProgramFromGarmin,
+  rateRunProgramFromGarmin,
   type NewGarminActivity,
+  type RatedGarminActivity,
 } from './garminRunProgramCompletion.js';
 import {
   extractGarminLaps,
@@ -27,6 +29,7 @@ import {
   calibrateIndoorTelemetry,
   extractGarminHrZones,
   extractGarminTelemetryFields,
+  garminWorkoutEffort,
   findGroupForTimestamp,
   isValidCoordinate,
   ExtractedLap,
@@ -144,9 +147,16 @@ export interface GarminSyncWrites {
   }>;
   /** Activities stored for the first time, to tick off program workouts. */
   newActivities?: NewGarminActivity[];
+  /** Activities with an effort rating, to answer the program's question. */
+  ratedActivities?: RatedGarminActivity[];
 }
 
 const GARMIN_SOURCE = 'garmin';
+
+/** A rating already on the entry, such as one given in the app, stays. */
+const KEEP_STORED_EFFORT = {
+  preserveExistingTelemetryColumns: ['workout_effort'],
+} as const;
 
 /**
  * Writes a sync's `full_activity_data` detail for an entry or a session,
@@ -398,6 +408,7 @@ export async function processActivitiesAndWorkouts(
     sessionIds: [],
     heartRateSeries: [],
     newActivities: [],
+    ratedActivities: [],
   };
   try {
     await client.query('BEGIN');
@@ -477,6 +488,8 @@ export async function processActivitiesAndWorkouts(
     writes.newActivities ?? [],
     todayInZone(timezone)
   );
+  // After the completion above: only a finished workout can be rated.
+  await rateRunProgramFromGarmin(userId, writes.ratedActivities ?? []);
 
   // Workout definitions are library rows written outside the transaction, so
   // a failure here must not roll back the activities committed above. Each
@@ -943,6 +956,8 @@ export async function processGarminWorkoutSession(
         steps: Math.round(
           activity.steps || activity.totalSteps || activity.stepCount || 0
         ),
+        // The same on every exercise, as for a rating given in the app.
+        ...garminWorkoutEffort(sessionData),
       };
       if (exerciseEntryData.source_id) {
         // Garmin strength entries are keyed by position (<activityId>_<index>).
@@ -974,7 +989,8 @@ export async function processGarminWorkoutSession(
           { ...exerciseEntryData, sort_order: exerciseSortOrder },
           userId,
           GARMIN_SOURCE,
-          sessionId
+          sessionId,
+          KEEP_STORED_EFFORT
         );
 
       if (!newEntry || !newEntry.id) {
@@ -1218,6 +1234,7 @@ export async function processGarminSimpleActivity(
       ? Math.round(activity.waterEstimated)
       : null,
     ...telemetryFields,
+    ...garminWorkoutEffort(activityData),
     sets: extractedSets,
   };
   const { entry: newEntry, operation } =
@@ -1226,7 +1243,9 @@ export async function processGarminSimpleActivity(
       userId,
       exerciseEntryData,
       userId,
-      GARMIN_SOURCE
+      GARMIN_SOURCE,
+      null,
+      KEEP_STORED_EFFORT
     );
   writes?.entryIds.push(newEntry.id);
   if (operation === 'created' && activity.activityName) {
@@ -1236,6 +1255,13 @@ export async function processGarminSimpleActivity(
       day: entryDate,
       startedAt: activity.startTimeLocal ?? entryDate,
       minutes: activity.duration || 0,
+    });
+  }
+  // The stored rating, which is the person's own when they gave one in the app.
+  if (newEntry.workout_effort) {
+    writes?.ratedActivities?.push({
+      entryId: String(newEntry.id),
+      effort: Number(newEntry.workout_effort),
     });
   }
   await replaceGarminActivityDetail(
