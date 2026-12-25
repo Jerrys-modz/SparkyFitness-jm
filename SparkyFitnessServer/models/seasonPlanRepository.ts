@@ -95,7 +95,9 @@ async function inTransaction<T>(
   }
 }
 
-export async function getSeason(userId: string): Promise<TrainingSeason | null> {
+export async function getSeason(
+  userId: string
+): Promise<TrainingSeason | null> {
   const client = await getClient(userId);
   try {
     return await readSeason(client, userId);
@@ -233,7 +235,10 @@ export interface BlockProgram {
 export async function startBlock(
   userId: string,
   id: string,
-  programFor: (block: SeasonBlockResponse, season: TrainingSeason) => BlockProgram
+  programFor: (
+    block: SeasonBlockResponse,
+    season: TrainingSeason
+  ) => BlockProgram
 ): Promise<SeasonBlockResponse | null> {
   return inTransaction(userId, async (client) => {
     const season = await readSeason(client, userId, 'FOR UPDATE');
