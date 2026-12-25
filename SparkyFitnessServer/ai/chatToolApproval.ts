@@ -1,3 +1,4 @@
+import { asksToClear } from './tools/schemas/common.js';
 import type { ToolApprovalConfiguration, ToolSet } from 'ai';
 import { ERRORS } from './tools/errors.js';
 import { callRunsOnly, isToolCallAllowedReadOnly } from './mcp/toolAccess.js';
@@ -80,7 +81,7 @@ export function clearsRunningGoals(
       args.race_date,
       args.race_name,
       args.race_distance_km,
-    ].includes(null)
+    ].some(asksToClear)
   );
 }
 
