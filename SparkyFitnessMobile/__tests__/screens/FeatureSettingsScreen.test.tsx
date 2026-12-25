@@ -228,6 +228,7 @@ describe('FeatureSettingsScreen', () => {
       'feature-row-mindfulness',
       'feature-row-milestones',
       'feature-row-aiCoaches',
+      'feature-row-seasonal',
     ]);
   });
 

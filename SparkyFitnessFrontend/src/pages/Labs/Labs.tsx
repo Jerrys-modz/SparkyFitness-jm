@@ -166,7 +166,11 @@ const Labs = () => {
         : status === 'high'
           ? t('labs.status.high', 'High')
           : t('labs.status.inRange', 'In range');
-    return <Badge variant={statusVariant(status)}>{text}</Badge>;
+    return (
+      <Badge className="shrink-0" variant={statusVariant(status)}>
+        {text}
+      </Badge>
+    );
   };
 
   const loading = customMarkers.isLoading || latest.isLoading;
@@ -288,7 +292,7 @@ const Labs = () => {
               }}
             />
           ) : (
-            <div className="grid gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
               <Card>
                 <CardContent className="p-0">
                   <ul

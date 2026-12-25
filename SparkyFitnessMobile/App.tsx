@@ -200,6 +200,7 @@ import {
   SafeExerciseStatistics,
   SafeDailyScoresDetail,
   SafeReports,
+  SafeYearInReview,
   SafeNutritionReport,
   SafeSleepAnalytics,
   SafeMoodReport,
@@ -278,6 +279,7 @@ import RoutineReminderReconciler from './src/components/RoutineReminderReconcile
 import FastingGoalReconciler from './src/components/FastingGoalReconciler';
 import TrackerWidgetSync from './src/components/TrackerWidgetSync';
 import MfaRequirementGate from './src/components/MfaRequirementGate';
+import SeasonalLayer from './src/components/seasonal/SeasonalLayer';
 import SymptomNudgeReconciler from './src/components/SymptomNudgeReconciler';
 import ChallengeWeekNotificationReconciler from './src/components/ChallengeWeekNotificationReconciler';
 import { useNativeIOSTabsActive, useNativeIOSHeadersActive } from './src/services/nativeTabBarPreference';
@@ -1266,6 +1268,11 @@ function AppContent() {
             options={createStackScreenOptions(t('screens.customReports', { defaultValue: 'Custom charts' }), { headerBackButtonDisplayMode: 'minimal' })}
           />
           <Stack.Screen
+            name="YearInReview"
+            component={SafeYearInReview}
+            options={createStackScreenOptions(t('screens.yearInReview', { defaultValue: 'Year in Review' }), { headerBackButtonDisplayMode: 'minimal' })}
+          />
+          <Stack.Screen
             name="CustomReportEdit"
             component={SafeCustomReportEdit}
             options={createStackScreenOptions(t('customReports.edit.editTitle', { defaultValue: 'Edit report' }), { headerBackButtonDisplayMode: 'minimal' })}
@@ -1983,6 +1990,7 @@ function AppContent() {
         />
         </HorizontalInsetsFrame>
         <ActiveWorkoutBar />
+        <SeasonalLayer />
         <ActiveWorkoutKeepAwake />
         <MedicationReminderReconciler />
         <MoodCheckinReminderReconciler />

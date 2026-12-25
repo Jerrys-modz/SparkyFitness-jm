@@ -7,6 +7,7 @@ import {
   Gauge,
   HeartPulse,
   ListChecks,
+  Snowflake,
   Sparkles,
   Timer,
   ToggleRight,
@@ -372,6 +373,21 @@ function AiCoachesFeatureRow() {
   );
 }
 
+function SeasonalFeatureRow() {
+  const { t } = useTranslation();
+  return (
+    <ChoiceFeatureRow
+      feature="seasonal"
+      icon={Snowflake}
+      label={choiceFeatureLabel(t, 'seasonal')}
+      description={t(
+        'settings.features.seasonal.description',
+        'Snow around Christmas, fireworks around New Year, and your Year in Review on the Diary around them.'
+      )}
+    />
+  );
+}
+
 function NutriScoreFeatureRow() {
   const { t } = useTranslation();
   return (
@@ -439,6 +455,8 @@ function FeatureRow({ feature }: { feature: FeatureKey }): ReactElement {
       return <NutriScoreFeatureRow />;
     case 'bodySignals':
       return <BodySignalsFeatureRow />;
+    case 'seasonal':
+      return <SeasonalFeatureRow />;
   }
 }
 

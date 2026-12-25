@@ -117,6 +117,9 @@ export const OPTIONAL_FEATURES = {
   // (`utils/appetiteCheckIn.ts`). On by default: it existed before the switch
   // for GLP-1 users, whose Medications check-in does not follow it.
   appetite: { group: 'nutrition', defaultEnabled: true, storage: 'choices' },
+  // Snow around Christmas, fireworks around New Year, a greeting, and the Year in
+  // Review card on the home screen around them.
+  seasonal: { group: 'wellbeing', defaultEnabled: true, storage: 'choices' },
   // Regional label, rejected or restricted in several countries: off by default.
   nutriScore: { group: 'nutrition', defaultEnabled: false, storage: 'choices' },
   // Last night's vitals against the usual, on the Recovery card (body signals).

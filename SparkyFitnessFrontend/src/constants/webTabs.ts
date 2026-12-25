@@ -145,6 +145,8 @@ export function choiceFeatureLabel(
       return t('bodySignals.title', 'Body signals');
     case 'routines':
       return t('routines.title', 'Routines');
+    case 'seasonal':
+      return t('settings.features.seasonal.title', 'Seasonal effects');
   }
 }
 

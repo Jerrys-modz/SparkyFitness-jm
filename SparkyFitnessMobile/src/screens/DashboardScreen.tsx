@@ -111,6 +111,7 @@ import WeightProgressCard from '../components/reports/WeightProgressCard';
 import OralCareCard from '../components/oralCare/OralCareCard';
 import { oralCareQueryKeyRoot } from '../hooks/useOralCare';
 import RoutinesCard from '../components/RoutinesCard';
+import YearInReviewCard from '../components/YearInReviewCard';
 import { routinesQueryKeyRoot, useRoutinesForDay } from '../hooks/useRoutines';
 import ChallengesCard from '../components/challenges/ChallengesCard';
 import NextMilestoneCard from '../components/milestones/NextMilestoneCard';
@@ -1233,6 +1234,7 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
             />
           </View>
           {versionNotice && <VersionWarningBanner warning={versionNotice} />}
+          <YearInReviewCard />
         </ScrollView>
       );
     }
@@ -1992,6 +1994,7 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
         }
       >
         {versionNotice && <VersionWarningBanner warning={versionNotice} />}
+        <YearInReviewCard />
         {dashboardTabsEnabled ? renderTabbedCards() : cardsGrid}
       </ScrollView>
     );

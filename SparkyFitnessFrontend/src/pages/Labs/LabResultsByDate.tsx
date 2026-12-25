@@ -64,7 +64,7 @@ const LabResultsByDate = ({
   }
 
   return (
-    <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,3fr)]">
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,3fr)]">
       <Card>
         <CardContent className="space-y-3 p-3">
           <div className="space-y-1">

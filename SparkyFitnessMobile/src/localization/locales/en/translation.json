@@ -1169,7 +1169,8 @@
     "widgetEditor": "Widget",
     "fuelingPlan": "Fueling plan",
     "activityRingsSettings": "Activity Rings",
-    "pinnedMetricsSettings": "At a Glance"
+    "pinnedMetricsSettings": "At a Glance",
+    "yearInReview": "Year in Review"
   },
   "activityShare": {
     "title": "Share Activity",
@@ -2852,6 +2853,13 @@
         "late": "Period late — day 31",
         "unknown": "Cycle phase"
       }
+    },
+    "season": {
+      "title": "Holiday effects",
+      "description": "Preview the splash and particles. Lasts until Stop or a restart.",
+      "christmas": "Christmas",
+      "newYear": "New Year",
+      "stop": "Stop"
     }
   },
   "workout": {
@@ -3755,6 +3763,10 @@
     "routines": {
       "title": "Routines",
       "description": "Scheduled habits to tick off, such as brushing or skincare, with reminders and streaks. While it is off, routine reminders stop and come back when you turn it on."
+    },
+    "seasonal": {
+      "title": "Seasonal effects",
+      "description": "Snow around Christmas, fireworks around New Year, and your Year in Review on the Dashboard around them."
     }
   },
   "measurements": {
@@ -15827,5 +15839,56 @@
     "replayed": "Already saved. No additional entries were added.",
     "result": "Copied {{copied}} · Skipped {{skipped}} empty",
     "uncertain": "Check your diary or retry the original copy."
+  },
+  "seasonal": {
+    "posterLabel": "Merry Christmas and Happy New Year from SparkyFitness"
+  },
+  "yearInReview": {
+    "summarySleep": "Average sleep",
+    "volume": "{{amount}} lifted",
+    "distance": "{{amount}} covered",
+    "bestMonth": "Best month: {{month}}",
+    "favouriteWeekday": "Favourite day: {{day}}",
+    "topFoods": "Logged most often",
+    "summary": "Your year in numbers",
+    "summaryVolume": "Lifted",
+    "summaryDistance": "Distance",
+    "summaryStreak": "Longest streak",
+    "summaryFoodDays": "Days of food logged",
+    "summarySteps": "Steps",
+    "previousYear": "Previous year",
+    "nextYear": "Next year",
+    "open": "Year in Review",
+    "title": "Your {{year}}",
+    "titleSoFar": "Your {{year}} so far",
+    "description": "Your workouts, streaks, food, steps and sleep for the year",
+    "loadError": "Could not load your year.",
+    "empty": "Not enough logged yet for this year.",
+    "previous": "Previous slide",
+    "next": "Next slide",
+    "cardTitle": "Your {{year}} in review",
+    "dismiss": "Dismiss",
+    "workouts": "Workouts",
+    "workoutsLabel_one": "workout logged",
+    "workoutsLabel_other": "workouts logged",
+    "activeHours_one": "{{hours}} active hour",
+    "activeHours_other": "{{hours}} active hours",
+    "consistency": "Consistency",
+    "streakLabel_one": "day in a row, your longest streak",
+    "streakLabel_other": "days in a row, your longest streak",
+    "trainedDays_one": "You trained on {{count}} day",
+    "trainedDays_other": "You trained on {{count}} days",
+    "favourites": "Favourite exercises",
+    "onDays_one": "on {{count}} day",
+    "onDays_other": "on {{count}} days",
+    "food": "Food diary",
+    "foodLabel_one": "day with food logged",
+    "foodLabel_other": "days with food logged",
+    "stepsAndSleep": "Steps and sleep",
+    "stepsLabel_one": "step",
+    "stepsLabel_other": "steps",
+    "hoursMinutes": "{{hours}}h {{minutes}}m",
+    "sleepLabel": "average sleep",
+    "cardHint": "Tap to view"
   }
 }
