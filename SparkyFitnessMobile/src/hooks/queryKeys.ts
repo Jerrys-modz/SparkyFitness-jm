@@ -770,3 +770,6 @@ export const standHoursQueryKey = (day: string) => ['standHours', day] as const;
 
 export const yearInReviewQueryKey = (year: number) =>
   ['yearInReview', year] as const;
+export const zone2TrendRootQueryKey = ['zone2Trend'] as const;
+export const zone2TrendQueryKey = (today: string, weekStartsOn: number) =>
+  [...zone2TrendRootQueryKey, today, weekStartsOn] as const;

@@ -9213,7 +9213,13 @@
       "beltPaceWatch": "Watch",
       "beltPaceError": "Could not use this pace. Check that it fits the distance of the run.",
       "beltPaceHint": "Sets the running laps of this run only. Leave it empty to use the watch's own laps.",
-      "zone2Share": "While running: {{inZone}}% in Zone 2 ({{lower}} to {{upper}} bpm), {{above}}% above it and {{below}}% below it."
+      "zone2Share": "While running: {{inZone}}% in Zone 2 ({{lower}} to {{upper}} bpm), {{above}}% above it and {{below}}% below it.",
+      "zone2Trend": {
+        "title": "Running in Zone 2, last 12 weeks",
+        "latest": "Week of {{week}}: {{inZone}}% in Zone 2, {{above}}% above, {{below}}% below",
+        "chartA11y": "Share of running in Zone 2 for each of the last 12 weeks",
+        "note": "Running laps only, against your current Zone 2 ({{lower}} to {{upper}} bpm). Runs without labelled laps are left out."
+      }
     },
     "load": {
       "title": "Training Load",
