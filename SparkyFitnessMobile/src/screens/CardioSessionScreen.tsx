@@ -12,6 +12,7 @@ import {
   classifyActivitySport,
   resolvedHeartRateZonesFromResponse,
   runningPartOfLaps,
+  zone2ShareOfRun,
   type ActivitySport,
   powerCurve,
   trackHasPower,
@@ -22,7 +23,7 @@ import { useScreenHeader } from '../hooks/useScreenHeader';
 import { useCardioSessionDetail } from '../hooks/useCardioSessionDetail';
 import { useHeartRateZones } from '../hooks/useHeartRateZones';
 import { useBestEfforts } from '../hooks/useBestEfforts';
-import { getAppLocale } from '../localization';
+import { formatLocalizedNumber, getAppLocale } from '../localization';
 import { useActiveWorkoutBarPadding } from '../components/ActiveWorkoutBar';
 import {
   METERS_PER_KM,
@@ -344,7 +345,7 @@ const CardioSessionScreen: React.FC<CardioSessionScreenProps> = ({
     detail.zones.length === 0 &&
     detail.heartRate.length > 1;
   const { zones: userHeartRateZones, isLoading: isUserHeartRateZonesLoading } =
-    useHeartRateZones(needsFallbackZones);
+    useHeartRateZones(needsFallbackZones || runningPart !== null);
   const displayZones = React.useMemo(() => {
     if (detail.zones.length > 0) return detail.zones;
     if (!needsFallbackZones || isUserHeartRateZonesLoading) return [];
@@ -357,6 +358,17 @@ const CardioSessionScreen: React.FC<CardioSessionScreenProps> = ({
     isUserHeartRateZonesLoading,
     userHeartRateZones,
   ]);
+  const zone2Share = React.useMemo(
+    () =>
+      runningPart && userHeartRateZones
+        ? zone2ShareOfRun(
+            detail.laps,
+            detail.heartRate,
+            resolvedHeartRateZonesFromResponse(userHeartRateZones)
+          )
+        : null,
+    [runningPart, userHeartRateZones, detail.laps, detail.heartRate]
+  );
 
   return (
     <View className="flex-1 bg-background">
@@ -646,6 +658,22 @@ const CardioSessionScreen: React.FC<CardioSessionScreenProps> = ({
             })}
           >
             <HeartRateZones zones={displayZones} />
+            {zone2Share ? (
+              <Text
+                testID="zone2-share"
+                className="text-text-secondary text-sm mt-1"
+              >
+                {t('exerciseStatistics.cardio.zone2Share', {
+                  defaultValue:
+                    'While running: {{inZone}}% in Zone 2 ({{lower}} to {{upper}} bpm), {{above}}% above it and {{below}}% below it.',
+                  inZone: formatLocalizedNumber(zone2Share.inZonePercent),
+                  above: formatLocalizedNumber(zone2Share.abovePercent),
+                  below: formatLocalizedNumber(zone2Share.belowPercent),
+                  lower: formatLocalizedNumber(zone2Share.lowerBpm),
+                  upper: formatLocalizedNumber(zone2Share.upperBpm),
+                })}
+              </Text>
+            ) : null}
           </Card>
         ) : null}
 
