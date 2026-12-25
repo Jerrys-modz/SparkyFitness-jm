@@ -66,7 +66,7 @@ beforeEach(() => {
 describe('isActivityOfWorkout', () => {
   it.each([
     ['Sparky run W9D3', true],
-    ['Sanford - Sparky run W9D3', true],
+    ['Springfield - Sparky run W9D3', true],
     ['Sparky run W9D3.1', true],
     ['Sparky run W9D31', false],
     ['Sparky run W9D2', false],
@@ -85,7 +85,7 @@ describe('completeRunProgramFromGarmin', () => {
   it('completes the due workout and links the diary entry', async () => {
     const done = await completeRunProgramFromGarmin(
       'user-1',
-      [activity('Sanford - Sparky zone2Base W1D1')],
+      [activity('Springfield - Sparky zone2Base W1D1')],
       TODAY
     );
     expect(done).toBe(1);
@@ -96,7 +96,7 @@ describe('completeRunProgramFromGarmin', () => {
       {
         programId: 'zone2Base',
         day: '2027-01-04',
-        entryId: 'entry-Sanford - Sparky zone2Base W1D1',
+        entryId: 'entry-Springfield - Sparky zone2Base W1D1',
       }
     );
   });
