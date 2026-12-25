@@ -439,6 +439,40 @@ describe('activityFormReducer', () => {
       ...overrides,
     });
 
+    const populated = (overrides: Record<string, unknown>) =>
+      activityFormReducer(makeEmptyDraft(), {
+        type: 'POPULATE',
+        entry: makeEntry(overrides) as never,
+        distanceUnit: 'km',
+      });
+
+    it('shows m:ss but keeps an untouched synced duration exact (#3732)', () => {
+      const state = populated({ duration_minutes: 30.4567 });
+      expect(state.duration).toBe('30:27');
+      expect(getActivityDraftSubmission(state, 'km').durationMinutes).toBe(
+        30.4567
+      );
+      expect(
+        getActivityDraftSubmission({ ...state, duration: '7:30' }, 'km')
+          .durationMinutes
+      ).toBe(7.5);
+    });
+
+    it("uses the exercise's own distance unit (#4307)", () => {
+      const state = populated({
+        distance: 2,
+        exercise_snapshot: {
+          id: 'row',
+          name: 'Rowing',
+          category: 'Cardio',
+          modality: 'duration_distance',
+          distance_unit: 'm',
+        },
+      });
+      expect(state.distance).toBe('2000');
+      expect(getActivityDraftSubmission(state, 'miles').distanceKm).toBe(2);
+    });
+
     it('populates all fields from an entry in km mode', () => {
       const state = makeEmptyDraft();
       const entry = makeEntry({ distance: 10, name: 'Morning Run' });
@@ -453,7 +487,8 @@ describe('activityFormReducer', () => {
       expect(result.exerciseId).toBe('ex-1');
       expect(result.exerciseName).toBe('Running');
       expect(result.exerciseCategory).toBe('Cardio');
-      expect(result.duration).toBe('30');
+      expect(result.duration).toBe('30:00');
+      expect(getActivityDraftSubmission(result, 'km').durationMinutes).toBe(30);
       expect(result.calories).toBe('300');
       expect(result.caloriesManuallySet).toBe(true);
       expect(result.entryDate).toBe('2026-03-10');

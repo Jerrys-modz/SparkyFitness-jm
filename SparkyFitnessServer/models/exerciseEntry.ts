@@ -2194,7 +2194,8 @@ async function getExerciseEntriesByDate(userId: any, selectedDate: any) {
            ), '[]'::json
           ) AS sets,
           ee.distance,
-          ee.avg_heart_rate
+          ee.avg_heart_rate,
+          (SELECT x.distance_unit FROM exercises x WHERE x.id = ee.exercise_id) AS distance_unit
         FROM exercise_entries ee
         WHERE ee.user_id = $1 AND ee.entry_date = $2
         ORDER BY ee.sort_order ASC, ee.created_at ASC`,
@@ -2250,6 +2251,7 @@ async function getExerciseEntriesByDate(userId: any, selectedDate: any) {
           category,
           modality,
           load_convention,
+          distance_unit,
           bodyweight_percentage,
           calories_per_hour,
           source,
@@ -2276,6 +2278,7 @@ async function getExerciseEntriesByDate(userId: any, selectedDate: any) {
             category: category,
             modality: modality,
             load_convention: load_convention,
+            distance_unit: distance_unit,
             bodyweight_percentage: bodyweight_percentage,
             calories_per_hour: calories_per_hour,
             source: source,

@@ -1,3 +1,4 @@
+import { epleyOneRepMaxKg } from '@workspace/shared';
 import { useTranslation } from 'react-i18next';
 import { formatDateToYYYYMMDD } from '@/lib/utils';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -159,7 +160,9 @@ const WorkoutReportVisualizer = ({
         'kg'
       );
       const reps = step.endConditionValue || 0;
-      const oneRM = weight * (1 + reps / 30);
+      const oneRM = epleyOneRepMaxKg(weight, reps);
+      // A long set has no estimated 1RM.
+      if (oneRM === 0) return;
 
       if (!prProgressionData[exerciseName]) {
         prProgressionData[exerciseName] = [];

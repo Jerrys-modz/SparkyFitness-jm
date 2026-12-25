@@ -763,7 +763,9 @@ function calculatePrProgression(
         ) {
           progression[entry.exercise_name].push({
             date: entry.entry_date,
-            oneRM: oneRM,
+            // A long set has no estimate (0); it can still be a weight or rep
+            // record, and keeps the 1RM reached so far.
+            oneRM: oneRM || (lastPr?.oneRM ?? 0),
             maxWeight: weight,
             maxReps: reps,
           });

@@ -21,6 +21,7 @@ import {
   DEFAULT_WARMUP_PLATE_ROUNDING,
   isBodyweightModality,
   type ExerciseRecentSessionSet,
+  ownDistanceUnit,
 } from '@workspace/shared';
 import { useBodyWeightKg } from '../hooks/useBodyWeightKg';
 import { measureAnchoredMenuTrigger, type AnchorRect } from './AnchoredMenu';
@@ -908,7 +909,7 @@ function ActiveWorkoutFocusSets({
   setRenderKeys,
   metricColumn,
   weightUnit,
-  distanceUnit,
+  distanceUnit: workoutDistanceUnit,
   onSwitchUnit,
   unitSwitched,
   assumedSetValues,
@@ -938,6 +939,9 @@ function ActiveWorkoutFocusSets({
     '--color-text-primary',
   ]) as [string, string];
   const modality = resolveSnapshotModality(exercise.exercise_snapshot);
+  // The exercise's own distance unit (#4307) wins over the workout's switch.
+  const ownUnit = ownDistanceUnit(exercise.exercise_snapshot);
+  const distanceUnit = ownUnit ?? workoutDistanceUnit;
   const stepperRows =
     !isDurationModality(modality) &&
     !isWeightDurationModality(modality) &&
@@ -1066,7 +1070,7 @@ function ActiveWorkoutFocusSets({
           }
           mode="live"
           distanceUnit={distanceUnit}
-          onSwitchUnit={onSwitchUnit}
+          onSwitchUnit={ownUnit != null ? undefined : onSwitchUnit}
           unitSwitched={unitSwitched?.distance}
           assumed={assumedSetValues?.[0] ?? null}
           state={
@@ -1145,7 +1149,7 @@ function ActiveWorkoutFocusSets({
                 <UnitChip
                   kind="weight"
                   weightUnit={weightUnit}
-                  distanceUnit={distanceUnit}
+                  distanceUnit={workoutDistanceUnit}
                   switched={unitSwitched?.weight ?? false}
                   onPress={() => onSwitchUnit('weight')}
                   style={{ flex: 82 }}
@@ -1191,11 +1195,11 @@ function ActiveWorkoutFocusSets({
                 {t('workout.sec', { defaultValue: 'Sec' })}
               </Text>
               {modality === 'duration_distance' &&
-                (onSwitchUnit ? (
+                (onSwitchUnit && ownUnit == null ? (
                   <UnitChip
                     kind="distance"
                     weightUnit={weightUnit}
-                    distanceUnit={distanceUnit}
+                    distanceUnit={workoutDistanceUnit}
                     switched={unitSwitched?.distance ?? false}
                     onPress={() => onSwitchUnit('distance')}
                     className="flex-1"
@@ -1212,7 +1216,7 @@ function ActiveWorkoutFocusSets({
                 <UnitChip
                   kind="weight"
                   weightUnit={weightUnit}
-                  distanceUnit={distanceUnit}
+                  distanceUnit={workoutDistanceUnit}
                   carry={isWeightDistanceModality(modality)}
                   switched={unitSwitched?.weight ?? false}
                   onPress={() => onSwitchUnit('weight')}
@@ -1233,7 +1237,7 @@ function ActiveWorkoutFocusSets({
                 <UnitChip
                   kind="distance"
                   weightUnit={weightUnit}
-                  distanceUnit={distanceUnit}
+                  distanceUnit={workoutDistanceUnit}
                   carry={isWeightDistanceModality(modality)}
                   switched={unitSwitched?.distance ?? false}
                   onPress={() => onSwitchUnit('distance')}

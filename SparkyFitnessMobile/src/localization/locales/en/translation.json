@@ -3093,6 +3093,13 @@
     "bodyweightPercentage": {
       "label": "Bodyweight %",
       "help": "Percentage of your body weight moved (e.g. 65% for push-ups)."
+    },
+    "exerciseDistanceUnit": {
+      "label": "Distance unit",
+      "account": "Same as my settings",
+      "km": "Kilometers (km)",
+      "miles": "Miles (mi)",
+      "m": "Meters (m)"
     }
   },
   "cycleCard": {
@@ -4393,8 +4400,8 @@
     "mockup": {
       "customChartsTitle": "Weight and calories",
       "customChartsBadge": "Dashboard",
-      "customChartsSeries": "2 series \u00b7 weekly",
-      "customChartsTrend": "Trend \u22120.3 kg/wk",
+      "customChartsSeries": "2 series · weekly",
+      "customChartsTrend": "Trend −0.3 kg/wk",
       "offlineBadge": "Offline",
       "offlineWaiting": "Waiting to upload",
       "offlineQueueItems": "1 workout, 2 foods, 1 drink",
@@ -6395,7 +6402,7 @@
   "activityAdd": {
     "fields": {
       "activity": "Activity",
-      "duration": "Duration (min)",
+      "durationClock": "Duration (m:ss)",
       "distance": "Distance ({{unit}})",
       "caloriesWithUnit": "Calories ({{unit}})",
       "avgHeartRate": "Avg Heart Rate (bpm)",
@@ -6417,7 +6424,7 @@
       "useToday": "Use today",
       "editActivityName": "Edit activity name",
       "selectExercise": "Select exercise",
-      "duration": "Duration in minutes",
+      "durationClock": "Duration in minutes and seconds",
       "distance": "Distance in {{unit}}",
       "calories": "Calories",
       "avgHeartRate": "Average heart rate in beats per minute",
@@ -6972,10 +6979,10 @@
   },
   "cardioEffort": {
     "effort": "{{name}} effort",
-    "duration": "Duration (min)",
+    "durationClock": "Duration (m:ss)",
     "distance": "Distance ({{unit}})",
     "distanceLabel": "Distance",
-    "durationHint": "Duration in minutes for {{name}}",
+    "durationClockHint": "Duration in minutes and seconds for {{name}}",
     "distanceHint": "Distance in {{unit}} for {{name}}",
     "markIncomplete": "Mark {{name}} incomplete",
     "complete": "Complete {{name}}"
