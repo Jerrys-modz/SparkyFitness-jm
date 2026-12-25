@@ -2,6 +2,7 @@ import React from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import type { ArScaleStatus } from '../../modules/ar-food-camera';
+import { describeArScale } from '../services/arScaleLog';
 import { usePreferences } from '../hooks/usePreferences';
 import { arScaleHint, formatArLength } from '../utils/arScaleLabel';
 
@@ -80,6 +81,11 @@ const ArScaleBadge: React.FC<Props> = ({ active, status, onToggle }) => {
       {hintText ? (
         <Text className="text-white text-xs text-center mt-1 bg-black/55 rounded-full px-3 py-1 overflow-hidden">
           {hintText}
+        </Text>
+      ) : null}
+      {__DEV__ && active && status ? (
+        <Text className="text-white text-xs text-center mt-1 bg-black/55 rounded-lg px-3 py-1 overflow-hidden">
+          {describeArScale(status)}
         </Text>
       ) : null}
     </>

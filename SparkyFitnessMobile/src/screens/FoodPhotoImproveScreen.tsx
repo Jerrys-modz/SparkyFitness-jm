@@ -36,6 +36,7 @@ import { useEstimateFoodPhoto } from '../hooks/useEstimateFoodPhoto';
 import { useHeaderActionColors } from '../hooks/useHeaderActionColors';
 import { activeAiServiceSettingQueryKey } from '../hooks/queryKeys';
 import { addLog } from '../services/LogService';
+import { logArEstimate } from '../services/arScaleLog';
 import { parseDecimalInput, DECIMAL_INPUT_REGEX } from '../utils/numericInput';
 import { mapEstimateError } from '../utils/foodPhotoEstimate';
 import { downscaleFoodPhoto } from '../utils/pickImage';
@@ -518,6 +519,7 @@ const FoodPhotoImproveScreen: React.FC<Props> = ({ navigation, route }) => {
       {
         onSuccess: (estimate) => {
           abortControllerRef.current = null;
+          if (activeScaleContext) logArEstimate(estimate);
           navigation.navigate('EstimateReview', {
             date,
             estimate,

@@ -16,12 +16,30 @@ import { Platform, View, type StyleProp, type ViewStyle } from 'react-native';
  * keeps using the standard camera.
  */
 
+/** How the scale was read, for the log. Absent in builds made before it. */
+export interface ArScaleDiagnostics {
+  /** `ready`, or the first thing that stops the scale. */
+  state: string;
+  source: 'plane' | 'points' | null;
+  planesInView: number;
+  trackedPoints: number;
+  readings: number;
+  spreadMm: number | null;
+  travelCm: number | null;
+  tableBelowCm: number | null;
+  /** Set on a photo. */
+  photo: 'still' | 'video' | null;
+  photoPixels: string | null;
+  error: string | null;
+}
+
 export interface ArScaleMetadata {
   planeDetected: boolean;
   cameraDistanceCm: number | null;
   frameWidthCm: number | null;
   frameHeightCm: number | null;
   tiltDegrees: number | null;
+  diagnostics?: ArScaleDiagnostics;
 }
 
 export interface ArScaleStatus extends ArScaleMetadata {
@@ -75,7 +93,9 @@ export function isArScaleSupported(): boolean {
  * returns it with its table measurements. Null when unsupported, not
  * running or capture fails.
  */
-export async function captureArFoodPhoto(): Promise<ArFoodPhotoCapture | null> {
+export async function captureArFoodPhoto(
+  onError?: (error: unknown) => void
+): Promise<ArFoodPhotoCapture | null> {
   if (!isArScaleSupported() || !ArFoodCameraNative) return null;
   try {
     const capture = await ArFoodCameraNative.capture();
@@ -87,7 +107,8 @@ export async function captureArFoodPhoto(): Promise<ArFoodPhotoCapture | null> {
       return null;
     }
     return capture;
-  } catch {
+  } catch (error) {
+    onError?.(error);
     return null;
   }
 }

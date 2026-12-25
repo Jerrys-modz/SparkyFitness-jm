@@ -72,6 +72,11 @@ import {
   isArScaleEnabled,
   saveArScaleEnabled,
 } from '../services/arScalePreference';
+import {
+  logArCapture,
+  logArCaptureError,
+  logArUnavailable,
+} from '../services/arScaleLog';
 import ArScaleBadge from '../components/ArScaleBadge';
 import MealPhotoFrame from '../components/MealPhotoFrame';
 import {
@@ -871,6 +876,7 @@ const FoodScanScreen: React.FC<FoodScanScreenProps> = ({
 
   const handleArScaleStatus = useCallback((status: ArScaleStatus) => {
     if (!status.available) {
+      logArUnavailable(status);
       setArScaleStatus(null);
       setArFailed(true);
       return;
@@ -906,7 +912,7 @@ const FoodScanScreen: React.FC<FoodScanScreenProps> = ({
       if (pickerLock.current) return;
       pickerLock.current = true;
       try {
-        const captured = await captureArFoodPhoto();
+        const captured = await captureArFoodPhoto(logArCaptureError);
         if (!captured) {
           // The AR session could not provide a frame: fall back to the
           // standard camera so the user can still take the photo.
@@ -915,6 +921,7 @@ const FoodScanScreen: React.FC<FoodScanScreenProps> = ({
           showCaptureError();
           return;
         }
+        logArCapture(captured.scaleMetadata);
         const prepared = await downscaleFoodPhoto({
           uri: captured.imageUri,
         }).catch(() => ({ uri: captured.imageUri }));

@@ -11,6 +11,41 @@ final class ArFoodCameraRegistry {
   static weak var activeView: ArFoodCameraView?
 }
 
+/// How the last reading was made. Distances are centimetres unless named.
+struct ArScaleDiagnostics: Equatable {
+  /// `ready`, or the first thing that stops the scale.
+  var state = "starting"
+  /// `plane` or `points`: what the table height was read from.
+  var source: String?
+  var planesInView = 0
+  var trackedPoints = 0
+  var readings = 0
+  var spreadMm: Double?
+  var travelCm: Double?
+  var tableBelowCm: Double?
+  /// Set on a photo: `still` or `video`, with its size and ARKit's reason when
+  /// no still came.
+  var photo: String?
+  var photoPixels: String?
+  var error: String?
+
+  func dictionary() -> [String: Any] {
+    return [
+      "state": state,
+      "source": source ?? NSNull(),
+      "planesInView": planesInView,
+      "trackedPoints": trackedPoints,
+      "readings": readings,
+      "spreadMm": spreadMm ?? NSNull(),
+      "travelCm": travelCm ?? NSNull(),
+      "tableBelowCm": tableBelowCm ?? NSNull(),
+      "photo": photo ?? NSNull(),
+      "photoPixels": photoPixels ?? NSNull(),
+      "error": error ?? NSNull(),
+    ]
+  }
+}
+
 /// Real-world measurements of the camera frame at the detected horizontal
 /// table plane. Distances are centimetres; tilt is degrees from looking
 /// straight down at the plane (0 = perpendicular, 90 = level).
@@ -21,6 +56,8 @@ struct ArScaleMetadata: Equatable {
   var frameWidthCm: Double?
   var frameHeightCm: Double?
   var tiltDegrees: Double?
+  /// Why there is or is not a scale, for the app's log. Never shown to people.
+  var diagnostics = ArScaleDiagnostics()
 
   func dictionary() -> [String: Any] {
     return [
@@ -30,12 +67,18 @@ struct ArScaleMetadata: Equatable {
       "frameWidthCm": frameWidthCm ?? NSNull(),
       "frameHeightCm": frameHeightCm ?? NSNull(),
       "tiltDegrees": tiltDegrees ?? NSNull(),
+      "diagnostics": diagnostics.dictionary(),
     ]
   }
 
   /// Ignores small measurement jitter so the bridge only hears real changes.
   func approximatelyEquals(_ other: ArScaleMetadata) -> Bool {
-    guard available == other.available, planeDetected == other.planeDetected else {
+    guard
+      available == other.available,
+      planeDetected == other.planeDetected,
+      diagnostics.state == other.diagnostics.state,
+      diagnostics.source == other.diagnostics.source
+    else {
       return false
     }
     return close(cameraDistanceCm, other.cameraDistanceCm, tolerance: 0.5)
@@ -72,6 +115,7 @@ public class ArFoodCameraView: ExpoView, ARSCNViewDelegate {
   private let arView = ARSCNView(frame: .zero)
   private let arSession = ARSession()
   private var isRunning = false
+  private var diagnostics = ArScaleDiagnostics()
   /// Whether this phone can take full-resolution stills during the session.
   private var capturesStills = false
   private var hasEmitted = false
@@ -182,6 +226,7 @@ public class ArFoodCameraView: ExpoView, ARSCNViewDelegate {
     hasEmitted = false
     tableHeights = []
     steadyHeight = nil
+    diagnostics = ArScaleDiagnostics()
     detailHeights = [:]
     cameraMin = nil
     cameraMax = nil
@@ -205,8 +250,8 @@ public class ArFoodCameraView: ExpoView, ARSCNViewDelegate {
     }
   }
 
-  private func publishUnavailable() {
-    let metadata = ArScaleMetadata(
+  private func publishUnavailable(error: Error? = nil) {
+    var metadata = ArScaleMetadata(
       available: false,
       planeDetected: false,
       cameraDistanceCm: nil,
@@ -214,6 +259,8 @@ public class ArFoodCameraView: ExpoView, ARSCNViewDelegate {
       frameHeightCm: nil,
       tiltDegrees: nil
     )
+    metadata.diagnostics.state = "unavailable"
+    metadata.diagnostics.error = error?.localizedDescription
     latestMetadata = metadata
     onScaleStatus(metadata.dictionary())
   }
@@ -236,7 +283,7 @@ public class ArFoodCameraView: ExpoView, ARSCNViewDelegate {
       if ArFoodCameraRegistry.activeView === self {
         ArFoodCameraRegistry.activeView = nil
       }
-      self.publishUnavailable()
+      self.publishUnavailable(error: error)
     }
   }
 
@@ -245,11 +292,13 @@ public class ArFoodCameraView: ExpoView, ARSCNViewDelegate {
   private func emitCurrentStatus() {
     guard isRunning, let frame = arSession.currentFrame else { return }
     updateTableHeight(frame: frame)
-    let metadata = scaleMetadata(
+    let distance = tableDistance(frame: frame)
+    var metadata = scaleMetadata(
       tilt: tiltDegrees(frame.camera),
-      distance: tableDistance(frame: frame),
+      distance: distance,
       camera: frame.camera
     )
+    metadata.diagnostics = currentDiagnostics(frame: frame, distance: distance)
     if hasEmitted && metadata.approximatelyEquals(latestMetadata) {
       return
     }
@@ -286,6 +335,7 @@ public class ArFoodCameraView: ExpoView, ARSCNViewDelegate {
     }
     // The table is the largest surface under a good part of the frame; a plate,
     // book or lid is smaller, and a counter beside it is hit by few rays.
+    diagnostics.planesInView = hits.count
     let mostHits = hits.values.map { $0.count }.max() ?? 0
     let table = hits.values
       .filter { $0.count * 3 >= mostHits }
@@ -313,6 +363,7 @@ public class ArFoodCameraView: ExpoView, ARSCNViewDelegate {
     }
     detailHeights = detailHeights.filter { now - $0.value.seen <= detailLifetime }
     let heights = detailHeights.values.map { $0.height }.sorted()
+    diagnostics.trackedPoints = heights.count
 
     let band: Float = 0.015
     var levels: [(count: Int, height: Float)] = []
@@ -350,6 +401,7 @@ public class ArFoodCameraView: ExpoView, ARSCNViewDelegate {
     // Read on every frame so the details are ready if the plane is lost.
     let mapped = mappedPlaneHeight(in: arView.bounds.size, below: position.y)
     let detail = detailLevelHeight(frame: frame, below: position.y)
+    diagnostics.source = mapped != nil ? "plane" : detail != nil ? "points" : nil
     if let height = mapped ?? detail {
       tableHeightSeen = frame.timestamp
       tableHeights.append(height)
@@ -364,6 +416,47 @@ public class ArFoodCameraView: ExpoView, ARSCNViewDelegate {
       sorted[sorted.count - 1] - sorted[0] <= steadySpreadMetres
     else { return }
     steadyHeight = (sorted[sorted.count / 2], frame.timestamp)
+  }
+
+  /// The last reading's numbers, and the first condition that is not met.
+  private func currentDiagnostics(frame: ARFrame, distance: Float?) -> ArScaleDiagnostics {
+    var result = diagnostics
+    let cameraHeight = frame.camera.transform.columns.3.y
+    let sorted = tableHeights.sorted()
+    let travel = cameraMin.flatMap { low in cameraMax.map { simd_distance(low, $0) } } ?? 0
+    let spread = sorted.isEmpty ? 0 : sorted[sorted.count - 1] - sorted[0]
+    result.readings = sorted.count
+    result.travelCm = round1(Double(travel) * 100)
+    if !sorted.isEmpty {
+      result.spreadMm = round1(Double(spread) * 1000)
+      result.tableBelowCm = round1(Double(cameraHeight - sorted[sorted.count / 2]) * 100)
+    }
+    if case .limited(let reason) = frame.camera.trackingState {
+      switch reason {
+      case .initializing: result.state = "tracking: initializing"
+      case .excessiveMotion: result.state = "tracking: moving too fast"
+      case .insufficientFeatures: result.state = "tracking: too little detail"
+      case .relocalizing: result.state = "tracking: relocalizing"
+      @unknown default: result.state = "tracking: limited"
+      }
+    } else if case .notAvailable = frame.camera.trackingState {
+      result.state = "tracking: not available"
+    } else if tiltDegrees(frame.camera) > maxTiltDegrees {
+      result.state = "tilted too far"
+    } else if distance != nil {
+      result.state = "ready"
+    } else if sorted.isEmpty {
+      result.state = "no surface"
+    } else if travel < minCameraTravelMetres {
+      result.state = "phone not moved enough"
+    } else if sorted.count < steadySampleCount {
+      result.state = "collecting readings"
+    } else if spread > steadySpreadMetres {
+      result.state = "readings disagree"
+    } else {
+      result.state = "reading too old"
+    }
+    return result
   }
 
   /// Degrees from looking straight down. The camera looks along its negative Z.
@@ -458,18 +551,25 @@ public class ArFoodCameraView: ExpoView, ARSCNViewDelegate {
     // far away when the shutter was pressed.
     let shutterTilt = tiltDegrees(videoFrame.camera)
     let shutterDistance = tableDistance(frame: videoFrame)
+    let shutterDiagnostics = currentDiagnostics(frame: videoFrame, distance: shutterDistance)
 
     var finished = false
-    let finish: (ARFrame?) -> Void = { still in
+    let finish: (ARFrame?, String?) -> Void = { still, problem in
       guard !finished else { return }
       finished = true
       let frame = still ?? videoFrame
       let ownDistance = self.tableDistance(frame: frame)
-      let metadata = self.scaleMetadata(
+      var metadata = self.scaleMetadata(
         tilt: ownDistance == nil ? shutterTilt : self.tiltDegrees(frame.camera),
         distance: ownDistance ?? shutterDistance,
         camera: frame.camera
       )
+      let sensor = frame.camera.imageResolution
+      metadata.diagnostics = shutterDiagnostics
+      metadata.diagnostics.photo = still == nil ? "video" : "still"
+      metadata.diagnostics.photoPixels = "\(Int(sensor.width))x\(Int(sensor.height))"
+      metadata.diagnostics.error = problem
+      if metadata.planeDetected { metadata.diagnostics.state = "ready" }
       completion(
         Result { () throws -> [String: Any] in
           return [
@@ -480,13 +580,15 @@ public class ArFoodCameraView: ExpoView, ARSCNViewDelegate {
     }
 
     guard #available(iOS 16.0, *), capturesStills else {
-      finish(nil)
+      finish(nil, "stills not supported")
       return
     }
-    arSession.captureHighResolutionFrame { still, _ in
-      DispatchQueue.main.async { finish(still) }
+    arSession.captureHighResolutionFrame { still, error in
+      DispatchQueue.main.async { finish(still, error?.localizedDescription) }
     }
-    DispatchQueue.main.asyncAfter(deadline: .now() + stillTimeout) { finish(nil) }
+    DispatchQueue.main.asyncAfter(deadline: .now() + stillTimeout) {
+      finish(nil, "still timed out")
+    }
   }
 
   /// Writes the whole upright camera image, not just the part the preview
