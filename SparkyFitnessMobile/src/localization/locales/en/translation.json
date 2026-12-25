@@ -3239,7 +3239,14 @@
     "saveConflictMessage": "The server has a different copy of this workout. Save this phone's sets anyway, or keep it on this phone to compare later?",
     "savePhonesSets": "Save this phone's sets",
     "finishReplacedTitle": "Earlier workout not finished",
-    "finishReplacedMessage": "Another workout started before this one could be finished."
+    "finishReplacedMessage": "Another workout started before this one could be finished.",
+    "exerciseDistanceUnit": {
+      "label": "Distance unit",
+      "account": "Same as my settings",
+      "km": "Kilometers (km)",
+      "miles": "Miles (mi)",
+      "m": "Meters (m)"
+    }
   },
   "cycleCard": {
     "mode": {
@@ -6563,12 +6570,12 @@
   "activityAdd": {
     "fields": {
       "activity": "Activity",
-      "duration": "Duration (min)",
       "distance": "Distance ({{unit}})",
       "caloriesWithUnit": "Calories ({{unit}})",
       "avgHeartRate": "Avg Heart Rate (bpm)",
       "notes": "Notes",
-      "notesPlaceholder": "Optional notes..."
+      "notesPlaceholder": "Optional notes...",
+      "durationClock": "Duration (m:ss)"
     },
     "actions": {
       "useYesterday": "Use Yesterday",
@@ -6585,11 +6592,11 @@
       "useToday": "Use today",
       "editActivityName": "Edit activity name",
       "selectExercise": "Select exercise",
-      "duration": "Duration in minutes",
       "distance": "Distance in {{unit}}",
       "calories": "Calories",
       "avgHeartRate": "Average heart rate in beats per minute",
-      "notes": "Activity notes"
+      "notes": "Activity notes",
+      "durationClock": "Duration in minutes and seconds"
     },
     "errors": {
       "saveFailed": "Failed to save activity"
@@ -7149,13 +7156,13 @@
   },
   "cardioEffort": {
     "effort": "{{name}} effort",
-    "duration": "Duration (min)",
     "distance": "Distance ({{unit}})",
     "distanceLabel": "Distance",
-    "durationHint": "Duration in minutes for {{name}}",
     "distanceHint": "Distance in {{unit}} for {{name}}",
     "markIncomplete": "Mark {{name}} incomplete",
-    "complete": "Complete {{name}}"
+    "complete": "Complete {{name}}",
+    "durationClock": "Duration (m:ss)",
+    "durationClockHint": "Duration in minutes and seconds for {{name}}"
   },
   "exerciseSetRest": {
     "overwriteTitle": "Overwrite rest times?",

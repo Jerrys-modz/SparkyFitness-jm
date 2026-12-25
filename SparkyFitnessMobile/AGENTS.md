@@ -1,6 +1,6 @@
 # AGENTS.md
 
-_Last updated: 2026-12-24_
+_Last updated: 2026-12-25_
 
 SparkyFitness Mobile is a React Native 0.88 + Expo SDK 58 app for syncing Apple Health / Health Connect data with the SparkyFitness backend, tracking nutrition, hydration, fasting, measurements, exercise, saved foods, meal templates, custom exercises, workout presets, iOS / Android widgets, the active workout HUD, and the Sparky AI chat.
 
@@ -256,6 +256,7 @@ npx expo prebuild --clean
 - Left/right sets (`exercise_entry_sets.side`; live workout menu, watch, rest between the two sides): see [exercise-workouts-and-fasting.md](agent-docs/exercise-workouts-and-fasting.md#leftright-sets).
 - Workout-wide kg/lb and km/mi switch while logging (#4049, `exerciseUnits`; the store's `weightUnit` stays the preference): see [exercise-workouts-and-fasting.md](agent-docs/exercise-workouts-and-fasting.md#workout-wide-unit-switch).
 - Volume counting (#3157, `load_convention`: `total`, `per_hand`, `per_side`; volume only, and the strength calorie estimate): see [exercise-workouts-and-fasting.md](agent-docs/exercise-workouts-and-fasting.md#volume-counting).
+- Own distance unit (#4307, `distance_unit`): see [exercise-workouts-and-fasting.md](agent-docs/exercise-workouts-and-fasting.md#own-distance-unit).
 - Rest duration is configurable per exercise via `RestPeriodChip` / `RestPeriodSheet` and is forwarded through `buildExercisesPayload`. New exercises/sets and null `rest_time` fallbacks seed from the `defaultRestSec` app preference via `getDefaultRestSec()` (Settings → Workout Settings), not a hardcoded constant.
 - `ExerciseStatisticsScreen` is the mobile side of the web's Reports → Exercise Progress. Its Strength, Cardio, and Mobility views share the 7d/30d/90d and custom date control. The Strength overview reads `GET /api/reports/exercise-dashboard` through `useExerciseDashboard` (typed by the shared `ExerciseDashboardSummary`). It is reached from the Dashboard's `ExerciseProgressCard` header and from a Library row, the latter because the card hides on days with nothing logged. Set counts come first, then the body figure, then the extra analysis in `CollapsibleSection`s that open one at a time.
 - `StrengthVolumeCard` (section `exercise.volume`, toggle in Reports settings) follows the consistency card: `useStrengthVolume` reads `GET /api/reports/strength-volume` (weekly hard sets per muscle against 10-20 and the deload suggestion from shared `buildMuscleVolume` / `suggestDeload`, refreshed on focus). The suggestion is advice only; reasons arrive as codes and the card translates them (`exerciseStatistics.volume.*`, English only).

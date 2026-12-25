@@ -36,7 +36,6 @@ import {
   parseSignedDecimalInput,
 } from '../utils/numericInput';
 import {
-  distanceFromKm,
   weightFromKg,
   storedWeightInUnit,
   weightToKg,
@@ -73,6 +72,7 @@ import type { ActiveWorkoutMetricColumn } from '../stores/appPreferencesStore';
 import type {
   ExerciseModality,
   ExerciseRecentSessionSet,
+  ExerciseDistanceUnit,
 } from '@workspace/shared';
 
 export type SetRowState = 'done' | 'current' | 'upcoming';
@@ -87,7 +87,7 @@ export const RPE_TONE_VARS: Record<RpeTone, string> = {
 /** A stored distance (km) as the draft text of its cell, to two decimals. */
 function formatDistanceDraft(
   km: number,
-  distanceUnit: 'km' | 'miles',
+  distanceUnit: ExerciseDistanceUnit,
   modality: ExerciseModality
 ): string {
   return String(
@@ -198,7 +198,7 @@ interface ActiveWorkoutSetRowProps {
    */
   bodyWeightKg?: number | null;
   /** Display unit for the `duration_distance` view-mode distance cell. */
-  distanceUnit?: 'km' | 'miles';
+  distanceUnit?: ExerciseDistanceUnit;
   /**
    * Stable React render key for this row (from the store's `setRenderKeys`
    * map). Defaults to the set id. The accessory-handle registration is keyed
@@ -1330,7 +1330,7 @@ function ActiveWorkoutSetRow({
       style={{ fontVariant: ['tabular-nums'] }}
     >
       {set.distance != null
-        ? formatLocalizedNumber(distanceFromKm(set.distance, distanceUnit), {
+        ? formatLocalizedNumber(setDistanceFromKm(set.distance, distanceUnit), {
             maximumFractionDigits: 2,
           })
         : '–'}

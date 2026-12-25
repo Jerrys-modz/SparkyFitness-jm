@@ -70,6 +70,8 @@ import {
   isCalorieLinkWorkoutSource,
   isSyncedLinkableSource,
   energyFromKcal,
+  formatRaceTime,
+  ownDistanceUnit,
 } from '@workspace/shared';
 import { useEnergyUnit } from '../hooks/useEnergyUnit';
 import { energyUnitLabel } from '../utils/energyUnit';
@@ -215,6 +217,7 @@ const ActivityDetailScreen: React.FC<Props> = ({ navigation, route }) => {
     state: formState,
     setName,
     setDuration,
+    normalizeDuration,
     setDistance,
     setCalories,
     setCaloriesApplied,
@@ -440,12 +443,16 @@ const ActivityDetailScreen: React.FC<Props> = ({ navigation, route }) => {
     label: string;
     editKey?: EditableField;
     editSuffix?: string;
-    keyboardType?: 'numeric' | 'decimal-pad';
+    keyboardType?: 'numeric' | 'number-pad' | 'decimal-pad';
   };
 
   const buildStats = (): StatItem[] => {
     const stats: StatItem[] = [];
-    const distLabel = distanceUnit === 'miles' ? 'mi' : 'km';
+    // The exercise's own unit (#4307), else the account's. Pace stays per km or
+    // mile either way.
+    const shownDistanceUnit =
+      ownDistanceUnit(session.exercise_snapshot) ?? distanceUnit;
+    const distanceDecimals = shownDistanceUnit === 'm' ? 0 : 1;
     const paceDuration = isEditing ? submission.durationMinutes : duration;
     const paceDistanceKm = isEditing ? submission.distanceKm : session.distance;
 
@@ -454,12 +461,11 @@ const ActivityDetailScreen: React.FC<Props> = ({ navigation, route }) => {
         value: isEditing
           ? formState.duration || '-'
           : duration > 0
-            ? formatLocalizedNumber(duration, { maximumFractionDigits: 2 })
+            ? formatRaceTime(duration * 60)
             : '-',
         label: t('activityDetail.stats.duration', { defaultValue: 'Duration' }),
         editKey: 'duration',
-        editSuffix: 'min',
-        keyboardType: 'decimal-pad',
+        keyboardType: 'number-pad',
       });
     }
     if (isEditing || calories > 0) {
@@ -499,13 +505,16 @@ const ActivityDetailScreen: React.FC<Props> = ({ navigation, route }) => {
           ? formState.distance || '-'
           : session.distance != null && session.distance > 0
             ? formatLocalizedNumber(
-                distanceFromKm(session.distance, distanceUnit),
-                { minimumFractionDigits: 1, maximumFractionDigits: 1 }
+                setDistanceFromKm(session.distance, shownDistanceUnit),
+                {
+                  minimumFractionDigits: distanceDecimals,
+                  maximumFractionDigits: distanceDecimals,
+                }
               )
             : '-',
         label: t('activityDetail.stats.distance', { defaultValue: 'Distance' }),
         editKey: 'distance',
-        editSuffix: distLabel,
+        editSuffix: setDistanceUnitLabel(shownDistanceUnit),
         keyboardType: 'decimal-pad',
       });
     }
@@ -624,7 +633,12 @@ const ActivityDetailScreen: React.FC<Props> = ({ navigation, route }) => {
               <FormInput
                 value={getFieldValue(stat.editKey)}
                 onChangeText={(v) => updateFieldValue(stat.editKey!, v)}
-                onBlur={() => setActiveField(null)}
+                onBlur={() => {
+                  if (stat.editKey === 'duration') {
+                    normalizeDuration(formState.duration);
+                  }
+                  setActiveField(null);
+                }}
                 keyboardType={stat.keyboardType ?? 'numeric'}
                 placeholder="0"
                 autoFocus
