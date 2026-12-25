@@ -1,5 +1,6 @@
 import { localDateToDay, addDays } from '@workspace/shared';
 
+import i18n from 'i18next';
 // CSV import of historical health data (body measurements, sleep, vitals, daily
 // activity totals, hydration). Rows are parsed client-side and mapped into the
 // flat HealthDataPayloadItem shape consumed by
@@ -75,10 +76,15 @@ export const ACTIVITY_TYPES = [
 export const HEALTH_IMPORT_CATEGORIES: HealthImportCategoryConfig[] = [
   {
     value: 'measurements',
-    label: 'Body Measurements',
-    description:
-      'Weight, body fat, height, and body circumference. One row per day. ' +
-      'Stored without a source label, so re-importing a date overwrites it.',
+    get label() {
+      return i18n.t('healthDataImport.bodyMeasurements', 'Body Measurements');
+    },
+    get description() {
+      return i18n.t(
+        'healthDataImport.bodyMeasurementsDescription',
+        'Weight, body fat, height, and body circumference. One row per day. Stored without a source label, so re-importing a date overwrites it.'
+      );
+    },
     requiredHeaders: [
       'date',
       'weight',
@@ -121,14 +127,15 @@ export const HEALTH_IMPORT_CATEGORIES: HealthImportCategoryConfig[] = [
   },
   {
     value: 'sleep',
-    label: 'Sleep',
-    description:
-      'One sleep session per row. Provide bedtime/wake_time as ISO timestamps. ' +
-      'The deep/light/rem/awake columns are aggregate seconds per stage. For a ' +
-      'full stage timeline, optionally put a JSON array in stage_events. ' +
-      'Optional record_timezone (IANA name, e.g. America/New_York) and/or ' +
-      'record_utc_offset_minutes columns pin display to the zone the sleep ' +
-      'was recorded in; without them times display in your profile timezone.',
+    get label() {
+      return i18n.t('healthDataImport.sleep', 'Sleep');
+    },
+    get description() {
+      return i18n.t(
+        'healthDataImport.sleepDescription',
+        'One sleep session per row. Provide bedtime/wake_time as ISO timestamps. The deep/light/rem/awake columns are aggregate seconds per stage. For a full stage timeline, optionally put a JSON array in stage_events. Optional record_timezone (IANA name, e.g. America/New_York) and/or record_utc_offset_minutes columns pin display to the zone the sleep was recorded in; without them times display in your profile timezone.'
+      );
+    },
     requiredHeaders: [
       'date',
       'bedtime',
@@ -161,8 +168,12 @@ export const HEALTH_IMPORT_CATEGORIES: HealthImportCategoryConfig[] = [
     ],
     guides: [
       {
-        title:
-          'Optional stage_events JSON (leave blank for durations-only). Stage types: deep, light, rem, awake',
+        get title() {
+          return i18n.t(
+            'healthDataImport.optionalStageEventsJSONLeave',
+            'Optional stage_events JSON (leave blank for durations-only). Stage types: deep, light, rem, awake'
+          );
+        },
         options: [
           '[{"stage_type":"deep","start_time":"2026-01-02T23:20:00Z","end_time":"2026-01-02T23:50:00Z"}]',
         ],
@@ -171,10 +182,15 @@ export const HEALTH_IMPORT_CATEGORIES: HealthImportCategoryConfig[] = [
   },
   {
     value: 'vitals',
-    label: 'Vitals & Custom',
-    description:
-      'One reading per row. `type` accepts a vital name OR any custom category ' +
-      'name — unknown types create/reuse a custom measurement category by name.',
+    get label() {
+      return i18n.t('healthDataImport.vitalsCustom', 'Vitals & Custom');
+    },
+    get description() {
+      return i18n.t(
+        'healthDataImport.vitalsCustomDescription',
+        'One reading per row. `type` accepts a vital name OR any custom category name — unknown types create/reuse a custom measurement category by name.'
+      );
+    },
     requiredHeaders: ['date', 'type', 'value', 'unit', 'source', 'notes'],
     sample: [
       {
@@ -204,17 +220,27 @@ export const HEALTH_IMPORT_CATEGORIES: HealthImportCategoryConfig[] = [
     ],
     guides: [
       {
-        title: 'Accepted vital types (or use any custom category name)',
+        get title() {
+          return i18n.t(
+            'healthDataImport.acceptedVitalTypesOrUse',
+            'Accepted vital types (or use any custom category name)'
+          );
+        },
         options: VITALS_TYPES,
       },
     ],
   },
   {
     value: 'activity',
-    label: 'Daily Activity',
-    description:
-      'Daily totals such as steps, distance, and calories burned. Note: steps ' +
-      'and active_calories ignore notes; distance is stored as a custom measurement.',
+    get label() {
+      return i18n.t('healthDataImport.dailyActivity', 'Daily Activity');
+    },
+    get description() {
+      return i18n.t(
+        'healthDataImport.dailyActivityDescription',
+        'Daily totals such as steps, distance, and calories burned. Note: steps and active_calories ignore notes; distance is stored as a custom measurement.'
+      );
+    },
     requiredHeaders: ['date', 'type', 'value', 'unit', 'source'],
     sample: [
       {
@@ -241,15 +267,27 @@ export const HEALTH_IMPORT_CATEGORIES: HealthImportCategoryConfig[] = [
     ],
     guides: [
       {
-        title: 'Accepted activity types',
+        get title() {
+          return i18n.t(
+            'healthDataImport.acceptedActivityTypes',
+            'Accepted activity types'
+          );
+        },
         options: ACTIVITY_TYPES,
       },
     ],
   },
   {
     value: 'hydration',
-    label: 'Hydration',
-    description: 'Daily water intake. Values are converted to millilitres.',
+    get label() {
+      return i18n.t('healthDataImport.hydration', 'Hydration');
+    },
+    get description() {
+      return i18n.t(
+        'healthDataImport.dailyWaterIntakeValuesAre',
+        'Daily water intake. Values are converted to millilitres.'
+      );
+    },
     requiredHeaders: ['date', 'value', 'unit', 'source'],
     dropdownColumns: {
       unit: VOLUME_UNITS,
@@ -271,12 +309,15 @@ export const HEALTH_IMPORT_CATEGORIES: HealthImportCategoryConfig[] = [
   },
   {
     value: 'mood',
-    label: 'Mood',
-    description:
-      'One mood entry per day (re-importing a date overwrites it). ' +
-      'mood_value is 10-100: 10 Tired, 20 Sad, 30 Angry, 40 Worried, 50 Neutral, ' +
-      '60 Thoughtful, 70 Calm, 80 Confident, 90 Excited, 100 Happy. ' +
-      'mood_tags is optional, pipe-separated (e.g. grateful|energetic).',
+    get label() {
+      return i18n.t('healthDataImport.mood', 'Mood');
+    },
+    get description() {
+      return i18n.t(
+        'healthDataImport.moodDescription',
+        "One imported mood per day (re-importing a date replaces that day's imported mood). Moods you log yourself are kept. Moods imported before this update are treated as your own, so re-importing those dates adds a second entry. mood_value is 10-100: 10 Sad, 20 Angry, 30 Worried, 40 Neutral, 50 Thoughtful, 60 Calm, 70 Confident, 80 Happy, 90 Excited. mood_tags is optional, pipe-separated (e.g. grateful|energetic)."
+      );
+    },
     requiredHeaders: ['date', 'mood_value', 'mood_tags', 'notes'],
     sample: [
       {

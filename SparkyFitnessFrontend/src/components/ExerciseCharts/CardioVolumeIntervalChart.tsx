@@ -12,6 +12,10 @@ import {
 } from 'recharts';
 import type { ExerciseStatsSummaryResponse } from '@workspace/shared';
 import { useTranslation } from 'react-i18next';
+import { usePreferences } from '@/contexts/PreferencesContext';
+import { axisLabelText } from '@/utils/chartUtils';
+import { YearBoundaryLines } from '@/components/YearBoundaryLines';
+import { dateAxisPoints, withoutYearSuffix } from '@/utils/yearBoundaryLines';
 
 interface CardioVolumeIntervalChartProps {
   summaryData?: ExerciseStatsSummaryResponse;
@@ -23,6 +27,8 @@ export const CardioVolumeIntervalChart = ({
   onIntervalChange,
 }: CardioVolumeIntervalChartProps) => {
   const { t } = useTranslation();
+  const { energyUnit, convertEnergy, getEnergyUnitString } = usePreferences();
+  const energyLabel = getEnergyUnitString(energyUnit);
   const [metric, setMetric] = useState<'distance' | 'duration' | 'calories'>(
     'distance'
   );
@@ -57,12 +63,17 @@ export const CardioVolumeIntervalChart = ({
   const unitLabel = summaryData.unitSystem === 'imperial' ? 'mi' : 'km';
 
   const chartData = summaryData.intervalsBreakdown.map((pt) => ({
-    label: pt.label,
-    distance: pt.distanceFormatted,
-    duration: pt.durationMinutes,
-    calories: pt.caloriesBurned,
+    date: pt.startDate,
+    label: /\b\d{4}\b/.test(pt.label)
+      ? pt.label
+      : `${pt.label} ${pt.startDate.slice(0, 4)}`,
+    distance: Number(pt.distanceFormatted.toFixed(2)),
+    duration: Math.round(pt.durationMinutes),
+    calories: Math.round(convertEnergy(pt.caloriesBurned, 'kcal', energyUnit)),
     workouts: pt.workoutCount,
   }));
+  const formatInterval = (date: string | number) =>
+    chartData.find((row) => row.date === String(date))?.label ?? String(date);
 
   const dataKey =
     metric === 'distance'
@@ -75,7 +86,7 @@ export const CardioVolumeIntervalChart = ({
       ? `${t('exerciseAnalytics.volume.distance', 'Distance')} (${unitLabel})`
       : metric === 'duration'
         ? `${t('exerciseAnalytics.volume.duration', 'Duration')} (${t('common.min', 'min')})`
-        : `${t('exerciseAnalytics.volume.calories', 'Calories')} (kcal)`;
+        : `${t('exerciseAnalytics.volume.calories', 'Calories')} (${energyLabel})`;
   const barColor =
     metric === 'distance'
       ? '#3b82f6'
@@ -112,30 +123,35 @@ export const CardioVolumeIntervalChart = ({
         <div className="flex flex-wrap items-center gap-2">
           {/* Metric Selector */}
           <div className="flex items-center bg-muted p-1 rounded-md text-xs">
-            <Button
-              variant={metric === 'distance' ? 'default' : 'ghost'}
-              size="sm"
-              className="h-7 px-2 text-xs"
-              onClick={() => setMetric('distance')}
-            >
-              {t('exerciseAnalytics.volume.distance', 'Distance')}
-            </Button>
-            <Button
-              variant={metric === 'duration' ? 'default' : 'ghost'}
-              size="sm"
-              className="h-7 px-2 text-xs"
-              onClick={() => setMetric('duration')}
-            >
-              {t('exerciseAnalytics.volume.duration', 'Duration')}
-            </Button>
-            <Button
-              variant={metric === 'calories' ? 'default' : 'ghost'}
-              size="sm"
-              className="h-7 px-2 text-xs"
-              onClick={() => setMetric('calories')}
-            >
-              {t('exerciseAnalytics.volume.calories', 'Calories')}
-            </Button>
+            {(
+              [
+                [
+                  'distance',
+                  t('exerciseAnalytics.volume.distance', 'Distance'),
+                ],
+                [
+                  'duration',
+                  t('exerciseAnalytics.volume.duration', 'Duration'),
+                ],
+                [
+                  'calories',
+                  t('exerciseAnalytics.volume.calories', 'Calories'),
+                ],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                className={`h-7 px-2.5 rounded text-xs font-medium ${
+                  metric === key
+                    ? 'bg-primary text-primary-foreground shadow-sm'
+                    : 'text-muted-foreground'
+                }`}
+                onClick={() => setMetric(key)}
+              >
+                {label}
+              </button>
+            ))}
           </div>
 
           {/* Interval Selector */}
@@ -169,7 +185,7 @@ export const CardioVolumeIntervalChart = ({
           )}
         </div>
       </CardHeader>
-      <CardContent className="h-72 pt-2">
+      <CardContent className="h-56 sm:h-72 pt-2">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart
             data={chartData}
@@ -180,18 +196,45 @@ export const CardioVolumeIntervalChart = ({
               vertical={false}
               opacity={0.3}
             />
+            <YearBoundaryLines
+              points={dateAxisPoints(chartData.map((d) => d.date))}
+              mode="point"
+            />
             <XAxis
-              dataKey="label"
+              dataKey="date"
+              tickFormatter={(date) =>
+                summaryData.interval === 'year'
+                  ? formatInterval(date)
+                  : withoutYearSuffix(formatInterval(date))
+              }
               tickLine={false}
               axisLine={false}
               tick={{ fontSize: 11 }}
             />
-            <YAxis tickLine={false} axisLine={false} tick={{ fontSize: 11 }} />
+            <YAxis
+              tickLine={false}
+              axisLine={false}
+              tick={{ fontSize: 11 }}
+              tickFormatter={(value: number) =>
+                metric === 'distance'
+                  ? Number(value).toFixed(value >= 10 ? 0 : 1)
+                  : String(Math.round(value))
+              }
+            />
             <Tooltip
-              formatter={(val: unknown) => [
-                `${String(val ?? 0)} ${metric === 'distance' ? unitLabel : metric === 'duration' ? t('common.min', 'min') : 'kcal'}`,
-                metricLabel,
-              ]}
+              labelFormatter={(label) => formatInterval(axisLabelText(label))}
+              formatter={(val: unknown) => {
+                const n = Number(val ?? 0);
+                const shown =
+                  metric === 'distance' ? n.toFixed(2) : String(Math.round(n));
+                const suffix =
+                  metric === 'distance'
+                    ? unitLabel
+                    : metric === 'duration'
+                      ? t('common.min', 'min')
+                      : energyLabel;
+                return [`${shown} ${suffix}`, metricLabel];
+              }}
               contentStyle={{ borderRadius: '8px', fontSize: '12px' }}
             />
             <Bar dataKey={dataKey} fill={barColor} radius={[4, 4, 0, 0]} />

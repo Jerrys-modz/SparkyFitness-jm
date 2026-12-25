@@ -13,11 +13,28 @@ export { useDailySummary } from './useDailySummary';
 export { useFamilyUsers, useFamilyDailySummary } from './useFamilyDiary';
 export { useMeasurements } from './useMeasurements';
 
-// Only `useWatchCheckInBridge` is re-exported here: App.tsx mounts it through
-// this barrel. `useUpsertCheckIn` and `useWatchConnectivity` are imported by
-// their own paths at every call site, so adding them here created exports
-// nothing consumes — which `knip` fails the build over.
+// Only `useWatchCheckInBridge`/`useWatchWorkoutBridge`/`useWatchSetTargetsSync`/`useWatchPlanSync`
+// are re-exported here:
+// App.tsx mounts them through this barrel. `useUpsertCheckIn` and
+// `useWatchConnectivity` are imported by their own paths at every call site,
+// so adding them here created exports nothing consumes — which `knip` fails
+// the build over.
 export { useWatchCheckInBridge } from './useWatchCheckInBridge';
+export { useWatchWorkoutBridge } from './useWatchWorkoutBridge';
+export { usePhoneHeartRate } from './usePhoneHeartRate';
+export { useWatchSetTargetsSync } from './useWatchSetTargetsSync';
+export { useWatchRecordingBridge } from './useWatchRecordingBridge';
+export { useWatchRunBridge } from './useWatchRunBridge';
+export { useWatchRouteBridge } from './useWatchRouteBridge';
+export { useWatchPlanSync } from './useWatchPlanSync';
+export { useWatchWorkoutEdit } from './useWatchWorkoutEdit';
+export { useWatchFastingBridge } from './useWatchFastingBridge';
+export { useWatchComplicationSync } from './useWatchComplicationSync';
+export {
+  drainQuickActionNavigation,
+  useControlRouteHandoff,
+  useQuickActions,
+} from './useQuickActions';
 
 export { usePreferences } from './usePreferences';
 export { useRefetchOnFocus } from './useRefetchOnFocus';
@@ -45,6 +62,12 @@ export {
   useDeleteMealPlan,
 } from './useMealPlans';
 export { useMealPlanNutrition } from './useMealPlanNutrition';
+export {
+  useWorkoutPlans,
+  useCreateWorkoutPlan,
+  useUpdateWorkoutPlan,
+  useDeleteWorkoutPlan,
+} from './useWorkoutPlans';
 export { useMealSearch } from './useMealSearch';
 export {
   useWaterContainersQuery,
@@ -63,7 +86,12 @@ export type { ProviderSearchResult } from './useAllProvidersSearch';
 export { useMealTypes } from './useMealTypes';
 export { useDeleteFood } from './useDeleteFood';
 export { useCaffeineKinetics } from './useCaffeineKinetics';
-export { useFoodVariants } from './useFoodVariants';
+export { useBloodAlcohol } from './useBloodAlcohol';
+export {
+  useFoodVariants,
+  useSetDefaultFoodVariant,
+  useDeleteFoodVariant,
+} from './useFoodVariants';
 export type { StepsDataPoint, WeightDataPoint } from './useMeasurementsRange';
 export { useHealthTrends } from './useHealthTrends';
 export { useSuggestedExercises } from './useSuggestedExercises';
@@ -89,7 +117,6 @@ export { useCustomNutrients } from './useCustomNutrients';
 export type { UserCustomNutrient } from './useCustomNutrients';
 export { useNutrientDisplayPreferences } from './useNutrientDisplayPreferences';
 export { useChatHistory } from './useChatHistory';
-export { useCycleMode } from './useCycleMode';
 export { useMedications } from './useMedications';
 export {
   useSetFoodEntryImages,

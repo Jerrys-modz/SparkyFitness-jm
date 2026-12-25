@@ -1,26 +1,23 @@
 ---
-id: 20260903-sparkyfitness-weblate
+id: 20261127-exercise-library-videos
 active: true
-title: SparkyFitness Translations! 🌟
+title: 🏋️ Help Build Our Exercise Video Library! 🎥
 ---
 
-## 🌍 SparkyFitness Translations Have Moved!
+We're expanding the **[SparkyFitness Exercise Library](https://github.com/CodeWithCJ/SparkyFitnessExerciseLibrary)** with exercise demonstration videos for all 1,900+ exercises, and we'd love your help!
 
-I’ve moved SparkyFitness translations to our new dedicated translation platform:
+### 🌟 2 Ways You Can Contribute:
 
-👉 https://weblate.sparkyfitness.com/engage/sparkyfitness/
+1. **📹 Share Your Own Workout Clips**:
+   - If you're comfortable sharing your lifts, record a clean 5–15 second video demonstrating accurate form and submit it to the library.
 
-Previously, SparkyFitness translations were hosted on a shared Weblate instance. As the project grew, we ran into the instance’s translation limits, especially as we expanded support for the **SparkyFitness mobile apps**.
+2. **🔄 Record Perfect Form + AI Styling (Hybrid)**:
+   - Record your own workout movement so the biomechanics and form are 100% accurate.
+   - Then use video-to-video / character transfer with the repository's prompts and character reference to transform it into the SparkyFitness character without showing your face or personal environment!
 
-To make sure we can continue adding and maintaining translations across **Web and Mobile**, I’ve now set up a **dedicated Weblate instance exclusively for SparkyFitness**.
+---
 
-This gives us much more room to grow and makes it easier to keep translations synchronized across the entire SparkyFitness ecosystem.
+👉 **Check out the guide, prompts, and sample videos:**
+**[github.com/CodeWithCJ/SparkyFitnessExerciseLibrary](https://github.com/CodeWithCJ/SparkyFitnessExerciseLibrary)**
 
-### 💙 Want to help translate SparkyFitness?
-
-Visit the translation page and help make SparkyFitness accessible to more users around the world:
-
-👉 https://weblate.sparkyfitness.com/engage/sparkyfitness/
-
-Thank you to everyone who has contributed translations so far! 🙏
 

@@ -1,4 +1,5 @@
 import React from 'react';
+import { useOnChange } from '@/hooks/useOnChange';
 import {
   Dialog,
   DialogContent,
@@ -8,7 +9,17 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { DateTimeInput } from '@/components/ui/TimeInput';
+import type { FastingOutcomeFields } from '@workspace/shared';
+import {
+  emptyFastOutcomeForm,
+  fastOutcomePayload,
+  isFastOutcomeFormEmpty,
+  type FastOutcomeForm,
+} from '@workspace/shared';
+import { FastOutcomeFields } from './FastOutcomeFields';
 
+import { Trans, useTranslation } from 'react-i18next';
 interface EndFastDialogProps {
   isOpen: boolean;
   onClose: () => void;
@@ -17,8 +28,9 @@ interface EndFastDialogProps {
     startTime: Date,
     endTime: Date,
     weight?: number,
-    mood?: { value: number; notes: string }
-  ) => void;
+    mood?: { value: number; notes: string },
+    outcome?: FastingOutcomeFields
+  ) => void | Promise<void>;
   durationFormatted: string;
   initialStartISO?: string | null;
   initialEndISO?: string | null;
@@ -32,6 +44,7 @@ const EndFastDialog: React.FC<EndFastDialogProps> = ({
   initialStartISO = null,
   initialEndISO = null,
 }) => {
+  const { t } = useTranslation();
   const formatForLocalInput = (d: Date) => {
     const pad = (n: number) => String(n).padStart(2, '0');
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -52,8 +65,27 @@ const EndFastDialog: React.FC<EndFastDialogProps> = ({
     return '';
   });
 
+  const [outcomeForm, setOutcomeForm] =
+    React.useState<FastOutcomeForm>(emptyFastOutcomeForm);
+
+  // A new attempt (the dialog opening, or another fast) starts with no answers;
+  // a failed submit keeps them, because the dialog stays open for the retry.
+  // Which attempt a pending submit belongs to, so an older one finishing late
+  // cannot clear or close a newer one.
+  const attemptRef = React.useRef(0);
+  const startNewAttempt = () => {
+    attemptRef.current += 1;
+    if (isOpen) setOutcomeForm(emptyFastOutcomeForm);
+  };
+  useOnChange([isOpen], startNewAttempt);
+  // Another fast is a new attempt too. The ended fast leaving the current-fast
+  // query is not: the caller passes no start then, eating window included.
+  useOnChange([initialStartISO], () => {
+    if (initialStartISO) startNewAttempt();
+  });
+
   // Sync local inputs when props change (dialog may mount before activeFast is available)
-  React.useEffect(() => {
+  useOnChange([initialStartISO, initialEndISO, isOpen], () => {
     try {
       if (initialStartISO)
         setStartLocal(formatForLocalInput(new Date(initialStartISO)));
@@ -62,55 +94,85 @@ const EndFastDialog: React.FC<EndFastDialogProps> = ({
     } catch (e) {
       // ignore
     }
-  }, [initialStartISO, initialEndISO, isOpen]);
+  });
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
     // Convert local datetime-local value back to a Date object in user's local timezone
     const start = startLocal ? new Date(startLocal) : new Date();
     const end = endLocal ? new Date(endLocal) : new Date();
-    onEnd(start, end);
+    // Nothing answered sends nothing, so a plain end behaves exactly as before.
+    const attempt = attemptRef.current;
+    try {
+      await onEnd(
+        start,
+        end,
+        undefined,
+        undefined,
+        isFastOutcomeFormEmpty(outcomeForm)
+          ? undefined
+          : fastOutcomePayload(outcomeForm)
+      );
+    } catch {
+      // The failure is reported by the mutation; keep the answers for a retry.
+      return;
+    }
+    if (attempt !== attemptRef.current) return;
+    setOutcomeForm(emptyFastOutcomeForm);
     onClose();
   };
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-h-[90vh] max-w-md overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Fast Completed! 🎉</DialogTitle>
+          <DialogTitle>
+            {t('fasting.endFastDialog.fastCompleted', 'Fast Completed! 🎉')}
+          </DialogTitle>
           <DialogDescription>
-            You fasted for{' '}
-            <span className="font-bold text-primary">{durationFormatted}</span>.
+            <Trans
+              i18nKey="fasting.endFastDialog.youFastedFor2"
+              defaults={'You fasted for <span>{{durationFormatted}}</span>.'}
+              values={{ durationFormatted }}
+              components={{ span: <span className="font-bold text-primary" /> }}
+            />
           </DialogDescription>
         </DialogHeader>
 
         <div className="py-4 space-y-4">
           <p className="text-muted-foreground text-center">
-            Great job! You can edit the start/end times below if you missed
-            pressing the buttons.
+            {t(
+              'fasting.endFastDialog.greatJobYouCanEdit',
+              'Great job! You can edit the start/end times below if you missed pressing the buttons.'
+            )}
           </p>
           <div className="grid grid-cols-1 gap-2">
-            <label className="text-sm">Start Time</label>
-            <input
-              type="datetime-local"
+            <label id="end-fast-start-label" className="text-sm">
+              {t('fasting.endFastDialog.startTime', 'Start Time')}
+            </label>
+            <DateTimeInput
+              aria-labelledby="end-fast-start-label"
               value={startLocal}
-              onChange={(e) => setStartLocal(e.target.value)}
-              className="w-full p-2 border rounded"
+              onChange={setStartLocal}
             />
-            <label className="text-sm">End Time</label>
-            <input
-              type="datetime-local"
+            <label id="end-fast-end-label" className="text-sm">
+              {t('fasting.endFastDialog.endTime', 'End Time')}
+            </label>
+            <DateTimeInput
+              aria-labelledby="end-fast-end-label"
               value={endLocal}
-              onChange={(e) => setEndLocal(e.target.value)}
-              className="w-full p-2 border rounded"
+              onChange={setEndLocal}
             />
           </div>
+          <FastOutcomeFields value={outcomeForm} onChange={setOutcomeForm} />
         </div>
 
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
-            Cancel
+            {t('common.cancel', 'Cancel')}
           </Button>
-          <Button onClick={handleConfirm}>End Fast</Button>
+          <Button onClick={handleConfirm}>
+            {t('fasting.endFastDialog.endFast', 'End Fast')}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

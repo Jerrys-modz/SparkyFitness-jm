@@ -1,5 +1,9 @@
 import { HEALTH_METRICS } from '../../HealthMetrics';
-import { WRITEBACK_METRICS } from '../../WritebackMetrics';
+import { healthMetricPermissions } from '../../utils/healthPermissionGrants';
+import {
+  WRITEBACK_METRICS,
+  writebackMetricPermissions,
+} from '../../WritebackMetrics';
 import type {
   PermissionRequest,
   HealthMetricStates,
@@ -29,7 +33,22 @@ export const enabledWritebackPermissions = (
     (metric) =>
       writebackStates[metric.id] === true &&
       (!recordTypes || recordTypes.has(metric.permission.recordType))
-  ).map((metric) => metric.permission);
+  ).flatMap(
+    (metric) => writebackMetricPermissions(metric) as PermissionRequest[]
+  );
+
+/** Required permissions for enabled writeback metrics (excluding optional extras). */
+export const enabledRequiredWritebackPermissions = (
+  writebackStates: Record<string, boolean>
+): PermissionRequest[] =>
+  WRITEBACK_METRICS.filter(
+    (metric) => writebackStates[metric.id] === true
+  ).flatMap((metric) => [
+    metric.permission,
+    ...(metric.extraPermissions ?? [])
+      .filter((permission) => !permission.optional)
+      .map(({ accessType, recordType }) => ({ accessType, recordType })),
+  ]);
 
 /** Read permissions for enabled read metrics covering a record type. */
 export const enabledReadPermissionsForRecordType = (
@@ -40,7 +59,7 @@ export const enabledReadPermissionsForRecordType = (
     (metric) =>
       metric.recordType === recordType &&
       healthMetricStates[metric.stateKey] === true
-  ).flatMap((metric) => metric.permissions);
+  ).flatMap((metric) => healthMetricPermissions(metric));
 
 /**
  * Every permission the user currently has enabled, across both read metrics and
@@ -59,14 +78,16 @@ export const loadAllEnabledPermissions = async (
   const read: PermissionRequest[] = [];
   for (const metric of HEALTH_METRICS) {
     if ((await loadHealthPreference<boolean>(metric.preferenceKey)) === true) {
-      read.push(...metric.permissions);
+      read.push(...healthMetricPermissions(metric));
     }
   }
 
   const write: PermissionRequest[] = [];
   for (const metric of WRITEBACK_METRICS) {
     if ((await loadHealthPreference<boolean>(metric.preferenceKey)) === true) {
-      write.push(metric.permission);
+      write.push(
+        ...(writebackMetricPermissions(metric) as PermissionRequest[])
+      );
     }
   }
 

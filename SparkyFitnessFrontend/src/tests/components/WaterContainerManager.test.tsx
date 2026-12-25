@@ -1,9 +1,10 @@
-import { screen, fireEvent, waitFor } from '@testing-library/react';
+import { screen, fireEvent, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import WaterContainerManager from '@/pages/Settings/WaterContainerManager';
 import type { WaterContainer } from '@/types/settings';
 import { renderWithClient } from '../test-utils';
 
+const mockToast = jest.fn();
 const mockCreate = jest.fn();
 const mockUpdate = jest.fn();
 const mockDelete = jest.fn();
@@ -38,22 +39,12 @@ const mockContainers: WaterContainer[] = [
   },
 ];
 
-jest.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (key: string, second?: unknown) =>
-      typeof second === 'string'
-        ? second
-        : ((second as { defaultValue?: string })?.defaultValue ?? key),
-    i18n: {
-      language: 'en',
-      changeLanguage: jest.fn(),
-    },
-  }),
-  initReactI18next: {
-    type: '3rdParty',
-    init: jest.fn(),
-  },
+jest.mock('@/hooks/use-toast', () => ({
+  useToast: () => ({ toast: mockToast }),
 }));
+jest.mock('react-i18next', () =>
+  jest.requireActual('@/tests/mocks/reactI18next')
+);
 
 jest.mock('@/hooks/Foods/useFoods', () => ({
   foodViewOptions: (id: string) => ({
@@ -141,7 +132,43 @@ jest.mock('@/components/FoodSearch/FoodSearchDialog', () => {
         >
           Select Coffee
         </button>
+        <button
+          onClick={() =>
+            onFoodSelect({ id: 'meal-1', name: 'Coffee + whey' }, 'meal')
+          }
+        >
+          Select Shake
+        </button>
       </div>
+    );
+  };
+});
+
+jest.mock('@/hooks/Foods/useMeals', () => ({
+  mealViewOptions: (id: string) => ({
+    queryKey: ['meal', id],
+    queryFn: () =>
+      Promise.resolve({
+        id,
+        name: 'Coffee + whey',
+        serving_unit: 'serving',
+        foods: [],
+      }),
+  }),
+}));
+
+jest.mock('@/pages/Foods/MealUnitSelector', () => {
+  return function MockMealUnitSelector({
+    meal,
+    onSelect,
+  }: {
+    meal: { id: string; name: string; serving_unit: string };
+    onSelect: (meal: unknown, quantity: number, unit: string) => void;
+  }) {
+    return (
+      <button onClick={() => onSelect(meal, 1, meal.serving_unit)}>
+        Confirm meal
+      </button>
     );
   };
 });
@@ -227,15 +254,79 @@ describe('WaterContainerManager', () => {
     });
   });
 
+  it('keeps a 0 hydration factor when adding a container', async () => {
+    renderWithClient(<WaterContainerManager />);
+
+    fireEvent.change(screen.getByLabelText('Container Name'), {
+      target: { value: 'Beer' },
+    });
+    fireEvent.change(screen.getByLabelText('Volume'), {
+      target: { value: '568' },
+    });
+    fireEvent.change(screen.getByLabelText('Servings per Container'), {
+      target: { value: '1' },
+    });
+    fireEvent.change(screen.getByLabelText('Hydration Factor'), {
+      target: { value: '0' },
+    });
+    fireEvent.click(screen.getByText('Add Container'));
+
+    await waitFor(() => {
+      expect(mockCreate).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'Beer', hydration_factor: 0 })
+      );
+    });
+  });
+
+  it('still defaults the hydration factor to 1 when it is left alone', async () => {
+    renderWithClient(<WaterContainerManager />);
+
+    fireEvent.change(screen.getByLabelText('Container Name'), {
+      target: { value: 'Glass' },
+    });
+    fireEvent.change(screen.getByLabelText('Volume'), {
+      target: { value: '250' },
+    });
+    fireEvent.change(screen.getByLabelText('Servings per Container'), {
+      target: { value: '1' },
+    });
+    fireEvent.click(screen.getByText('Add Container'));
+
+    await waitFor(() => {
+      expect(mockCreate).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'Glass', hydration_factor: 1 })
+      );
+    });
+  });
+
+  it('keeps a 0 hydration factor when editing a container', async () => {
+    renderWithClient(<WaterContainerManager />);
+
+    fireEvent.click(screen.getAllByText('Edit')[0]!);
+
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Hydration Factor'), {
+      target: { value: '0' },
+    });
+    fireEvent.click(within(dialog).getByText('Save Changes'));
+
+    await waitFor(() => {
+      expect(mockUpdate).toHaveBeenCalledWith({
+        id: 1,
+        containerData: expect.objectContaining({ hydration_factor: 0 }),
+      });
+    });
+  });
+
   it('allows linking a food item in the add form', async () => {
     renderWithClient(<WaterContainerManager />);
 
     // Linking lives on its own tab now, so the plain-water fields and the
     // food fields can never both be on screen at once.
     // Radix tabs activate on mousedown, not click.
-    fireEvent.mouseDown(screen.getByText('Drink (linked food)'));
+    fireEvent.mouseDown(screen.getByText('Drink (linked food or meal)'));
 
-    const linkFoodBtn = screen.getByText('Link to Food Item');
+    const linkFoodBtn = screen.getByText('Link to food or meal');
     fireEvent.click(linkFoodBtn);
 
     // Food search dialog opens
@@ -251,6 +342,87 @@ describe('WaterContainerManager', () => {
       expect(screen.getByText('Mock Black Coffee')).toBeInTheDocument();
     });
     expect(screen.getByText('250 ml')).toBeInTheDocument();
+  });
+
+  it('links a saved meal with a glass volume and no food (#2898)', async () => {
+    renderWithClient(<WaterContainerManager />);
+    fireEvent.mouseDown(screen.getByText('Drink (linked food or meal)'));
+    fireEvent.click(screen.getByText('Link to food or meal'));
+    fireEvent.click(screen.getByText('Select Shake'));
+    fireEvent.click(await screen.findByText('Confirm meal'));
+
+    expect(await screen.findByText('1 serving')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Container Name'), {
+      target: { value: 'Morning shake' },
+    });
+    const volume = screen.getByLabelText('Glass volume');
+    expect(volume).toBeRequired();
+    fireEvent.change(volume, { target: { value: '400' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add Container' }));
+
+    await waitFor(() =>
+      expect(mockCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          volume: 400,
+          linked_quantity: 1,
+          linked_meal_id: 'meal-1',
+          linked_food_id: null,
+          linked_variant_id: null,
+        })
+      )
+    );
+  });
+
+  it('says a meal drink needs a glass volume instead of doing nothing', async () => {
+    mockToast.mockClear();
+    mockCreate.mockClear();
+    renderWithClient(<WaterContainerManager />);
+    fireEvent.mouseDown(screen.getByText('Drink (linked food or meal)'));
+    fireEvent.click(screen.getByText('Link to food or meal'));
+    fireEvent.click(screen.getByText('Select Shake'));
+    fireEvent.click(await screen.findByText('Confirm meal'));
+    await screen.findByText('1 serving');
+    fireEvent.change(screen.getByLabelText('Container Name'), {
+      target: { value: 'Morning shake' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add Container' }));
+
+    await waitFor(() =>
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Enter the glass volume for a meal drink.',
+          variant: 'destructive',
+        })
+      )
+    );
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it('also rejects a 0 glass volume for a meal drink with our message', async () => {
+    mockToast.mockClear();
+    mockCreate.mockClear();
+    renderWithClient(<WaterContainerManager />);
+    fireEvent.mouseDown(screen.getByText('Drink (linked food or meal)'));
+    fireEvent.click(screen.getByText('Link to food or meal'));
+    fireEvent.click(screen.getByText('Select Shake'));
+    fireEvent.click(await screen.findByText('Confirm meal'));
+    await screen.findByText('1 serving');
+    fireEvent.change(screen.getByLabelText('Container Name'), {
+      target: { value: 'Morning shake' },
+    });
+    fireEvent.change(screen.getByLabelText('Glass volume'), {
+      target: { value: '0' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add Container' }));
+
+    await waitFor(() =>
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Enter the glass volume for a meal drink.',
+        })
+      )
+    );
+    expect(mockCreate).not.toHaveBeenCalled();
   });
 
   it('opens catalog dialog and adds a drink preset', async () => {

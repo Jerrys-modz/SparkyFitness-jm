@@ -12,12 +12,16 @@ import { getActiveServerConfig } from '../../src/services/storage';
 import { useUpdateWorkoutPreset } from '../../src/hooks/useWorkoutPresetMutations';
 import { fireSuccessHaptic } from '../../src/services/haptics';
 import type { PresetSessionResponse } from '@workspace/shared';
-import type { RootStackParamList } from '../../src/types/navigation';
+import type {
+  RootStackParamList,
+  RootStackScreenProps,
+} from '../../src/types/navigation';
 import type {
   WorkoutPreset,
   WorkoutPresetSet,
 } from '../../src/types/workoutPresets';
 import i18n, { initializeI18n } from '../../src/localization/i18n';
+import { catalogText } from '../helpers/catalogText';
 
 jest.mock('@react-navigation/native', () => ({
   ...jest.requireActual('@react-navigation/native'),
@@ -170,23 +174,26 @@ const baseParams: RootStackParamList['WorkoutComplete'] = {
   plannedSetValues: {},
 };
 
+type WorkoutCompleteProps = RootStackScreenProps<'WorkoutComplete'>;
+
 const navigation = {
   goBack: jest.fn(),
   navigate: jest.fn(),
+  popTo: jest.fn(),
   replace: jest.fn(),
   canGoBack: jest.fn(() => true),
   addListener: jest.fn(() => jest.fn()),
-} as any;
+} satisfies Partial<WorkoutCompleteProps['navigation']>;
 
 function renderScreen(paramOverrides?: Partial<typeof baseParams>) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  const route = {
+  const route: WorkoutCompleteProps['route'] = {
     key: 'WorkoutComplete-1',
     name: 'WorkoutComplete',
     params: { ...baseParams, ...paramOverrides },
-  } as any;
+  };
   return render(
     <SafeAreaProvider
       initialMetrics={{
@@ -195,7 +202,10 @@ function renderScreen(paramOverrides?: Partial<typeof baseParams>) {
       }}
     >
       <QueryClientProvider client={queryClient}>
-        <WorkoutCompleteScreen navigation={navigation} route={route} />
+        <WorkoutCompleteScreen
+          navigation={navigation as WorkoutCompleteProps['navigation']}
+          route={route}
+        />
       </QueryClientProvider>
     </SafeAreaProvider>
   );
@@ -240,9 +250,19 @@ describe('WorkoutCompleteScreen', () => {
     await act(async () => {
       await i18n.changeLanguage('pl');
     });
-    expect(screen.getByText('Trening ukończony')).toBeTruthy();
-    expect(screen.getByText('Gotowe')).toBeTruthy();
-    expect(screen.getByText('1 rekord osobisty')).toBeTruthy();
+    expect(
+      screen.getByText(catalogText('pl', 'workoutComplete.title'))
+    ).toBeTruthy();
+    expect(
+      screen.getByText(catalogText('pl', 'workoutComplete.actions.done'))
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        catalogText('pl', 'workoutComplete.labels.personalRecordCount_one', {
+          formattedCount: 1,
+        })
+      )
+    ).toBeTruthy();
 
     await act(async () => {
       await i18n.changeLanguage('en');
@@ -353,18 +373,18 @@ describe('WorkoutCompleteScreen', () => {
   });
 
   it.each([
-    [1, '1 rekord osobisty'],
-    [2, '2 rekordy osobiste'],
-    [5, '5 rekordów osobistych'],
-    [22, '22 rekordy osobiste'],
-    [25, '25 rekordów osobistych'],
-  ])(
+    [1, 'one'],
+    [2, 'few'],
+    [5, 'many'],
+    [22, 'few'],
+    [25, 'many'],
+  ] as const)(
     'renders the Polish personal record plural for %s',
-    async (count, expected) => {
+    async (count, form) => {
       await i18n.changeLanguage('pl');
       const prSetIds: Record<string, true> = {};
       const session = makeSession();
-      const sets = Array.from({ length: count as number }, (_, index) =>
+      const sets = Array.from({ length: count }, (_, index) =>
         makeSet(10_000 + index, { weight: 100 + index })
       );
       session.exercises = [makeExercise('ex-pr', 'Bench Press', sets)];
@@ -380,7 +400,15 @@ describe('WorkoutCompleteScreen', () => {
         prSetIds,
       });
 
-      expect(getByText(expected as string)).toBeTruthy();
+      expect(
+        getByText(
+          catalogText(
+            'pl',
+            `workoutComplete.labels.personalRecordCount_${form}`,
+            { formattedCount: count }
+          )
+        )
+      ).toBeTruthy();
     }
   );
 
@@ -441,15 +469,66 @@ describe('WorkoutCompleteScreen', () => {
     expect(queryByLabelText('Calculating')).toBeNull();
   });
 
-  it('Done returns to the Diary tab', () => {
-    const { getByText } = renderScreen();
+  it('shows heart rate once the watch telemetry has landed', async () => {
+    // The tiles are absent on open: telemetry is posted after the workout is
+    // saved, so the snapshot this screen mounts with cannot carry it. The
+    // flush invalidates every workoutSession query, which is what brings the
+    // refetch below in on a real finish.
+    let resolve: (value: PresetSessionResponse) => void;
+    (getWorkout as jest.Mock).mockImplementation(
+      () => new Promise((res) => (resolve = res))
+    );
+    const { queryByText, findByText } = renderScreen();
+    expect(queryByText('Avg HR')).toBeNull();
 
-    fireEvent.press(getByText('Done'));
+    const refreshed = makeSession();
+    refreshed.exercises = refreshed.exercises.map((e) => ({
+      ...e,
+      avg_heart_rate: 132,
+      max_heart_rate: 168,
+    }));
+    resolve!(refreshed);
 
-    expect(navigation.navigate).toHaveBeenCalledWith('Tabs', {
-      screen: 'Diary',
-    });
+    expect(await findByText('Avg HR')).toBeTruthy();
+    expect(await findByText('Max HR')).toBeTruthy();
+    // Regex, like the calories assertions above: StatValue splits the figure
+    // and its unit across nodes.
+    expect(await findByText(/132/)).toBeTruthy();
+    expect(await findByText(/168/)).toBeTruthy();
   });
+
+  it('omits the Max HR tile when only an average was recorded', async () => {
+    const refreshed = makeSession();
+    refreshed.exercises = refreshed.exercises.map((e) => ({
+      ...e,
+      avg_heart_rate: 132,
+    }));
+    (getWorkout as jest.Mock).mockResolvedValue(refreshed);
+    const { findByText, queryByText } = renderScreen();
+    expect(await findByText('Avg HR')).toBeTruthy();
+    expect(queryByText('Max HR')).toBeNull();
+  });
+
+  it('shows no heart rate tiles for a workout with no watch behind it', async () => {
+    (getWorkout as jest.Mock).mockResolvedValue(makeSession());
+    const { queryByText } = renderScreen();
+    await waitFor(() => expect(getWorkout).toHaveBeenCalled());
+    expect(queryByText('Avg HR')).toBeNull();
+    expect(queryByText('Max HR')).toBeNull();
+  });
+
+  it.each([{ focusStyle: false }, { focusStyle: true }])(
+    'Done dismisses the summary and returns to the Diary tab ($focusStyle)',
+    ({ focusStyle }) => {
+      const { getByText } = renderScreen({ focusStyle });
+
+      fireEvent.press(getByText('Done'));
+
+      expect(navigation.popTo).toHaveBeenCalledWith('Tabs', {
+        screen: 'Diary',
+      });
+    }
+  );
 
   it('Save as Preset opens the prefilled preset create form', () => {
     const { getByText } = renderScreen();
@@ -540,12 +619,12 @@ describe('WorkoutCompleteScreen', () => {
       };
     }
 
-    /** The matching preset with one weight off — the session deviates from it. */
+    /** The matching preset a set short — the session deviates from it. */
     function makeDeviatingPreset(
       overrides: Partial<WorkoutPreset> = {}
     ): WorkoutPreset {
       const preset = makeMatchingPreset(overrides);
-      preset.exercises[0].sets[0].weight = 95;
+      preset.exercises[0].sets.pop();
       return preset;
     }
 
@@ -659,6 +738,17 @@ describe('WorkoutCompleteScreen', () => {
       expect(Toast.show).not.toHaveBeenCalledWith(
         expect.objectContaining({ type: 'success' })
       );
+    });
+
+    it('does not prompt when only a weight differs from the preset', async () => {
+      const preset = makeMatchingPreset();
+      preset.exercises[0].sets[0].weight = 95;
+      mockGetPresetById.mockResolvedValue(preset);
+      renderScreen(promptParams);
+      await flushFetch();
+      firePromptTimer();
+
+      expect(alertSpy).not.toHaveBeenCalled();
     });
 
     it('does not prompt when the performed workout matches the preset', async () => {

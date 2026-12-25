@@ -1,18 +1,48 @@
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { View, Text, TouchableOpacity } from 'react-native';
+import {
+  View,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  Platform,
+} from 'react-native';
 import Toast from 'react-native-toast-message';
 import { CommonActions } from '@react-navigation/native';
 import { useCSSVariable } from 'uniwind';
-import BottomSheetPicker from '../components/BottomSheetPicker';
+import BottomSheetPicker, {
+  type PickerSection,
+} from '../components/BottomSheetPicker';
 import FormInput from '../components/FormInput';
 import FormScreenChrome from '../components/FormScreenChrome';
 import Icon from '../components/Icon';
+import { TagInput } from '../components/TagInput';
 import { useCreateExercise, useUpdateExercise } from '../hooks';
+import { useFoodLoggingPreferences } from '../hooks/useFoodLoggingPreferences';
+import Switch from '../components/ui/Switch';
 import { DECIMAL_INPUT_REGEX, parseDecimalInput } from '../utils/numericInput';
-import { deriveExerciseModality, isExerciseModality } from '@workspace/shared';
+import {
+  deriveExerciseModality,
+  COMMON_HEALTH_ACTIVITY_TYPES,
+  guessHealthActivityType,
+  HEALTH_ACTIVITY_TYPES,
+  type HealthActivityType,
+  isExerciseLoadConvention,
+  isExerciseModality,
+  isBodyweightModality,
+  isHealthActivityType,
+  loadConventionForModality,
+  normalizeBodyweightPercentage,
+  type ExerciseLoadConvention,
+  type ExerciseModality,
+  CANONICAL_MUSCLES,
+  CANONICAL_EQUIPMENT,
+  resolveCanonicalOrCustomMuscle,
+  resolveCanonicalOrCustomEquipment,
+} from '@workspace/shared';
 import { localizeExerciseTaxonomyValue } from '../localization/exerciseTaxonomy';
+import { localizeHealthActivityType } from '../localization/healthActivityTypes';
 import type { Exercise } from '../types/exercise';
 import type {
   RootStackParamList,
@@ -22,11 +52,15 @@ import type {
   CreateExercisePayload,
   UpdateExercisePayload,
 } from '../services/api/exerciseApi';
+import { useEnergyUnit } from '../hooks/useEnergyUnit';
+import { energyUnitLabel } from '../utils/energyUnit';
+import { useEnergyInputText } from '../hooks/useEnergyInputText';
 
 const CATEGORY_OPTIONS = [
   { value: 'general' },
   { value: 'strength' },
   { value: 'cardio' },
+  { value: 'mobility' },
   { value: 'yoga' },
   { value: 'powerlifting' },
   { value: 'olympic weightlifting' },
@@ -36,12 +70,22 @@ const CATEGORY_OPTIONS = [
   { value: 'isometric' },
 ] as const;
 
+const categorySelectValue = (category: Exercise['category']) =>
+  CATEGORY_OPTIONS.find(({ value }) => value === category?.trim().toLowerCase())
+    ?.value ?? category;
+
 const MODALITY_OPTIONS = [
   { value: 'weight_reps' },
   { value: 'reps_only' },
+  { value: 'bodyweight_reps' },
+  { value: 'weight_distance' },
+  { value: 'weight_duration' },
   { value: 'duration' },
   { value: 'duration_distance' },
 ] as const;
+
+/** Picker value for "no override": the type is guessed from name and category. */
+const AUTOMATIC_HEALTH_ACTIVITY_TYPE = 'automatic';
 
 const LEVEL_OPTIONS = [
   { value: 'beginner' },
@@ -105,15 +149,38 @@ interface ExerciseFormState {
    * stored modality never silently changes with the category).
    */
   modalityManuallySet: boolean;
+  /**
+   * Health activity type override (#1750) used when workouts are written to
+   * Apple Health / Health Connect; `AUTOMATIC_HEALTH_ACTIVITY_TYPE` for none.
+   */
+  healthActivityType: string;
+  /** How logged weight and reps count toward volume (#3157). */
+  loadConvention: ExerciseLoadConvention;
+  /** Percentage of body weight moved for bodyweight_reps (#2929). */
+  bodyweightPercentageText: string;
   caloriesPerHourText: string;
   description: string;
-  equipment: string;
-  primaryMuscles: string;
-  secondaryMuscles: string;
+  equipment: string[];
+  primaryMuscles: string[];
+  secondaryMuscles: string[];
   instructions: string;
   level: string | null;
   force: string | null;
   mechanic: string | null;
+}
+
+/**
+ * The volume counting the form shows and saves: a per-hand choice made before
+ * the tracking type changed to bodyweight (which has no pair of dumbbells)
+ * reads as the whole load, so the saved value matches the picker.
+ */
+function effectiveLoadConvention(state: {
+  loadConvention: ExerciseLoadConvention;
+  modality: string | null;
+}): ExerciseLoadConvention {
+  return isExerciseModality(state.modality)
+    ? loadConventionForModality(state.loadConvention, state.modality)
+    : state.loadConvention;
 }
 
 interface ExerciseFormBodyProps {
@@ -124,9 +191,9 @@ interface ExerciseFormBodyProps {
 
 const hasAdvancedContent = (state: ExerciseFormState): boolean =>
   Boolean(
-    state.equipment ||
-    state.primaryMuscles ||
-    state.secondaryMuscles ||
+    state.equipment.length > 0 ||
+    state.primaryMuscles.length > 0 ||
+    state.secondaryMuscles.length > 0 ||
     state.instructions ||
     state.level ||
     state.force ||
@@ -155,6 +222,12 @@ const ExerciseFormBody: React.FC<ExerciseFormBodyProps> = ({
   showCategory,
 }) => {
   const { t } = useTranslation();
+  const energyUnit = useEnergyUnit();
+  // The form keeps kcal per hour; the field shows and takes the account's unit.
+  const caloriesPerHourInput = useEnergyInputText(
+    state.caloriesPerHourText,
+    (text) => setState((prev) => ({ ...prev, caloriesPerHourText: text }))
+  );
   const textMuted = useCSSVariable('--color-text-muted') as string;
   const [showAdvanced, setShowAdvanced] = useState(() =>
     hasAdvancedContent(state)
@@ -188,6 +261,46 @@ const ExerciseFormBody: React.FC<ExerciseFormBodyProps> = ({
     }));
   }, [state.category, localizeOption]);
 
+  const healthActivityTypeOptions = useMemo(() => {
+    const guessed = guessHealthActivityType({
+      name: state.name,
+      category: state.category,
+      modality: state.modality,
+    });
+    const option = (key: HealthActivityType) => ({
+      label: localizeHealthActivityType(t, key),
+      value: key as string,
+    });
+    const automatic = {
+      label: t('workout.healthActivityTypeAutomatic', {
+        defaultValue: 'Automatic ({{type}})',
+        type: localizeHealthActivityType(t, guessed),
+      }),
+      value: AUTOMATIC_HEALTH_ACTIVITY_TYPE,
+    };
+    const all = HEALTH_ACTIVITY_TYPES.map(option).sort((a, b) =>
+      a.label.localeCompare(b.label)
+    );
+    // Common first, then every type; the trigger looks labels up in `options`.
+    return {
+      options: [automatic, ...all],
+      sections: [
+        {
+          title: t('workout.healthActivityTypeCommon', {
+            defaultValue: 'Common',
+          }),
+          options: [automatic, ...COMMON_HEALTH_ACTIVITY_TYPES.map(option)],
+        },
+        {
+          title: t('workout.healthActivityTypeAll', {
+            defaultValue: 'All activities',
+          }),
+          options: all,
+        },
+      ],
+    };
+  }, [state.name, state.category, state.modality, t]);
+
   const modalityOptions = useMemo(() => {
     if (
       state.modality &&
@@ -207,23 +320,67 @@ const ExerciseFormBody: React.FC<ExerciseFormBodyProps> = ({
     }));
   }, [state.modality, localizeOption]);
 
+  // Only an exercise that logs a weight against reps has volume to count, and a
+  // bodyweight exercise has no pair of dumbbells.
+  const loadConventionOptions = useMemo(() => {
+    const modality = isExerciseModality(state.modality) ? state.modality : null;
+    if (modality !== 'weight_reps' && modality !== 'bodyweight_reps') return [];
+    const options = [
+      {
+        label: t('workout.loadConvention.total', {
+          defaultValue: 'Total load',
+        }),
+        value: 'total',
+      },
+      {
+        label: t('workout.loadConvention.per_hand', {
+          defaultValue: 'Weight per hand',
+        }),
+        value: 'per_hand',
+      },
+      {
+        label: t('workout.loadConvention.per_side', {
+          defaultValue: 'Reps per side',
+        }),
+        value: 'per_side',
+      },
+    ];
+    return modality === 'weight_reps'
+      ? options
+      : options.filter((opt) => opt.value !== 'per_hand');
+  }, [state.modality, t]);
+
   const renderPicker = (
     label: string,
     options: readonly { label: string; value: string }[],
     value: string | null,
-    onSelect: (next: string) => void
+    onSelect: (next: string) => void,
+    list?: {
+      sections: PickerSection<string>[];
+      searchable?: boolean;
+      searchPlaceholder?: string;
+    }
   ) => (
     <View className="gap-1.5">
       <Text className="text-text-secondary text-sm font-medium">{label}</Text>
       <BottomSheetPicker<string>
         value={value ?? ''}
         options={[...options]}
+        sections={list?.sections}
+        searchable={list?.searchable}
+        searchPlaceholder={list?.searchPlaceholder}
         onSelect={onSelect}
         title={t('workout.select', { defaultValue: 'Select {{label}}', label })}
         renderTrigger={({ onPress }) => (
           <TouchableOpacity
             onPress={onPress}
             activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel={`${label}: ${labelForOption(
+              options,
+              value,
+              t('workout.selectValue', { defaultValue: 'Select…' })
+            )}`}
             className="bg-raised rounded-lg border border-border-subtle px-3 py-2.5 flex-row items-center justify-between"
             style={{ height: 44 }}
           >
@@ -284,16 +441,91 @@ const ExerciseFormBody: React.FC<ExerciseFormBodyProps> = ({
           setState((prev) => ({ ...prev, modality, modalityManuallySet: true }))
       )}
 
+      {loadConventionOptions.length > 0
+        ? renderPicker(
+            t('workout.loadConvention.label', {
+              defaultValue: 'Volume counting',
+            }),
+            loadConventionOptions,
+            effectiveLoadConvention(state),
+            (loadConvention) =>
+              isExerciseLoadConvention(loadConvention) &&
+              setState((prev) => ({ ...prev, loadConvention }))
+          )
+        : null}
+
+      {state.modality &&
+      isBodyweightModality(state.modality as ExerciseModality) ? (
+        <View className="gap-1.5">
+          <Text className="text-sm font-medium text-foreground">
+            {t('workout.bodyweightPercentage.label', {
+              defaultValue: 'Bodyweight %',
+            })}
+          </Text>
+          <TextInput
+            value={state.bodyweightPercentageText}
+            onChangeText={(text) =>
+              setState((prev) => ({
+                ...prev,
+                bodyweightPercentageText: text.replace(/[^0-9.]/g, ''),
+              }))
+            }
+            keyboardType="decimal-pad"
+            placeholder="100"
+            className="rounded-lg border border-border bg-card px-3 py-2.5 text-sm text-foreground"
+          />
+          <Text className="text-xs text-muted-foreground">
+            {t('workout.bodyweightPercentage.help', {
+              defaultValue:
+                'Percentage of your body weight moved (e.g. 65% for push-ups).',
+            })}
+          </Text>
+        </View>
+      ) : null}
+
+      <View className="gap-1.5">
+        {renderPicker(
+          t('workout.healthActivityType', {
+            defaultValue: 'Health activity type',
+          }),
+          healthActivityTypeOptions.options,
+          state.healthActivityType,
+          (healthActivityType) =>
+            setState((prev) => ({ ...prev, healthActivityType })),
+          {
+            sections: healthActivityTypeOptions.sections,
+            searchable: true,
+            searchPlaceholder: t('workout.healthActivityTypeSearch', {
+              defaultValue: 'Search activities',
+            }),
+          }
+        )}
+        <Text className="text-text-muted text-xs">
+          {Platform.OS === 'ios'
+            ? t('workout.healthActivityTypeHintApple', {
+                defaultValue:
+                  'Used when your workouts are written to Apple Health.',
+              })
+            : t('workout.healthActivityTypeHintHealthConnect', {
+                defaultValue:
+                  'Used when your workouts are written to Health Connect.',
+              })}
+        </Text>
+      </View>
+
       <View className="gap-1.5">
         <Text className="text-text-secondary text-sm font-medium">
-          {t('workout.caloriesPerHour', { defaultValue: 'Calories per Hour' })}
+          {t('workout.caloriesPerHourWithUnit', {
+            defaultValue: 'Calories per Hour ({{unit}})',
+            unit: energyUnitLabel(energyUnit, t),
+          })}
         </Text>
         <FormInput
           placeholder="0"
-          value={state.caloriesPerHourText}
+          value={caloriesPerHourInput.text}
           onChangeText={(v) => {
             if (DECIMAL_INPUT_REGEX.test(v)) {
-              setState((prev) => ({ ...prev, caloriesPerHourText: v }));
+              caloriesPerHourInput.onChangeText(v);
             }
           }}
           keyboardType="decimal-pad"
@@ -349,16 +581,17 @@ const ExerciseFormBody: React.FC<ExerciseFormBodyProps> = ({
             <Text className="text-text-secondary text-sm font-medium">
               {t('workout.primaryMuscles', { defaultValue: 'Primary muscles' })}
             </Text>
-            <FormInput
-              placeholder={t('workout.commaSeparatedMuscles', {
-                defaultValue: 'Comma-separated (e.g. quadriceps, glutes)',
-              })}
+            <TagInput
               value={state.primaryMuscles}
-              onChangeText={(primaryMuscles) =>
+              onChange={(primaryMuscles) =>
                 setState((prev) => ({ ...prev, primaryMuscles }))
               }
-              autoCapitalize="none"
-              autoCorrect={false}
+              suggestions={CANONICAL_MUSCLES}
+              resolveValue={resolveCanonicalOrCustomMuscle}
+              getLabel={(m) => localizeExerciseTaxonomyValue(t, 'muscle', m)}
+              placeholder={t('workout.tagPlaceholder', {
+                defaultValue: 'Type to add or search...',
+              })}
             />
           </View>
 
@@ -368,16 +601,17 @@ const ExerciseFormBody: React.FC<ExerciseFormBodyProps> = ({
                 defaultValue: 'Secondary muscles',
               })}
             </Text>
-            <FormInput
-              placeholder={t('workout.commaSeparated', {
-                defaultValue: 'Comma-separated',
-              })}
+            <TagInput
               value={state.secondaryMuscles}
-              onChangeText={(secondaryMuscles) =>
+              onChange={(secondaryMuscles) =>
                 setState((prev) => ({ ...prev, secondaryMuscles }))
               }
-              autoCapitalize="none"
-              autoCorrect={false}
+              suggestions={CANONICAL_MUSCLES}
+              resolveValue={resolveCanonicalOrCustomMuscle}
+              getLabel={(m) => localizeExerciseTaxonomyValue(t, 'muscle', m)}
+              placeholder={t('workout.tagPlaceholder', {
+                defaultValue: 'Type to add or search...',
+              })}
             />
           </View>
 
@@ -425,16 +659,19 @@ const ExerciseFormBody: React.FC<ExerciseFormBodyProps> = ({
             <Text className="text-text-secondary text-sm font-medium">
               {t('workout.equipment', { defaultValue: 'Equipment' })}
             </Text>
-            <FormInput
-              placeholder={t('workout.commaSeparatedEquipment', {
-                defaultValue: 'Comma-separated (e.g. dumbbell, bench)',
-              })}
+            <TagInput
               value={state.equipment}
-              onChangeText={(equipment) =>
+              onChange={(equipment) =>
                 setState((prev) => ({ ...prev, equipment }))
               }
-              autoCapitalize="none"
-              autoCorrect={false}
+              suggestions={CANONICAL_EQUIPMENT}
+              resolveValue={resolveCanonicalOrCustomEquipment}
+              getLabel={(eq) =>
+                localizeExerciseTaxonomyValue(t, 'equipment', eq)
+              }
+              placeholder={t('workout.tagPlaceholder', {
+                defaultValue: 'Type to add or search...',
+              })}
             />
           </View>
 
@@ -489,9 +726,6 @@ const buildCreatePayload = (
   caloriesValue: number | undefined
 ): CreateExercisePayload => {
   const trimmedDescription = state.description.trim();
-  const equipmentList = splitCsvList(state.equipment);
-  const primaryList = splitCsvList(state.primaryMuscles);
-  const secondaryList = splitCsvList(state.secondaryMuscles);
   const stepsList = splitLines(state.instructions);
 
   const payload: CreateExercisePayload = {
@@ -501,11 +735,26 @@ const buildCreatePayload = (
   };
 
   if (isExerciseModality(state.modality)) payload.modality = state.modality;
+  if (isHealthActivityType(state.healthActivityType)) {
+    payload.health_activity_type = state.healthActivityType;
+  }
+  if (effectiveLoadConvention(state) !== 'total') {
+    payload.load_convention = effectiveLoadConvention(state);
+  }
+  if (
+    state.modality &&
+    isBodyweightModality(state.modality as ExerciseModality)
+  ) {
+    const pct = normalizeBodyweightPercentage(state.bodyweightPercentageText);
+    if (pct !== 100) payload.bodyweight_percentage = pct;
+  }
 
   if (caloriesValue !== undefined) payload.calories_per_hour = caloriesValue;
-  if (equipmentList.length > 0) payload.equipment = equipmentList;
-  if (primaryList.length > 0) payload.primary_muscles = primaryList;
-  if (secondaryList.length > 0) payload.secondary_muscles = secondaryList;
+  if (state.equipment.length > 0) payload.equipment = state.equipment;
+  if (state.primaryMuscles.length > 0)
+    payload.primary_muscles = state.primaryMuscles;
+  if (state.secondaryMuscles.length > 0)
+    payload.secondary_muscles = state.secondaryMuscles;
   if (stepsList.length > 0) payload.instructions = stepsList;
   if (state.level) payload.level = state.level;
   if (state.force) payload.force = state.force;
@@ -514,30 +763,77 @@ const buildCreatePayload = (
   return payload;
 };
 
+/** Form state seeded from an existing exercise (edit, or duplicate). */
+const formStateFromExercise = (
+  exercise: Exercise,
+  name: string = exercise.name
+): ExerciseFormState => ({
+  name,
+  category: categorySelectValue(exercise.category),
+  modality: exercise.modality ?? deriveExerciseModality(exercise.category),
+  modalityManuallySet: true,
+  healthActivityType: isHealthActivityType(exercise.health_activity_type)
+    ? exercise.health_activity_type
+    : AUTOMATIC_HEALTH_ACTIVITY_TYPE,
+  loadConvention: exercise.load_convention ?? 'total',
+  bodyweightPercentageText: String(exercise.bodyweight_percentage ?? 100),
+  caloriesPerHourText:
+    exercise.calories_per_hour > 0 ? String(exercise.calories_per_hour) : '',
+  description: exercise.description ?? '',
+  equipment: exercise.equipment ?? [],
+  primaryMuscles: exercise.primary_muscles ?? [],
+  secondaryMuscles: exercise.secondary_muscles ?? [],
+  instructions: joinLines(exercise.instructions),
+  level: exercise.level ?? null,
+  force: exercise.force ?? null,
+  mechanic: exercise.mechanic ?? null,
+});
+
 interface CreateExerciseModeProps {
   navigation: Navigation;
+  /** When set, the form starts as a copy of this exercise. */
+  duplicateOf?: Exercise;
 }
 
 const CreateExerciseMode: React.FC<CreateExerciseModeProps> = ({
   navigation,
+  duplicateOf,
 }) => {
   const { t } = useTranslation();
-  const [state, setState] = useState<ExerciseFormState>({
-    name: '',
-    category: 'general',
-    modality: deriveExerciseModality('general'),
-    modalityManuallySet: false,
-    caloriesPerHourText: '',
-    description: '',
-    equipment: '',
-    primaryMuscles: '',
-    secondaryMuscles: '',
-    instructions: '',
-    level: null,
-    force: null,
-    mechanic: null,
-  });
+  const [state, setState] = useState<ExerciseFormState>(() =>
+    duplicateOf
+      ? formStateFromExercise(
+          duplicateOf,
+          t('exerciseDetail.duplicateName', {
+            name: duplicateOf.name,
+            defaultValue: '{{name}} (copy)',
+          })
+        )
+      : {
+          name: '',
+          category: 'general',
+          modality: deriveExerciseModality('general'),
+          modalityManuallySet: false,
+          healthActivityType: AUTOMATIC_HEALTH_ACTIVITY_TYPE,
+          loadConvention: 'total',
+          bodyweightPercentageText: '100',
+          caloriesPerHourText: '',
+          description: '',
+          equipment: [],
+          primaryMuscles: [],
+          secondaryMuscles: [],
+          instructions: '',
+          level: null,
+          force: null,
+          mechanic: null,
+        }
+  );
   const { createExerciseAsync, isPending } = useCreateExercise();
+  // Sharing (#2435): starts from the account's default and follows it until the
+  // person touches the switch.
+  const { shareExercisesPublic } = useFoodLoggingPreferences();
+  const [shareChoice, setShareChoice] = useState<boolean | undefined>();
+  const sharePublic = shareChoice ?? shareExercisesPublic;
 
   const handleSave = async () => {
     const trimmedName = state.name.trim();
@@ -556,6 +852,11 @@ const CreateExerciseMode: React.FC<CreateExerciseModeProps> = ({
     if (!calories.ok) return;
 
     const payload = buildCreatePayload(trimmedName, state, calories.value);
+    payload.shared_with_public = sharePublic;
+    // A copy keeps the original's images (by reference).
+    if (duplicateOf && duplicateOf.images.length > 0) {
+      payload.images = duplicateOf.images;
+    }
 
     try {
       const created = await createExerciseAsync(payload);
@@ -573,7 +874,13 @@ const CreateExerciseMode: React.FC<CreateExerciseModeProps> = ({
 
   return (
     <FormScreenChrome
-      title={t('screens.newExercise', { defaultValue: 'New Exercise' })}
+      title={
+        duplicateOf
+          ? t('screens.duplicateExercise', {
+              defaultValue: 'Duplicate Exercise',
+            })
+          : t('screens.newExercise', { defaultValue: 'New Exercise' })
+      }
       saveLabel={t('common.save', { defaultValue: 'Save' })}
       savingLabel={t('common.saving', { defaultValue: 'Saving…' })}
       isSaving={isPending}
@@ -583,6 +890,23 @@ const CreateExerciseMode: React.FC<CreateExerciseModeProps> = ({
       onCancel={() => navigation.goBack()}
     >
       <ExerciseFormBody state={state} setState={setState} showCategory />
+      <View className="bg-surface rounded-xl p-4 shadow-sm mt-3">
+        <View className="flex-row items-center justify-between">
+          <Text className="text-text-primary text-base flex-shrink">
+            {t('workout.shareExercisePublicly', {
+              defaultValue: 'Share this exercise publicly',
+            })}
+          </Text>
+          <Switch
+            accessibilityLabel={t('workout.shareExercisePublicly', {
+              defaultValue: 'Share this exercise publicly',
+            })}
+            value={sharePublic}
+            onValueChange={setShareChoice}
+            disabled={isPending}
+          />
+        </View>
+      </View>
     </FormScreenChrome>
   );
 };
@@ -604,7 +928,10 @@ const buildEditPayload = (
     payload.name = trimmedName;
   }
 
-  if (state.category && state.category !== initial.category) {
+  if (
+    state.category &&
+    state.category !== categorySelectValue(initial.category)
+  ) {
     payload.category = state.category;
   }
 
@@ -617,6 +944,36 @@ const buildEditPayload = (
     state.modality !== initialModality
   ) {
     payload.modality = state.modality;
+  }
+
+  // Sent only when changed; 'automatic' clears the override server-side.
+  const healthActivityTypeOrAutomatic = (value: unknown): string =>
+    isHealthActivityType(value) ? value : AUTOMATIC_HEALTH_ACTIVITY_TYPE;
+  const nextHealthActivityType = healthActivityTypeOrAutomatic(
+    state.healthActivityType
+  );
+  if (
+    nextHealthActivityType !==
+    healthActivityTypeOrAutomatic(initial.health_activity_type)
+  ) {
+    payload.health_activity_type = nextHealthActivityType;
+  }
+  if (effectiveLoadConvention(state) !== (initial.load_convention ?? 'total')) {
+    payload.load_convention = effectiveLoadConvention(state);
+  }
+  if (
+    state.modality &&
+    isBodyweightModality(state.modality as ExerciseModality)
+  ) {
+    const nextPct = normalizeBodyweightPercentage(
+      state.bodyweightPercentageText
+    );
+    const prevPct = normalizeBodyweightPercentage(
+      initial.bodyweight_percentage
+    );
+    if (nextPct !== prevPct) {
+      payload.bodyweight_percentage = nextPct;
+    }
   }
 
   if (
@@ -633,27 +990,24 @@ const buildEditPayload = (
     payload.description = trimmedDescription;
   }
 
-  const equipmentList = splitCsvList(state.equipment);
   if (
-    JSON.stringify(equipmentList) !== JSON.stringify(initial.equipment ?? [])
+    JSON.stringify(state.equipment) !== JSON.stringify(initial.equipment ?? [])
   ) {
-    payload.equipment = equipmentList;
+    payload.equipment = state.equipment;
   }
 
-  const primaryList = splitCsvList(state.primaryMuscles);
   if (
-    JSON.stringify(primaryList) !==
+    JSON.stringify(state.primaryMuscles) !==
     JSON.stringify(initial.primary_muscles ?? [])
   ) {
-    payload.primary_muscles = primaryList;
+    payload.primary_muscles = state.primaryMuscles;
   }
 
-  const secondaryList = splitCsvList(state.secondaryMuscles);
   if (
-    JSON.stringify(secondaryList) !==
+    JSON.stringify(state.secondaryMuscles) !==
     JSON.stringify(initial.secondary_muscles ?? [])
   ) {
-    payload.secondary_muscles = secondaryList;
+    payload.secondary_muscles = state.secondaryMuscles;
   }
 
   const stepsList = splitLines(state.instructions);
@@ -682,22 +1036,9 @@ const EditExerciseMode: React.FC<EditExerciseModeProps> = ({
 }) => {
   const { t } = useTranslation();
   const { exercise, returnKey } = params;
-  const [state, setState] = useState<ExerciseFormState>(() => ({
-    name: exercise.name,
-    category: exercise.category,
-    modality: exercise.modality ?? deriveExerciseModality(exercise.category),
-    modalityManuallySet: true,
-    caloriesPerHourText:
-      exercise.calories_per_hour > 0 ? String(exercise.calories_per_hour) : '',
-    description: exercise.description ?? '',
-    equipment: joinCsvList(exercise.equipment),
-    primaryMuscles: joinCsvList(exercise.primary_muscles),
-    secondaryMuscles: joinCsvList(exercise.secondary_muscles),
-    instructions: joinLines(exercise.instructions),
-    level: exercise.level ?? null,
-    force: exercise.force ?? null,
-    mechanic: exercise.mechanic ?? null,
-  }));
+  const [state, setState] = useState<ExerciseFormState>(() =>
+    formStateFromExercise(exercise)
+  );
   const { updateExerciseAsync, isPending } = useUpdateExercise();
 
   const handleSave = async () => {
@@ -764,7 +1105,12 @@ const ExerciseFormScreen: React.FC<ExerciseFormScreenProps> = ({
   if (route.params.mode === 'edit-exercise') {
     return <EditExerciseMode navigation={navigation} params={route.params} />;
   }
-  return <CreateExerciseMode navigation={navigation} />;
+  return (
+    <CreateExerciseMode
+      navigation={navigation}
+      duplicateOf={route.params.duplicateOf}
+    />
+  );
 };
 
 export default ExerciseFormScreen;

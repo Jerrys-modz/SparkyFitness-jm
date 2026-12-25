@@ -1,18 +1,28 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View, Text, TouchableOpacity } from 'react-native';
 import FadeView from '../components/FadeView';
+import Vo2EstimateCard from '../components/Vo2EstimateCard';
 import EditableSetList from '../components/EditableSetList';
+import LinkSyncedWorkoutSheet, {
+  type LinkSyncedWorkoutSheetRef,
+} from '../components/LinkSyncedWorkoutSheet';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { cardioSessionDetailQueryKey } from '../hooks/queryKeys';
+import { fetchExerciseEntry } from '../services/api/exerciseStatsApi';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCSSVariable } from 'uniwind';
 import Icon from '../components/Icon';
 import FormInput from '../components/FormInput';
 import Button from '../components/ui/Button';
 import SafeImage from '../components/SafeImage';
+import ProgramWorkoutBadge from '../components/recording/ProgramWorkoutBadge';
+import FitnessTestBadge from '../components/recording/FitnessTestBadge';
+import BikePickerCard from '../components/BikePickerCard';
+import ShoePickerCard from '../components/ShoePickerCard';
+import WorkoutNotesCard from '../components/WorkoutNotesCard';
 import { useActiveWorkoutBarPadding } from '../components/ActiveWorkoutBar';
-import { useNativeIOSHeadersActive } from '../services/nativeTabBarPreference';
 import {
   useScreenHeader,
   SAVE_LABEL,
@@ -25,7 +35,12 @@ import {
   getWorkoutSummary,
   isCardioModality,
   isDurationModality,
+  isWeightDistanceModality,
+  isWeightDurationModality,
+  setDistanceFromKm,
+  setDistanceUnitLabel,
   resolveSnapshotModality,
+  normalizeWeightUnit,
 } from '../utils/workoutSession';
 import {
   useDeleteExerciseEntry,
@@ -49,12 +64,28 @@ import { addLog } from '../services/LogService';
 import type { RootStackScreenProps } from '../types/navigation';
 import type { WorkoutDraftSet } from '../types/drafts';
 import type { ExerciseEntrySetResponse } from '@workspace/shared';
-import { canEditGroupedWorkout } from '@workspace/shared';
+import {
+  canEditGroupedWorkout,
+  exerciseEntrySport,
+  isCalorieLinkWorkoutSource,
+  isSyncedLinkableSource,
+  energyFromKcal,
+} from '@workspace/shared';
+import { useEnergyUnit } from '../hooks/useEnergyUnit';
+import { energyUnitLabel } from '../utils/energyUnit';
+import { heartRateSourceLabel } from '../utils/heartRateSourceLabel';
+import { useEnergyInputText } from '../hooks/useEnergyInputText';
 
 type Props = RootStackScreenProps<'ActivityDetail'>;
 
 type EditableField =
-  'name' | 'duration' | 'calories' | 'distance' | 'avgHeartRate' | 'notes';
+  | 'name'
+  | 'duration'
+  | 'calories'
+  | 'caloriesApplied'
+  | 'distance'
+  | 'avgHeartRate'
+  | 'notes';
 
 const ActivityDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   const { t, i18n: translationI18n } = useTranslation();
@@ -62,21 +93,27 @@ const ActivityDetailScreen: React.FC<Props> = ({ navigation, route }) => {
     ? 'pl-PL'
     : 'en-US';
   const [session, setSession] = useState(route.params.session);
+  // The session as last rendered, for callbacks that finish after a later save.
+  const latestSessionRef = useRef(session);
+  useEffect(() => {
+    latestSessionRef.current = session;
+  }, [session]);
   const queryClient = useQueryClient();
   const insets = useSafeAreaInsets();
   const activeWorkoutBarPadding = useActiveWorkoutBarPadding('stack');
   const { preferences } = usePreferences();
   const distanceUnit =
     (preferences?.default_distance_unit as 'km' | 'miles') ?? 'km';
-  const weightUnit = (preferences?.default_weight_unit as 'kg' | 'lbs') ?? 'kg';
+  const weightUnit = normalizeWeightUnit(preferences?.default_weight_unit);
 
   const calendarSheetRef = useRef<CalendarSheetRef>(null);
+  const linkSheetRef = useRef<LinkSyncedWorkoutSheetRef>(null);
 
-  const [accentPrimary, borderSubtle] = useCSSVariable([
+  const [accentPrimary, borderSubtle, textMuted] = useCSSVariable([
     '--color-accent-primary',
     '--color-border-subtle',
-  ]) as [string, string];
-  const usesNativeHeader = useNativeIOSHeadersActive();
+    '--color-text-muted',
+  ]) as [string, string, string];
 
   const { getImageSource } = useExerciseImageSource();
 
@@ -85,6 +122,37 @@ const ActivityDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   const entryDate = session.entry_date ?? '';
   const normalizedDate = normalizeDate(entryDate);
   const { name, duration, calories } = getWorkoutSummary(session, t);
+
+  // App-logged workouts and stable Hevy imports can link to a synced session,
+  // and a synced workout to the same one from another source.
+  const canLinkSynced =
+    (isCalorieLinkWorkoutSource(session.source) ||
+      isSyncedLinkableSource(session.source)) &&
+    session.exercise_snapshot?.name !== 'Active Calories';
+  const linkToOtherSource = !isCalorieLinkWorkoutSource(session.source);
+
+  // Only a run feeds the estimated VO2 max, so only a run offers the switch.
+  const isRun = exerciseEntrySport(session) === 'running';
+
+  // A ride is picked a bike instead of a pair of shoes. An entry that already
+  // has a bike keeps the bike picker after a rename. The query shares its key
+  // and fetcher with `BikePickerCard`, so it is one request.
+  const linkedBikeQuery = useQuery({
+    queryKey: cardioSessionDetailQueryKey('entry', session.id),
+    queryFn: () => fetchExerciseEntry(session.id),
+  });
+  const readsAsRide =
+    !!linkedBikeQuery.data?.bike_id ||
+    exerciseEntrySport(session) === 'cycling';
+  // Once a ride, always a ride on this screen: clearing the bike must not
+  // swap the picker for the shoe picker.
+  const [wasRide, setWasRide] = useState(false);
+  if (readsAsRide && !wasRide) setWasRide(true);
+  const isRide = wasRide || readsAsRide;
+  // A ride's shoe picker stays once shown, so clearing the shoe doesn't hide
+  // the picker before another can be chosen.
+  const [hadShoe, setHadShoe] = useState(false);
+  if (linkedBikeQuery.data?.shoe_id && !hadShoe) setHadShoe(true);
 
   const firstImage = session.exercise_snapshot?.images?.[0];
   const firstImageSource = firstImage ? getImageSource(firstImage) : null;
@@ -121,7 +189,7 @@ const ActivityDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   const [draftSets, setDraftSets] = useState<WorkoutDraftSet[]>([]);
   const [activeSetKey, setActiveSetKey] = useState<string | null>(null);
   const [activeSetField, setActiveSetField] = useState<
-    'weight' | 'reps' | 'duration'
+    'weight' | 'reps' | 'duration' | 'distance'
   >('weight');
   const modality = resolveSnapshotModality(session.exercise_snapshot);
   const durationLike = isDurationModality(modality);
@@ -136,7 +204,11 @@ const ActivityDetailScreen: React.FC<Props> = ({ navigation, route }) => {
     session.sets.length > 1 ||
     (!cardioEffort &&
       session.sets.some(
-        (s) => s.weight != null || s.reps != null || s.duration != null
+        (s) =>
+          s.weight != null ||
+          s.reps != null ||
+          s.duration != null ||
+          (isWeightDistanceModality(modality) && s.distance != null)
       ));
 
   const {
@@ -145,11 +217,20 @@ const ActivityDetailScreen: React.FC<Props> = ({ navigation, route }) => {
     setDuration,
     setDistance,
     setCalories,
+    setCaloriesApplied,
     setAvgHeartRate,
     setDate,
     setNotes,
     populate,
   } = useActivityForm({ isEditMode: true, skipDraftLoad: true });
+  // The form keeps kcal; both calorie fields show and take the account's unit.
+  const energyUnit = useEnergyUnit();
+  const energyLabel = energyUnitLabel(energyUnit, t);
+  const caloriesInput = useEnergyInputText(formState.calories, setCalories);
+  const caloriesAppliedInput = useEnergyInputText(
+    formState.caloriesApplied ?? '',
+    setCaloriesApplied
+  );
   const submission = getActivityDraftSubmission(formState, distanceUnit);
 
   const startEditing = () => {
@@ -173,7 +254,11 @@ const ActivityDetailScreen: React.FC<Props> = ({ navigation, route }) => {
           set.distance != null
             ? String(
                 parseFloat(
-                  distanceFromKm(set.distance, distanceUnit).toFixed(2)
+                  setDistanceFromKm(
+                    set.distance,
+                    distanceUnit,
+                    modality
+                  ).toFixed(2)
                 )
               )
             : '',
@@ -199,7 +284,6 @@ const ActivityDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   // is still honored at runtime; the compiler just skips optimizing this
   // component. Suppress the bailout rather than rewrite the working id counter.
   const addDraftSet = useCallback(
-    // eslint-disable-next-line react-hooks/preserve-manual-memoization
     (_exerciseId?: string) => {
       const id = `set-${nextSetIdRef.current++}`;
       setDraftSets((prev) => {
@@ -234,7 +318,7 @@ const ActivityDetailScreen: React.FC<Props> = ({ navigation, route }) => {
     (
       _exerciseId: string,
       setClientId: string,
-      field: 'weight' | 'reps' | 'duration',
+      field: 'weight' | 'reps' | 'duration' | 'distance',
       value: string
     ) => {
       setDraftSets((prev) =>
@@ -253,7 +337,7 @@ const ActivityDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   );
 
   const activateSet = useCallback(
-    (key: string, field: 'weight' | 'reps' | 'duration') => {
+    (key: string, field: 'weight' | 'reps' | 'duration' | 'distance') => {
       setActiveSetKey(key);
       setActiveSetField(field);
     },
@@ -281,7 +365,8 @@ const ActivityDetailScreen: React.FC<Props> = ({ navigation, route }) => {
               : null,
             distanceKm: submission.distanceKm,
           }
-        : undefined
+        : undefined,
+      distanceUnit
     );
 
     const payload = {
@@ -289,6 +374,7 @@ const ActivityDetailScreen: React.FC<Props> = ({ navigation, route }) => {
       exercise_name: submission.exerciseName,
       duration_minutes: submission.durationMinutes,
       calories_burned: submission.caloriesBurned,
+      calories_applied: submission.caloriesApplied,
       entry_date: submission.entryDate,
       distance: submission.distanceKm,
       avg_heart_rate: submission.avgHeartRate,
@@ -301,17 +387,19 @@ const ActivityDetailScreen: React.FC<Props> = ({ navigation, route }) => {
       invalidateEntryCache(submission.entryDate);
       if (dateChanged) invalidateEntryCache(normalizedDate);
       const updatedSession = {
-        ...session,
+        ...latestSessionRef.current,
         ...updatedEntry,
         name: submission.exerciseName,
         notes: submission.notes,
         calories_burned: submission.caloriesBurned,
+        calories_applied: submission.caloriesApplied,
         duration_minutes: submission.durationMinutes,
         distance: submission.distanceKm,
         avg_heart_rate: submission.avgHeartRate,
         entry_date: submission.entryDate,
       };
       syncExerciseSessionInCache(queryClient, updatedSession);
+      latestSessionRef.current = updatedSession;
       setSession(updatedSession);
       setIsEditing(false);
       setActiveField(null);
@@ -377,13 +465,31 @@ const ActivityDetailScreen: React.FC<Props> = ({ navigation, route }) => {
     if (isEditing || calories > 0) {
       stats.push({
         value: isEditing
-          ? formState.calories || '-'
+          ? caloriesInput.text || '-'
           : calories > 0
-            ? formatLocalizedNumber(calories, { maximumFractionDigits: 1 })
+            ? formatLocalizedNumber(energyFromKcal(calories, energyUnit), {
+                maximumFractionDigits: 1,
+              })
             : '-',
         label: t('activityDetail.stats.calories', { defaultValue: 'Calories' }),
         editKey: 'calories',
-        editSuffix: 'cal',
+        editSuffix: energyLabel,
+        keyboardType: 'decimal-pad',
+      });
+    }
+    if (isEditing || session.calories_applied != null) {
+      stats.push({
+        value: isEditing
+          ? caloriesAppliedInput.text || '-'
+          : formatLocalizedNumber(
+              energyFromKcal(session.calories_applied ?? 0, energyUnit),
+              { maximumFractionDigits: 1 }
+            ),
+        label: t('activityDetail.stats.caloriesCounted', {
+          defaultValue: 'Counted in daily total',
+        }),
+        editKey: 'caloriesApplied',
+        editSuffix: energyLabel,
         keyboardType: 'decimal-pad',
       });
     }
@@ -404,18 +510,37 @@ const ActivityDetailScreen: React.FC<Props> = ({ navigation, route }) => {
       });
     }
     if (isEditing || session.avg_heart_rate != null) {
+      const heartRateSource = heartRateSourceLabel(t, session.hr_source);
       stats.push({
         value: isEditing
           ? formState.avgHeartRate || '-'
           : session.avg_heart_rate != null
             ? formatLocalizedNumber(session.avg_heart_rate)
             : '-',
-        label: t('activityDetail.stats.avgHeartRate', {
-          defaultValue: 'Avg Heart Rate',
-        }),
+        label: isEditing
+          ? t('activityDetail.stats.avgHeartRate', {
+              defaultValue: 'Avg Heart Rate',
+            })
+          : heartRateSource != null
+            ? t('activityDetail.stats.avgHeartRateFrom', {
+                defaultValue: 'Avg Heart Rate · {{source}}',
+                source: heartRateSource,
+              })
+            : t('activityDetail.stats.avgHeartRate', {
+                defaultValue: 'Avg Heart Rate',
+              }),
         editKey: 'avgHeartRate',
         editSuffix: 'bpm',
         keyboardType: 'numeric',
+      });
+    }
+    if (session.workout_effort != null) {
+      stats.push({
+        value: t('workoutEffort.value', {
+          defaultValue: '{{rating}}/10',
+          rating: formatLocalizedNumber(session.workout_effort),
+        }),
+        label: t('activityDetail.stats.effort', { defaultValue: 'Effort' }),
       });
     }
     if (session.steps != null && session.steps > 0) {
@@ -442,7 +567,9 @@ const ActivityDetailScreen: React.FC<Props> = ({ navigation, route }) => {
       case 'duration':
         return formState.duration;
       case 'calories':
-        return formState.calories;
+        return caloriesInput.text;
+      case 'caloriesApplied':
+        return caloriesAppliedInput.text;
       case 'distance':
         return formState.distance;
       case 'avgHeartRate':
@@ -461,7 +588,10 @@ const ActivityDetailScreen: React.FC<Props> = ({ navigation, route }) => {
         setDuration(value);
         break;
       case 'calories':
-        setCalories(value);
+        caloriesInput.onChangeText(value);
+        break;
+      case 'caloriesApplied':
+        caloriesAppliedInput.onChangeText(value);
         break;
       case 'distance':
         setDistance(value);
@@ -617,10 +747,7 @@ const ActivityDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   });
 
   return (
-    <View
-      className="flex-1 bg-background"
-      style={usesNativeHeader ? undefined : { paddingTop: insets.top }}
-    >
+    <View className="flex-1 bg-background">
       {header}
 
       <KeyboardAwareScrollView
@@ -713,8 +840,97 @@ const ActivityDetailScreen: React.FC<Props> = ({ navigation, route }) => {
           </View>
         </View>
 
+        {!isEditing && <ProgramWorkoutBadge entryId={session.id} />}
+        {!isEditing && (
+          <FitnessTestBadge entryId={session.id} unit={distanceUnit} />
+        )}
+
         {/* Stats grid */}
         {renderStatsGrid()}
+
+        {!isEditing && canLinkSynced && (
+          <TouchableOpacity
+            className="bg-surface rounded-xl px-4 py-3 mt-4 shadow-sm flex-row items-center"
+            onPress={() => linkSheetRef.current?.present()}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            testID="link-synced-workout"
+          >
+            <Icon name="link" size={16} color={accentPrimary} />
+            <Text className="flex-1 ml-2 text-base text-text-primary">
+              {session.calorie_link_resolution
+                ? t('calorieLink.linked', {
+                    defaultValue: 'Linked to a synced workout',
+                  })
+                : linkToOtherSource
+                  ? t('calorieLink.actionSynced', {
+                      defaultValue:
+                        'Link to the same workout from another source',
+                    })
+                  : t('calorieLink.action', {
+                      defaultValue: 'Link a synced workout',
+                    })}
+            </Text>
+            <Icon name="chevron-forward" size={16} color={textMuted} />
+          </TouchableOpacity>
+        )}
+
+        {!isEditing &&
+          (isCardioModality(modality) || isRide || modality === 'duration') &&
+          linkedBikeQuery.isError && (
+            // Without the entry read the linked bike is unknown, so show no
+            // picker rather than a shoe picker for a ride that has a bike.
+            <View className="mt-4 bg-surface rounded-xl p-4 shadow-sm">
+              <Text className="text-sm text-text-secondary mb-3">
+                {t('bikes.activityLoadFailed', {
+                  defaultValue: 'Could not load this activity.',
+                })}
+              </Text>
+              <Button
+                variant="ghost"
+                onPress={() => void linkedBikeQuery.refetch()}
+              >
+                {t('common.retry', { defaultValue: 'Retry' })}
+              </Button>
+            </View>
+          )}
+
+        {!isEditing &&
+          (isCardioModality(modality) || isRide) &&
+          !linkedBikeQuery.isLoading &&
+          !linkedBikeQuery.isError && (
+            <View className="mt-4">
+              {isRide ? (
+                <>
+                  <BikePickerCard exerciseEntryId={session.id} />
+                  {/* Only to change or clear a shoe the ride already has. */}
+                  {hadShoe || linkedBikeQuery.data?.shoe_id ? (
+                    <ShoePickerCard exerciseEntryId={session.id} />
+                  ) : null}
+                </>
+              ) : (
+                <ShoePickerCard exerciseEntryId={session.id} />
+              )}
+            </View>
+          )}
+
+        {!isEditing && isCardioModality(modality) && isRun && (
+          <Vo2EstimateCard
+            exerciseEntryId={session.id}
+            excluded={session.exclude_from_vo2_estimate === true}
+            onChanged={(excluded) => {
+              // Merge into the latest session so an edit saved while this was
+              // pending keeps its fields; only the flag changes.
+              const updatedSession = {
+                ...latestSessionRef.current,
+                exclude_from_vo2_estimate: excluded,
+              };
+              latestSessionRef.current = updatedSession;
+              syncExerciseSessionInCache(queryClient, updatedSession);
+              setSession(updatedSession);
+            }}
+          />
+        )}
 
         {/* Sets section */}
         {isEditing ? (
@@ -730,6 +946,7 @@ const ActivityDetailScreen: React.FC<Props> = ({ navigation, route }) => {
                 activeSetField={activeSetField}
                 modality={modality}
                 weightUnit={weightUnit}
+                distanceUnitLabel={setDistanceUnitLabel(distanceUnit, modality)}
                 onActivateSet={activateSet}
                 onDeactivateSet={deactivateSet}
                 onUpdateSetField={updateDraftSetField}
@@ -764,9 +981,15 @@ const ActivityDetailScreen: React.FC<Props> = ({ navigation, route }) => {
                       </Text>
                     )}
                     <Text className="text-xs font-semibold text-text-muted flex-1 text-center">
-                      {t('activityDetail.labels.reps', {
-                        defaultValue: 'Reps',
-                      })}
+                      {isWeightDurationModality(modality)
+                        ? t('activityDetail.labels.secondsShort', {
+                            defaultValue: 'Sec',
+                          })
+                        : isWeightDistanceModality(modality)
+                          ? setDistanceUnitLabel(distanceUnit, modality)
+                          : t('activityDetail.labels.reps', {
+                              defaultValue: 'Reps',
+                            })}
                     </Text>
                   </>
                 )}
@@ -779,6 +1002,21 @@ const ActivityDetailScreen: React.FC<Props> = ({ navigation, route }) => {
                 const displayReps = set.reps != null ? String(set.reps) : '-';
                 const seconds = effectiveSetDurationSec(set, modality);
                 const displayDuration = seconds != null ? String(seconds) : '-';
+                const displaySecond = isWeightDurationModality(modality)
+                  ? displayDuration
+                  : isWeightDistanceModality(modality)
+                    ? set.distance != null
+                      ? String(
+                          parseFloat(
+                            setDistanceFromKm(
+                              set.distance,
+                              distanceUnit,
+                              modality
+                            ).toFixed(1)
+                          )
+                        )
+                      : '-'
+                    : displayReps;
                 return (
                   <View key={set.id} className="flex-row py-1.5">
                     <Text className="text-sm text-text-muted w-10 text-center">
@@ -796,7 +1034,7 @@ const ActivityDetailScreen: React.FC<Props> = ({ navigation, route }) => {
                           </Text>
                         )}
                         <Text className="text-sm text-text-primary flex-1 text-center">
-                          {displayReps}
+                          {displaySecond}
                         </Text>
                       </>
                     )}
@@ -807,8 +1045,25 @@ const ActivityDetailScreen: React.FC<Props> = ({ navigation, route }) => {
           </>
         ) : null}
 
+        {/* Notes of a synced workout: the rest of the entry is read-only,
+            but the person can still write their own note, which later syncs
+            keep (#3467). */}
+        {!canEditSource ? (
+          <WorkoutNotesCard
+            exerciseEntryId={session.id}
+            entryDate={entryDate}
+            notes={session.notes}
+            synced
+            onSaved={(notes) => {
+              const next = { ...latestSessionRef.current, notes };
+              setSession(next);
+              syncExerciseSessionInCache(queryClient, next);
+            }}
+          />
+        ) : null}
+
         {/* Notes section */}
-        {(isEditing || session.notes) && (
+        {canEditSource && (isEditing || session.notes) && (
           <>
             <View className="py-4">
               <Text className="text-sm font-medium text-text-secondary mb-2">
@@ -873,6 +1128,21 @@ const ActivityDetailScreen: React.FC<Props> = ({ navigation, route }) => {
         selectedDate={isEditing ? formState.entryDate : normalizedDate}
         onSelectDate={setDate}
       />
+
+      {canLinkSynced && (
+        <LinkSyncedWorkoutSheet
+          ref={linkSheetRef}
+          entryId={session.id}
+          entryDate={normalizedDate}
+          onLinkChange={(resolution, applied) =>
+            setSession((current) => ({
+              ...current,
+              calorie_link_resolution: resolution,
+              calories_applied: applied[current.id] ?? null,
+            }))
+          }
+        />
+      )}
     </View>
   );
 };

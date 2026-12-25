@@ -16,6 +16,7 @@ import {
   UpdateAiServiceSettingsRequest,
 } from '@workspace/shared';
 import { useAuth } from '@/hooks/useAuth';
+import { rotateAllChatConversationIds } from '@/utils/chatConversationId';
 
 // Query hooks for fetching data
 export const useAIServices = () => {
@@ -29,6 +30,7 @@ export const useAIServices = () => {
     // is. Firing on "not yet known" means every page load spends one doomed
     // 403 against an endpoint the demo sandbox can never use.
     enabled: user?.isDemo === false,
+    staleTime: 0,
     meta: {
       errorMessage: t(
         'settings.aiService.userSettings.errorLoading',
@@ -64,6 +66,7 @@ export const useUserAIPreferences = () => {
   return useQuery({
     queryKey: userPreferencesKeys.ai(),
     queryFn: () => getPreferences(),
+    staleTime: 0,
     meta: {
       errorMessage: t(
         'settings.aiService.userSettings.errorLoadingPreferences',
@@ -162,9 +165,22 @@ export const useUpdateUserAIPreferences = () => {
   const { t } = useTranslation();
 
   return useMutation({
-    mutationFn: (preferences: UserPreferencesChat) =>
+    mutationFn: (preferences: Partial<UserPreferencesChat>) =>
       updateUserPreferences(preferences),
-    onSuccess: () => {
+    onMutate: () => ({
+      previousServiceId:
+        queryClient.getQueryData<Partial<UserPreferencesChat>>(
+          userPreferencesKeys.ai()
+        )?.active_ai_service_id ?? null,
+    }),
+    onSuccess: (data, variables, context) => {
+      if (
+        variables.active_ai_service_id !== undefined &&
+        variables.active_ai_service_id !== context.previousServiceId
+      ) {
+        rotateAllChatConversationIds();
+      }
+      queryClient.setQueryData(userPreferencesKeys.ai(), data);
       queryClient.invalidateQueries({ queryKey: userPreferencesKeys.ai() });
       // Changing active_ai_service_id (Settings dropdown or chat switcher) must
       // also refetch the active-service query, since the next chat stream sends

@@ -2,10 +2,17 @@ import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { VariantCard } from '@/components/FoodSearch/VariantCard';
-import type { FoodVariant } from '@/types/food';
+import type { FormFoodVariant } from '@/utils/foodForm';
 
+jest.mock('@/components/UnitCombobox', () =>
+  jest.requireActual('@/tests/mocks/unitCombobox')
+);
 jest.mock('@/components/FoodSearch/NutrientFormGrid', () => ({
-  NutrientGrid: () => <div data-testid="nutrient-grid" />,
+  NutrientGrid: () => (
+    <div data-testid="nutrient-grid">
+      <input aria-label="Test calories" />
+    </div>
+  ),
 }));
 
 jest.mock('@/components/FoodUnitSelector/AiEstimateSection', () => ({
@@ -96,8 +103,8 @@ jest.mock('lucide-react', () => {
 });
 
 const createVariant = (
-  overrides: Partial<FoodVariant> = {}
-): FoodVariant & { equivalents: [] } => ({
+  overrides: Partial<FormFoodVariant> = {}
+): FormFoodVariant & { equivalents: [] } => ({
   id: 'variant-1',
   serving_size: 10,
   serving_unit: 'g',
@@ -120,9 +127,10 @@ const renderVariantCard = ({
   aiEstimatedUnit = null,
   aiEstimateAnchorUnit = null,
   aiEstimatesAvailable = false,
+  nutritionReadOnly = false,
 }: {
   showCompatibleUnitIndicators?: boolean;
-  variantOverrides?: Partial<FoodVariant>;
+  variantOverrides?: Partial<FormFoodVariant>;
   compatibleUnits?: ReadonlyArray<string>;
   savedAiUnits?: ReadonlyArray<{
     unit: string;
@@ -131,11 +139,13 @@ const renderVariantCard = ({
   aiEstimatedUnit?: string | null;
   aiEstimateAnchorUnit?: string | null;
   aiEstimatesAvailable?: boolean;
+  nutritionReadOnly?: boolean;
 } = {}) =>
   render(
     <VariantCard
       index={0}
       variant={createVariant(variantOverrides)}
+      nutritionReadOnly={nutritionReadOnly}
       variantError=""
       visibleNutrients={['calories']}
       energyUnit="kcal"
@@ -158,6 +168,15 @@ const renderVariantCard = ({
 const getUnitRow = (unit: string) => screen.getByTestId(`select-unit-${unit}`);
 
 describe('VariantCard', () => {
+  it('makes calculated portion nutrition read-only while retaining serving controls', () => {
+    renderVariantCard({ nutritionReadOnly: true });
+    expect(screen.getByLabelText('Test calories')).toBeDisabled();
+    expect(
+      screen.getByText(
+        'Nutrition is calculated from the reference unit. Edit that unit to change nutrition.'
+      )
+    ).toBeInTheDocument();
+  });
   it('shows a trusted manual-path checkmark for cross-category units', () => {
     renderVariantCard({
       variantOverrides: { serving_unit: 'g', source: 'manual' },

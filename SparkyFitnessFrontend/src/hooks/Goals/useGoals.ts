@@ -1,6 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { goalKeys } from '@/api/keys/goals';
+import { dailyProgressKeys, waterIntakeKeys } from '@/api/keys/diary';
+import { onboardingKeys } from '@/api/keys/onboarding';
+import { reportKeys } from '@/api/keys/reports';
+import type { QueryClient } from '@tanstack/react-query';
 
 import { loadGoals, saveGoals } from '@/api/Goals/goals';
 import {
@@ -18,6 +22,7 @@ import {
 import type { ExpandedGoals, GoalPreset, WeeklyGoalPlan } from '@/types/goals';
 import { DEFAULT_GOALS } from '@/constants/goals';
 
+import i18n from 'i18next';
 // --- DAILY GOALS ---
 
 export const useDailyGoals = (date: string) => {
@@ -53,7 +58,10 @@ export const useGoalPresets = () => {
     queryKey: goalKeys.presets.all(),
     queryFn: getGoalPresets,
     meta: {
-      errorMessage: 'Failed to load goal presets.',
+      errorMessage: i18n.t(
+        'hooks.useGoals.failedToLoadGoalPresets',
+        'Failed to load goal presets.'
+      ),
     },
   });
 };
@@ -73,6 +81,10 @@ export const useSaveGoalsMutation = () => {
       cascade: boolean;
     }) => saveGoals(date, goals, cascade),
     onSuccess: () => {
+      // The goal weight plan reads the calorie goal's pace.
+      void queryClient.invalidateQueries({
+        queryKey: onboardingKeys.goalWeightPlan(),
+      });
       return queryClient.invalidateQueries({
         queryKey: goalKeys.daily.all(),
       });
@@ -123,11 +135,8 @@ export const useUpdatePresetMutation = () => {
   return useMutation({
     mutationFn: ({ id, data }: { id: string; data: GoalPreset }) =>
       updateGoalPreset(id, data),
-    onSuccess: () => {
-      return queryClient.invalidateQueries({
-        queryKey: goalKeys.presets.all(),
-      });
-    },
+    onSuccess: () =>
+      invalidateResolvedGoals(queryClient, goalKeys.presets.all()),
     meta: {
       successMessage: t(
         'goals.goalsSettings.presetUpdatedSuccess',
@@ -147,11 +156,8 @@ export const useDeletePresetMutation = () => {
 
   return useMutation({
     mutationFn: (id: string) => deleteGoalPreset(id),
-    onSuccess: () => {
-      return queryClient.invalidateQueries({
-        queryKey: goalKeys.presets.all(),
-      });
-    },
+    onSuccess: () =>
+      invalidateResolvedGoals(queryClient, goalKeys.presets.all()),
     meta: {
       successMessage: t(
         'goals.goalsSettings.presetDeletedSuccess',
@@ -165,6 +171,24 @@ export const useDeletePresetMutation = () => {
   });
 };
 
+/**
+ * A preset or weekly plan decides which goal a day uses, so changing one also
+ * changes the day's resolved goal, the Diary summary and report goal lines.
+ */
+const invalidateResolvedGoals = (
+  queryClient: QueryClient,
+  ownKey: readonly unknown[]
+) =>
+  Promise.all([
+    queryClient.invalidateQueries({ queryKey: ownKey }),
+    queryClient.invalidateQueries({ queryKey: goalKeys.daily.all() }),
+    queryClient.invalidateQueries({ queryKey: dailyProgressKeys.all }),
+    queryClient.invalidateQueries({ queryKey: reportKeys.all }),
+    queryClient.invalidateQueries({ queryKey: waterIntakeKeys.all }),
+    // The resolved water goal sits outside waterIntakeKeys.all.
+    queryClient.invalidateQueries({ queryKey: ['goals', 'water'] }),
+  ]);
+
 // --- WEEKLY GOAL PLANS ---
 
 export const useWeeklyGoalPlans = () => {
@@ -172,7 +196,10 @@ export const useWeeklyGoalPlans = () => {
     queryKey: goalKeys.plans.all(),
     queryFn: getWeeklyGoalPlans,
     meta: {
-      errorMessage: 'Failed to load weekly plans.',
+      errorMessage: i18n.t(
+        'hooks.useGoals.failedToLoadWeeklyPlans',
+        'Failed to load weekly plans.'
+      ),
     },
   });
 };
@@ -182,11 +209,7 @@ export const useCreateWeeklyPlanMutation = () => {
 
   return useMutation({
     mutationFn: (planData: WeeklyGoalPlan) => createWeeklyGoalPlan(planData),
-    onSuccess: () => {
-      return queryClient.invalidateQueries({
-        queryKey: goalKeys.plans.all(),
-      });
-    },
+    onSuccess: () => invalidateResolvedGoals(queryClient, goalKeys.plans.all()),
     meta: {
       successMessage: t(
         'goals.goalsSettings.weeklyPlanCreatedSuccess',
@@ -207,11 +230,7 @@ export const useUpdateWeeklyPlanMutation = () => {
   return useMutation({
     mutationFn: ({ id, data }: { id: string; data: WeeklyGoalPlan }) =>
       updateWeeklyGoalPlan(id, data),
-    onSuccess: () => {
-      return queryClient.invalidateQueries({
-        queryKey: goalKeys.plans.all(),
-      });
-    },
+    onSuccess: () => invalidateResolvedGoals(queryClient, goalKeys.plans.all()),
     meta: {
       successMessage: t(
         'goals.goalsSettings.weeklyPlanUpdatedSuccess',
@@ -231,11 +250,7 @@ export const useDeleteWeeklyPlanMutation = () => {
 
   return useMutation({
     mutationFn: (id: string) => deleteWeeklyGoalPlan(id),
-    onSuccess: () => {
-      return queryClient.invalidateQueries({
-        queryKey: goalKeys.plans.all(),
-      });
-    },
+    onSuccess: () => invalidateResolvedGoals(queryClient, goalKeys.plans.all()),
     meta: {
       successMessage: t(
         'goals.goalsSettings.weeklyPlanDeletedSuccess',

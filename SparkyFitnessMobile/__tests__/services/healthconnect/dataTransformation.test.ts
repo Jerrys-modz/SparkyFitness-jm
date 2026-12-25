@@ -10,6 +10,7 @@ import type {
   AggregatedSleepSession,
   TransformedExerciseSession,
 } from '../../../src/types/healthRecords';
+import { atLocalTime } from '../../helpers/localTime';
 
 jest.mock('../../../src/services/LogService', () => ({
   addLog: jest.fn(),
@@ -56,7 +57,7 @@ describe('transformHealthRecords', () => {
     test('transforms raw HeartRate records via value transformer', () => {
       const records = [
         {
-          startTime: '2024-01-15T08:00:00Z',
+          startTime: atLocalTime('2024-01-15', '08:00'),
           samples: [{ beatsPerMinute: 72 }],
         },
       ];
@@ -72,11 +73,133 @@ describe('transformHealthRecords', () => {
         value: 72,
         type: 'heart_rate',
       });
+      expect(result[0]).not.toHaveProperty('timestamp');
+    });
+
+    test('carries each HeartRate sample time as timestamp', () => {
+      const t1 = atLocalTime('2024-01-15', '08:00');
+      const t2 = atLocalTime('2024-01-15', '08:01');
+      const records = [
+        {
+          startTime: t1,
+          samples: [
+            { time: t1, beatsPerMinute: 72 },
+            { time: t2, beatsPerMinute: 75 },
+          ],
+        },
+      ];
+      const result = transformHealthRecords(records, {
+        recordType: 'HeartRate',
+        unit: 'bpm',
+        type: 'heart_rate',
+      });
+
+      expect(result).toHaveLength(2);
+      expect(result[0]).toMatchObject({ value: 72, timestamp: t1 });
+      expect(result[1]).toMatchObject({ value: 75, timestamp: t2 });
+    });
+
+    describe('MindfulnessSession', () => {
+      const config = {
+        recordType: 'MindfulnessSession',
+        unit: 'min',
+        type: 'mindfulness',
+      };
+      const session = (overrides: Record<string, unknown> = {}) => ({
+        startTime: '2024-01-15T07:00:00.000Z',
+        endTime: '2024-01-15T07:12:30.000Z',
+        startZoneOffset: { totalSeconds: 3600 },
+        mindfulnessSessionType: 1,
+        title: 'Morning calm',
+        notes: 'Body scan',
+        metadata: { id: 'hc-mindful-1', dataOrigin: 'com.calm.android' },
+        ...overrides,
+      });
+
+      test('sends a MindfulnessSession with duration, type, notes and source id', () => {
+        const result = transformHealthRecords([session()], config);
+
+        expect(result).toEqual([
+          {
+            type: 'MindfulnessSession',
+            source: 'Health Connect',
+            source_id: 'hc-mindful-1',
+            timestamp: '2024-01-15T07:00:00.000Z',
+            startTime: '2024-01-15T07:00:00.000Z',
+            endTime: '2024-01-15T07:12:30.000Z',
+            duration_seconds: 750,
+            value: 12.5,
+            session_type: 'meditation',
+            notes: 'Morning calm\nBody scan',
+            record_utc_offset_minutes: 60,
+          },
+        ]);
+      });
+
+      test.each([
+        [0, 'other'],
+        [1, 'meditation'],
+        [2, 'breathwork'],
+        [3, 'other'],
+        [4, 'other'],
+        [5, 'unguided'],
+        [undefined, 'other'],
+      ])('maps Health Connect type %p to %p', (hcType, expected) => {
+        const [result] = transformHealthRecords(
+          [session({ mindfulnessSessionType: hcType })],
+          config
+        ) as { session_type: string }[];
+        expect(result.session_type).toBe(expected);
+      });
+
+      test('omits notes when the record has neither title nor notes', () => {
+        const [result] = transformHealthRecords(
+          [session({ title: undefined, notes: '  ' })],
+          config
+        ) as Record<string, unknown>[];
+        expect(result).not.toHaveProperty('notes');
+      });
+
+      test('skips records without a stable id or with no duration', () => {
+        expect(
+          transformHealthRecords([session({ metadata: {} })], config)
+        ).toEqual([]);
+        expect(
+          transformHealthRecords(
+            [session({ endTime: '2024-01-15T07:00:00.000Z' })],
+            config
+          )
+        ).toEqual([]);
+      });
+
+      test('skips sessions this app wrote itself', () => {
+        setOwnPackageName('org.SparkyApps.SparkyFitnessMobile');
+        try {
+          expect(
+            transformHealthRecords(
+              [
+                session({
+                  metadata: {
+                    id: 'own',
+                    dataOrigin: 'org.SparkyApps.SparkyFitnessMobile',
+                  },
+                }),
+              ],
+              config
+            )
+          ).toEqual([]);
+        } finally {
+          setOwnPackageName(null);
+        }
+      });
     });
 
     test('transforms raw HeartRateVariabilityRmssd records via value transformer', () => {
       const records = [
-        { time: '2024-01-15T08:00:00Z', heartRateVariabilityMillis: 48 },
+        {
+          time: atLocalTime('2024-01-15', '08:00'),
+          heartRateVariabilityMillis: 48,
+        },
       ];
       const result = transformHealthRecords(records, {
         recordType: 'HeartRateVariabilityRmssd',
@@ -142,7 +265,10 @@ describe('transformHealthRecords', () => {
   describe('Weight records', () => {
     test('extracts value from record.weight.inKilograms', () => {
       const records = [
-        { time: '2024-01-15T08:00:00Z', weight: { inKilograms: 75.5 } },
+        {
+          time: atLocalTime('2024-01-15', '08:00'),
+          weight: { inKilograms: 75.5 },
+        },
       ];
       const result = transformHealthRecords(records, {
         recordType: 'Weight',
@@ -154,6 +280,36 @@ describe('transformHealthRecords', () => {
       expect(result[0].value).toBe(75.5);
       expect(result[0].date).toBe('2024-01-15');
       expect(result[0].type).toBe('weight');
+    });
+
+    test('skips records body write-back wrote, keeps other records from this app', () => {
+      setOwnPackageName('com.sparky');
+      const records = [
+        {
+          time: atLocalTime('2024-01-15', '12:00'),
+          weight: { inKilograms: 80 },
+          metadata: {
+            dataOrigin: 'com.sparky',
+            clientRecordId: 'sparky-body-weight-2024-01-15-1',
+          },
+        },
+        // The dev seed tool writes from this app too; still imported.
+        {
+          time: atLocalTime('2024-01-15', '08:00'),
+          weight: { inKilograms: 75.5 },
+          metadata: { dataOrigin: 'com.sparky', clientRecordId: 'seed-1' },
+        },
+      ];
+      try {
+        const result = transformHealthRecords(records, {
+          recordType: 'Weight',
+          unit: 'kg',
+          type: 'weight',
+        }) as TransformedRecord[];
+        expect(result.map((r) => r.value)).toEqual([75.5]);
+      } finally {
+        setOwnPackageName(null);
+      }
     });
 
     test('skips record when weight data is missing', () => {
@@ -187,7 +343,10 @@ describe('transformHealthRecords', () => {
   describe('Height records', () => {
     test('extracts value from record.height.inMeters', () => {
       const records = [
-        { time: '2024-01-15T08:00:00Z', height: { inMeters: 1.75 } },
+        {
+          time: atLocalTime('2024-01-15', '08:00'),
+          height: { inMeters: 1.75 },
+        },
       ];
       const result = transformHealthRecords(records, {
         recordType: 'Height',
@@ -215,7 +374,10 @@ describe('transformHealthRecords', () => {
   describe('Distance records', () => {
     test('extracts value from record.distance.inMeters', () => {
       const records = [
-        { startTime: '2024-01-15T08:00:00Z', distance: { inMeters: 5000 } },
+        {
+          startTime: atLocalTime('2024-01-15', '08:00'),
+          distance: { inMeters: 5000 },
+        },
       ];
       const result = transformHealthRecords(records, {
         recordType: 'Distance',
@@ -242,7 +404,9 @@ describe('transformHealthRecords', () => {
 
   describe('FloorsClimbed records', () => {
     test('extracts value from record.floors', () => {
-      const records = [{ startTime: '2024-01-15T08:00:00Z', floors: 10 }];
+      const records = [
+        { startTime: atLocalTime('2024-01-15', '08:00'), floors: 10 },
+      ];
       const result = transformHealthRecords(records, {
         recordType: 'FloorsClimbed',
         unit: 'floors',
@@ -272,7 +436,7 @@ describe('transformHealthRecords', () => {
     test('splits into separate systolic and diastolic records', () => {
       const records = [
         {
-          time: '2024-01-15T08:00:00Z',
+          time: atLocalTime('2024-01-15', '08:00'),
           systolic: { inMillimetersOfMercury: 120.5 },
           diastolic: { inMillimetersOfMercury: 80.3 },
         },
@@ -348,11 +512,49 @@ describe('transformHealthRecords', () => {
   });
 
   describe('SleepSession records', () => {
+    test('carries overnight HRV and resting heart rate onto the session', () => {
+      const records = [
+        {
+          startTime: atLocalTime('2024-01-15', '22:00'),
+          endTime: atLocalTime('2024-01-16', '06:00'),
+          avg_overnight_hrv: 42,
+          resting_heart_rate: 57,
+        },
+      ];
+      const result = transformHealthRecords(records, {
+        recordType: 'SleepSession',
+        unit: '',
+        type: 'sleep',
+      }) as AggregatedSleepSession[];
+
+      expect(result[0]).toMatchObject({
+        avg_overnight_hrv: 42,
+        resting_heart_rate: 57,
+      });
+    });
+
+    test('omits overnight HRV and resting heart rate keys when absent', () => {
+      const records = [
+        {
+          startTime: atLocalTime('2024-01-15', '22:00'),
+          endTime: atLocalTime('2024-01-16', '06:00'),
+        },
+      ];
+      const result = transformHealthRecords(records, {
+        recordType: 'SleepSession',
+        unit: '',
+        type: 'sleep',
+      }) as AggregatedSleepSession[];
+
+      expect(result[0]).not.toHaveProperty('avg_overnight_hrv');
+      expect(result[0]).not.toHaveProperty('resting_heart_rate');
+    });
+
     test('creates rich sleep object with all required fields', () => {
       const records = [
         {
-          startTime: '2024-01-15T22:00:00Z',
-          endTime: '2024-01-16T06:00:00Z',
+          startTime: atLocalTime('2024-01-15', '22:00'),
+          endTime: atLocalTime('2024-01-16', '06:00'),
         },
       ];
       const result = transformHealthRecords(records, {
@@ -366,8 +568,8 @@ describe('transformHealthRecords', () => {
         type: 'SleepSession',
         source: 'Health Connect',
         entry_date: '2024-01-16',
-        bedtime: '2024-01-15T22:00:00Z',
-        wake_time: '2024-01-16T06:00:00Z',
+        bedtime: atLocalTime('2024-01-15', '22:00'),
+        wake_time: atLocalTime('2024-01-16', '06:00'),
         duration_in_seconds: 28800, // 8 hours
         time_asleep_in_seconds: 28800,
       });
@@ -548,7 +750,7 @@ describe('transformHealthRecords', () => {
           duration_in_seconds: 3600,
         },
         {
-          stage_type: 'light',
+          stage_type: 'asleep',
           start_time: '2024-01-15T23:00:00.000Z',
           end_time: '2024-01-16T00:00:00.000Z',
           duration_in_seconds: 3600,
@@ -560,12 +762,13 @@ describe('transformHealthRecords', () => {
           duration_in_seconds: 3600,
         },
       ]);
-      expect(result[0].light_sleep_seconds).toBe(3600); // SLEEPING → light
+      // SLEEPING is asleep, stage unspecified (#4126): time asleep, not light.
+      expect(result[0].light_sleep_seconds).toBe(0);
       expect(result[0].awake_sleep_seconds).toBe(7200); // AWAKE + OUT_OF_BED
       expect(result[0].time_asleep_in_seconds).toBe(3600);
     });
 
-    test('falls back to full duration as light sleep when no stages present', () => {
+    test('counts the full duration as time asleep, not light, when no stages present', () => {
       const records = [
         {
           startTime: '2024-01-15T22:00:00Z',
@@ -579,7 +782,7 @@ describe('transformHealthRecords', () => {
       }) as AggregatedSleepSession[];
 
       expect(result[0].stage_events).toHaveLength(0);
-      expect(result[0].light_sleep_seconds).toBe(28800);
+      expect(result[0].light_sleep_seconds).toBe(0);
       expect(result[0].deep_sleep_seconds).toBe(0);
       expect(result[0].rem_sleep_seconds).toBe(0);
       expect(result[0].awake_sleep_seconds).toBe(0);
@@ -640,7 +843,7 @@ describe('transformHealthRecords', () => {
       }) as AggregatedSleepSession[];
 
       expect(result[0].stage_events).toHaveLength(0);
-      expect(result[0].light_sleep_seconds).toBe(28800);
+      expect(result[0].light_sleep_seconds).toBe(0);
       expect(result[0].deep_sleep_seconds).toBe(0);
       expect(result[0].rem_sleep_seconds).toBe(0);
       expect(result[0].awake_sleep_seconds).toBe(0);
@@ -649,6 +852,25 @@ describe('transformHealthRecords', () => {
   });
 
   describe('ExerciseSession records', () => {
+    test('skips a session exercise write-back wrote from the diary', () => {
+      // #1750: matched by client record id, not this app's package, so dev
+      // seed data written from the app is still imported.
+      const result = transformHealthRecords(
+        [
+          {
+            startTime: '2024-01-15T08:00:00Z',
+            endTime: '2024-01-15T08:30:00Z',
+            exerciseType: 79,
+            metadata: {
+              clientRecordId: 'sparky-exercise-individual-e1-session-1',
+            },
+          },
+        ],
+        { recordType: 'ExerciseSession', unit: '', type: 'exercise' }
+      );
+      expect(result).toHaveLength(0);
+    });
+
     test('creates rich exercise object with mapped activity type', () => {
       const records = [
         {
@@ -833,7 +1055,9 @@ describe('transformHealthRecords', () => {
       }) as TransformedExerciseSession[];
 
       expect(result[0].activityType).toBe('Running');
+      expect(result[0].exercise_source_id).toBe('56');
       expect(result[1].activityType).toBe('Biking (Stationary)');
+      expect(result[1].exercise_source_id).toBe('9');
     });
 
     test('ignores a blank title', () => {
@@ -1015,7 +1239,7 @@ describe('transformHealthRecords', () => {
       expect(result[0].distance).toBe(5);
     });
 
-    test('defaults distance to 0 when distance is missing', () => {
+    test('omits distance when distance is missing', () => {
       const records = [
         {
           startTime: '2024-01-15T08:00:00Z',
@@ -1030,10 +1254,11 @@ describe('transformHealthRecords', () => {
       }) as TransformedExerciseSession[];
 
       expect(result).toHaveLength(1);
-      expect(result[0].distance).toBe(0);
+      expect(result[0].distance).toBeUndefined();
+      expect('distance' in result[0]).toBe(false);
     });
 
-    test('defaults distance to 0 when distance.inMeters is null', () => {
+    test('omits distance when distance.inMeters is null', () => {
       const records = [
         {
           startTime: '2024-01-15T08:00:00Z',
@@ -1049,10 +1274,11 @@ describe('transformHealthRecords', () => {
       }) as TransformedExerciseSession[];
 
       expect(result).toHaveLength(1);
-      expect(result[0].distance).toBe(0);
+      expect(result[0].distance).toBeUndefined();
+      expect('distance' in result[0]).toBe(false);
     });
 
-    test('defaults distance to 0 when distance.inMeters is NaN', () => {
+    test('omits distance when distance.inMeters is NaN', () => {
       const records = [
         {
           startTime: '2024-01-15T08:00:00Z',
@@ -1068,7 +1294,8 @@ describe('transformHealthRecords', () => {
       }) as TransformedExerciseSession[];
 
       expect(result).toHaveLength(1);
-      expect(result[0].distance).toBe(0);
+      expect(result[0].distance).toBeUndefined();
+      expect('distance' in result[0]).toBe(false);
     });
 
     test('rounds caloriesBurned and distance to 2 decimal places', () => {
@@ -1202,6 +1429,38 @@ describe('transformHealthRecords', () => {
         { set_number: 1, set_type: 'Working Set', duration_seconds: 91 },
       ]);
     });
+
+    test('forwards incomplete_series onto the exercise payload and strips it from raw_data', () => {
+      const records = [
+        {
+          startTime: '2024-01-15T08:00:00Z',
+          endTime: '2024-01-15T09:00:00Z',
+          exerciseType: 8,
+          gps_points: [{ t: '2024-01-15T08:00:00Z', lat: 37.7, lon: -122.4 }],
+          hr_samples: [{ t: '2024-01-15T08:00:00Z', bpm: 138 }],
+          laps: [
+            {
+              lap_index: 1,
+              start_time: '2024-01-15T08:00:00Z',
+              end_time: '2024-01-15T09:00:00Z',
+            },
+          ],
+          incomplete_series: ['power', 'speed'],
+        },
+      ];
+      const result = transformHealthRecords(records, {
+        recordType: 'ExerciseSession',
+        unit: '',
+        type: 'exercise',
+      }) as TransformedExerciseSession[];
+
+      expect(result).toHaveLength(1);
+      expect(result[0].incomplete_series).toEqual(['speed', 'power']);
+      expect(result[0].gps_points).toHaveLength(1);
+      expect(result[0].hr_samples).toHaveLength(1);
+      expect(result[0].laps).toHaveLength(1);
+      expect(result[0].raw_data).not.toHaveProperty('incomplete_series');
+    });
   });
 
   describe('BasalMetabolicRate records (complex extraction)', () => {
@@ -1315,14 +1574,19 @@ describe('transformHealthRecords', () => {
     });
 
     test('tries multiple date fields (time, startTime, timestamp, date)', () => {
-      // Use noon timestamps to avoid timezone boundary issues (toLocalDateString uses local time)
-      // For the date-only field, use a timestamp format since toLocalDateString converts
-      // date-only strings as UTC midnight which shifts in negative UTC offset timezones
+      // The date field uses a full timestamp: toLocalDateString reads a
+      // date-only string as UTC midnight, which shifts in zones behind UTC.
       const testCases = [
-        { time: '2024-01-15T12:00:00Z', basalMetabolicRate: 1500 },
-        { startTime: '2024-01-16T12:00:00Z', basalMetabolicRate: 1500 },
-        { timestamp: '2024-01-17T12:00:00Z', basalMetabolicRate: 1500 },
-        { date: '2024-01-18T12:00:00Z', basalMetabolicRate: 1500 },
+        { time: atLocalTime('2024-01-15', '12:00'), basalMetabolicRate: 1500 },
+        {
+          startTime: atLocalTime('2024-01-16', '12:00'),
+          basalMetabolicRate: 1500,
+        },
+        {
+          timestamp: atLocalTime('2024-01-17', '12:00'),
+          basalMetabolicRate: 1500,
+        },
+        { date: atLocalTime('2024-01-18', '12:00'), basalMetabolicRate: 1500 },
       ];
 
       testCases.forEach((record, index) => {
@@ -1404,7 +1668,7 @@ describe('transformHealthRecords', () => {
       const records = [{ time: '2024-01-15T08:00:00Z', vo2Max: 45.5 }];
       const result = transformHealthRecords(records, {
         recordType: 'Vo2Max',
-        unit: 'ml/min/kg',
+        unit: 'ml/kg/min',
         type: 'vo2max',
       }) as TransformedRecord[];
 
@@ -1416,7 +1680,7 @@ describe('transformHealthRecords', () => {
       const records = [{ time: '2024-01-15T08:00:00Z', vo2: 42.0 }];
       const result = transformHealthRecords(records, {
         recordType: 'Vo2Max',
-        unit: 'ml/min/kg',
+        unit: 'ml/kg/min',
         type: 'vo2max',
       }) as TransformedRecord[];
 
@@ -1428,7 +1692,7 @@ describe('transformHealthRecords', () => {
       const records = [{ time: '2024-01-15T08:00:00Z', value: 40.0 }];
       const result = transformHealthRecords(records, {
         recordType: 'Vo2Max',
-        unit: 'ml/min/kg',
+        unit: 'ml/kg/min',
         type: 'vo2max',
       }) as TransformedRecord[];
 
@@ -1442,7 +1706,7 @@ describe('transformHealthRecords', () => {
       ];
       const result = transformHealthRecords(records, {
         recordType: 'Vo2Max',
-        unit: 'ml/min/kg',
+        unit: 'ml/kg/min',
         type: 'vo2max',
       }) as TransformedRecord[];
 
@@ -1459,7 +1723,7 @@ describe('transformHealthRecords', () => {
       ];
       const result = transformHealthRecords(records, {
         recordType: 'Vo2Max',
-        unit: 'ml/min/kg',
+        unit: 'ml/kg/min',
         type: 'vo2max',
       }) as TransformedRecord[];
 
@@ -1471,7 +1735,7 @@ describe('transformHealthRecords', () => {
       const records = [{ time: '2024-01-15T08:00:00Z', vo2Max: '45.5' }];
       const result = transformHealthRecords(records, {
         recordType: 'Vo2Max',
-        unit: 'ml/min/kg',
+        unit: 'ml/kg/min',
         type: 'vo2max',
       }) as TransformedRecord[];
 
@@ -1486,7 +1750,7 @@ describe('transformHealthRecords', () => {
       ];
       const result = transformHealthRecords(records, {
         recordType: 'Vo2Max',
-        unit: 'ml/min/kg',
+        unit: 'ml/kg/min',
         type: 'vo2max',
       });
 
@@ -1779,7 +2043,7 @@ describe('transformHealthRecords', () => {
     test('CyclingPedalingCadence creates record for each sample', () => {
       const records = [
         {
-          startTime: '2024-01-15T08:00:00Z',
+          startTime: atLocalTime('2024-01-15', '08:00'),
           samples: [
             { revolutionsPerMinute: 80 },
             { revolutionsPerMinute: 85 },
@@ -1996,7 +2260,7 @@ describe('transformHealthRecords', () => {
     });
 
     test('IntermenstrualBleeding returns value 1', () => {
-      const records = [{ time: '2024-01-15T08:00:00Z' }];
+      const records = [{ time: atLocalTime('2024-01-15', '08:00') }];
       const result = transformHealthRecords(records, {
         recordType: 'IntermenstrualBleeding',
         unit: '',
@@ -2066,7 +2330,7 @@ describe('transformHealthRecords', () => {
   describe('error resilience', () => {
     test('continues processing when one record throws', () => {
       const badRecord = {
-        time: '2024-01-15T08:00:00Z',
+        time: atLocalTime('2024-01-15', '08:00'),
         weight: {
           inKilograms: {
             toFixed: () => {
@@ -2076,7 +2340,7 @@ describe('transformHealthRecords', () => {
         },
       };
       const goodRecord = {
-        time: '2024-01-16T08:00:00Z',
+        time: atLocalTime('2024-01-16', '08:00'),
         weight: { inKilograms: 75 },
       };
 
@@ -2441,5 +2705,134 @@ describe('own-app exclusion (writeback feedback-loop guard)', () => {
       type: 'nutrition',
     }) as TransformedNutritionEntry[];
     expect(result).toHaveLength(1);
+  });
+});
+
+describe('Speed and Power standalone records', () => {
+  test('transforms native multi-sample Speed records with per-sample day bucketing and timezone offset', () => {
+    const records = [
+      {
+        startTime: '2024-01-15T23:55:00',
+        endTime: '2024-01-16T00:10:00',
+        startZoneOffset: { totalSeconds: 3600 },
+        samples: [
+          {
+            time: '2024-01-15T23:58:00',
+            speed: { inMetersPerSecond: 3.456 },
+          },
+          {
+            time: '2024-01-16T00:02:00',
+            speed: { inMetersPerSecond: 0 },
+          },
+          {
+            time: '2024-01-16T00:05:00',
+            speed: { inMetersPerSecond: Number.NaN },
+          },
+        ],
+      },
+    ];
+
+    const result = transformHealthRecords(records, {
+      recordType: 'Speed',
+      unit: 'm/s',
+      type: 'speed',
+    }) as TransformedRecord[];
+
+    expect(result).toEqual([
+      {
+        value: 3.46,
+        type: 'speed',
+        date: '2024-01-15',
+        unit: 'm/s',
+        source: 'Health Connect',
+        timestamp: '2024-01-15T23:58:00',
+        record_utc_offset_minutes: 60,
+      },
+      {
+        value: 0,
+        type: 'speed',
+        date: '2024-01-16',
+        unit: 'm/s',
+        source: 'Health Connect',
+        timestamp: '2024-01-16T00:02:00',
+        record_utc_offset_minutes: 60,
+      },
+    ]);
+  });
+
+  test('transforms native multi-sample Power records and skips empty samples arrays', () => {
+    const t1 = atLocalTime('2024-01-15', '10:00');
+    const t2 = atLocalTime('2024-01-15', '10:01');
+    const records = [
+      {
+        startTime: t1,
+        endTime: t2,
+        samples: [
+          { time: t1, power: { inWatts: 215.789 } },
+          { time: t2, power: { inWatts: 240 } },
+        ],
+      },
+      {
+        startTime: t1,
+        endTime: t2,
+        samples: [],
+      },
+    ];
+
+    const result = transformHealthRecords(records, {
+      recordType: 'Power',
+      unit: 'watts',
+      type: 'power',
+    }) as TransformedRecord[];
+
+    expect(result).toEqual([
+      {
+        value: 215.79,
+        type: 'power',
+        date: '2024-01-15',
+        unit: 'watts',
+        source: 'Health Connect',
+        timestamp: t1,
+      },
+      {
+        value: 240,
+        type: 'power',
+        date: '2024-01-15',
+        unit: 'watts',
+        source: 'Health Connect',
+        timestamp: t2,
+      },
+    ]);
+  });
+
+  test('preserves backward compatibility for flat Speed and Power fixtures', () => {
+    const startTime = atLocalTime('2024-01-15', '08:00');
+    const speedResult = transformHealthRecords(
+      [{ startTime, speed: { inMetersPerSecond: 4.125 } }],
+      { recordType: 'Speed', unit: 'm/s', type: 'speed' }
+    ) as TransformedRecord[];
+    const powerResult = transformHealthRecords(
+      [{ startTime, power: { inWatts: 185.4 } }],
+      { recordType: 'Power', unit: 'watts', type: 'power' }
+    ) as TransformedRecord[];
+
+    expect(speedResult).toEqual([
+      {
+        value: 4.13,
+        type: 'speed',
+        date: '2024-01-15',
+        unit: 'm/s',
+        source: 'Health Connect',
+      },
+    ]);
+    expect(powerResult).toEqual([
+      {
+        value: 185.4,
+        type: 'power',
+        date: '2024-01-15',
+        unit: 'watts',
+        source: 'Health Connect',
+      },
+    ]);
   });
 });

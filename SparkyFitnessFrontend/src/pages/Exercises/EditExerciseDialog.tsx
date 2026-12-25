@@ -8,6 +8,8 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import ExerciseLoadConventionField from './ExerciseLoadConventionField';
+import BodyweightPercentageField from './BodyweightPercentageField';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -22,10 +24,24 @@ import { XCircle } from 'lucide-react';
 import {
   EXERCISE_CATEGORIES,
   EXERCISE_MODALITY_OPTIONS,
+  exerciseCategorySelectValue,
 } from '@/constants/exercises';
 import { useEditExerciseForm } from '@/hooks/Exercises/useEditExerciseForm';
-import { isExerciseModality } from '@workspace/shared';
+import {
+  isExerciseModality,
+  CANONICAL_MUSCLES,
+  CANONICAL_EQUIPMENT,
+  isCanonicalMuscle,
+  isCanonicalEquipment,
+  resolveCanonicalOrCustomMuscle,
+  resolveCanonicalOrCustomEquipment,
+} from '@workspace/shared';
 import { resolveExerciseImageSrc } from '@/utils/exercises';
+import { HealthActivityTypeSelect } from '@/components/HealthActivityTypeSelect';
+import { TagInput } from '@/components/ui/TagInput';
+import { localizeMuscle, localizeEquipment } from '@/utils/exerciseTaxonomy';
+import { usePreferences } from '@/contexts/PreferencesContext';
+import { kcalFromEnergyInput, shownEnergyInput } from '@/utils/energyInput';
 
 interface EditExerciseDialogProps {
   form: ReturnType<typeof useEditExerciseForm>;
@@ -33,6 +49,8 @@ interface EditExerciseDialogProps {
 
 export default function EditExerciseDialog({ form }: EditExerciseDialogProps) {
   const { t } = useTranslation();
+  const { energyUnit, getEnergyUnitString } = usePreferences();
+  const isDuplicate = form.dialogMode === 'duplicate';
 
   return (
     <Dialog
@@ -42,16 +60,26 @@ export default function EditExerciseDialog({ form }: EditExerciseDialogProps) {
       <DialogContent className="sm:max-w-[625px] overflow-y-auto max-h-[80vh]">
         <DialogHeader>
           <DialogTitle>
-            {t(
-              'exercise.databaseManager.editExerciseDialogTitle',
-              'Edit Exercise'
-            )}
+            {isDuplicate
+              ? t(
+                  'exercise.databaseManager.duplicateExerciseDialogTitle',
+                  'Duplicate Exercise'
+                )
+              : t(
+                  'exercise.databaseManager.editExerciseDialogTitle',
+                  'Edit Exercise'
+                )}
           </DialogTitle>
           <DialogDescription>
-            {t(
-              'exercise.databaseManager.editExerciseDialogDescription',
-              'Edit the details of the selected exercise.'
-            )}
+            {isDuplicate
+              ? t(
+                  'exercise.databaseManager.duplicateExerciseDialogDescription',
+                  'Save a copy as your own exercise. The original is not changed.'
+                )
+              : t(
+                  'exercise.databaseManager.editExerciseDialogDescription',
+                  'Edit the details of the selected exercise.'
+                )}
           </DialogDescription>
         </DialogHeader>
 
@@ -77,7 +105,7 @@ export default function EditExerciseDialog({ form }: EditExerciseDialogProps) {
               </Label>
               <Select
                 onValueChange={form.setEditExerciseCategory}
-                defaultValue={form.editExerciseCategory}
+                value={exerciseCategorySelectValue(form.editExerciseCategory)}
               >
                 <SelectTrigger className="col-span-3">
                   <SelectValue
@@ -125,20 +153,75 @@ export default function EditExerciseDialog({ form }: EditExerciseDialogProps) {
               </Select>
             </div>
 
+            {/* Health activity type (#1750) */}
+            <div className="grid grid-cols-4 items-start gap-4">
+              <Label
+                htmlFor="edit-health-activity-type"
+                className="text-right pt-2"
+              >
+                {t(
+                  'exercise.addExerciseDialog.healthActivityTypeLabel',
+                  'Health activity type'
+                )}
+              </Label>
+              <div className="col-span-3 space-y-1">
+                <HealthActivityTypeSelect
+                  id="edit-health-activity-type"
+                  value={form.editExerciseHealthActivityType}
+                  onChange={form.setEditExerciseHealthActivityType}
+                  exercise={{
+                    name: form.editExerciseName,
+                    category: form.editExerciseCategory,
+                    modality: form.editExerciseModality,
+                  }}
+                />
+                <p className="text-xs text-muted-foreground">
+                  {t(
+                    'exercise.addExerciseDialog.healthActivityTypeHint',
+                    'Used when the mobile app writes your workouts to Apple Health or Health Connect.'
+                  )}
+                </p>
+              </div>
+            </div>
+            <ExerciseLoadConventionField
+              id="edit-load-convention"
+              modality={form.editExerciseModality}
+              value={form.editExerciseLoadConvention}
+              onChange={form.setEditExerciseLoadConvention}
+            />
+            <BodyweightPercentageField
+              id="edit-bodyweight-percentage"
+              modality={form.editExerciseModality}
+              value={form.editExerciseBodyweightPercentage}
+              onChange={form.setEditExerciseBodyweightPercentage}
+              layout="row"
+            />
+
             {/* Calories/Hour */}
             <div className="grid grid-cols-4 items-center gap-4">
               <Label htmlFor="edit-calories" className="text-right">
                 {t(
-                  'exercise.addExerciseDialog.caloriesPerHourLabel',
-                  'Calories/Hour'
+                  'exercise.addExerciseDialog.caloriesPerHourWithUnit',
+                  'Calories/Hour ({{unit}})',
+                  { unit: getEnergyUnitString(energyUnit) }
                 )}
               </Label>
               <Input
                 id="edit-calories"
                 type="number"
-                value={form.editExerciseCalories.toString()}
+                value={shownEnergyInput(
+                  form.editExerciseCalories,
+                  energyUnit
+                ).toString()}
                 onChange={(e) =>
-                  form.setEditExerciseCalories(Number(e.target.value))
+                  form.setEditExerciseCalories(
+                    Number(
+                      kcalFromEnergyInput(
+                        e.target.value === '' ? '' : Number(e.target.value),
+                        energyUnit
+                      )
+                    )
+                  )
                 }
                 className="col-span-3"
               />
@@ -246,24 +329,19 @@ export default function EditExerciseDialog({ form }: EditExerciseDialogProps) {
             {/* Equipment */}
             <div className="grid grid-cols-4 items-start gap-4">
               <Label htmlFor="edit-equipment" className="text-right mt-1">
-                {t(
-                  'exercise.addExerciseDialog.equipmentLabel',
-                  'Equipment (comma-separated)'
-                )}
+                {t('exercise.addExerciseDialog.equipmentLabel', 'Equipment')}
               </Label>
-              <Input
-                id="edit-equipment"
-                value={form.editExerciseEquipment.join(', ')}
-                onChange={(e) =>
-                  form.setEditExerciseEquipment(
-                    e.target.value
-                      .split(',')
-                      .map((s) => s.trim())
-                      .filter(Boolean)
-                  )
-                }
-                className="col-span-3"
-              />
+              <div className="col-span-3">
+                <TagInput
+                  id="edit-equipment"
+                  value={form.editExerciseEquipment}
+                  onChange={form.setEditExerciseEquipment}
+                  suggestions={CANONICAL_EQUIPMENT}
+                  resolveValue={resolveCanonicalOrCustomEquipment}
+                  getLabel={(eq) => localizeEquipment(t, eq)}
+                  isCanonical={isCanonicalEquipment}
+                />
+              </div>
             </div>
 
             {/* Primary Muscles */}
@@ -271,19 +349,21 @@ export default function EditExerciseDialog({ form }: EditExerciseDialogProps) {
               <Label htmlFor="edit-primary-muscles" className="text-right mt-1">
                 {t(
                   'exercise.addExerciseDialog.primaryMusclesLabel',
-                  'Primary Muscles (comma-separated)'
+                  'Primary Muscles'
                 )}
               </Label>
-              <Input
-                id="edit-primary-muscles"
-                value={form.editExercisePrimaryMuscles.join(', ')}
-                onChange={(e) =>
-                  form.setEditExercisePrimaryMuscles(
-                    e.target.value.split(',').map((s) => s.trim())
-                  )
-                }
-                className="col-span-3"
-              />
+              <div className="col-span-3">
+                <TagInput
+                  id="edit-primary-muscles"
+                  value={form.editExercisePrimaryMuscles}
+                  onChange={form.setEditExercisePrimaryMuscles}
+                  suggestions={CANONICAL_MUSCLES}
+                  resolveValue={resolveCanonicalOrCustomMuscle}
+                  getLabel={(m) => localizeMuscle(t, m)}
+                  isCanonical={isCanonicalMuscle}
+                  showBodyMapHint
+                />
+              </div>
             </div>
 
             {/* Secondary Muscles */}
@@ -294,19 +374,21 @@ export default function EditExerciseDialog({ form }: EditExerciseDialogProps) {
               >
                 {t(
                   'exercise.addExerciseDialog.secondaryMusclesLabel',
-                  'Secondary Muscles (comma-separated)'
+                  'Secondary Muscles'
                 )}
               </Label>
-              <Input
-                id="edit-secondary-muscles"
-                value={form.editExerciseSecondaryMuscles.join(', ')}
-                onChange={(e) =>
-                  form.setEditExerciseSecondaryMuscles(
-                    e.target.value.split(',').map((s) => s.trim())
-                  )
-                }
-                className="col-span-3"
-              />
+              <div className="col-span-3">
+                <TagInput
+                  id="edit-secondary-muscles"
+                  value={form.editExerciseSecondaryMuscles}
+                  onChange={form.setEditExerciseSecondaryMuscles}
+                  suggestions={CANONICAL_MUSCLES}
+                  resolveValue={resolveCanonicalOrCustomMuscle}
+                  getLabel={(m) => localizeMuscle(t, m)}
+                  isCanonical={isCanonicalMuscle}
+                  showBodyMapHint
+                />
+              </div>
             </div>
 
             {/* Instructions */}
@@ -359,7 +441,11 @@ export default function EditExerciseDialog({ form }: EditExerciseDialogProps) {
                     >
                       <img
                         src={resolveExerciseImageSrc(url)}
-                        alt={`existing ${index}`}
+                        alt={t(
+                          'exercises.editExerciseDialog.existing',
+                          'existing {{index}}',
+                          { index }
+                        )}
                         className="w-full h-full object-cover rounded"
                       />
                       <Button
@@ -394,7 +480,11 @@ export default function EditExerciseDialog({ form }: EditExerciseDialogProps) {
                     >
                       <img
                         src={url}
-                        alt={`preview ${index}`}
+                        alt={t(
+                          'exercises.editExerciseDialog.preview',
+                          'preview {{index}}',
+                          { index }
+                        )}
                         className="w-full h-full object-cover rounded"
                       />
                       <Button
@@ -433,7 +523,9 @@ export default function EditExerciseDialog({ form }: EditExerciseDialogProps) {
         )}
 
         <Button onClick={form.handleEditExercise}>
-          {t('common.saveChanges', 'Save Changes')}
+          {isDuplicate
+            ? t('exercise.databaseManager.saveCopy', 'Save Copy')
+            : t('common.saveChanges', 'Save Changes')}
         </Button>
       </DialogContent>
     </Dialog>

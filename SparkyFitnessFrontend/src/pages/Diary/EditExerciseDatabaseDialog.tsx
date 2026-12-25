@@ -24,12 +24,30 @@ import { error } from '@/utils/logging';
 import { usePreferences } from '@/contexts/PreferencesContext';
 import { useUpdateExerciseMutation } from '@/hooks/Exercises/useExercises';
 import { Exercise } from '@/types/exercises';
+import { HealthActivityTypeSelect } from '@/components/HealthActivityTypeSelect';
+import { healthActivityTypeSelectValue } from '@/utils/healthActivityType';
 import {
   EXERCISE_CATEGORIES,
+  exerciseCategorySelectValue,
   EXERCISE_MODALITY_OPTIONS,
 } from '@/constants/exercises';
-import { isExerciseModality, resolveExerciseModality } from '@workspace/shared';
+import {
+  isExerciseLoadConvention,
+  isExerciseModality,
+  loadConventionForModality,
+  resolveExerciseModality,
+  CANONICAL_MUSCLES,
+  CANONICAL_EQUIPMENT,
+  isCanonicalMuscle,
+  isCanonicalEquipment,
+  resolveCanonicalOrCustomMuscle,
+  resolveCanonicalOrCustomEquipment,
+} from '@workspace/shared';
 import { resolveExerciseImageSrc } from '@/utils/exercises';
+import ExerciseLoadConventionField from '@/pages/Exercises/ExerciseLoadConventionField';
+import BodyweightPercentageField from '@/pages/Exercises/BodyweightPercentageField';
+import { TagInput } from '@/components/ui/TagInput';
+import { localizeMuscle, localizeEquipment } from '@/utils/exerciseTaxonomy';
 
 interface EditExerciseDatabaseDialogProps {
   open: boolean;
@@ -71,6 +89,11 @@ const EditExerciseDatabaseDialog: React.FC<EditExerciseDatabaseDialogProps> = ({
       name: exerciseToEdit.name || '',
       category: exerciseToEdit.category || '',
       modality: exerciseToEdit.modality,
+      health_activity_type: healthActivityTypeSelectValue(
+        exerciseToEdit.health_activity_type
+      ),
+      load_convention: exerciseToEdit.load_convention ?? 'total',
+      bodyweight_percentage: exerciseToEdit.bodyweight_percentage ?? 100,
       calories_per_hour: exerciseToEdit.calories_per_hour || 0,
       description: exerciseToEdit.description || '',
       level: exerciseToEdit.level?.toLowerCase() || '',
@@ -100,7 +123,23 @@ const EditExerciseDatabaseDialog: React.FC<EditExerciseDatabaseDialogProps> = ({
     try {
       const data = new FormData();
 
-      data.append('exerciseData', JSON.stringify(formData));
+      // The volume counting the picker shows: per hand is not offered to a
+      // bodyweight exercise, so a choice made before the tracking type changed
+      // is not saved.
+      const savedConvention = isExerciseLoadConvention(formData.load_convention)
+        ? loadConventionForModality(
+            formData.load_convention,
+            resolveExerciseModality(formData.modality, formData.category)
+          )
+        : formData.load_convention;
+      data.append(
+        'exerciseData',
+        JSON.stringify({
+          ...formData,
+          category: exerciseCategorySelectValue(formData.category),
+          load_convention: savedConvention,
+        })
+      );
       imageFiles.forEach((file) => data.append('images', file));
 
       await updateExercise({ id: exerciseToEdit.id, payload: data });
@@ -113,18 +152,6 @@ const EditExerciseDatabaseDialog: React.FC<EditExerciseDatabaseDialogProps> = ({
 
   const handleFieldChange = (field: keyof Exercise, value: unknown) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
-  };
-
-  const handleArrayStringChange = (field: keyof Exercise, value: string) => {
-    handleFieldChange(
-      field,
-      value
-        ? value
-            .split(',')
-            .map((s) => s.trim())
-            .filter(Boolean)
-        : []
-    );
   };
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -158,7 +185,7 @@ const EditExerciseDatabaseDialog: React.FC<EditExerciseDatabaseDialogProps> = ({
               {t('exerciseCard.category', 'Category')}
             </Label>
             <Select
-              value={formData.category || undefined}
+              value={exerciseCategorySelectValue(formData.category)}
               onValueChange={(val) => handleFieldChange('category', val)}
             >
               <SelectTrigger className="col-span-3">
@@ -209,6 +236,60 @@ const EditExerciseDatabaseDialog: React.FC<EditExerciseDatabaseDialogProps> = ({
               </SelectContent>
             </Select>
           </div>
+
+          {/* Health activity type (#1750) */}
+          <div className="grid grid-cols-4 items-start gap-4">
+            <Label
+              htmlFor="db-health-activity-type"
+              className="text-right pt-2"
+            >
+              {t(
+                'exercise.addExerciseDialog.healthActivityTypeLabel',
+                'Health activity type'
+              )}
+            </Label>
+            <div className="col-span-3 space-y-1">
+              <HealthActivityTypeSelect
+                id="db-health-activity-type"
+                value={healthActivityTypeSelectValue(
+                  formData.health_activity_type
+                )}
+                onChange={(val) =>
+                  handleFieldChange('health_activity_type', val)
+                }
+                exercise={{
+                  name: formData.name,
+                  category: formData.category,
+                  modality: formData.modality,
+                }}
+              />
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  'exercise.addExerciseDialog.healthActivityTypeHint',
+                  'Used when the mobile app writes your workouts to Apple Health or Health Connect.'
+                )}
+              </p>
+            </div>
+          </div>
+          <ExerciseLoadConventionField
+            id="diary-load-convention"
+            modality={resolveExerciseModality(
+              formData.modality,
+              formData.category
+            )}
+            value={formData.load_convention ?? 'total'}
+            onChange={(val) => handleFieldChange('load_convention', val)}
+          />
+          <BodyweightPercentageField
+            id="diary-bodyweight-percentage"
+            modality={resolveExerciseModality(
+              formData.modality,
+              formData.category
+            )}
+            value={Number(formData.bodyweight_percentage ?? 100)}
+            onChange={(val) => handleFieldChange('bodyweight_percentage', val)}
+            layout="row"
+          />
 
           {/* Calories */}
           <div className="grid grid-cols-4 items-center gap-4">
@@ -312,44 +393,61 @@ const EditExerciseDatabaseDialog: React.FC<EditExerciseDatabaseDialogProps> = ({
           </div>
 
           {/* Primary Muscles */}
-          <div className="grid grid-cols-4 items-center gap-4">
-            <Label className="text-right">
+          <div className="grid grid-cols-4 items-start gap-4">
+            <Label htmlFor="db-primary-muscles" className="text-right mt-1">
               {t('exerciseCard.primaryMuscles', 'Primary Muscles')}
             </Label>
-            <Input
-              value={(formData.primary_muscles || []).join(', ')}
-              onChange={(e) =>
-                handleArrayStringChange('primary_muscles', e.target.value)
-              }
-              className="col-span-3"
-            />
+            <div className="col-span-3">
+              <TagInput
+                id="db-primary-muscles"
+                value={formData.primary_muscles || []}
+                onChange={(tags) => handleFieldChange('primary_muscles', tags)}
+                suggestions={CANONICAL_MUSCLES}
+                resolveValue={resolveCanonicalOrCustomMuscle}
+                getLabel={(m) => localizeMuscle(t, m)}
+                isCanonical={isCanonicalMuscle}
+                showBodyMapHint
+              />
+            </div>
           </div>
 
           {/* Secondary Muscles */}
-          <div className="grid grid-cols-4 items-center gap-4">
-            <Label className="text-right">
+          <div className="grid grid-cols-4 items-start gap-4">
+            <Label htmlFor="db-secondary-muscles" className="text-right mt-1">
               {t('exerciseCard.secondaryMuscles', 'Secondary Muscles')}
             </Label>
-            <Input
-              value={(formData.secondary_muscles || []).join(', ')}
-              onChange={(e) =>
-                handleArrayStringChange('secondary_muscles', e.target.value)
-              }
-              className="col-span-3"
-            />
+            <div className="col-span-3">
+              <TagInput
+                id="db-secondary-muscles"
+                value={formData.secondary_muscles || []}
+                onChange={(tags) =>
+                  handleFieldChange('secondary_muscles', tags)
+                }
+                suggestions={CANONICAL_MUSCLES}
+                resolveValue={resolveCanonicalOrCustomMuscle}
+                getLabel={(m) => localizeMuscle(t, m)}
+                isCanonical={isCanonicalMuscle}
+                showBodyMapHint
+              />
+            </div>
           </div>
+
           {/* Equipment */}
-          <div className="grid grid-cols-4 items-center gap-4">
-            <Label className="text-right">
+          <div className="grid grid-cols-4 items-start gap-4">
+            <Label htmlFor="db-equipment" className="text-right mt-1">
               {t('exerciseCard.equipment', 'Equipment')}
             </Label>
-            <Input
-              value={(formData.equipment || []).join(', ')}
-              onChange={(e) =>
-                handleArrayStringChange('equipment', e.target.value)
-              }
-              className="col-span-3"
-            />
+            <div className="col-span-3">
+              <TagInput
+                id="db-equipment"
+                value={formData.equipment || []}
+                onChange={(tags) => handleFieldChange('equipment', tags)}
+                suggestions={CANONICAL_EQUIPMENT}
+                resolveValue={resolveCanonicalOrCustomEquipment}
+                getLabel={(eq) => localizeEquipment(t, eq)}
+                isCanonical={isCanonicalEquipment}
+              />
+            </div>
           </div>
 
           {/* Instructions */}

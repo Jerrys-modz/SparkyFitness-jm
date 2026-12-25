@@ -1,4 +1,8 @@
 import { HEALTH_METRICS, metricReadKind } from '../../src/HealthMetrics';
+import {
+  healthMetricPermissions,
+  missingRequiredHealthMetricPermissions,
+} from '../../src/utils/healthPermissionGrants';
 
 describe('metricReadKind', () => {
   test('exactly the six day-aggregated metrics declare readKind cumulative-day', () => {
@@ -20,6 +24,9 @@ describe('metricReadKind', () => {
 
   test('derives min-max-avg-day from the aggregation strategy', () => {
     expect(metricReadKind({ aggregationStrategy: 'min-max-avg' })).toBe(
+      'min-max-avg-day'
+    );
+    expect(metricReadKind({ aggregationStrategy: 'min-max-time-avg' })).toBe(
       'min-max-avg-day'
     );
     const heartRate = HEALTH_METRICS.find(
@@ -62,7 +69,7 @@ describe('HEALTH_METRICS', () => {
     );
   });
 
-  test('Exercise Session requests dependent permissions needed for workout enrichment', () => {
+  test('Exercise Session keeps core workout permissions required and optional enrichment permissions separate', () => {
     const exerciseSessionMetric = HEALTH_METRICS.find(
       (metric) => metric.recordType === 'ExerciseSession'
     );
@@ -77,5 +84,41 @@ describe('HEALTH_METRICS', () => {
         { accessType: 'read', recordType: 'Steps' },
       ])
     );
+    expect(exerciseSessionMetric?.permissions).not.toEqual(
+      expect.arrayContaining([
+        { accessType: 'read', recordType: 'BasalMetabolicRate' },
+      ])
+    );
+    expect(exerciseSessionMetric?.permissions).not.toEqual(
+      expect.arrayContaining([
+        { accessType: 'read', recordType: 'ElevationGained' },
+      ])
+    );
+    expect(exerciseSessionMetric?.permissions).not.toEqual(
+      expect.arrayContaining([
+        { accessType: 'read', recordType: 'FloorsClimbed' },
+      ])
+    );
+    expect(exerciseSessionMetric?.optionalPermissions).toEqual(
+      expect.arrayContaining([
+        { accessType: 'read', recordType: 'BasalMetabolicRate' },
+        { accessType: 'read', recordType: 'ElevationGained' },
+        { accessType: 'read', recordType: 'FloorsClimbed' },
+      ])
+    );
+    expect(healthMetricPermissions(exerciseSessionMetric!)).toEqual(
+      expect.arrayContaining([
+        { accessType: 'read', recordType: 'ExerciseSession' },
+        { accessType: 'read', recordType: 'BasalMetabolicRate' },
+        { accessType: 'read', recordType: 'ElevationGained' },
+        { accessType: 'read', recordType: 'FloorsClimbed' },
+      ])
+    );
+    expect(
+      missingRequiredHealthMetricPermissions(
+        exerciseSessionMetric!,
+        exerciseSessionMetric!.permissions
+      )
+    ).toEqual([]);
   });
 });

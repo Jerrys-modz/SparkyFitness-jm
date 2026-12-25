@@ -7,6 +7,9 @@ jest.mock('@kingstinct/react-native-healthkit', () => ({
   queryWorkoutSamples: jest.fn(),
   queryCorrelationSamples: jest.fn(),
 }));
+jest.mock('../../../src/services/appleHeartZones', () => ({
+  readAppleWorkoutZoneGroups: jest.fn(),
+}));
 jest.mock('../../../src/services/LogService', () => ({ addLog: jest.fn() }));
 jest.mock('react-native', () => ({
   Platform: { OS: 'ios' },
@@ -19,6 +22,7 @@ import {
 } from '../../../src/services/healthkit/index';
 import { requestAuthorization } from '@kingstinct/react-native-healthkit';
 import { HEALTH_METRICS } from '../../../src/HealthMetrics';
+import { healthMetricPermissions } from '../../../src/utils/healthPermissionGrants';
 
 // requestHealthPermissions short-circuits until availability has been probed.
 beforeAll(async () => {
@@ -58,6 +62,7 @@ describe('workout read authorization', () => {
       expect(readTypes).toContain('HKWorkoutTypeIdentifier');
       expect(readTypes).toContain('HKWorkoutRouteTypeIdentifier');
       expect(readTypes).toContain('HKQuantityTypeIdentifierStepCount');
+      expect(readTypes).toContain('HKQuantityTypeIdentifierWorkoutEffortScore');
       expect(readTypes).toContain('HKQuantityTypeIdentifierHeartRate');
       expect(readTypes).toContain('HKQuantityTypeIdentifierRunningSpeed');
       expect(readTypes).toContain('HKQuantityTypeIdentifierCyclingSpeed');
@@ -118,7 +123,7 @@ describe('exerciseSession metric permissions', () => {
     // ExerciseRoute permission (only the write form is special-cased), which
     // would fail the entire permission request for every metric.
     for (const metric of HEALTH_METRICS) {
-      for (const permission of metric.permissions) {
+      for (const permission of healthMetricPermissions(metric)) {
         expect(
           permission.accessType === 'read' &&
             permission.recordType === 'ExerciseRoute'

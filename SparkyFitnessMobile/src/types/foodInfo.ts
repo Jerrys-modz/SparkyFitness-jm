@@ -3,6 +3,12 @@ import type { ExternalFoodItem, ExternalFoodVariant } from './externalFoods';
 import type { Meal, MealIngredientDraft } from './meals';
 import type { BarcodeFood } from '../services/api/externalFoodSearchApi';
 import type { TFunction } from 'i18next';
+import {
+  computeFoodHealthScore,
+  type FoodHealthScore,
+  type HealthScoreVariantInput,
+  type NutriScoreCategory,
+} from '@workspace/shared';
 import { localizeNutrientKey } from '../utils/nutrientLocalization';
 import { parseDecimalInput, toFiniteNumber } from '../utils/numericInput';
 
@@ -57,13 +63,39 @@ export const EXTRA_NUTRIENT_FIELDS = [
   { key: 'waterMl', label: 'Water Content', unit: 'ml', additional: true },
   // i18n-audit-ignore-next-line hardcoded-ui-text -- canonical English metadata; rendered labels are localized at presentation.
   { key: 'alcoholG', label: 'Alcohol', unit: 'g', additional: true },
+  // i18n-audit-ignore-next-line hardcoded-ui-text -- canonical English metadata; rendered labels are localized at presentation.
+  { key: 'addedSugars', label: 'Added Sugars', unit: 'g', additional: true },
 ] as const;
 
 type ExtraNutrientKey = (typeof EXTRA_NUTRIENT_FIELDS)[number]['key'];
 
+/**
+ * The key each extra nutrient goes by in the nutrient display preferences
+ * (`/api/preferences/nutrient-display`), which use the server's column names.
+ */
+const EXTRA_NUTRIENT_PREFERENCE_KEYS: Record<ExtraNutrientKey, string> = {
+  fiber: 'dietary_fiber',
+  sugars: 'sugars',
+  saturatedFat: 'saturated_fat',
+  transFat: 'trans_fat',
+  cholesterol: 'cholesterol',
+  sodium: 'sodium',
+  potassium: 'potassium',
+  calcium: 'calcium',
+  iron: 'iron',
+  vitaminA: 'vitamin_a',
+  vitaminC: 'vitamin_c',
+  caffeineMg: 'caffeine_mg',
+  waterMl: 'water_ml',
+  alcoholG: 'alcohol_g',
+  addedSugars: 'added_sugars',
+};
+
 export interface NutrientDisplayItem {
   /** Application-owned key; custom nutrient names may remain literal. */
   label: string;
+  /** Key in the nutrient display preferences; absent for derived rows. */
+  preferenceKey?: string;
   value: number;
   unit: string;
 }
@@ -75,11 +107,14 @@ export interface BuildNutrientDisplayListOptions {
   // so users can still see the unsubtracted total without losing the row.
   showNetCarbs?: boolean;
   carbs?: number;
+  // Preference key given to the Total Carbs row, so a saved list can filter it.
+  // Left unset by callers whose list must keep the row.
+  totalCarbsPreferenceKey?: string;
 }
 
 /** Build primary + additional display lists from a camelCase nutrient source. */
 export function buildNutrientDisplayList(
-  source: Partial<Record<ExtraNutrientKey, number>>,
+  source: Partial<Record<ExtraNutrientKey, number | null>>,
   options: BuildNutrientDisplayListOptions & { t?: TFunction } = {}
 ) {
   const primary: NutrientDisplayItem[] = [];
@@ -93,6 +128,7 @@ export function buildNutrientDisplayList(
         : field.label,
       value,
       unit: field.unit,
+      preferenceKey: EXTRA_NUTRIENT_PREFERENCE_KEYS[field.key],
     };
     if ('additional' in field && field.additional) {
       additional.push(item);
@@ -119,6 +155,7 @@ export function buildNutrientDisplayList(
         : 'Total Carbs',
       value: options.carbs,
       unit: 'g',
+      preferenceKey: options.totalCarbsPreferenceKey,
     });
   }
 
@@ -126,6 +163,9 @@ export function buildNutrientDisplayList(
 }
 
 export interface FoodInfoItem {
+  recipe_has_nutrition?: boolean;
+  recipeProviderId?: string;
+  recipeImportScope?: string;
   id: string;
   name: string;
   brand: string | null;
@@ -161,14 +201,23 @@ export interface FoodInfoItem {
   caffeineMg?: number;
   waterMl?: number;
   alcoholG?: number;
+  /** NULL = unknown, which is not the same as 0 g. */
+  addedSugars?: number | null;
   customNutrients?: Record<string, string | number> | null;
+  allergens?: string[] | null;
+  traces?: string[] | null;
   variantId?: string;
   externalVariants?: ExternalFoodVariant[];
   provider_verified?: boolean;
+  healthScore?: FoodHealthScore | null;
+  nutriScoreCategory?: NutriScoreCategory | null;
+  fruitVegLegumePercent?: number | null;
   // Photos. `images` is set for already-saved foods and meals; the two URL
   // fields carry a provider result's photo before it has been imported, and
   // must survive as far as the create payload or the food is saved without
-  // one. See docs/content/8.developer/12.food-provider-images.md.
+  // one. For a self-hosted recipe provider (Mealie, Tandoor, Norish) the URL
+  // fields are server-relative /api/v2/food-provider-images/... paths. See
+  // docs/src/developer/food-provider-images.md.
   images?: string[] | null;
   image_url?: string | null;
   image_source_url?: string | null;
@@ -186,6 +235,29 @@ export interface FoodInfoItem {
     | BarcodeFood;
 }
 
+/**
+ * Re-scores a food against a default serving, as the server does on read: the
+ * provider's published grade survives, the rest is computed from the serving.
+ */
+export const scoreFoodForServing = (
+  item: FoodInfoItem,
+  defaultVariant: HealthScoreVariantInput,
+  nutriScoreCategory: NutriScoreCategory | null = item.nutriScoreCategory ??
+    null
+): FoodHealthScore => {
+  const providerGrade =
+    item.healthScore?.nutri_score?.source === 'provider'
+      ? item.healthScore.nutri_score.grade
+      : null;
+  return computeFoodHealthScore({
+    provider_type: providerGrade ? 'openfoodfacts' : null,
+    provider_nutriscore_grade: providerGrade,
+    nutri_score_category: nutriScoreCategory,
+    fruit_veg_legume_percent: item.fruitVegLegumePercent,
+    default_variant: defaultVariant,
+  });
+};
+
 export const foodItemToFoodInfo = (
   item: FoodItem | TopFoodItem
 ): FoodInfoItem => ({
@@ -196,6 +268,8 @@ export const foodItemToFoodInfo = (
   notes: item.notes ?? null,
   userId: item.user_id,
   sharedWithPublic: item.shared_with_public,
+  allergens: item.default_variant.allergens ?? null,
+  traces: item.default_variant.traces ?? null,
   provider_type: item.provider_type ?? undefined,
   provider_external_id: item.provider_external_id ?? undefined,
   provider_verified: item.provider_verified,
@@ -219,9 +293,13 @@ export const foodItemToFoodInfo = (
   caffeineMg: item.default_variant.caffeine_mg,
   waterMl: item.default_variant.water_ml,
   alcoholG: item.default_variant.alcohol_g,
+  addedSugars: item.default_variant.added_sugars,
   customNutrients: item.default_variant.custom_nutrients ?? null,
   variantId: item.default_variant.id,
   images: item.images ?? null,
+  healthScore: item.health_score ?? null,
+  nutriScoreCategory: item.nutri_score_category ?? null,
+  fruitVegLegumePercent: item.fruit_veg_legume_percent ?? null,
   source: 'local',
   originalItem: item,
 });
@@ -229,6 +307,8 @@ export const foodItemToFoodInfo = (
 export const externalFoodItemToFoodInfo = (
   item: ExternalFoodItem
 ): FoodInfoItem => ({
+  recipe_has_nutrition: item.recipe_has_nutrition,
+  recipeProviderId: item.recipe_provider_id,
   id: item.id,
   name: item.name,
   brand: item.brand,
@@ -252,11 +332,17 @@ export const externalFoodItemToFoodInfo = (
   calcium: item.calcium,
   iron: item.iron,
   cholesterol: item.cholesterol,
+  customNutrients: item.custom_nutrients ?? null,
   vitaminA: item.vitamin_a,
   vitaminC: item.vitamin_c,
   caffeineMg: item.caffeine_mg,
   waterMl: item.water_ml,
   alcoholG: item.alcohol_g,
+  addedSugars: item.added_sugars,
+  healthScore: item.health_score ?? null,
+  nutriScoreCategory: item.nutri_score_category ?? null,
+  allergens: item.allergens ?? null,
+  traces: item.traces ?? null,
   externalVariants: item.variants,
   provider_verified: item.provider_verified,
   images: item.images ?? null,
@@ -268,7 +354,7 @@ export const externalFoodItemToFoodInfo = (
 
 export type MealPerServingNutrition = Pick<
   FoodInfoItem,
-  'servingSize' | 'calories' | 'protein' | 'carbs' | 'fat'
+  'servingSize' | 'calories' | 'protein' | 'carbs' | 'fat' | 'fiber'
 >;
 
 function mealNutrientPerServing(
@@ -294,6 +380,7 @@ export const mealToPerServingNutrition = (
   protein: mealNutrientPerServing(meal, 'protein'),
   carbs: mealNutrientPerServing(meal, 'carbs'),
   fat: mealNutrientPerServing(meal, 'fat'),
+  fiber: mealNutrientPerServing(meal, 'dietary_fiber'),
 });
 
 export const mealToFoodInfo = (meal: Meal): FoodInfoItem => {
@@ -358,6 +445,11 @@ export const mealToFoodInfo = (meal: Meal): FoodInfoItem => {
     alcoholG: hasField('alcohol_g')
       ? Math.round(mealNutrientPerServing(meal, 'alcohol_g'))
       : undefined,
+    // One unknown ingredient leaves the meal's added sugars unknown.
+    addedSugars:
+      meal.foods.length > 0 && meal.foods.every((f) => f.added_sugars != null)
+        ? Math.round(mealNutrientPerServing(meal, 'added_sugars'))
+        : undefined,
     mealTotalServings: totalServings,
     images: meal.images ?? null,
     source: 'meal',
@@ -394,6 +486,7 @@ export const mealIngredientDraftToFoodInfo = (
     caffeineMg: toOptionalFiniteNumber(ingredient.caffeine_mg),
     waterMl: toOptionalFiniteNumber(ingredient.water_ml),
     alcoholG: toOptionalFiniteNumber(ingredient.alcohol_g),
+    addedSugars: toOptionalFiniteNumber(ingredient.added_sugars),
     cholesterol: toOptionalFiniteNumber(ingredient.cholesterol),
     vitaminA: toOptionalFiniteNumber(ingredient.vitamin_a),
     vitaminC: toOptionalFiniteNumber(ingredient.vitamin_c),

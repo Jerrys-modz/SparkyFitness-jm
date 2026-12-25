@@ -1,5 +1,6 @@
 import { Exercise } from './exercises';
 import { Food, FoodVariant } from './food';
+import type { ExerciseDashboardSummary } from '@workspace/shared';
 
 interface PersonalRecord {
   date: string;
@@ -30,6 +31,7 @@ export interface NutritionData {
   caffeine_mg: number;
   water_ml: number;
   alcohol_g: number;
+  added_sugars: number;
   [key: string]: number | string; // Add index signature for custom nutrients
 }
 
@@ -62,6 +64,9 @@ export interface DailyFoodEntry {
   caffeine_mg?: number;
   water_ml?: number;
   alcohol_g?: number;
+  added_sugars?: number | null;
+  /** Known part of a meal row's added sugars, for daily totals. */
+  known_added_sugars?: number | null;
   food_name?: string;
   brand_name?: string;
   glycemic_index?: string | number;
@@ -81,6 +86,7 @@ export interface DailyExerciseEntry {
   entry_date: string;
   duration_minutes: number;
   calories_burned: number;
+  calories_applied?: number | null;
   notes?: string;
   exercises: Exercise; // Use the comprehensive Exercise interface
   exercise_entry_id?: string; // New field
@@ -92,19 +98,15 @@ export interface DailyExerciseEntry {
     set_type: string;
     reps: number | null;
     weight: number | null;
+    side?: 'left' | 'right' | null;
     duration?: number; // seconds
     rest_time?: number; // seconds
     notes?: string;
   }[];
-  [key: string]: string | number | boolean | object | undefined;
+  [key: string]: string | number | boolean | object | null | undefined;
 }
 
-export interface ExerciseDashboardData {
-  keyStats: {
-    totalWorkouts: number;
-    totalVolume: number;
-    totalReps: number;
-  };
+export interface ExerciseDashboardData extends ExerciseDashboardSummary {
   prData: PersonalRecordsMap;
   bestSetRepRange: {
     [exerciseName: string]: {
@@ -115,19 +117,7 @@ export interface ExerciseDashboardData {
       };
     };
   };
-  muscleGroupVolume: {
-    [muscleGroup: string]: number;
-  };
   exerciseEntries: DailyExerciseEntry[];
-  consistencyData: {
-    currentStreak: number;
-    longestStreak: number;
-    weeklyFrequency: number;
-    monthlyFrequency: number;
-  };
-  recoveryData: {
-    [muscleGroup: string]: string;
-  };
   prProgressionData: {
     [exerciseName: string]: {
       date: string;
@@ -135,9 +125,6 @@ export interface ExerciseDashboardData {
       maxWeight: number;
       maxReps: number;
     }[];
-  };
-  exerciseVarietyData: {
-    [muscleGroup: string]: number;
   };
   setPerformanceData: {
     [exerciseName: string]: {
@@ -180,6 +167,14 @@ export interface ChartDataPoint {
   heartRate: number | null;
   runCadence: number;
   elevation: number | null;
+  /** Watts. */
+  power?: number;
+  /** Milliseconds. */
+  groundContactTime?: number;
+  /** Millimetres. */
+  verticalOscillation?: number;
+  /** Centimetres. */
+  strideLength?: number;
 }
 
 import {

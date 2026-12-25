@@ -5,7 +5,7 @@ import {
   type DispatchErrorCategory,
   type ProviderConfig,
 } from '../ai/providerDispatch.js';
-import { deriveAiNetworkPolicy } from '../utils/outboundUrlPolicy.js';
+import { resolveAiNetworkPolicy } from '../utils/outboundUrlPolicy.js';
 
 const LABEL_SCAN_PROMPT =
   'Extract the nutrition facts from this food label image. ' +
@@ -62,6 +62,7 @@ async function extractNutritionFromLabel(
   // reports each as a category the route maps to an HTTP status.
   const provider: ProviderConfig = {
     service_type: aiService.service_type,
+    request_timeout_seconds: aiService.request_timeout_seconds ?? undefined,
     api_key: aiService.api_key ?? undefined,
     model_name: aiService.model_name ?? undefined,
     custom_url: aiService.custom_url ?? undefined,
@@ -69,7 +70,7 @@ async function extractNutritionFromLabel(
 
   const result = await dispatchAiRequest({
     provider,
-    networkPolicy: deriveAiNetworkPolicy(aiService, actorIsAdmin),
+    networkPolicy: await resolveAiNetworkPolicy(aiService, actorIsAdmin),
     prompt: LABEL_SCAN_PROMPT,
     images: [{ base64: base64Image, mimeType }],
     parseJson: true,

@@ -3,6 +3,7 @@ import { fireEvent, render } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import DateNavigator from '../../src/components/DateNavigator';
 import i18n, { initializeI18n } from '../../src/localization/i18n';
+import { catalogText } from '../helpers/catalogText';
 
 describe('DateNavigator action', () => {
   beforeAll(async () => {
@@ -99,20 +100,20 @@ describe('DateNavigator action', () => {
         }}
       >
         <DateNavigator
-          title="Dziennik rodzinny"
+          title="Caller title"
           selectedDate="2025-01-15"
           onPreviousDay={jest.fn()}
           onNextDay={jest.fn()}
           onToday={jest.fn()}
           dateControls={{
-            previousDayLabel: 'Poprzedni dzień',
-            previousDayHint: 'Pokazuje poprzedni dzień',
-            nextDayLabel: 'Następny dzień',
-            nextDayHint: 'Pokazuje następny dzień',
-            chooseDateLabel: 'Wybierz datę',
-            chooseDateHint: 'Otwiera wybór daty',
-            goToTodayLabel: 'Przejdź do dzisiaj',
-            goToTodayHint: 'Wraca do dzisiaj',
+            previousDayLabel: 'Caller previous',
+            previousDayHint: 'Caller previous hint',
+            nextDayLabel: 'Caller next',
+            nextDayHint: 'Caller next hint',
+            chooseDateLabel: 'Caller choose',
+            chooseDateHint: 'Caller choose hint',
+            goToTodayLabel: 'Caller today',
+            goToTodayHint: 'Caller today hint',
           }}
         />
       </SafeAreaProvider>
@@ -120,9 +121,9 @@ describe('DateNavigator action', () => {
 
     expect(screen.getByText('Today')).toBeTruthy();
     expect(
-      screen.getByRole('button', { name: 'Poprzedni dzień' })
+      screen.getByRole('button', { name: 'Caller previous' })
     ).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Następny dzień' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Caller next' })).toBeTruthy();
     jest.useRealTimers();
   });
 
@@ -137,7 +138,7 @@ describe('DateNavigator action', () => {
         }}
       >
         <DateNavigator
-          title="Dziennik"
+          title="Diary title"
           selectedDate="2025-01-15"
           onPreviousDay={jest.fn()}
           onNextDay={jest.fn()}
@@ -147,10 +148,105 @@ describe('DateNavigator action', () => {
       </SafeAreaProvider>
     );
 
-    expect(
-      screen.getByRole('button', { name: 'Poprzedni dzień' })
-    ).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Wybierz datę' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Następny dzień' })).toBeTruthy();
+    for (const key of [
+      'familyDiary.previousDay',
+      'familyDiary.chooseDate',
+      'familyDiary.nextDay',
+    ]) {
+      expect(
+        screen.getByRole('button', { name: catalogText('pl', key) })
+      ).toBeTruthy();
+    }
+    await i18n.changeLanguage('en');
+  });
+
+  test('renders Today with neutral styling when today is selected by default', () => {
+    jest.useFakeTimers();
+    try {
+      jest.setSystemTime(new Date(2025, 0, 15, 12));
+      const screen = render(
+        <SafeAreaProvider
+          initialMetrics={{
+            frame: { x: 0, y: 0, width: 390, height: 844 },
+            insets: { top: 0, bottom: 0, left: 0, right: 0 },
+          }}
+        >
+          <DateNavigator
+            title="Dashboard"
+            selectedDate="2025-01-15"
+            onPreviousDay={jest.fn()}
+            onNextDay={jest.fn()}
+            onToday={jest.fn()}
+          />
+        </SafeAreaProvider>
+      );
+
+      expect(screen.getByText('Today')).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('renders Yesterday with past date color when yesterday is selected by default', () => {
+    jest.useFakeTimers();
+    try {
+      jest.setSystemTime(new Date(2025, 0, 15, 12));
+      const screen = render(
+        <SafeAreaProvider
+          initialMetrics={{
+            frame: { x: 0, y: 0, width: 390, height: 844 },
+            insets: { top: 0, bottom: 0, left: 0, right: 0 },
+          }}
+        >
+          <DateNavigator
+            title="Dashboard"
+            selectedDate="2025-01-14"
+            onPreviousDay={jest.fn()}
+            onNextDay={jest.fn()}
+            onToday={jest.fn()}
+          />
+        </SafeAreaProvider>
+      );
+
+      const yesterdayText = screen.getByText('Yesterday');
+      expect(yesterdayText).toBeTruthy();
+      expect(yesterdayText.props.style).toEqual(
+        expect.objectContaining({ color: expect.any(String) })
+      );
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('color codes past date and retains weekday date label when showDateAlways is true', () => {
+    jest.useFakeTimers();
+    try {
+      jest.setSystemTime(new Date(2025, 0, 15, 12));
+      const screen = render(
+        <SafeAreaProvider
+          initialMetrics={{
+            frame: { x: 0, y: 0, width: 390, height: 844 },
+            insets: { top: 0, bottom: 0, left: 0, right: 0 },
+          }}
+        >
+          <DateNavigator
+            title="Dashboard"
+            selectedDate="2025-01-14"
+            onPreviousDay={jest.fn()}
+            onNextDay={jest.fn()}
+            onToday={jest.fn()}
+            showDateAlways
+          />
+        </SafeAreaProvider>
+      );
+
+      const dateText = screen.getByText('Tue, Jan 14');
+      expect(dateText).toBeTruthy();
+      expect(dateText.props.style).toEqual(
+        expect.objectContaining({ color: expect.any(String) })
+      );
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

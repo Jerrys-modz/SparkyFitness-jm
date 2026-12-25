@@ -4,6 +4,7 @@ import {
   getMealGroupLabel,
   getMealTypeDisplayLabel,
   getMealPercentage,
+  getMealTargetCalories,
   groupFoodEntriesByMealType,
   filterFoodEntriesByMealTypeId,
   calculateEntryNutrition,
@@ -281,6 +282,16 @@ describe('filterFoodEntriesByMealTypeId', () => {
     expect(filtered.map((e) => e.id)).toEqual(['1']);
   });
 
+  it('does not combine two deleted categories for a name-only route', () => {
+    const entries = [
+      { id: '1', meal_type_id: 'old-a', meal_type: 'Brunch' },
+      { id: '2', meal_type_id: 'old-b', meal_type: 'Brunch' },
+    ] as FoodEntry[];
+    expect(
+      filterFoodEntriesByMealTypeId(entries, undefined, 'Brunch', [])
+    ).toEqual([]);
+  });
+
   it('falls back to the snapshotted name for a deleted/hidden type', () => {
     const entries: FoodEntry[] = [
       {
@@ -419,11 +430,31 @@ describe('calculateEntryNutrition / calculateMealNutrition', () => {
       calories: 450,
       protein: 22,
       carbs: 46,
-      fat: 12,
+      fat: 11.5,
       fiber: 8,
       sodium: 300,
     });
     expect(nutrition.values.calcium).toBeUndefined();
+  });
+
+  it('keeps gram totals unrounded so the meal page can show one decimal (#2728)', () => {
+    const nutrition = calculateMealNutrition([
+      entry({
+        calories: 20,
+        protein: 2,
+        carbs: 4,
+        fat: 0.5,
+        dietary_fiber: 2,
+        quantity: 33,
+        serving_size: 100,
+      }),
+    ]);
+
+    expect(nutrition.values.protein).toBeCloseTo(0.66);
+    expect(nutrition.values.carbs).toBeCloseTo(1.32);
+    expect(nutrition.values.fat).toBeCloseTo(0.165);
+    expect(nutrition.values.fiber).toBeCloseTo(0.66);
+    expect(nutrition.values.calories).toBe(7);
   });
 });
 
@@ -463,9 +494,141 @@ describe('getMealPercentage', () => {
   it('returns 0 when there are no goals', () => {
     expect(getMealPercentage('breakfast', undefined)).toBe(0);
   });
+
+  it("refuses the legacy columns when they are not this meal's to read", () => {
+    const goals: DailyGoals = { breakfast_percentage: 25 } as DailyGoals;
+    expect(
+      getMealPercentage('breakfast', goals, { allowLegacyKeys: false })
+    ).toBe(0);
+    expect(getMealPercentage('breakfast', goals)).toBe(25);
+  });
+});
+
+describe('getMealTargetCalories', () => {
+  const goals: DailyGoals = {
+    breakfast_percentage: 25,
+    custom_meal_percentages: { 'pre-workout': 10 },
+  } as DailyGoals;
+
+  it('gives a custom meal type the share set for it on the web', () => {
+    expect(getMealTargetCalories('Pre-Workout', false, goals, 2000)).toBe(200);
+  });
+
+  it('still reads the legacy columns for a system meal type', () => {
+    const systemOnly: DailyGoals = { breakfast_percentage: 25 } as DailyGoals;
+    expect(getMealTargetCalories('breakfast', true, systemOnly, 2000)).toBe(
+      500
+    );
+  });
+
+  it("does not let a custom meal inherit a system meal's legacy share", () => {
+    const systemOnly: DailyGoals = { breakfast_percentage: 25 } as DailyGoals;
+    expect(getMealTargetCalories('breakfast', false, systemOnly, 2000)).toBe(0);
+  });
+
+  it('returns 0 without goals or without a calorie goal', () => {
+    expect(getMealTargetCalories('Pre-Workout', false, undefined, 2000)).toBe(
+      0
+    );
+    expect(getMealTargetCalories('Pre-Workout', false, goals, 0)).toBe(0);
+    expect(getMealTargetCalories('Pre-Workout', false, goals, undefined)).toBe(
+      0
+    );
+  });
 });
 
 describe('groupFoodEntriesByMealType — canonical ID contract', () => {
+  const hidden = {
+    ...systemMealTypes[0]!,
+    id: 'hidden',
+    name: 'Brunch',
+    user_id: 'owner',
+    is_visible: false,
+  };
+
+  function checkDiaryAndDetails(entries: FoodEntry[], allTypes: MealType[]) {
+    const groups = groupFoodEntriesByMealType(
+      entries,
+      allTypes.filter((type) => type.is_visible),
+      false,
+      allTypes
+    );
+    for (const group of groups) {
+      expect(
+        filterFoodEntriesByMealTypeId(
+          entries,
+          group.mealTypeId,
+          group.name,
+          allTypes
+        )
+      ).toEqual(group.entries);
+    }
+    return groups.map((group) => [
+      group.mealTypeId,
+      group.entries.map((entry) => entry.id),
+    ]);
+  }
+
+  it('opens the same foods for a hidden meal with both legacy and ID-bearing entries', () => {
+    const entries = [
+      { id: 'toast', meal_type: 'brunch' },
+      { id: 'eggs', meal_type: 'Brunch', meal_type_id: 'hidden' },
+      { id: 'milk', meal_type: 'Brunch', meal_type_id: 'deleted' },
+    ] as FoodEntry[];
+    expect(checkDiaryAndDetails(entries, [...systemMealTypes, hidden])).toEqual(
+      [
+        ['hidden', ['toast', 'eggs']],
+        ['deleted', ['milk']],
+      ]
+    );
+  });
+
+  it('keeps ambiguous names together and apart from both matching IDs', () => {
+    const entries = [
+      { id: 'eggs', meal_type: 'breakfast', meal_type_id: 'sys-b' },
+      { id: 'shake', meal_type: 'Breakfast', meal_type_id: 'hidden' },
+      { id: 'toast', meal_type: ' BREAKFAST ' },
+      { id: 'juice', meal_type: 'breakfast' },
+    ] as FoodEntry[];
+    expect(
+      checkDiaryAndDetails(entries, [
+        ...systemMealTypes,
+        { ...hidden, name: ' Breakfast ' },
+      ])
+    ).toEqual([
+      ['sys-b', ['eggs']],
+      ['hidden', ['shake']],
+      [null, ['toast', 'juice']],
+    ]);
+  });
+
+  it('groups spelling variants separately from a deleted category with an ID', () => {
+    const entries = [
+      { id: 'eggs', meal_type: 'Brunch', meal_type_id: 'deleted' },
+      { id: 'toast', meal_type: ' Brunch ' },
+      { id: 'juice', meal_type: 'brunch' },
+    ] as FoodEntry[];
+    expect(checkDiaryAndDetails(entries, [])).toEqual([
+      ['deleted', ['eggs']],
+      [null, ['toast', 'juice']],
+    ]);
+  });
+
+  it('keeps blank snapshots apart from a category named Other', () => {
+    const entries = [
+      { id: 'eggs', meal_type: 'Other' },
+      { id: 'toast', meal_type: '   ' },
+    ] as FoodEntry[];
+    expect(
+      checkDiaryAndDetails(entries, [
+        { ...hidden, id: 'custom-other', name: 'Other', is_visible: true },
+      ])
+    ).toEqual([
+      ['custom-other', ['eggs']],
+      [null, ['toast']],
+    ]);
+  });
+
   it('keeps a deleted custom type separate from an active system type with the same name', () => {
     const types: MealType[] = [
       {

@@ -1,17 +1,30 @@
 import {
   requestAuthorization,
+  getRequestStatusForAuthorization,
+  AuthorizationRequestStatus,
   queryQuantitySamples,
+  queryQuantitySamplesWithAnchor,
   queryStatisticsCollectionForQuantity,
   isHealthDataAvailable,
   queryCategorySamples,
   queryWorkoutSamples,
   queryCorrelationSamples,
+  queryActivitySummary,
+  ActivitySummaryTypeIdentifier,
   type QueryStatisticsResponse,
   type StatisticsOptions,
 } from '@kingstinct/react-native-healthkit';
 import { Platform, Alert } from 'react-native';
 import { addLog } from '../LogService';
+import {
+  MEDICATION_SYNC_RECORD_TYPE,
+  probeEarliestMedicationDose,
+  readMedicationSyncRecords,
+  requestMedicationReadAuthorization,
+} from './medications';
 import i18n from '../../localization/i18n';
+import { loadHealthWaterSyncToken, saveHealthWaterSyncToken } from '../storage';
+import { isAuthorizationNotDeterminedError } from '../../utils/healthErrors';
 import {
   AggregatedHealthRecord,
   MetricConfig,
@@ -23,20 +36,43 @@ import {
 import { getSyncStartDate } from '../../utils/syncUtils';
 import { getDeviceTimezone } from '../../utils/dateUtils';
 import {
+  aggregateSleepSessions,
   toLocalDateString,
   mapDayStatisticsToMinMaxAvg,
 } from './dataAggregation';
+import { overnightBodyTemperatures } from './overnightBodyTemperature';
 import { BLOOD_GLUCOSE_MG_DL_PER_MMOL_L } from '../shared/dataTransformation';
+import {
+  WATCH_SESSION_METADATA_KEY,
+  isOwnWatchWorkout,
+  EXERCISE_WRITEBACK_METADATA_KEY,
+  isOwnWrittenWorkout,
+  isOwnWrittenBodySample,
+  isOwnWrittenVo2Sample,
+} from './dataTransformation';
 import { DIETARY_WRITE_IDENTIFIERS } from './writebackMappers';
+import {
+  EXERCISE_FILTER_OWN_PREF,
+  EXERCISE_WRITTEN_QUANTITY_TYPES,
+  exerciseWriteTypes,
+} from './exerciseWriteback';
+import { loadHealthPreference } from './preferences';
+import {
+  WORKOUT_EFFORT_IDENTIFIER,
+  matchWorkoutEffort,
+  readWorkoutEffortSamples,
+} from './workoutEffort';
 import {
   collectWorkoutTelemetry,
   type WorkoutProxyLike,
 } from './workoutTelemetry';
+import { readAppleWorkoutZoneGroups } from '../appleHeartZones';
 import {
   createTelemetryRunContext,
   type TelemetryRunContext,
 } from '../shared/telemetryBudget';
 import {
+  enrichedSessionOrder,
   hasEnrichedSession,
   sessionTelemetryKey,
 } from '../shared/enrichedSessionCache';
@@ -70,7 +106,11 @@ const limitTelemetry = createConcurrencyLimiter(TELEMETRY_CONCURRENCY);
 const workoutCacheKey = (workout: unknown): string | null => {
   const w = workout as { uuid?: string; endDate?: string | Date };
   const end = w.endDate instanceof Date ? w.endDate.toISOString() : w.endDate;
-  return sessionTelemetryKey(w.uuid, end);
+  const key = sessionTelemetryKey(w.uuid, end);
+  // v2: walks collected before route access was granted were cached with an
+  // empty track, and the cache then skipped them forever. The suffix makes
+  // the next sync read each workout once more.
+  return key ? `${key}:v2` : null;
 };
 
 // Track if HealthKit is available on this device
@@ -114,6 +154,11 @@ const recordReadError = (error: unknown, label: string): string => {
       `[HealthKitService] ${label} failed: database inaccessible (device likely locked)`,
       'WARNING'
     );
+  } else if (isAuthorizationNotDeterminedError(error)) {
+    addLog(
+      `[HealthKitService] ${label}: authorization not determined (permission not yet granted)`,
+      'INFO'
+    );
   } else {
     addLog(`[HealthKitService] ${label} failed: ${message}`, 'ERROR');
   }
@@ -137,6 +182,7 @@ const SUPPORTED_HK_TYPES = new Set<string>([
   'HKQuantityTypeIdentifierBloodPressureSystolic',
   'HKQuantityTypeIdentifierBloodPressureDiastolic',
   'HKQuantityTypeIdentifierBodyTemperature',
+  'HKQuantityTypeIdentifierAppleSleepingWristTemperature',
   'HKQuantityTypeIdentifierBloodGlucose',
   'HKQuantityTypeIdentifierOxygenSaturation',
   'HKQuantityTypeIdentifierVO2Max',
@@ -147,8 +193,10 @@ const SUPPORTED_HK_TYPES = new Set<string>([
   'HKQuantityTypeIdentifierFlightsClimbed',
   'HKQuantityTypeIdentifierDietaryWater',
   'HKQuantityTypeIdentifierLeanBodyMass',
+  'HKQuantityTypeIdentifierWaistCircumference',
   'HKCategoryTypeIdentifierSleepAnalysis',
   'HKCategoryTypeIdentifierMindfulSession', // For Stress
+  'HKCategoryTypeIdentifierToothbrushingEvent',
   'HKWorkoutTypeIdentifier', // For Workouts
   'HKCategoryTypeIdentifierCervicalMucusQuality',
   'HKCategoryTypeIdentifierIntermenstrualBleeding',
@@ -191,6 +239,8 @@ const SUPPORTED_HK_TYPES = new Set<string>([
  */
 const WORKOUT_TELEMETRY_READ_IDENTIFIERS: readonly string[] = [
   'HKWorkoutRouteTypeIdentifier',
+  // The person's own 1-10 rating of the workout, read by time window.
+  WORKOUT_EFFORT_IDENTIFIER,
   'HKQuantityTypeIdentifierStepCount',
   'HKQuantityTypeIdentifierHeartRate',
   'HKQuantityTypeIdentifierRunningSpeed',
@@ -214,6 +264,8 @@ const HEALTHKIT_UNIT_MAP: Record<string, string> = {
   Hydration: 'L',
   BodyTemperature: 'degC',
   BasalBodyTemperature: 'degC',
+  SleepingWristTemperature: 'degC',
+  OvernightBodyTemperature: 'degC',
   BloodGlucose: 'mg/dL',
   HeartRateVariabilitySDNN: 'ms',
   // Add other metrics that need explicit units as needed
@@ -233,6 +285,10 @@ export const HEALTHKIT_TYPE_MAP: Record<string, string> = {
   BloodPressureSystolic: 'HKQuantityTypeIdentifierBloodPressureSystolic',
   BloodPressureDiastolic: 'HKQuantityTypeIdentifierBloodPressureDiastolic',
   BodyTemperature: 'HKQuantityTypeIdentifierBodyTemperature',
+  SleepingWristTemperature:
+    'HKQuantityTypeIdentifierAppleSleepingWristTemperature',
+  // Body Temperature read against the person's sleep, one mean per night.
+  OvernightBodyTemperature: 'HKQuantityTypeIdentifierBodyTemperature',
   BloodGlucose: 'HKQuantityTypeIdentifierBloodGlucose',
   OxygenSaturation: 'HKQuantityTypeIdentifierOxygenSaturation',
   Vo2Max: 'HKQuantityTypeIdentifierVO2Max',
@@ -243,8 +299,12 @@ export const HEALTHKIT_TYPE_MAP: Record<string, string> = {
   FloorsClimbed: 'HKQuantityTypeIdentifierFlightsClimbed',
   Hydration: 'HKQuantityTypeIdentifierDietaryWater',
   LeanBodyMass: 'HKQuantityTypeIdentifierLeanBodyMass',
+  // Written by body measurement write-back (#2465); not read.
+  WaistCircumference: 'HKQuantityTypeIdentifierWaistCircumference',
   SleepSession: 'HKCategoryTypeIdentifierSleepAnalysis',
   Stress: 'HKCategoryTypeIdentifierMindfulSession', // Map Stress to MindfulSession for HealthKit
+  MindfulnessSession: 'HKCategoryTypeIdentifierMindfulSession',
+  Toothbrushing: 'HKCategoryTypeIdentifierToothbrushingEvent',
   Workout: 'HKWorkoutTypeIdentifier', // Map Workout to HKWorkoutTypeIdentifier for HealthKit
   CervicalMucus: 'HKCategoryTypeIdentifierCervicalMucusQuality',
   // The route is its own HealthKit type; mapping it to the workout type would
@@ -288,6 +348,10 @@ export const HEALTHKIT_TYPE_MAP: Record<string, string> = {
   AppleMoveTime: 'HKQuantityTypeIdentifierAppleMoveTime',
   AppleExerciseTime: 'HKQuantityTypeIdentifierAppleExerciseTime',
   AppleStandTime: 'HKQuantityTypeIdentifierAppleStandTime',
+  // Not a HKObjectType and never passed to requestAuthorization: the special
+  // identifier only routes the read to the medication handler below. The
+  // per-object grant covers both the list and the dose events.
+  MedicationSync: 'HKUserAnnotatedMedicationTypeIdentifier',
 };
 
 // Alias for cross-platform compatibility - Android uses initHealthConnect
@@ -306,43 +370,9 @@ export const initHealthConnect = async (): Promise<boolean> => {
   }
 };
 
-export const requestHealthPermissions = async (
+const healthKitAuthorizationTypes = (
   permissionsToRequest: PermissionRequest[]
-): Promise<boolean> => {
-  if (!isHealthKitAvailable) {
-    Alert.alert(
-      i18n.t('healthSync.alerts.healthAppUnavailableTitle', {
-        defaultValue: 'Health App Not Available',
-      }),
-      i18n.t('healthSync.alerts.healthAppUnavailableMessage', {
-        defaultValue:
-          'Please install the Apple Health app to sync your health data.',
-      })
-    );
-    return false;
-  }
-
-  const isSimulator =
-    Platform.OS === 'ios' &&
-    (Platform.constants as { simulator?: boolean })?.simulator === true;
-  if (
-    isSimulator &&
-    !(globalThis as Record<string, unknown>).FORCE_HEALTHKIT_ON_SIM
-  ) {
-    // Returning true here is a convenience for simulator runs, but callers log it as
-    // "permission granted" — say plainly that nothing was requested so the log is not
-    // read as evidence that HealthKit was asked.
-    addLog(
-      '[HealthKitService] Simulator: skipped the authorization request entirely (no sheet, no grant). Set FORCE_HEALTHKIT_ON_SIM to exercise the real path.',
-      'WARNING'
-    );
-    return true;
-  }
-
-  if (!permissionsToRequest || permissionsToRequest.length === 0) {
-    return true;
-  }
-
+): { toRead: string[]; toShare: string[] } => {
   const readPermissionsSet = new Set<string>();
   const writePermissionsSet = new Set<string>();
 
@@ -382,16 +412,36 @@ export const requestHealthPermissions = async (
             readPermissionsSet.add(identifier)
           );
         } else if (p.accessType === 'write') {
-          writePermissionsSet.add('HKWorkoutTypeIdentifier');
+          // Exercise write-back (#1750) attaches active energy and distance
+          // to each workout, and checks Apple Health's own workouts before
+          // writing so a session the watch already recorded is not added
+          // twice; that check needs workout read access.
+          exerciseWriteTypes().forEach((identifier) =>
+            writePermissionsSet.add(identifier)
+          );
+          readPermissionsSet.add('HKWorkoutTypeIdentifier');
+        }
+      } else if (p.recordType === 'ActiveCaloriesBurned') {
+        // The daily active figure can come from the Move ring (an account
+        // setting, see activeEnergyByDay). The activity summary type is asked
+        // for whether the setting is on or not, so the setting needs no
+        // permission step of its own and a new phone already has it.
+        if (p.accessType === 'read') {
+          readPermissionsSet.add('HKQuantityTypeIdentifierActiveEnergyBurned');
+          readPermissionsSet.add(ActivitySummaryTypeIdentifier);
+        } else if (p.accessType === 'write') {
+          writePermissionsSet.add('HKQuantityTypeIdentifierActiveEnergyBurned');
         }
       } else if (p.recordType === 'TotalCaloriesBurned') {
         // Total calories is derived from basal + active energy: the day-statistics
         // reader and the earliest-sample probe query both underlying types, so
         // authorization must cover both even when Active Calories is not itself an
-        // enabled metric.
+        // enabled metric. Its active part can come from the Move ring like
+        // Active Calories.
         if (p.accessType === 'read') {
           readPermissionsSet.add('HKQuantityTypeIdentifierBasalEnergyBurned');
           readPermissionsSet.add('HKQuantityTypeIdentifierActiveEnergyBurned');
+          readPermissionsSet.add(ActivitySummaryTypeIdentifier);
         } else if (p.accessType === 'write') {
           writePermissionsSet.add('HKQuantityTypeIdentifierBasalEnergyBurned');
           writePermissionsSet.add('HKQuantityTypeIdentifierActiveEnergyBurned');
@@ -426,6 +476,125 @@ export const requestHealthPermissions = async (
 
   const toRead = Array.from(readPermissionsSet);
   const toShare = Array.from(writePermissionsSet);
+
+  return { toRead, toShare };
+};
+
+/**
+ * Whether any of these permissions includes a HealthKit type the user has never been
+ * asked about, e.g. one added to a metric in an app update. HealthKit only shows the
+ * sheet for such types, so re-requesting when this is true is safe. An unknown status
+ * or a failed check counts as true: a request with nothing new shows no sheet.
+ */
+export const hasUnrequestedHealthPermissions = async (
+  permissions: PermissionRequest[]
+): Promise<boolean> => {
+  if (!isHealthKitAvailable) {
+    return false;
+  }
+  const { toRead: allToRead, toShare } =
+    healthKitAuthorizationTypes(permissions);
+  // HealthKit keeps reporting the workout effort rating and the workout route
+  // as never requested, so counting them would show the sheet on every visit.
+  // They are still asked for with the rest whenever something else is
+  // genuinely new.
+  const toRead = allToRead.filter(
+    (identifier) =>
+      identifier !== WORKOUT_EFFORT_IDENTIFIER &&
+      identifier !== 'HKWorkoutRouteTypeIdentifier'
+  );
+  if (toRead.length === 0 && toShare.length === 0) {
+    return false;
+  }
+  try {
+    const status = await getRequestStatusForAuthorization({
+      toRead: toRead as Parameters<typeof requestAuthorization>[0]['toRead'],
+      toShare: toShare as Parameters<typeof requestAuthorization>[0]['toShare'],
+    });
+    return status !== AuthorizationRequestStatus.unnecessary;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    addLog(
+      `[HealthKitService] Failed to check HealthKit authorization status: ${message}`,
+      'WARNING'
+    );
+    return true;
+  }
+};
+
+export const requestHealthPermissions = async (
+  permissionsToRequest: PermissionRequest[],
+  options?: { requireMedicationGrant?: boolean }
+): Promise<boolean> => {
+  if (!isHealthKitAvailable) {
+    Alert.alert(
+      i18n.t('healthSync.alerts.healthAppUnavailableTitle', {
+        defaultValue: 'Health App Not Available',
+      }),
+      i18n.t('healthSync.alerts.healthAppUnavailableMessage', {
+        defaultValue:
+          'Please install the Apple Health app to sync your health data.',
+      })
+    );
+    return false;
+  }
+
+  const isSimulator =
+    Platform.OS === 'ios' &&
+    (Platform.constants as { simulator?: boolean })?.simulator === true;
+  if (
+    isSimulator &&
+    !(globalThis as Record<string, unknown>).FORCE_HEALTHKIT_ON_SIM
+  ) {
+    // Returning true here is a convenience for simulator runs, but callers log it as
+    // "permission granted" — say plainly that nothing was requested so the log is not
+    // read as evidence that HealthKit was asked.
+    addLog(
+      '[HealthKitService] Simulator: skipped the authorization request entirely (no sheet, no grant). Set FORCE_HEALTHKIT_ON_SIM to exercise the real path.',
+      'WARNING'
+    );
+    return true;
+  }
+
+  if (!permissionsToRequest || permissionsToRequest.length === 0) {
+    return true;
+  }
+
+  // Apple's medication type must be asked for on its own: in the normal
+  // requestAuthorization call it raises an Objective-C exception that JavaScript
+  // cannot catch and the app would crash. Asking here also covers a metric whose
+  // ordinary HealthKit type list is empty (MedicationSync alone).
+  if (
+    permissionsToRequest.some(
+      (permission) => permission.recordType === MEDICATION_SYNC_RECORD_TYPE
+    )
+  ) {
+    const medicationGranted = await requestMedicationReadAuthorization();
+    const onlyMedication = permissionsToRequest.every(
+      (permission) => permission.recordType === MEDICATION_SYNC_RECORD_TYPE
+    );
+    if (!medicationGranted) {
+      addLog(
+        '[HealthKitService] Medication read authorization was not granted.',
+        'WARNING'
+      );
+      // Only a request for medications alone fails. A mixed request (Enable
+      // All, or another toggle while medications are on) must not switch every
+      // other metric off because this optional grant failed. The caller can
+      // mark the medication toggle itself as required, so its failure reverts
+      // that toggle instead of being hidden.
+      if (onlyMedication || options?.requireMedicationGrant) {
+        return false;
+      }
+    } else if (onlyMedication) {
+      // The per-object grant is the whole request. There is no ordinary
+      // HealthKit type to pass to requestAuthorization, so stop here instead
+      // of logging the empty-type warning below.
+      return true;
+    }
+  }
+
+  const { toRead, toShare } = healthKitAuthorizationTypes(permissionsToRequest);
 
   if (toRead.length === 0 && toShare.length === 0) {
     // Every requested record type expanded to nothing — an unmapped record type, or one
@@ -491,12 +660,6 @@ const AGGREGATION_CONFIGS: Record<string, AggregationConfig> = {
     type: 'step',
     logLabel: 'steps',
   },
-  activeCalories: {
-    identifier: 'HKQuantityTypeIdentifierActiveEnergyBurned',
-    unit: 'kcal',
-    type: 'active_calories',
-    logLabel: 'calories',
-  },
   distance: {
     identifier: 'HKQuantityTypeIdentifierDistanceWalkingRunning',
     unit: 'm',
@@ -536,11 +699,26 @@ const queryDayStatistics = async (
   const now = new Date();
   const filterEnd = endDate.getTime() < now.getTime() ? endDate : now; // never query future dates
   const options: {
-    filter: { date: { startDate: Date; endDate: Date } };
+    filter: {
+      date: { startDate: Date; endDate: Date };
+      NOT?: { metadata: { withMetadataKey: string } }[];
+    };
     unit?: string;
   } = {
     filter: { date: { startDate: filterStart, endDate: filterEnd } },
   };
+  // Leave out the energy and distance exercise write-back saved (#1750), or
+  // Sparky would count a logged workout again as device activity. Only once
+  // something was written, so nobody who never turned it on sees a changed
+  // query.
+  if (
+    EXERCISE_WRITTEN_QUANTITY_TYPES.has(identifier) &&
+    (await loadHealthPreference<boolean>(EXERCISE_FILTER_OWN_PREF)) === true
+  ) {
+    options.filter.NOT = [
+      { metadata: { withMetadataKey: EXERCISE_WRITEBACK_METADATA_KEY } },
+    ];
+  }
   if (unit) {
     options.unit = unit;
   }
@@ -634,23 +812,176 @@ export const getAggregatedStepsByDate = (startDate: Date, endDate: Date) =>
     (result) => result.records
   );
 
-export const getAggregatedActiveCaloriesByDateDetailed = (
+/** Steps of one minute that starts at `t` (ISO instant). */
+export interface MinuteSteps {
+  t: string;
+  steps: number;
+}
+
+/**
+ * Steps per minute over [startDate, endDate), from one statistics-collection
+ * query with one-minute buckets. HealthKit totals each bucket across sources
+ * the way the Health app does, so an iPhone and an Apple Watch walking
+ * together are counted once. Minutes with no steps are left out.
+ *
+ * Throws nothing: a failed query comes back as `{ records: [], error }`.
+ */
+export const getStepsPerMinuteDetailed = async (
   startDate: Date,
   endDate: Date
-) =>
-  getAggregatedDataByDateDetailed(
-    startDate,
-    endDate,
-    AGGREGATION_CONFIGS.activeCalories
-  );
+): Promise<HealthKitReadResult<MinuteSteps>> => {
+  if (!isHealthKitAvailable) return { records: [] };
+  const now = new Date();
+  const filterEnd = endDate.getTime() < now.getTime() ? endDate : now;
+  if (filterEnd.getTime() <= startDate.getTime()) return { records: [] };
+  const anchor = new Date(Math.floor(startDate.getTime() / 60_000) * 60_000);
+  try {
+    const buckets = await queryStatisticsCollectionForQuantity(
+      'HKQuantityTypeIdentifierStepCount',
+      ['cumulativeSum'],
+      anchor,
+      { minute: 1 },
+      {
+        filter: { date: { startDate, endDate: filterEnd } },
+        unit: 'count',
+      }
+    );
+    const records: MinuteSteps[] = [];
+    for (const bucket of buckets) {
+      const steps = bucket.sumQuantity?.quantity ?? 0;
+      if (bucket.startDate == null || !(steps > 0)) continue;
+      records.push({
+        t: new Date(bucket.startDate as Date).toISOString(),
+        steps: Math.round(steps),
+      });
+    }
+    return { records };
+  } catch (error) {
+    return {
+      records: [],
+      error: recordReadError(error, 'Steps per minute query'),
+    };
+  }
+};
+
+/**
+ * Move ring active energy per local day, the figure the Fitness app shows. A day
+ * without a ring is left out: HealthKit answers a denied or not-yet-requested read
+ * with no summaries rather than an error, and days before the person had a ring have
+ * none, so those days keep the statistics sum.
+ */
+const queryMoveRingActiveByDay = async (
+  filterStart: Date,
+  endDate: Date
+): Promise<Map<string, number>> => {
+  const now = new Date();
+  const filterEnd = endDate.getTime() < now.getTime() ? endDate : now;
+  const summaries = await queryActivitySummary({
+    date: { startDate: filterStart, endDate: filterEnd },
+  });
+  const firstDay = toLocalDateString(filterStart);
+  const lastDay = toLocalDateString(filterEnd);
+  const byDay = new Map<string, number>();
+  for (const summary of summaries) {
+    const { year, month, day } = summary.dateComponents;
+    if (year == null || month == null || day == null) {
+      continue;
+    }
+    // The components are in the device calendar, so a non-Gregorian year lands
+    // outside the window and that day keeps the statistics sum.
+    const date = toLocalDateString(new Date(year, month - 1, day));
+    if (date < firstDay || date > lastDay) {
+      continue;
+    }
+    byDay.set(date, summary.activeEnergyBurned.quantity);
+  }
+  return byDay;
+};
+
+// Active energy per local day: the statistics sum, as the Health app shows it, or,
+// with useMoveRing (the account's use_move_ring_active_calories setting), the Move
+// ring where the day has one. The two differ because Fitness credits only Apple
+// devices while Health counts every source by its priority. Throws if either query
+// fails.
+const activeEnergyByDay = async (
+  startDate: Date,
+  endDate: Date,
+  useMoveRing: boolean
+): Promise<Map<string, number>> => {
+  const [buckets, ring] = await Promise.all([
+    queryDayStatistics(
+      'HKQuantityTypeIdentifierActiveEnergyBurned',
+      ['cumulativeSum'],
+      startDate,
+      endDate,
+      'kcal'
+    ),
+    useMoveRing
+      ? queryMoveRingActiveByDay(startDate, endDate)
+      : new Map<string, number>(),
+  ]);
+  const byDay = new Map<string, number>();
+  for (const bucket of buckets) {
+    byDay.set(
+      toLocalDateString(new Date(bucket.startDate as Date)),
+      bucket.sumQuantity?.quantity ?? 0
+    );
+  }
+  for (const [date, kcal] of ring) {
+    // iPhone keeps a summary for every day, so a day spent with only another
+    // brand's tracker has a 0 ring while Health has its calories.
+    if (kcal > 0) {
+      byDay.set(date, kcal);
+    }
+  }
+  return byDay;
+};
+
+export const getAggregatedActiveCaloriesByDateDetailed = async (
+  startDate: Date,
+  endDate: Date,
+  useMoveRing = false
+): Promise<HealthKitReadResult<AggregatedHealthRecord>> => {
+  if (!isHealthKitAvailable) {
+    addLog(
+      '[HealthKitService] HealthKit not available for calories aggregation',
+      'DEBUG'
+    );
+    return { records: [] };
+  }
+
+  try {
+    const byDay = await activeEnergyByDay(startDate, endDate, useMoveRing);
+    const deviceTz = getDeviceTimezone();
+    // YYYY-MM-DD keys sort lexicographically = chronologically.
+    const records = Array.from(byDay.entries())
+      .filter(([, kcal]) => kcal > 0)
+      .sort(([dayA], [dayB]) => dayA.localeCompare(dayB))
+      .map(([date, kcal]) => ({
+        date,
+        value: Math.round(kcal),
+        type: 'active_calories',
+        record_timezone: deviceTz,
+      }));
+    return { records };
+  } catch (error) {
+    return {
+      records: [],
+      error: recordReadError(error, 'Aggregated calories query'),
+    };
+  }
+};
 
 export const getAggregatedActiveCaloriesByDate = (
   startDate: Date,
-  endDate: Date
+  endDate: Date,
+  useMoveRing = false
 ) =>
-  getAggregatedActiveCaloriesByDateDetailed(startDate, endDate).then(
-    (result) => result.records
-  );
+  getAggregatedActiveCaloriesByDateDetailed(
+    startDate,
+    endDate,
+    useMoveRing
+  ).then((result) => result.records);
 
 export const getAggregatedDistanceByDateDetailed = (
   startDate: Date,
@@ -685,12 +1016,14 @@ export const getAggregatedFloorsClimbedByDate = (
     (result) => result.records
   );
 
-// Total calories = Basal + Active energy summed per local day, via two collection
-// queries merged by day string. All-or-nothing: either query failing errors the whole
-// metric (so the sync cursor holds) rather than silently under-reporting days.
+// Total calories = Basal + Active energy summed per local day (active as in
+// activeEnergyByDay), merged by day string. All-or-nothing: either query failing
+// errors the whole metric (so the sync cursor holds) rather than silently
+// under-reporting days.
 export const getAggregatedTotalCaloriesByDateDetailed = async (
   startDate: Date,
-  endDate: Date
+  endDate: Date,
+  useMoveRing = false
 ): Promise<HealthKitReadResult<AggregatedHealthRecord>> => {
   if (!isHealthKitAvailable) {
     addLog(
@@ -701,7 +1034,7 @@ export const getAggregatedTotalCaloriesByDateDetailed = async (
   }
 
   try {
-    const [basalBuckets, activeBuckets] = await Promise.all([
+    const [basalBuckets, activeByDay] = await Promise.all([
       queryDayStatistics(
         'HKQuantityTypeIdentifierBasalEnergyBurned',
         ['cumulativeSum'],
@@ -709,24 +1042,23 @@ export const getAggregatedTotalCaloriesByDateDetailed = async (
         endDate,
         'kcal'
       ),
-      queryDayStatistics(
-        'HKQuantityTypeIdentifierActiveEnergyBurned',
-        ['cumulativeSum'],
-        startDate,
-        endDate,
-        'kcal'
-      ),
+      activeEnergyByDay(startDate, endDate, useMoveRing),
     ]);
 
     const totalsByDay = new Map<string, number>();
-    for (const buckets of [basalBuckets, activeBuckets]) {
-      for (const bucket of buckets) {
-        const sum = bucket.sumQuantity?.quantity ?? 0;
-        if (sum > 0) {
-          const day = toLocalDateString(new Date(bucket.startDate as Date));
-          totalsByDay.set(day, (totalsByDay.get(day) ?? 0) + sum);
-        }
+    const add = (day: string, kcal: number) => {
+      if (kcal > 0) {
+        totalsByDay.set(day, (totalsByDay.get(day) ?? 0) + kcal);
       }
+    };
+    for (const bucket of basalBuckets) {
+      add(
+        toLocalDateString(new Date(bucket.startDate as Date)),
+        bucket.sumQuantity?.quantity ?? 0
+      );
+    }
+    for (const [day, kcal] of activeByDay) {
+      add(day, kcal);
     }
 
     const deviceTz = getDeviceTimezone();
@@ -750,11 +1082,14 @@ export const getAggregatedTotalCaloriesByDateDetailed = async (
 
 export const getAggregatedTotalCaloriesByDate = (
   startDate: Date,
-  endDate: Date
+  endDate: Date,
+  useMoveRing = false
 ) =>
-  getAggregatedTotalCaloriesByDateDetailed(startDate, endDate).then(
-    (result) => result.records
-  );
+  getAggregatedTotalCaloriesByDateDetailed(
+    startDate,
+    endDate,
+    useMoveRing
+  ).then((result) => result.records);
 
 /**
  * Aggregates Apple Health Resting/Basal Energy for the BMR override.
@@ -944,7 +1279,8 @@ type RecordHandler = (
   identifier: string,
   startDate: Date,
   endDate: Date,
-  telemetry: TelemetryRunContext
+  telemetry: TelemetryRunContext,
+  runId?: number
 ) => Promise<unknown[]>;
 
 // Filter helpers for date range checking. Every handler pushes the window into the
@@ -1045,6 +1381,60 @@ const handleStress: RecordHandler = async (identifier, startDate, endDate) => {
   }));
 };
 
+// Handler for category samples that are sessions (mindful minutes, toothbrushing).
+// Unlike Stress (presence only), each sample keeps its uuid and source so the
+// server can upsert it by id.
+const handleCategorySession: RecordHandler = async (
+  identifier,
+  startDate,
+  endDate
+) => {
+  const samples = await queryCategorySamples(
+    identifier as Parameters<typeof queryCategorySamples>[0],
+    {
+      ascending: false,
+      limit: 0,
+      filter: { date: { startDate, endDate } },
+    }
+  );
+
+  return samples
+    .filter((s) =>
+      overlapsDateRange(
+        new Date(s.startDate),
+        new Date(s.endDate ?? s.startDate),
+        startDate,
+        endDate
+      )
+    )
+    .map((s) => {
+      const sample = s as unknown as {
+        uuid?: string;
+        id?: string;
+        metadata?: Record<string, unknown>;
+        metadataTimeZone?: string;
+        sourceRevision?: { source?: { bundleIdentifier?: string } };
+      };
+      const flatTz = sample.metadataTimeZone;
+      const metadata =
+        sample.metadata || flatTz
+          ? {
+              ...sample.metadata,
+              ...(flatTz && !sample.metadata?.HKTimeZone
+                ? { HKTimeZone: flatTz }
+                : {}),
+            }
+          : undefined;
+      return {
+        uuid: sample.uuid || sample.id,
+        startTime: s.startDate,
+        endTime: s.endDate ?? s.startDate,
+        metadata,
+        sourceBundleId: sample.sourceRevision?.source?.bundleIdentifier,
+      };
+    });
+};
+
 // Handler for reproductive health category types
 const handleReproductiveHealth: RecordHandler = async (
   identifier,
@@ -1089,7 +1479,14 @@ const handleWorkout: RecordHandler = async (
   const filteredWorkouts = workouts.filter((w) => {
     const workoutStart = new Date(w.startDate);
     const workoutEnd = new Date(w.endDate);
-    return overlapsDateRange(workoutStart, workoutEnd, startDate, endDate);
+    if (!overlapsDateRange(workoutStart, workoutEnd, startDate, endDate)) {
+      return false;
+    }
+    // Drop our own watch sessions before they claim telemetry-budget slots.
+    // The transformer still skips them as defense in depth.
+    const rec = w as unknown as Record<string, unknown>;
+    // Also drop workouts exercise write-back saved from the diary (#1750).
+    return !isOwnWatchWorkout(rec) && !isOwnWrittenWorkout(rec);
   });
 
   // Budget slots are assigned in list order (the query is newest-first) before
@@ -1101,17 +1498,52 @@ const handleWorkout: RecordHandler = async (
   const telemetryAllowed = new Set<unknown>();
   const startedAtMs = Date.now();
   let skippedAlreadyCollected = 0;
-  for (const w of filteredWorkouts) {
+  // A forced run re-reads cached sessions, so the cache no longer thins the
+  // candidates and the budget alone decides. Taken newest-first that would
+  // pick the same few every run and never reach the rest of the range, so
+  // order by how long ago each was collected: never-collected first, then
+  // least recently collected. Re-read sessions are re-committed to the back
+  // of the cache, so the next forced run continues where this one stopped.
+  const selectionOrder = ctx.force ? await enrichedSessionOrder() : null;
+  const collectionRank = (workout: unknown): number => {
+    const key = workoutCacheKey(workout);
+    if (!key || !selectionOrder) return -1;
+    return selectionOrder.get(key) ?? -1;
+  };
+  const candidates = selectionOrder
+    ? [...filteredWorkouts].sort(
+        (a, b) => collectionRank(a) - collectionRank(b)
+      )
+    : filteredWorkouts;
+  for (const w of candidates) {
     // Already-collected workouts neither consume a slot nor get re-read, so a
     // bounded budget works through the backlog across syncs instead of
-    // re-picking the same newest few every run (#2191).
-    if (await hasEnrichedSession(workoutCacheKey(w))) {
+    // re-picking the same newest few every run (#2191). A forced run re-reads
+    // them anyway — that is the user asking for exactly this window again.
+    if (!ctx.force && (await hasEnrichedSession(workoutCacheKey(w)))) {
       skippedAlreadyCollected++;
       continue;
     }
     if (!ctx.claim()) break;
     telemetryAllowed.add(w);
   }
+
+  // One read of the ratings covers every workout in the window.
+  const effortSamples =
+    filteredWorkouts.length > 0
+      ? await readWorkoutEffortSamples(
+          new Date(
+            Math.min(
+              ...filteredWorkouts.map((w) => new Date(w.startDate).getTime())
+            )
+          ),
+          new Date(
+            Math.max(
+              ...filteredWorkouts.map((w) => new Date(w.endDate).getTime())
+            )
+          )
+        )
+      : [];
 
   // Fetch statistics (calories, distance) for each workout. Bounded fan-out:
   // each workout issues several statistics queries plus, when telemetry is
@@ -1138,6 +1570,8 @@ const handleWorkout: RecordHandler = async (
           ? (workoutAny.totalDistance?.quantity ?? 0)
           : (workoutAny.totalDistance ?? 0);
       let totalSteps: number | undefined;
+      let totalFlights: number | undefined;
+      let basalEnergyBurned: number | undefined;
 
       // Pin units explicitly on each getStatistic call. getAllStatistics returns
       // values in the user's HealthKit-preferred unit (often miles / kJ), but the
@@ -1150,6 +1584,61 @@ const handleWorkout: RecordHandler = async (
         );
         if (energyStats?.sumQuantity?.quantity) {
           totalEnergyBurned = energyStats.sumQuantity.quantity;
+        }
+
+        // Resting/basal burn during the workout. Apple Fitness shows both
+        // ("Active 57 CAL / Total 94 CAL"), and Total - Active is this value;
+        // without it the app's Active/Resting tile can only render "57 / —".
+        // Read through the same statistics(for:) path as active energy, so it
+        // stays limited to samples HealthKit associates with this workout —
+        // see the note on step count below for why a general clock-window
+        // query is not substituted here.
+        //
+        // Isolated in its own try: basal energy is a separate HealthKit read
+        // permission from active energy, so this call rejects outright on a
+        // device where only active was granted. Inside the shared try that
+        // would abandon the distance and step reads below it on every
+        // workout, silently falling back to the coarser totals on the sample
+        // — and distance feeds pace. Resting is optional; distance is not.
+        try {
+          const basalStats = await w.getStatistic(
+            'HKQuantityTypeIdentifierBasalEnergyBurned',
+            'kcal'
+          );
+          const basal = basalStats?.sumQuantity?.quantity;
+          if (
+            typeof basal === 'number' &&
+            Number.isFinite(basal) &&
+            basal > 0
+          ) {
+            basalEnergyBurned = basal;
+          }
+        } catch {
+          // Not readable on this device; resting stays unreported.
+        }
+
+        // Floors climbed during the workout, which is what Apple Fitness shows
+        // as "Flights Climbed" for a stair stepper. The workout sample's own
+        // `totalFlightsClimbed` property is not filled in for workouts built
+        // from statistics (a stair machine over GymKit, for one), so read it
+        // the way steps are read below. Its own try: flights is a separate
+        // read permission, and a refusal must not cost the distance and step
+        // reads that follow.
+        try {
+          const flightStats = await w.getStatistic(
+            'HKQuantityTypeIdentifierFlightsClimbed',
+            'count'
+          );
+          const flights = flightStats?.sumQuantity?.quantity;
+          if (
+            typeof flights === 'number' &&
+            Number.isFinite(flights) &&
+            flights > 0
+          ) {
+            totalFlights = Math.round(flights);
+          }
+        } catch {
+          // Not readable on this device; floors fall back to the sample property.
         }
 
         const distanceTypes = [
@@ -1204,6 +1693,49 @@ const handleWorkout: RecordHandler = async (
         record.metadata = { HKTimeZone: tz };
       }
 
+      // Forward the marker our own watch app stamps on workouts it saves, so
+      // the transformer can skip them — the live-workout flow already logged
+      // those sets in the diary, and importing the HealthKit copy would file
+      // the same session twice. Forwarded key by key like the timezone above
+      // rather than by spreading the whole metadata dictionary: the reader
+      // here deliberately carries only what a transformer consumes.
+      const watchSessionId = (
+        w as unknown as { metadata?: Record<string, unknown> }
+      ).metadata?.[WATCH_SESSION_METADATA_KEY];
+      if (watchSessionId !== undefined) {
+        record.metadata = {
+          ...(record.metadata as Record<string, unknown> | undefined),
+          [WATCH_SESSION_METADATA_KEY]: watchSessionId,
+        };
+      }
+      const writebackKey = (
+        w as unknown as { metadata?: Record<string, unknown> }
+      ).metadata?.[EXERCISE_WRITEBACK_METADATA_KEY];
+      if (writebackKey !== undefined) {
+        record.metadata = {
+          ...(record.metadata as Record<string, unknown> | undefined),
+          [EXERCISE_WRITEBACK_METADATA_KEY]: writebackKey,
+        };
+      }
+
+      // Tell a walk or run recorded on the watch alone (source bundle
+      // `<phone-bundle>.watchkitapp`) from other apps' workouts, and whether
+      // it was indoors, so the transformer can title it.
+      const workoutExtras = w as unknown as {
+        sourceRevision?: { source?: { bundleIdentifier?: string } };
+        metadata?: Record<string, unknown>;
+      };
+      const workoutBundleId =
+        workoutExtras.sourceRevision?.source?.bundleIdentifier;
+      if (workoutBundleId) record.sourceBundleId = workoutBundleId;
+      const indoorFlag = workoutExtras.metadata?.HKIndoorWorkout;
+      if (indoorFlag !== undefined) {
+        record.metadata = {
+          ...(record.metadata as Record<string, unknown> | undefined),
+          HKIndoorWorkout: indoorFlag,
+        };
+      }
+
       // Elevation is not a totals field on the workout; it arrives as metadata.
       const elevation = w as unknown as {
         metadataElevationAscended?: { quantity?: number };
@@ -1220,9 +1752,17 @@ const handleWorkout: RecordHandler = async (
       // budget on a backfill silently loses elevation/floors/strokes/elapsed time
       // as well, even though the budget exists only to cap the expensive reads.
       const telemetry: Record<string, number | null | undefined> = {};
+      const effort = matchWorkoutEffort(effortSamples, w);
+      if (effort != null) telemetry.workout_effort = effort;
       const gain = elevation.metadataElevationAscended?.quantity;
       const loss = elevation.metadataElevationDescended?.quantity;
-      const floors = quantityOf(elevation.totalFlightsClimbed);
+      // The sample property when it carries a value, else the statistic read
+      // above; a property of 0 is "not recorded", not "no floors".
+      const propertyFloors = quantityOf(elevation.totalFlightsClimbed);
+      const floors =
+        typeof propertyFloors === 'number' && propertyFloors > 0
+          ? propertyFloors
+          : totalFlights;
       const strokes = quantityOf(elevation.totalSwimmingStrokeCount);
       if (typeof gain === 'number') telemetry.elevation_gain_meters = gain;
       if (typeof loss === 'number') telemetry.elevation_loss_meters = loss;
@@ -1237,6 +1777,9 @@ const handleWorkout: RecordHandler = async (
         telemetry.elapsed_time_seconds = Math.round(durationSeconds);
       }
       if (totalEnergyBurned) telemetry.active_calories = totalEnergyBurned;
+      if (basalEnergyBurned !== undefined) {
+        telemetry.resting_calories = basalEnergyBurned;
+      }
 
       // Telemetry must be collected here, inside the closure that owns the live
       // proxy: the per-workout sample predicate takes the proxy object itself,
@@ -1264,6 +1807,15 @@ const handleWorkout: RecordHandler = async (
         // reads that established that are exactly what must not repeat. A bundle
         // that came back `incomplete` is a failed read, not an empty one, and is
         // left uncached so the next sync retries it.
+        //
+        // No grace window here, unlike Health Connect. The #2300 case is heart
+        // rate written by another app and joined to the session by time overlap,
+        // which HealthKit cannot express: collectWorkoutSeries queries
+        // `filter: { workout }`, so a sample not associated with this workout is
+        // invisible however often it is re-read. The two cases that do arrive
+        // late are already covered — a workout still being written moves its
+        // endDate and so its cache key, and a failed or locked read comes back
+        // `incomplete`. Retrying here would cost every sync and buy nothing.
         if (!bundle.incomplete) ctx.stageCollected(workoutCacheKey(w));
       }
 
@@ -1290,6 +1842,8 @@ const handleWorkout: RecordHandler = async (
     result.status === 'fulfilled' ? [result.value] : []
   );
 
+  await attachAppleZoneGroups(workoutsWithStats);
+
   // One summary line per run — the field-verifiable signal for #2191. See the
   // matching log in healthconnect/index.ts.
   const overBudget =
@@ -1303,6 +1857,29 @@ const handleWorkout: RecordHandler = async (
 
   return workoutsWithStats;
 };
+
+/**
+ * Copies Apple's heart-rate zone group onto each workout that has one.
+ * Own-watch workouts are still skipped later by the transformer; this only
+ * fills the field. A failure leaves the workout to be bucketed on the server.
+ */
+async function attachAppleZoneGroups(
+  records: Record<string, unknown>[]
+): Promise<void> {
+  const uuids = records.flatMap((record) =>
+    typeof record.uuid === 'string' && record.uuid.length > 0
+      ? [record.uuid]
+      : []
+  );
+  if (uuids.length === 0) return;
+  const groups = await readAppleWorkoutZoneGroups(uuids);
+  if (groups.size === 0) return;
+  for (const record of records) {
+    if (typeof record.uuid !== 'string') continue;
+    const zones = groups.get(record.uuid.toLowerCase());
+    if (zones) record.hr_zones = zones;
+  }
+}
 
 // Handler for BloodPressure records (requires merging systolic and diastolic samples)
 const handleBloodPressure: RecordHandler = async (
@@ -1378,6 +1955,10 @@ const QUANTITY_TRANSFORMS: Record<
   Height: (base, q) => ({ ...base, height: { inMeters: q } }),
   BodyFat: (base, q) => ({ ...base, percentage: { inPercent: q * 100 } }),
   BodyTemperature: (base, q) => ({ ...base, temperature: { inCelsius: q } }),
+  SleepingWristTemperature: (base, q) => ({
+    ...base,
+    temperature: { inCelsius: q },
+  }),
   BloodGlucose: (base, q) => ({
     ...base,
     level: { inMilligramsPerDeciliter: q },
@@ -1400,6 +1981,9 @@ const QUANTITY_TRANSFORMS: Record<
 };
 
 // Handler for standard quantity types (most common metrics)
+// Quantities that span the night and are dated by their end, the wake day.
+const END_DATED_QUANTITIES = new Set(['SleepingWristTemperature']);
+
 const createQuantityHandler = (recordType: string): RecordHandler => {
   return async (identifier, startDate, endDate) => {
     if (!SUPPORTED_HK_TYPES.has(identifier)) {
@@ -1430,8 +2014,18 @@ const createQuantityHandler = (recordType: string): RecordHandler => {
       return [];
     }
 
+    // A sample dated by its end (the wake day) is matched by its end: last night's
+    // wrist temperature starts the evening before a window that opens at midnight.
+    const matchByEnd = END_DATED_QUANTITIES.has(recordType);
     const filteredSamples = samples.filter((record) => {
-      const recordDate = new Date(record.startDate);
+      // Body write-back's own samples (#2465) came from the check-in, and VO2
+      // max write-back's are model estimates; never import either back.
+      if (isOwnWrittenBodySample(record) || isOwnWrittenVo2Sample(record)) {
+        return false;
+      }
+      const recordDate = new Date(
+        matchByEnd ? record.endDate : record.startDate
+      );
       return isInDateRange(recordDate, startDate, endDate);
     });
 
@@ -1511,14 +2105,26 @@ interface LooseGroup {
   objects: { quantityType: string; quantity: number; unit: string }[];
 }
 
+interface CorrelationEvent {
+  bundleId: string;
+  startTime: number;
+  endTime: number;
+  containedTypes: Set<string>;
+}
+
 // Reconstruct per-food entries from LOOSE dietary samples — those NOT contained in any Food
 // correlation. A source's samples are grouped by event instant (one logged food = one shared
 // timestamp). `correlationUuids` are the contained-sample UUIDs to skip so we never
 // double-count nutrients that the correlation read already returned.
+// `correlationEvents` are the source bundle + time window + contained nutrient types of all read
+// correlations so loose samples from that same source and meal window are excluded if the correlation
+// already provides that nutrient (preventing double-counting in apps like MacroFactor that emit
+// both correlations and loose samples, while keeping distinct loose nutrients not in the correlation).
 const readLooseNutrition = async (
   startDate: Date,
   endDate: Date,
-  correlationUuids: Set<string>
+  correlationUuids: Set<string>,
+  correlationEvents: readonly CorrelationEvent[] = []
 ): Promise<Record<string, unknown>[]> => {
   const groups = new Map<string, LooseGroup>();
   // Filter to the window natively (limit: 0 = all in-window samples) instead of taking a
@@ -1537,9 +2143,15 @@ const readLooseNutrition = async (
       const sample = s as unknown as {
         uuid?: string;
         startDate: string | Date;
+        endDate?: string | Date;
         quantity: number;
         unit: string;
         metadataTimeZone?: string;
+        metadata?: {
+          HKTimeZone?: string;
+          timeZone?: string;
+          [key: string]: unknown;
+        };
         sourceRevision?: { source?: { bundleIdentifier?: string } };
       };
       if (!isInDateRange(new Date(sample.startDate), startDate, endDate))
@@ -1547,18 +2159,54 @@ const readLooseNutrition = async (
       if (sample.uuid && correlationUuids.has(sample.uuid)) continue; // already in a correlation
 
       const bundleId = sample.sourceRevision?.source?.bundleIdentifier;
+      const sampleStartMs = new Date(sample.startDate).getTime();
+      if (Number.isNaN(sampleStartMs)) continue;
+      const sampleEndMsRaw = sample.endDate
+        ? new Date(sample.endDate).getTime()
+        : sampleStartMs;
+      const sampleEndMs = Number.isNaN(sampleEndMsRaw)
+        ? sampleStartMs
+        : sampleEndMsRaw;
+
+      // Skip loose samples matching a correlation from the same source bundle in the same
+      // event window that already contains this nutrient type (prevents double-counting
+      // nutrients while preserving distinct nutrients not included in the correlation).
+      if (
+        bundleId &&
+        correlationEvents.some(
+          (event) =>
+            event.bundleId === bundleId &&
+            event.containedTypes.has(identifier) &&
+            sampleStartMs <= event.endTime + 1000 &&
+            sampleEndMs >= event.startTime - 1000
+        )
+      ) {
+        continue;
+      }
+
       const startIso = toIsoString(sample.startDate);
       const key = `${bundleId ?? 'unknown'}|${startIso}`;
+
+      const sampleTz =
+        (typeof sample.metadata?.HKTimeZone === 'string'
+          ? sample.metadata.HKTimeZone
+          : undefined) ||
+        (typeof sample.metadata?.timeZone === 'string'
+          ? sample.metadata.timeZone
+          : undefined) ||
+        sample.metadataTimeZone;
 
       let group = groups.get(key);
       if (!group) {
         group = {
           bundleId,
           startIso,
-          timeZone: sample.metadataTimeZone,
+          timeZone: sampleTz,
           objects: [],
         };
         groups.set(key, group);
+      } else if (!group.timeZone && sampleTz) {
+        group.timeZone = sampleTz;
       }
       group.objects.push({
         quantityType: identifier,
@@ -1594,8 +2242,8 @@ const handleNutrition: RecordHandler = async (
   // large or old food history would otherwise silently drop valid in-window correlations.
   const dateFilter = { date: { startDate, endDate } };
 
-  // 1. Named Food correlations (e.g. LoseIt). Collect contained-sample UUIDs so the loose
-  //    read below doesn't double-count the same nutrients.
+  // 1. Named Food correlations (e.g. LoseIt). Collect contained-sample UUIDs and correlation
+  //    event windows so the loose read below doesn't double-count the same nutrients.
   const correlations = await queryCorrelationSamples(
     'HKCorrelationTypeIdentifierFood',
     {
@@ -1611,12 +2259,21 @@ const handleNutrition: RecordHandler = async (
   );
 
   const correlationUuids = new Set<string>();
+  const correlationEvents: CorrelationEvent[] = [];
   const correlationRecords = inRange.map((c) => {
     const correlation = c as unknown as {
       uuid?: string;
       startDate: string | Date;
+      endDate?: string | Date;
       metadataFoodType?: string;
       metadataTimeZone?: string;
+      metadata?: {
+        HKFoodType?: string;
+        foodType?: string;
+        HKTimeZone?: string;
+        timeZone?: string;
+        [key: string]: unknown;
+      };
       sourceRevision?: { source?: { bundleIdentifier?: string } };
       objects?: {
         uuid?: string;
@@ -1629,17 +2286,58 @@ const handleNutrition: RecordHandler = async (
     for (const o of objects) {
       if (o.uuid) correlationUuids.add(o.uuid);
     }
+
+    const bundleId = correlation.sourceRevision?.source?.bundleIdentifier;
+    if (bundleId && objects.length > 0) {
+      const startMs = new Date(correlation.startDate).getTime();
+      const endMs = correlation.endDate
+        ? new Date(correlation.endDate).getTime()
+        : startMs;
+      if (!Number.isNaN(startMs)) {
+        const containedTypes = new Set<string>();
+        for (const o of objects) {
+          if (o.quantityType) {
+            containedTypes.add(o.quantityType);
+          }
+        }
+        correlationEvents.push({
+          bundleId,
+          startTime: Math.min(startMs, Number.isNaN(endMs) ? startMs : endMs),
+          endTime: Math.max(startMs, Number.isNaN(endMs) ? startMs : endMs),
+          containedTypes,
+        });
+      }
+    }
+
+    const foodLabel =
+      (typeof correlation.metadata?.HKFoodType === 'string'
+        ? correlation.metadata.HKFoodType
+        : undefined) ||
+      (typeof correlation.metadata?.foodType === 'string'
+        ? correlation.metadata.foodType
+        : undefined) ||
+      correlation.metadataFoodType;
+
+    const timeZone =
+      (typeof correlation.metadata?.HKTimeZone === 'string'
+        ? correlation.metadata.HKTimeZone
+        : undefined) ||
+      (typeof correlation.metadata?.timeZone === 'string'
+        ? correlation.metadata.timeZone
+        : undefined) ||
+      correlation.metadataTimeZone;
+
     return toNutritionRecord({
       objects: objects.map((o) => ({
         quantityType: o.quantityType,
         quantity: o.quantity,
         unit: o.unit,
       })),
-      foodLabel: correlation.metadataFoodType,
+      foodLabel,
       uuid: correlation.uuid,
       startIso: toIsoString(correlation.startDate),
-      sourceBundleId: correlation.sourceRevision?.source?.bundleIdentifier,
-      timeZone: correlation.metadataTimeZone,
+      sourceBundleId: bundleId,
+      timeZone,
     });
   });
 
@@ -1647,16 +2345,218 @@ const handleNutrition: RecordHandler = async (
   const looseRecords = await readLooseNutrition(
     startDate,
     endDate,
-    correlationUuids
+    correlationUuids,
+    correlationEvents
   );
 
   return [...correlationRecords, ...looseRecords];
 };
 
+// A night that began before the sync window would otherwise be read from the
+// window start only, and its mean would replace the full night's on the server.
+const OVERNIGHT_LOOKBACK_MS = 24 * 60 * 60 * 1000;
+
+// Body Temperature (a smart ring writes it through the night) as one reading per
+// night: the mean of one source's readings inside each sleep session. The stored
+// Body Temperature value is one per day, so the night is worked out here from the
+// raw readings. Emits pre-aggregated { value, date, timestamp, site } records that
+// the shared transformer passes through as the metric's `skin_temperature` type.
+const handleOvernightBodyTemperature: RecordHandler = async (
+  identifier,
+  startDate,
+  endDate,
+  telemetry
+) => {
+  const sleepRecords = await handleSleepSession(
+    HEALTHKIT_TYPE_MAP.SleepSession,
+    new Date(startDate.getTime() - OVERNIGHT_LOOKBACK_MS),
+    endDate,
+    telemetry
+  );
+  // Read from a day earlier so a night that began before the window is whole,
+  // but send only the nights that ended inside it.
+  const sessions = aggregateSleepSessions(
+    sleepRecords as Parameters<typeof aggregateSleepSessions>[0]
+  ).filter((s) => Date.parse(s.wake_time) >= startDate.getTime());
+  if (sessions.length === 0) return [];
+
+  const spanStart = new Date(
+    Math.min(...sessions.map((s) => Date.parse(s.bedtime)))
+  );
+  const spanEnd = new Date(
+    Math.max(...sessions.map((s) => Date.parse(s.wake_time)))
+  );
+  if (
+    !Number.isFinite(spanStart.getTime()) ||
+    !Number.isFinite(spanEnd.getTime())
+  ) {
+    return [];
+  }
+
+  const samples = await queryQuantitySamples(
+    identifier as Parameters<typeof queryQuantitySamples>[0],
+    {
+      ascending: false,
+      limit: 0,
+      unit: HEALTHKIT_UNIT_MAP.OvernightBodyTemperature,
+      filter: { date: { startDate: spanStart, endDate: spanEnd } },
+    }
+  );
+  if (!Array.isArray(samples)) return [];
+
+  return overnightBodyTemperatures(
+    sessions,
+    samples.map((s) => ({
+      ms: new Date(s.startDate).getTime(),
+      celsius: s.quantity,
+      source: (
+        s as { sourceRevision?: { source?: { bundleIdentifier?: string } } }
+      ).sourceRevision?.source?.bundleIdentifier,
+    }))
+  );
+};
+
+interface StagedWaterRun {
+  anchor: string | null;
+  configId: string | null;
+  cancelled: boolean;
+}
+const stagedWaterRuns = new Map<number, StagedWaterRun>();
+let nextWaterRunId = 1;
+
+export const beginWaterDeletionRun = (configId?: string | null): number => {
+  const runId = nextWaterRunId++;
+  stagedWaterRuns.set(runId, {
+    anchor: null,
+    configId: configId ?? null,
+    cancelled: false,
+  });
+  return runId;
+};
+
+export const cancelWaterDeletionRun = (runId?: number): void => {
+  if (runId !== undefined) {
+    const staged = stagedWaterRuns.get(runId);
+    if (staged) {
+      staged.cancelled = true;
+      staged.anchor = null;
+    }
+  } else {
+    for (const staged of stagedWaterRuns.values()) {
+      staged.cancelled = true;
+      staged.anchor = null;
+    }
+  }
+};
+
+export const commitWaterDeletionRun = async (runId?: number): Promise<void> => {
+  if (runId !== undefined) {
+    const staged = stagedWaterRuns.get(runId);
+    if (!staged) return;
+    stagedWaterRuns.delete(runId);
+    if (staged.anchor && !staged.cancelled) {
+      await saveHealthWaterSyncToken('ios', staged.anchor, staged.configId);
+    }
+  } else {
+    for (const [id, staged] of Array.from(stagedWaterRuns.entries())) {
+      stagedWaterRuns.delete(id);
+      if (staged.anchor && !staged.cancelled) {
+        await saveHealthWaterSyncToken('ios', staged.anchor, staged.configId);
+      }
+    }
+  }
+};
+
+const handleHydration: RecordHandler = async (
+  identifier,
+  startDate,
+  endDate,
+  telemetry,
+  runId
+) => {
+  if (!SUPPORTED_HK_TYPES.has(identifier)) {
+    return [];
+  }
+
+  const staged = runId != null ? stagedWaterRuns.get(runId) : undefined;
+
+  // 1. Window-based query for additions (preserves full-day sums and wider imports)
+  const quantityHandler = createQuantityHandler('Hydration');
+  const windowSamples = await quantityHandler(
+    identifier,
+    startDate,
+    endDate,
+    telemetry
+  );
+
+  // 2. Anchored query for deletions
+  const savedAnchor = await loadHealthWaterSyncToken('ios', staged?.configId);
+  const unit = HEALTHKIT_UNIT_MAP.Hydration || 'L';
+
+  try {
+    const res = savedAnchor
+      ? await queryQuantitySamplesWithAnchor(
+          identifier as Parameters<typeof queryQuantitySamplesWithAnchor>[0],
+          {
+            unit,
+            anchor: savedAnchor,
+            limit: 0,
+          } as Parameters<typeof queryQuantitySamplesWithAnchor>[1]
+        )
+      : await queryQuantitySamplesWithAnchor(
+          identifier as Parameters<typeof queryQuantitySamplesWithAnchor>[0],
+          {
+            unit,
+            filter: { date: { startDate, endDate } },
+            limit: 0,
+          } as Parameters<typeof queryQuantitySamplesWithAnchor>[1]
+        );
+
+    if (res.newAnchor && staged && !staged.cancelled) {
+      staged.anchor = res.newAnchor;
+    }
+
+    const deletedSamples = Array.isArray(res.deletedSamples)
+      ? res.deletedSamples
+      : [];
+
+    const mappedDeletions: Record<string, unknown>[] = [];
+    for (const del of deletedSamples) {
+      if (del.uuid) {
+        mappedDeletions.push({
+          deleted: true,
+          uuid: del.uuid,
+          source_id: del.uuid,
+        });
+      }
+    }
+
+    return [...windowSamples, ...mappedDeletions];
+  } catch (err) {
+    if (staged) {
+      staged.anchor = null;
+    }
+    throw err;
+  }
+};
+
+// Apple Health medications (#2564): one read returns the concept list, and the
+// same window's dose events. The identifier is a routing placeholder — the
+// reader queries the medication types directly.
+const handleMedicationSync: RecordHandler = async (
+  _identifier,
+  startDate,
+  endDate
+) => readMedicationSyncRecords(startDate, endDate);
+
 // Registry mapping record types to their handlers
 const RECORD_HANDLERS: Record<string, RecordHandler> = {
+  MedicationSync: handleMedicationSync,
   SleepSession: handleSleepSession,
+  OvernightBodyTemperature: handleOvernightBodyTemperature,
   Stress: handleStress,
+  MindfulnessSession: handleCategorySession,
+  Toothbrushing: handleCategorySession,
   IntermenstrualBleeding: handleReproductiveHealth,
   MenstruationFlow: handleReproductiveHealth,
   OvulationTest: handleReproductiveHealth,
@@ -1665,6 +2565,7 @@ const RECORD_HANDLERS: Record<string, RecordHandler> = {
   ExerciseSession: handleWorkout,
   BloodPressure: handleBloodPressure,
   Nutrition: handleNutrition,
+  Hydration: handleHydration,
 };
 
 // Read health records from HealthKit. A failed read returns an error envelope so
@@ -1673,7 +2574,8 @@ export const readHealthRecordsDetailed = async (
   recordType: string,
   startDate: Date,
   endDate: Date,
-  telemetry: TelemetryRunContext
+  telemetry: TelemetryRunContext,
+  runId?: number
 ): Promise<HealthKitReadResult> => {
   if (!isHealthKitAvailable) {
     return { records: [] };
@@ -1689,7 +2591,7 @@ export const readHealthRecordsDetailed = async (
     const handler =
       RECORD_HANDLERS[recordType] || createQuantityHandler(recordType);
     return {
-      records: await handler(identifier, startDate, endDate, telemetry),
+      records: await handler(identifier, startDate, endDate, telemetry, runId),
     };
   } catch (error) {
     return { records: [], error: recordReadError(error, `${recordType} read`) };
@@ -1769,6 +2671,8 @@ const probeWorkoutEarliest = async (now: Date): Promise<Date | null> => {
 const CATEGORY_PROBE_TYPES = new Set([
   'SleepSession',
   'Stress',
+  'MindfulnessSession',
+  'Toothbrushing',
   'IntermenstrualBleeding',
   'MenstruationFlow',
   'OvulationTest',
@@ -1791,6 +2695,9 @@ const probeEarliestSample = async (
   recordType: string,
   now: Date
 ): Promise<Date | null> => {
+  if (recordType === MEDICATION_SYNC_RECORD_TYPE) {
+    return probeEarliestMedicationDose(now);
+  }
   if (WORKOUT_PROBE_TYPES.has(recordType)) {
     return probeWorkoutEarliest(now);
   }

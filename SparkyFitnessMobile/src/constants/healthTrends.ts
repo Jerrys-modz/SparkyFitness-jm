@@ -1,3 +1,5 @@
+import type { FeatureKey } from '@workspace/shared';
+
 /**
  * Every graph the Health Trends pager can show, in factory-default order.
  *
@@ -13,6 +15,12 @@ export const HEALTH_TREND_KEYS = [
   'weight',
   'sleep',
   'hydration',
+  'calories',
+  'heartRate',
+  'vo2max',
+  'mood',
+  'bloodPressure',
+  'expenditure',
 ] as const;
 
 export type HealthTrendKey = (typeof HEALTH_TREND_KEYS)[number];
@@ -34,4 +42,24 @@ export const HEALTH_TREND_LABELS: Record<
   weight: (t) => t('charts.weight.title', { defaultValue: 'Weight' }),
   sleep: (t) => t('charts.sleep.title', { defaultValue: 'Sleep' }),
   hydration: (t) => t('charts.hydration.title', { defaultValue: 'Hydration' }),
+  calories: (t) => t('charts.calories.title', { defaultValue: 'Calories' }),
+  heartRate: (t) =>
+    t('charts.heartRate.title', { defaultValue: 'Resting Heart Rate' }),
+  vo2max: (t) => t('charts.vo2max.title', { defaultValue: 'VO2 max' }),
+  mood: (t) => t('charts.mood.title', { defaultValue: 'Mood' }),
+  bloodPressure: (t) =>
+    t('charts.bloodPressure.title', { defaultValue: 'Blood pressure' }),
+  expenditure: (t) =>
+    t('charts.expenditure.title', { defaultValue: 'Expenditure' }),
+};
+
+/**
+ * The optional feature a graph belongs to, for the graphs that have one. While that
+ * feature is off in Settings → Features the graph leaves the pager and the settings
+ * list; its place and switch are kept for when the feature comes back.
+ */
+export const HEALTH_TREND_FEATURES: Partial<
+  Record<HealthTrendKey, FeatureKey>
+> = {
+  bloodPressure: 'bloodPressure',
 };

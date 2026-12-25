@@ -26,57 +26,63 @@ struct GoalSummaryView: View {
                 headlineRow
                 macroRows
                 if nutrition == nil {
-                    Text("Open SparkyFitness on your phone to sync today's numbers.")
-                        .font(.system(size: 10))
+                    Text(String(localized: "watch.goals.openPhoneToSync", defaultValue: "Open SparkyFitness on your phone to sync today's numbers."))
+                        .font(.footnote)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .padding(.top, 2)
                 }
             }
             .padding(.horizontal, 2)
+            // The page dots sit over the bottom of the screen.
+            .padding(.bottom, WatchStyle.s(16))
         }
     }
 
     // MARK: - Calories
 
-    /// Eaten and burned flank the ring rather than sitting under it: at this
-    /// width the ring is the only thing that reads instantly, and the two
-    /// supporting numbers stay out of its way.
+    /// The ring on its own line, large, with eaten and burned as one quiet
+    /// line under it: the ring is the only thing that reads instantly, and
+    /// numbers squeezed in beside it were too small to read.
     private var headlineRow: some View {
-        HStack(spacing: 2) {
-            statBlock(value: nutrition?.caloriesConsumed, label: "Eaten")
+        VStack(spacing: 4) {
             calorieRing
-            statBlock(value: nutrition?.caloriesBurned, label: "Burned")
+            Text(String(localized: "watch.goals.eatenBurned", defaultValue: "\(nutrition.map { whole(store.context.energyFromKcal($0.caloriesConsumed)) } ?? "–") eaten · \(nutrition.map { whole(store.context.energyFromKcal($0.caloriesBurned)) } ?? "–") burned"))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
     }
 
     private var calorieRing: some View {
         ZStack {
             Circle()
-                .stroke(Color.secondary.opacity(0.25), style: StrokeStyle(lineWidth: 7))
+                .stroke(Color.secondary.opacity(0.25), style: StrokeStyle(lineWidth: 9))
             Circle()
                 .trim(from: 0, to: CGFloat(nutrition?.calorieProgress ?? 0))
                 .stroke(
                     GoalPalette.calories,
-                    style: StrokeStyle(lineWidth: 7, lineCap: .round)
+                    style: StrokeStyle(lineWidth: 9, lineCap: .round)
                 )
                 .rotationEffect(.degrees(-90))
 
             VStack(spacing: -1) {
                 Text(calorieValueText)
-                    .font(.system(size: 22, weight: .semibold, design: .rounded))
+                    .font(.system(size: WatchStyle.s(30), weight: .semibold, design: .rounded))
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
                 Text(calorieCaption)
-                    .font(.system(size: 9))
+                    .font(.footnote)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
-            .padding(.horizontal, 9)
+            .padding(.horizontal, 12)
         }
-        .frame(width: 76, height: 76)
+        .frame(width: WatchStyle.s(110), height: WatchStyle.s(110))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(calorieAccessibilityLabel)
     }
@@ -89,78 +95,128 @@ struct GoalSummaryView: View {
     /// it, so the sign does the work the word can't.
     private var calorieValueText: String {
         guard let nutrition else { return "–" }
-        return whole(nutrition.caloriesRemaining)
+        return whole(store.context.energyFromKcal(nutrition.caloriesRemaining))
     }
 
     private var calorieCaption: String {
-        guard let nutrition, nutrition.caloriesRemaining < 0 else { return "Kcal left" }
-        return "Kcal over"
+        let over = (nutrition?.caloriesRemaining ?? 0) < 0
+        if store.context.usesKilojoules {
+            return over
+                ? String(localized: "watch.goals.kjOver", defaultValue: "kJ over")
+                : String(localized: "watch.goals.kjLeft", defaultValue: "kJ left")
+        }
+        return over
+            ? String(localized: "watch.goals.kcalOver", defaultValue: "kcal over")
+            : String(localized: "watch.goals.kcalLeft", defaultValue: "kcal left")
     }
 
     /// Unsigned here even though the visible number is signed: "minus 254
     /// calories over goal" is worse spoken than written, and the words
     /// already say which side of the goal the wearer is on.
     private var calorieAccessibilityLabel: String {
-        guard let nutrition else { return "Calories not synced yet" }
-        let amount = whole(abs(nutrition.caloriesRemaining))
-        return nutrition.caloriesRemaining < 0
-            ? "\(amount) calories over goal"
-            : "\(amount) calories left"
-    }
-
-    private func statBlock(value: Double?, label: String) -> some View {
-        VStack(spacing: 1) {
-            Text(value.map(whole) ?? "–")
-                .font(.system(size: 15, weight: .medium, design: .rounded))
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-            Text(label)
-                .font(.system(size: 9))
-                .foregroundStyle(.secondary)
+        guard let nutrition else { return String(localized: "watch.goals.caloriesNotSynced", defaultValue: "Calories not synced yet") }
+        let amount = whole(store.context.energyFromKcal(abs(nutrition.caloriesRemaining)))
+        if store.context.usesKilojoules {
+            return nutrition.caloriesRemaining < 0
+                ? String(localized: "watch.goals.kilojoulesOverGoal", defaultValue: "\(amount) kilojoules over goal")
+                : String(localized: "watch.goals.kilojoulesLeft", defaultValue: "\(amount) kilojoules left")
         }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
+        return nutrition.caloriesRemaining < 0
+            ? String(localized: "watch.goals.caloriesOverGoal", defaultValue: "\(amount) calories over goal")
+            : String(localized: "watch.goals.caloriesLeft", defaultValue: "\(amount) calories left")
     }
 
-    // MARK: - Macros
+    // MARK: - Nutrients
 
-    /// Carbs, fat, protein — the order shown on the phone's dashboard. The
+    /// The nutrients the phone's Settings → Apple Watch picked, in its order.
+    /// Before the first sync, or from a phone build that doesn't pick, it is
+    /// protein, carbs and fat — the order shown on the phone's dashboard. The
     /// complication's outer ring runs fat, carbs, protein clockwise; they are
     /// intentionally independent, since one is a list and the other a dial.
+    private var rows: [NutrientRow?] {
+        if let rows = nutrition?.rows { return rows }
+        return [
+            macroRow("protein", Self.macroTitle("protein"), nutrition?.protein),
+            macroRow("carbs", Self.macroTitle("carbs"), nutrition?.carbs),
+            macroRow("fat", Self.macroTitle("fat"), nutrition?.fat),
+        ]
+    }
+
     private var macroRows: some View {
         VStack(spacing: 7) {
-            macroRow("Protein", nutrition?.protein, color: GoalPalette.protein)
-            macroRow("Carbs", nutrition?.carbs, color: GoalPalette.carbs)
-            macroRow("Fat", nutrition?.fat, color: GoalPalette.fat)
+            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                nutrientRow(row, placeholderKey: Self.placeholderKeys[safe: index], index: index)
+            }
         }
     }
 
-    private func macroRow(_ title: String, _ macro: MacroGoal?, color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+    private static let placeholderKeys = ["protein", "carbs", "fat"]
+
+    /// The fixed macros' names; `key` is also what picks the row's colour, so
+    /// it is never the translated text.
+    private static func macroTitle(_ key: String) -> String {
+        switch key {
+        case "protein": return String(localized: "watch.goals.protein", defaultValue: "Protein")
+        case "carbs": return String(localized: "watch.goals.carbs", defaultValue: "Carbs")
+        default: return String(localized: "watch.goals.fat", defaultValue: "Fat")
+        }
+    }
+
+    /// The fixed macros as rows. Nil before the phone has synced today, which
+    /// the row draws as dashes.
+    private func macroRow(_ key: String, _ title: String, _ macro: MacroGoal?) -> NutrientRow? {
+        guard let macro else { return nil }
+        return NutrientRow(
+            key: key,
+            label: title,
+            unit: String(localized: "watch.unit.grams", defaultValue: "g"),
+            consumed: macro.consumed,
+            goal: macro.hasGoal ? macro.goal : nil,
+            progress: macro.progress
+        )
+    }
+
+    private func nutrientRow(_ row: NutrientRow?, placeholderKey: String?, index: Int) -> some View {
+        let color = GoalPalette.color(forNutrient: row?.key ?? placeholderKey ?? "", index: index)
+        let title = row?.label ?? placeholderKey.map(Self.macroTitle) ?? ""
+        return VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(title)
-                    .font(.system(size: 14))
+                    .font(.body)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                 Spacer(minLength: 4)
-                Text(macro.map { whole($0.consumed) } ?? "–")
-                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                Text(row.map { whole($0.consumed) } ?? "–")
+                    .font(.body.weight(.semibold))
                     .monospacedDigit()
                     .foregroundStyle(color)
-                Text(macro.map { "/ \(whole($0.goal))g" } ?? "/ –")
-                    .font(.system(size: 13))
+                Text(goalText(row))
+                    .font(.footnote)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
-            progressBar(progress: macro?.progress ?? 0, color: color)
+            // No goal, nothing to fill towards: the amount stands alone.
+            if row == nil || row?.goal != nil {
+                progressBar(progress: row?.progress ?? 0, color: color)
+            }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(macroAccessibilityLabel(title, macro))
+        .accessibilityLabel(nutrientAccessibilityLabel(title, row))
     }
 
-    private func macroAccessibilityLabel(_ title: String, _ macro: MacroGoal?) -> String {
-        guard let macro else { return "\(title) not synced yet" }
-        return "\(title) \(whole(macro.consumed)) of \(whole(macro.goal)) grams"
+    /// "/ 150g" against a goal, just the unit without one.
+    private func goalText(_ row: NutrientRow?) -> String {
+        guard let row else { return "/ –" }
+        guard let goal = row.goal else { return row.unit }
+        return "/ \(whole(goal))\(row.unit)"
+    }
+
+    private func nutrientAccessibilityLabel(_ title: String, _ row: NutrientRow?) -> String {
+        guard let row else { return "\(title) not synced yet" }
+        let amount = "\(whole(row.consumed)) \(row.unit)"
+        guard let goal = row.goal else { return "\(title) \(amount)" }
+        return "\(title) \(whole(row.consumed)) of \(whole(goal)) \(row.unit)"
     }
 
     /// Gradient rather than a flat fill so a nearly-empty bar still shows its
@@ -200,4 +256,32 @@ enum GoalPalette {
     static let fat = Color(red: 0.541, green: 0.761, blue: 0.855)
     static let protein = Color(red: 0.859, green: 0.690, blue: 0.435)
     static let water = Color.cyan
+    static let medication = Color.mint
+
+    /// Colours for the rows past the three macros, in turn. Picked to stay
+    /// apart from the macro colours and from each other on a black face.
+    private static let extra: [Color] = [
+        Color(red: 0.918, green: 0.588, blue: 0.690),
+        Color(red: 0.804, green: 0.682, blue: 0.965),
+        Color(red: 0.965, green: 0.827, blue: 0.459),
+        Color(red: 0.537, green: 0.843, blue: 0.776),
+        Color(red: 0.957, green: 0.635, blue: 0.518),
+    ]
+
+    /// The macros keep their own colours wherever they sit in the list;
+    /// anything else takes the next extra colour by position.
+    static func color(forNutrient key: String, index: Int) -> Color {
+        switch key {
+        case "protein": return protein
+        case "carbs": return carbs
+        case "fat": return fat
+        default: return extra[index % extra.count]
+        }
+    }
+}
+
+private extension Array {
+    subscript(safe index: Int) -> Element? {
+        indices.contains(index) ? self[index] : nil
+    }
 }

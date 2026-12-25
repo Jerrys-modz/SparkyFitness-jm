@@ -5,6 +5,7 @@ import type {
   WorkoutPresetExercise,
   WorkoutPresetSet,
 } from '@/types/workout';
+import { firstExerciseImage } from '@/utils/exercises';
 import { generateClientId } from '@/utils/generateClientId';
 import { debug } from '@/utils/logging';
 import {
@@ -20,7 +21,7 @@ import { Exercise } from '@/types/exercises';
 import { usePreferences } from '@/contexts/PreferencesContext';
 import { toast } from '../use-toast';
 import { useTranslation } from 'react-i18next';
-import { resolveExerciseModality } from '@workspace/shared';
+import { resolveExerciseModality, type WorkoutFormat } from '@workspace/shared';
 import { defaultSetForModality } from '@/constants/exercises';
 
 interface WorkoutPresetFormProps {
@@ -41,11 +42,20 @@ export function useWorkoutPresetForm({
     initialPreset?.description || ''
   );
   const [isPublic, setIsPublic] = useState(initialPreset?.is_public ?? false);
+  const [workoutFormat, setWorkoutFormat] = useState<WorkoutFormat>(
+    initialPreset?.workout_format ?? 'standard'
+  );
+  const [timeCapSeconds, setTimeCapSeconds] = useState<number | null>(
+    initialPreset?.time_cap_seconds ?? null
+  );
   const [exercises, setExercises] = useState<WorkoutPresetExercise[]>(() => {
     return (
       initialPreset?.exercises.map((ex) => ({
         ...ex,
         id: ex.id ? String(ex.id) : generateClientId(),
+        // Drops a stray "[" or '"' an earlier save stored, so saving the
+        // preset again repairs it.
+        image_url: firstExerciseImage(ex.image_url) ?? '',
         sets: ex.sets.map((set) => ({
           ...set,
           id: set.id ? String(set.id) : generateClientId(),
@@ -70,8 +80,7 @@ export function useWorkoutPresetForm({
         exercise.modality,
         exercise.category
       );
-      const imageUrl =
-        exercise.images && exercise.images.length > 0 ? exercise.images[0] : '';
+      const imageUrl = firstExerciseImage(exercise.images) ?? '';
       if (replaceTargetIndex !== null) {
         // Swap the exercise identity in place, keeping the entry's already
         // configured sets — the whole point of replace over remove-then-add.
@@ -96,6 +105,9 @@ export function useWorkoutPresetForm({
               exercise,
               category: exercise.category ?? '',
               modality,
+              // The machine belonged to the replaced exercise (#3990).
+              machine_id: null,
+              machine: null,
               sets: modalityChanged
                 ? [
                     {
@@ -364,14 +376,21 @@ export function useWorkoutPresetForm({
       name,
       description,
       isPublic,
+      workoutFormat,
+      timeCapSeconds,
       exercises,
     });
     onSave({
       name,
       description,
       is_public: isPublic,
+      workout_format: workoutFormat,
+      time_cap_seconds: timeCapSeconds,
       exercises: exercises.map((ex, index) => ({
         ...ex,
+        // Always sent, so an exercise added in this form starts without a
+        // machine instead of the server carrying one over (#3990).
+        machine_id: ex.machine_id ?? null,
         sort_order: index,
         sets: ex.sets.map((set) => ({
           ...set,
@@ -410,17 +429,22 @@ export function useWorkoutPresetForm({
     name,
     description,
     isPublic,
+    workoutFormat,
+    timeCapSeconds,
     exercises,
     isAddExerciseDialogOpen,
     sensors,
     setName,
     setDescription,
     setIsPublic,
+    setWorkoutFormat,
+    setTimeCapSeconds,
     setExercises,
     setIsAddExerciseDialogOpen,
     handleAddExercise,
     handleOpenAddExercise,
     handleOpenReplaceExercise,
+    replaceTargetIndex,
     handleExerciseFieldChange,
     handleRemoveExercise,
     handleDuplicateExercise,

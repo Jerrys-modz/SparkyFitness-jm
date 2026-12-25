@@ -3,13 +3,18 @@ import AnchoredMenu, {
   type AnchoredMenuItem,
 } from './AnchoredMenu';
 import { useTranslation } from 'react-i18next';
-import { SET_TYPE_OPTIONS } from '../utils/workoutSession';
+import {
+  DEFAULT_DROP_SET_COUNT,
+  DEFAULT_DROP_SET_PERCENT,
+} from '@workspace/shared';
+import { SET_TYPE_OPTIONS, setTypeOption } from '../utils/workoutSession';
 import { useAppPreferencesStore } from '../stores/appPreferencesStore';
 import type { ActiveWorkoutMetricColumn } from '../stores/appPreferencesStore';
 
 /** Options and labels for the metric-column picker menu the header opens. */
 const METRIC_OPTIONS: ActiveWorkoutMetricColumn[] = [
   'rpe',
+  'rir',
   'volume',
   'e1rm',
   'tenrm',
@@ -50,17 +55,21 @@ export function MetricColumnMenu({
     (s) => s.setActiveWorkoutMetricColumn
   );
   const options = METRIC_OPTIONS.filter(
-    (o) => (includeRpe || o !== 'rpe') && (includeWeightMetrics || o === 'rpe')
+    (o) =>
+      (includeRpe || (o !== 'rpe' && o !== 'rir')) &&
+      (includeWeightMetrics || o === 'rpe' || o === 'rir')
   );
   const effectiveColumn = !includeWeightMetrics
     ? 'rpe'
-    : !includeRpe && metricColumn === 'rpe'
+    : !includeRpe && (metricColumn === 'rpe' || metricColumn === 'rir')
       ? 'volume'
       : metricColumn;
   const metricLabel = (option: ActiveWorkoutMetricColumn): string => {
     switch (option) {
       case 'rpe':
         return t('workout.metricRpe', { defaultValue: 'RPE' });
+      case 'rir':
+        return t('workout.metricRir', { defaultValue: 'RIR' });
       case 'volume':
         return t('workout.metricVolume', { defaultValue: 'Volume' });
       case 'e1rm':
@@ -100,6 +109,11 @@ export function SetTypeMenu({
   onClose,
   onSelect,
   onDelete,
+  onGenerateDropSets,
+  currentSide,
+  onSelectSide,
+  onAddOtherSide,
+  onOpenPlateCalculator,
 }: {
   anchor: AnchorRect | null;
   /** The target set's current type; null/undefined reads as 'normal'. */
@@ -107,21 +121,75 @@ export function SetTypeMenu({
   onClose: () => void;
   onSelect: (type: (typeof SET_TYPE_OPTIONS)[number]) => void;
   onDelete?: () => void;
+  onGenerateDropSets?: () => void;
+  /** The set's side; null/undefined reads as both sides. */
+  currentSide?: 'left' | 'right' | null;
+  /** Set the side (null = both). Callers that omit it get no side items. */
+  onSelectSide?: (side: 'left' | 'right' | null) => void;
+  /** Insert a copy of the set for the opposite side. */
+  onAddOtherSide?: () => void;
+  /** Offered for barbell-style exercises; opens the plate calculator. */
+  onOpenPlateCalculator?: () => void;
 }) {
   const { t } = useTranslation();
   const typeLabels: Record<string, string> = {
     normal: t('workout.setTypeNormal', { defaultValue: 'Normal' }),
     warmup: t('workout.setTypeWarmup', { defaultValue: 'Warm-up' }),
-    dropset: t('workout.setTypeDropSet', { defaultValue: 'Drop set' }),
+    drop: t('workout.setTypeDropSet', { defaultValue: 'Drop set' }),
     failure: t('workout.setTypeFailure', { defaultValue: 'Failure' }),
   };
-  const current = currentType ?? 'normal';
+  const current = setTypeOption(currentType);
   const items: AnchoredMenuItem[] = SET_TYPE_OPTIONS.map((type) => ({
     key: type,
     // i18n-audit-ignore-next-line hardcoded-ui-text -- checkmark is a UI glyph; translated semantic label follows.
     label: `${type === current ? '✓ ' : ''}${typeLabels[type] ?? type}`,
     onPress: () => onSelect(type),
   }));
+  if (onSelectSide) {
+    const sideLabels = {
+      both: t('workout.sideBoth', { defaultValue: 'Both sides' }),
+      left: t('workout.sideLeft', { defaultValue: 'Left side' }),
+      right: t('workout.sideRight', { defaultValue: 'Right side' }),
+    };
+    const side = currentSide ?? null;
+    (['both', 'left', 'right'] as const).forEach((key) => {
+      const value = key === 'both' ? null : key;
+      items.push({
+        key: `side-${key}`,
+        // i18n-audit-ignore-next-line hardcoded-ui-text -- checkmark is a UI glyph; translated semantic label follows.
+        label: `${value === side ? '✓ ' : ''}${sideLabels[key]}`,
+        onPress: () => onSelectSide(value),
+      });
+    });
+  }
+  if (onAddOtherSide) {
+    items.push({
+      key: 'add-other-side',
+      label: t('workout.addOtherSide', { defaultValue: 'Add other side' }),
+      icon: 'add-circle',
+      onPress: onAddOtherSide,
+    });
+  }
+  if (onGenerateDropSets) {
+    items.push({
+      key: 'generate-dropsets',
+      label: t('workout.addDropSets', {
+        sets: DEFAULT_DROP_SET_COUNT,
+        percent: DEFAULT_DROP_SET_PERCENT,
+        defaultValue: 'Add {{sets}} drop sets (-{{percent}}%)',
+      }),
+      icon: 'add-circle',
+      onPress: onGenerateDropSets,
+    });
+  }
+  if (onOpenPlateCalculator) {
+    items.push({
+      key: 'plate-calculator',
+      label: t('plates.calculatorTitle', { defaultValue: 'Plate calculator' }),
+      icon: 'exercise-weights',
+      onPress: onOpenPlateCalculator,
+    });
+  }
   if (onDelete) {
     items.push({
       key: 'delete',
@@ -135,7 +203,7 @@ export function SetTypeMenu({
       visible={anchor != null}
       anchor={anchor}
       onClose={onClose}
-      minWidth={180}
+      minWidth={200}
       items={items}
     />
   );

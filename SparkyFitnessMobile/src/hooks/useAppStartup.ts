@@ -20,9 +20,19 @@ import {
   initNotifications,
   registerLocalizedNotificationPresentation,
 } from '../services/notifications';
+import { initMoodCheckinNotificationResponses } from '../services/moodCheckinNotificationHandler';
+import { initFuelingNotificationResponses } from '../services/fuelingNotificationHandler';
+import { initChallengeNotificationResponses } from '../services/challengeNotificationHandler';
+import { initCoachNotificationResponses } from '../services/coachNotificationHandler';
 import { initMedicationNotificationActions } from '../services/medicationNotificationHandler';
+import { initSymptomNotificationActions } from '../services/symptomNotificationHandler';
+import { initQuickActionNotificationHandler } from '../services/quickActionNotificationHandler';
+import { initRoutineNotificationResponses } from '../services/routineNotificationHandler';
 import { initWorkoutLiveActivity } from '../services/workoutLiveActivity';
+import { initRunLiveActivity } from '../services/runLiveActivity';
 import { ensureTimezoneBootstrapped } from '../services/api/preferencesApi';
+import { loadSpeechVoices } from '../services/speechVoice';
+import { cancelLegacyRunReminders } from '../services/legacyRunReminders';
 
 interface AppStartupArgs {
   /**
@@ -59,6 +69,9 @@ export function useAppStartup({ shouldYieldObserverSync }: AppStartupArgs) {
       // Remove the flag so the dashboard will auto-open on first SyncScreen visit
       await AsyncStorage.removeItem('@HealthConnect:hasAutoOpenedDashboard');
       await initNotifications();
+      void cancelLegacyRunReminders();
+      // So the first spoken cue already uses the chosen voice.
+      void loadSpeechVoices();
     };
 
     initializeApp().catch((error) => {
@@ -71,13 +84,29 @@ export function useAppStartup({ shouldYieldObserverSync }: AppStartupArgs) {
 
     initWorkoutNotificationActions();
     initMedicationNotificationActions();
+    const stopMoodCheckinResponses = initMoodCheckinNotificationResponses();
+    const stopFuelingResponses = initFuelingNotificationResponses();
+    const stopSymptomActions = initSymptomNotificationActions();
+    const stopChallengeResponses = initChallengeNotificationResponses();
+    const stopCoachResponses = initCoachNotificationResponses();
+    const stopQuickActions = initQuickActionNotificationHandler();
+    const stopRoutineResponses = initRoutineNotificationResponses();
 
-    // iOS-only (no-op on Android): keeps the workout Live Activity in sync
+    // Keeps the iOS Live Activity or Android ongoing notification in sync
     // with the active-workout store.
     initWorkoutLiveActivity().catch((error) => {
       const message = error instanceof Error ? error.message : String(error);
       addLog(
         `[App] Failed to initialize workout Live Activity: ${message}`,
+        'ERROR'
+      );
+    });
+
+    // Dynamic Island / Lock Screen card for phone GPS runs and watch runs.
+    initRunLiveActivity().catch((error) => {
+      const message = error instanceof Error ? error.message : String(error);
+      addLog(
+        `[App] Failed to initialize run Live Activity: ${message}`,
         'ERROR'
       );
     });
@@ -161,6 +190,13 @@ export function useAppStartup({ shouldYieldObserverSync }: AppStartupArgs) {
     return () => {
       cancelled = true;
       i18n.off('languageChanged', onLanguageChanged);
+      stopMoodCheckinResponses();
+      stopFuelingResponses();
+      stopSymptomActions();
+      stopChallengeResponses();
+      stopCoachResponses();
+      stopQuickActions();
+      stopRoutineResponses();
       if (Platform.OS === 'ios') {
         stopObservers();
       }

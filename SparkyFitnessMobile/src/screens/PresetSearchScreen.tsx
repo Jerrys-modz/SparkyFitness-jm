@@ -21,6 +21,7 @@ import {
   useRefetchOnFocus,
   useProfile,
 } from '../hooks';
+import { useActiveWorkoutPlan } from '../hooks/useActiveWorkoutPlan';
 import {
   deriveShareStatus,
   filterByOwnership,
@@ -34,10 +35,10 @@ import { useNavigationActionGuard } from '../hooks/useNavigationActionGuard';
 import { useScreenHeader } from '../hooks/useScreenHeader';
 import { useSelectedExercise } from '../hooks/useSelectedExercise';
 import { useStartLiveWorkout } from '../hooks/useStartLiveWorkout';
-import { useNativeIOSHeadersActive } from '../services/nativeTabBarPreference';
 import { formatLocalizedNumber } from '../localization';
 import {
   CATEGORY_ICON_MAP,
+  buildPresetLiveExerciseConfigs,
   buildPresetStartExercisesPayload,
   buildSingleExerciseStartPayload,
 } from '../utils/workoutSession';
@@ -63,7 +64,6 @@ const PresetSearchScreen: React.FC<PresetSearchScreenProps> = ({
     '--color-text-secondary',
     '--color-border-subtle',
   ]) as [string, string, string, string];
-  const usesNativeHeader = useNativeIOSHeadersActive();
   const { profile } = useProfile();
 
   const [searchText, setSearchText] = useState('');
@@ -77,6 +77,7 @@ const PresetSearchScreen: React.FC<PresetSearchScreenProps> = ({
   const [startingId, setStartingId] = useState<string | number | null>(null);
 
   const { presets, isLoading, isError, refetch } = useWorkoutPresets();
+  const { plan: activePlan } = useActiveWorkoutPlan();
   const { searchResults, isSearching, isSearchActive, isSearchError } =
     useWorkoutPresetSearch(searchText);
   const filteredPresets = useMemo(
@@ -129,7 +130,10 @@ const PresetSearchScreen: React.FC<PresetSearchScreenProps> = ({
       void startLiveWorkout({
         name: preset.name,
         exercises: buildPresetStartExercisesPayload(preset),
+        exerciseConfigs: buildPresetLiveExerciseConfigs(preset),
         sourcePresetId: preset.id,
+        workoutFormat: preset.workout_format ?? 'standard',
+        timeCapSeconds: preset.time_cap_seconds ?? null,
       });
     },
     [startLiveWorkout]
@@ -217,6 +221,17 @@ const PresetSearchScreen: React.FC<PresetSearchScreenProps> = ({
                 >
                   {item.name}
                 </Text>
+                {activePlan?.next_assignment?.workout_preset_id != null &&
+                  Number(activePlan.next_assignment.workout_preset_id) ===
+                    Number(item.id) && (
+                    <View className="bg-accent-primary/20 px-1.5 py-0.5 rounded">
+                      <Text className="text-[10px] text-accent-primary font-bold">
+                        {t('exerciseSummary.suggestedPlanSession', {
+                          defaultValue: 'Suggested',
+                        })}
+                      </Text>
+                    </View>
+                  )}
                 <ShareStatusBadge status={status} />
               </View>
               <Text className="text-sm mt-0.5" style={{ color: textSecondary }}>
@@ -263,6 +278,7 @@ const PresetSearchScreen: React.FC<PresetSearchScreenProps> = ({
       getImageSource,
       profile,
       t,
+      activePlan,
     ]
   );
 
@@ -400,10 +416,7 @@ const PresetSearchScreen: React.FC<PresetSearchScreenProps> = ({
   };
 
   return (
-    <View
-      className="flex-1 bg-background"
-      style={usesNativeHeader ? undefined : { paddingTop: insets.top }}
-    >
+    <View className="flex-1 bg-background">
       {header}
 
       {/* Search bar */}

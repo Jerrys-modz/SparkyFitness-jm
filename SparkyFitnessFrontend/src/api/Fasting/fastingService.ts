@@ -1,4 +1,5 @@
 import { api } from '@/api/api';
+import type { FastingOutcomeFields } from '@workspace/shared';
 import { FastingLog } from '@/types/fasting';
 
 interface FastingStats {
@@ -27,7 +28,8 @@ export const endFast = async (
   startTime: Date,
   endTime: Date,
   weight?: number,
-  mood?: { value: number; notes: string }
+  mood?: { value: number; notes: string },
+  outcome?: FastingOutcomeFields
 ): Promise<FastingLog> => {
   const response = await api.post('/fasting/end', {
     body: {
@@ -36,6 +38,25 @@ export const endFast = async (
       end_time: endTime.toISOString(),
       weight,
       mood,
+      ...outcome,
+    },
+  });
+  return response;
+};
+
+/** Adds a fast that already happened (#2502). */
+export const addManualFast = async (
+  startTime: Date,
+  endTime: Date,
+  fastingType: string,
+  outcome?: FastingOutcomeFields
+): Promise<FastingLog> => {
+  const response = await api.post('/fasting/manual', {
+    body: {
+      start_time: startTime.toISOString(),
+      end_time: endTime.toISOString(),
+      fasting_type: fastingType,
+      ...outcome,
     },
   });
   return response;
@@ -82,5 +103,17 @@ export const updateFast = async (
 
 export const deleteFast = async (id: string): Promise<{ message: string }> => {
   const response = await api.delete(`/fasting/${id}`);
+  return response;
+};
+
+export const getFastingPreferences = async () => {
+  const response = await api.get('/fasting/preferences');
+  return response;
+};
+
+export const updateFastingPreferences = async (
+  updates: Record<string, unknown>
+) => {
+  const response = await api.put('/fasting/preferences', { body: updates });
   return response;
 };

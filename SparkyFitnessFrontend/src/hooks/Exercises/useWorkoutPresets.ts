@@ -2,6 +2,7 @@ import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
   getWorkoutPresets,
+  getWorkoutPresetById,
   createWorkoutPreset,
   updateWorkoutPreset,
   deleteWorkoutPreset,
@@ -9,6 +10,12 @@ import {
 } from '@/api/Exercises/workoutPresets';
 import type { WorkoutPreset } from '@/types/workout';
 import { presetKeys } from '@/api/keys/exercises';
+import { gymMachineKeys } from '@/api/keys/gymMachines';
+
+export const workoutPresetByIdOptions = (id: string | number) => ({
+  queryKey: presetKeys.detail(String(id)),
+  queryFn: () => getWorkoutPresetById(id),
+});
 
 // --- Queries ---
 
@@ -50,6 +57,8 @@ export const useCreateWorkoutPresetMutation = () => {
     mutationFn: createWorkoutPreset,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: presetKeys.lists() });
+      // Machines count the presets that link them (#3990).
+      queryClient.invalidateQueries({ queryKey: gymMachineKeys.all });
     },
     meta: {
       successMessage: t(
@@ -73,6 +82,8 @@ export const useUpdateWorkoutPresetMutation = () => {
       updateWorkoutPreset(id, data),
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: presetKeys.lists() });
+      // Machines count the presets that link them (#3990).
+      queryClient.invalidateQueries({ queryKey: gymMachineKeys.all });
       queryClient.invalidateQueries({
         queryKey: presetKeys.detail(variables.id),
       });
@@ -98,6 +109,8 @@ export const useDeleteWorkoutPresetMutation = () => {
     mutationFn: deleteWorkoutPreset,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: presetKeys.lists() });
+      // Machines count the presets that link them (#3990).
+      queryClient.invalidateQueries({ queryKey: gymMachineKeys.all });
     },
     meta: {
       successMessage: t(

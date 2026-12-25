@@ -1,37 +1,109 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
 import {
-  fetchCustomCategories,
-  fetchCustomMeasurementsByDate,
-  fetchLatestManualCustomEntriesOnOrBefore,
-  saveCustomMeasurement,
-  deleteCustomMeasurement,
+  createCustomCategory,
+  updateCustomCategory,
+  deleteCustomCategory,
 } from '../services/api/measurementsApi';
 import {
+  readCustomCategories,
+  readCustomDay,
+  readLatestCustomEntries,
+} from '../offline/wellnessReads';
+import {
+  clearDailyCustomMeasurement,
+  saveDailyCustomMeasurement,
+} from '../offline/wellnessWrites';
+import {
   customCategoriesQueryKey,
+  customMeasurementsRootQueryKey,
   customMeasurementsByDateQueryKey,
   latestManualCustomEntriesRootQueryKey,
+  routinesQueryKeyRoot,
   latestManualCustomEntriesQueryKey,
 } from './queryKeys';
 import { refreshHealthSyncCache } from './refreshHealthSyncCache';
 import { addLog } from '../services/LogService';
-import type { SaveCustomMeasurementPayload } from '../types/customMeasurements';
+import type {
+  SaveCustomCategoryPayload,
+  SaveCustomMeasurementPayload,
+} from '../types/customMeasurements';
 
 export function useCustomCategories() {
   return useQuery({
     queryKey: customCategoriesQueryKey,
-    queryFn: fetchCustomCategories,
+    queryFn: readCustomCategories,
     staleTime: 1000 * 60 * 5,
+  });
+}
+
+/**
+ * Every category mutation refreshes the category list and every cached day of
+ * entries: each entry row embeds its category's name and unit, and a delete
+ * changes which entries exist. Needed because `staleTime` is Infinity app-wide.
+ */
+function useInvalidateCustomCategories() {
+  const queryClient = useQueryClient();
+  return () => {
+    queryClient.invalidateQueries({ queryKey: customCategoriesQueryKey });
+    queryClient.invalidateQueries({ queryKey: customMeasurementsRootQueryKey });
+    queryClient.invalidateQueries({
+      queryKey: latestManualCustomEntriesRootQueryKey,
+    });
+    // A category edit can add, change or remove a routine.
+    queryClient.invalidateQueries({ queryKey: routinesQueryKeyRoot });
+  };
+}
+
+export function useCreateCustomCategory() {
+  const invalidate = useInvalidateCustomCategories();
+  return useMutation({
+    mutationFn: (payload: SaveCustomCategoryPayload) =>
+      createCustomCategory(payload),
+    onSuccess: invalidate,
+    onError: (err: Error) => {
+      addLog(`Failed to create custom category: ${err.message}`, 'ERROR');
+    },
+  });
+}
+
+export function useUpdateCustomCategory() {
+  const invalidate = useInvalidateCustomCategories();
+  return useMutation({
+    mutationFn: ({
+      id,
+      payload,
+    }: {
+      id: string;
+      payload: SaveCustomCategoryPayload;
+    }) => updateCustomCategory(id, payload),
+    onSuccess: invalidate,
+    onError: (err: Error) => {
+      addLog(`Failed to update custom category: ${err.message}`, 'ERROR');
+    },
+  });
+}
+
+export function useDeleteCustomCategory() {
+  const invalidate = useInvalidateCustomCategories();
+  return useMutation({
+    mutationFn: (id: string) => deleteCustomCategory(id),
+    onSuccess: invalidate,
+    onError: (err: Error) => {
+      addLog(`Failed to delete custom category: ${err.message}`, 'ERROR');
+    },
   });
 }
 
 export function useCustomMeasurementsByDate(
   date: string,
-  options?: { enabled?: boolean }
+  options?: { enabled?: boolean; byTimestamp?: boolean }
 ) {
   return useQuery({
-    queryKey: customMeasurementsByDateQueryKey(date),
-    queryFn: () => fetchCustomMeasurementsByDate(date),
+    queryKey: options?.byTimestamp
+      ? [...customMeasurementsByDateQueryKey(date), 'timestamp']
+      : customMeasurementsByDateQueryKey(date),
+    queryFn: () => readCustomDay(date, options?.byTimestamp),
     enabled: !!date && (options?.enabled ?? true),
     staleTime: 1000 * 60 * 1,
   });
@@ -61,7 +133,7 @@ export function useLatestManualCustomEntriesOnOrBefore(
     // The error is rethrown so React Query still records the failure.
     queryFn: async () => {
       try {
-        return await fetchLatestManualCustomEntriesOnOrBefore(date);
+        return await readLatestCustomEntries(date);
       } catch (error) {
         addLog(
           `Failed to load previous custom measurement values: ${
@@ -82,7 +154,7 @@ export function useSaveCustomMeasurement() {
 
   return useMutation({
     mutationFn: (payload: SaveCustomMeasurementPayload) =>
-      saveCustomMeasurement(payload),
+      saveDailyCustomMeasurement(payload),
     onSuccess: (_data, vars) => {
       queryClient.invalidateQueries({
         queryKey: customMeasurementsByDateQueryKey(vars.entry_date),
@@ -106,8 +178,7 @@ export function useDeleteCustomMeasurement() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ id, entryDate }: { id: string; entryDate: string }) =>
-      deleteCustomMeasurement(id),
+    mutationFn: clearDailyCustomMeasurement,
     onSuccess: (_data, vars) => {
       queryClient.invalidateQueries({
         queryKey: customMeasurementsByDateQueryKey(vars.entryDate),

@@ -8,7 +8,11 @@ import measurementRepository from '../models/measurementRepository.js';
 import bmrService from '../services/bmrService.js';
 import adaptiveTdeeService from '../services/AdaptiveTdeeService.js';
 import { computeCalorieTarget } from '@workspace/shared';
+import { adaptiveTdeeForEstimateOf } from '../services/calorieBalanceService.js';
 
+vi.mock('../models/calorieRuleHistoryRepository.js', () => ({
+  default: { getCalorieRuleHistory: async () => [] },
+}));
 vi.mock('../models/goalRepository.js');
 vi.mock('../models/weeklyGoalPlanRepository.js');
 vi.mock('../models/goalPresetRepository.js');
@@ -68,8 +72,8 @@ describe('goalService adaptive TDEE maturity', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(
-      weeklyGoalPlanRepository.getActiveWeeklyGoalPlan
-    ).mockResolvedValue(null);
+      weeklyGoalPlanRepository.getActiveWeeklyGoalPlansInRange
+    ).mockResolvedValue([]);
     vi.mocked(goalRepository.getGoalsInRange).mockResolvedValue([]);
     vi.mocked(goalRepository.getMostRecentGoalBeforeDate).mockResolvedValue({
       calories: STORED_GOAL,
@@ -120,6 +124,38 @@ describe('goalService adaptive TDEE maturity', () => {
     expect(await caloriesForDate()).toBe(RAW_MEASURED_TDEE + OFFSET);
   });
 
+  it('attaches only a settled Adaptive TDEE for the daily fat-loss estimate', async () => {
+    mockAdaptive(RAW_MEASURED_TDEE, false, 14);
+    const settled = await goalService.getUserGoalsForRange(
+      userId,
+      date,
+      date,
+      true
+    );
+    expect(adaptiveTdeeForEstimateOf(settled[date])).toBe(RAW_MEASURED_TDEE);
+
+    mockAdaptive(RAW_MEASURED_TDEE, false, 13);
+    const immature = await goalService.getUserGoalsForRange(
+      userId,
+      date,
+      date,
+      true
+    );
+    expect(adaptiveTdeeForEstimateOf(immature[date])).toBeNull();
+  });
+
+  it('does not attach Adaptive TDEE without check-in access', async () => {
+    mockAdaptive(RAW_MEASURED_TDEE, false, 14);
+    const restricted = await goalService.getUserGoalsForRange(
+      userId,
+      date,
+      date,
+      true,
+      { actorUserId: 'family-viewer', includeCheckin: false }
+    );
+    expect(adaptiveTdeeForEstimateOf(restricted[date])).toBeNull();
+  });
+
   it('ignores a fallback estimate however far back it goes', async () => {
     // isFallback means the value already IS bmr x multiplier, so the result is the
     // same either way — but consuming it as though it were measured would be wrong.
@@ -151,4 +187,35 @@ describe('goalService adaptive TDEE maturity', () => {
     expect(preview.baselineTdee).toBe(ESTIMATED_BASELINE);
     expect(goal).toBe(preview.baselineTdee + OFFSET);
   });
+
+  it.each([
+    ['dynamic', true, 2000],
+    ['dynamic', false, 2540],
+    ['adaptive', true, 2540],
+  ])(
+    'selects the learned activity-free baseline only for %s with separation=%s',
+    async (mode, enabled, expected) => {
+      vi.mocked(preferenceRepository.getUserPreferences).mockResolvedValue({
+        calorie_goal_adjustment_mode: mode,
+        goal_mode: 'maintain',
+        goal_mode_calculation_method: 'adaptive',
+        adaptive_activity_separate: enabled,
+        activity_level: 'not_much',
+        calorie_safety_floor_mode: 'disabled',
+      });
+      vi.mocked(
+        adaptiveTdeeService.calculateAdaptiveTdeeRange
+      ).mockResolvedValue({
+        [date]: {
+          tdee: 2540,
+          activityAdjustedTdee: 2000,
+          confidence: 'HIGH',
+          isFallback: false,
+          daysOfData: 28,
+          lastCalculated: date,
+        },
+      });
+      expect(await caloriesForDate()).toBe(expected);
+    }
+  );
 });

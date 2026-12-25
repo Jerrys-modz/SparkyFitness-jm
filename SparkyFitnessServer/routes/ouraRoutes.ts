@@ -1,3 +1,4 @@
+import { resolveMockDataOptions } from '../utils/mockDataOptions.js';
 import express from 'express';
 import ouraIntegrationService from '../integrations/oura/ouraService.js';
 import ouraService from '../services/ouraService.js';
@@ -6,7 +7,61 @@ import requireSelfActor from '../middleware/requireSelfMiddleware.js';
 import authMiddleware from '../middleware/authMiddleware.js';
 import checkPermissionMiddleware from '../middleware/checkPermissionMiddleware.js';
 import { CallbackBodySchema, SyncBodySchema } from '../schemas/ouraSchemas.js';
+import {
+  SYNC_ALREADY_RUNNING_RESPONSE,
+  startProviderSync,
+} from '../services/providerSyncClaim.js';
+import { publicErrorMessage } from '../utils/errors.js';
+import { validateSyncDateRange } from '../utils/syncDateRange.js';
+import { OAuthStateError } from '../utils/oauthState.js';
 const router = express.Router();
+/**
+ * Resolves and validates the canonical Oura redirect URI.
+ * Normalizes trailing slashes on base URLs and validates client-requested redirect URIs.
+ */
+export function getOuraRedirectUri(requestedRedirectUri?: unknown): string {
+  const defaultOrigin = (
+    process.env.SPARKY_FITNESS_FRONTEND_URL || 'http://localhost:8080'
+  ).replace(/\/$/, '');
+  const defaultRedirectUri = `${defaultOrigin}/oura/callback`;
+
+  if (
+    typeof requestedRedirectUri !== 'string' ||
+    !requestedRedirectUri.trim()
+  ) {
+    return defaultRedirectUri;
+  }
+
+  try {
+    const parsed = new URL(requestedRedirectUri.trim());
+    if (parsed.pathname.replace(/\/$/, '') !== '/oura/callback') {
+      return defaultRedirectUri;
+    }
+
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return defaultRedirectUri;
+    }
+
+    const trustedOrigins = new Set<string>();
+    trustedOrigins.add(defaultOrigin);
+    if (process.env.SPARKY_FITNESS_EXTRA_TRUSTED_ORIGINS) {
+      process.env.SPARKY_FITNESS_EXTRA_TRUSTED_ORIGINS.split(',')
+        .map((o) => o.trim().replace(/\/$/, ''))
+        .filter(Boolean)
+        .forEach((o) => trustedOrigins.add(o));
+    }
+
+    const reqOrigin = parsed.origin.replace(/\/$/, '');
+    if (trustedOrigins.has(reqOrigin)) {
+      return `${reqOrigin}/oura/callback`;
+    }
+
+    return defaultRedirectUri;
+  } catch {
+    return defaultRedirectUri;
+  }
+}
+
 /**
  * @swagger
  * /integrations/oura/authorize:
@@ -28,9 +83,7 @@ router.get(
   async (req, res) => {
     try {
       const userId = req.userId;
-      const baseUrl =
-        process.env.SPARKY_FITNESS_FRONTEND_URL || 'http://localhost:8080';
-      const redirectUri = `${baseUrl}/oura/callback`;
+      const redirectUri = getOuraRedirectUri(req.query.redirect_uri);
       const authorizationUrl = await ouraIntegrationService.getAuthorizationUrl(
         userId,
         redirectUri
@@ -43,7 +96,7 @@ router.get(
       );
       res.status(500).json({
         message: 'Error initiating Oura authorization',
-        error: (error as Error).message,
+        error: publicErrorMessage(error),
       });
     }
   }
@@ -58,7 +111,11 @@ router.get(
 router.post(
   '/callback',
   authMiddleware.authenticate,
-  checkPermissionMiddleware('diary'),
+  // Linking a provider is self-only: writing the OAuth tokens/identity onto the
+  // owner's row from a switched/delegated context would let a delegate attach
+  // their own provider account to the owner. requireSelfActor rejects a switched
+  // context, matching the /authorize route above.
+  requireSelfActor,
   async (req, res) => {
     try {
       const bodyResult = CallbackBodySchema.safeParse(req.body);
@@ -67,15 +124,15 @@ router.post(
           .status(400)
           .json({ message: 'Authorization code not received.' });
       }
-      const { code } = bodyResult.data;
-      const userId = req.userId;
-      const baseUrl =
-        process.env.SPARKY_FITNESS_FRONTEND_URL || 'http://localhost:8080';
-      const redirectUri = `${baseUrl}/oura/callback`;
+      const { code, state, redirect_uri } = bodyResult.data;
+      const redirectUri = getOuraRedirectUri(redirect_uri);
+      const actorUserId =
+        req.originalUserId || req.authenticatedUserId || req.userId;
       const result = await ouraIntegrationService.exchangeCodeForTokens(
-        userId,
+        state,
         code,
-        redirectUri
+        redirectUri,
+        actorUserId
       );
       if (result.success) {
         res.status(200).json({ message: 'Oura account linked successfully.' });
@@ -83,13 +140,20 @@ router.post(
         res.status(500).json({ message: 'Failed to connect Oura account.' });
       }
     } catch (error) {
+      // One opaque 400 for every state failure; the reason stays server-side.
+      if (error instanceof OAuthStateError) {
+        log('warn', `Oura OAuth state rejected (${error.reason}).`);
+        return res
+          .status(400)
+          .json({ message: 'Invalid or expired authorization state.' });
+      }
       log(
         'error',
         `Error handling Oura OAuth callback: ${(error as Error).message}`
       );
       res.status(500).json({
         message: 'Error handling Oura OAuth callback',
-        error: (error as Error).message,
+        error: publicErrorMessage(error),
       });
     }
   }
@@ -112,12 +176,39 @@ router.post(
         return res.status(400).json({ message: 'Invalid request body.' });
       }
       const { startDate, endDate } = bodyResult.data;
+
+      const rangeCheck = validateSyncDateRange(startDate, endDate, {
+        required: false,
+      });
+      if (!rangeCheck.valid) {
+        return res.status(400).json({ message: rangeCheck.error });
+      }
+      const { dataSource, saveMockData } = await resolveMockDataOptions(
+        bodyResult.data,
+        req.authenticatedUserId
+      );
       const userId = req.userId;
       log(
         'info',
-        `[ouraRoutes] Manual sync triggered for user ${userId}${startDate ? ` from ${startDate}` : ''}${endDate ? ` to ${endDate}` : ''}`
+        `[ouraRoutes] Manual sync triggered for user ${userId}${startDate ? ` from ${startDate}` : ''}${endDate ? ` to ${endDate}` : ''}${dataSource ? ` (Source: ${dataSource})` : ''}`
       );
-      await ouraService.syncOuraData(userId, 'manual', startDate, endDate);
+      const started = await startProviderSync(
+        { userId, providerType: 'oura' },
+        () =>
+          ouraService.syncOuraData(
+            userId,
+            'manual',
+            startDate,
+            endDate,
+            dataSource,
+            saveMockData
+          )
+      );
+      if (!started) {
+        res.status(409).json(SYNC_ALREADY_RUNNING_RESPONSE);
+        return;
+      }
+      await started.running;
       res
         .status(200)
         .json({ message: 'Oura data sync completed successfully.' });
@@ -128,7 +219,7 @@ router.post(
       );
       res.status(500).json({
         message: 'Error initiating manual Oura sync',
-        error: (error as Error).message,
+        error: publicErrorMessage(error),
       });
     }
   }
@@ -158,7 +249,7 @@ router.post(
       );
       res.status(500).json({
         message: 'Error disconnecting Oura account',
-        error: (error as Error).message,
+        error: publicErrorMessage(error),
       });
     }
   }
@@ -183,7 +274,7 @@ router.get(
       log('error', `Error getting Oura status: ${(error as Error).message}`);
       res.status(500).json({
         message: 'Error getting Oura status',
-        error: (error as Error).message,
+        error: publicErrorMessage(error),
       });
     }
   }

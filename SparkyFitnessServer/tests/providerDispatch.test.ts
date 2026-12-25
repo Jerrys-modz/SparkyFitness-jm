@@ -9,6 +9,7 @@ import {
 import { OutboundUrlBlockedError } from '../utils/outboundUrlPolicy.js';
 import { resetLearnedRejections } from '../ai/modelCapabilities.js';
 import convert from 'heic-convert';
+import sharp from 'sharp';
 
 // Fixed "JPEG" bytes returned by the mocked transcoder. Declared via vi.hoisted
 // so the hoisted vi.mock('heic-convert') factory below can reference it.
@@ -43,7 +44,20 @@ vi.mock('undici', () => {
     return { destroy: vi.fn() };
   });
   const buildConnector = vi.fn(() => vi.fn());
-  return { default: { Agent, buildConnector }, Agent, buildConnector };
+  // Pass-through, so assertions on the dispatcher still see the Agent.
+  const Dispatcher1Wrapper = vi.fn(function (inner: unknown) {
+    return inner;
+  });
+  const EnvHttpProxyAgent = vi.fn(function () {
+    return { destroy: vi.fn(), proxied: true };
+  });
+  return {
+    default: { Agent, buildConnector, Dispatcher1Wrapper, EnvHttpProxyAgent },
+    EnvHttpProxyAgent,
+    Agent,
+    buildConnector,
+    Dispatcher1Wrapper,
+  };
 });
 
 // Mock heic-convert so tests don't need real HEIC bytes. Default: succeed,
@@ -102,7 +116,8 @@ function mockFetch(
   const m = vi.fn().mockResolvedValue({
     ok: init.ok ?? true,
     status: init.status ?? 200,
-    text: async () => (typeof jsonBody === 'string' ? jsonBody : ''),
+    text: async () =>
+      typeof jsonBody === 'string' ? jsonBody : JSON.stringify(jsonBody),
     json: async () => jsonBody,
   });
   global.fetch = m as typeof global.fetch;
@@ -119,10 +134,21 @@ function openAiBody(payload: unknown, extra: Record<string, unknown> = {}) {
     ],
   };
 }
-function anthropicToolBody(payload: unknown, name = SCHEMA_NAME) {
+// GPT-6 models on OpenAI answer through the Responses API.
+function responsesBody(payload: unknown) {
   return {
-    stop_reason: 'tool_use',
-    content: [{ type: 'tool_use', name, input: payload }],
+    status: 'completed',
+    output: [
+      { type: 'message', content: [{ type: 'output_text', text: payload }] },
+    ],
+  };
+}
+// Structured requests use JSON outputs (`output_config.format`), so the payload
+// arrives as the text of a `text` block.
+function anthropicJsonBody(payload: unknown) {
+  return {
+    stop_reason: 'end_turn',
+    content: [{ type: 'text', text: JSON.stringify(payload) }],
   };
 }
 function ollamaBody(payload: unknown) {
@@ -167,7 +193,7 @@ describe('dispatchAiRequest — preconditions', () => {
     expect(m).not.toHaveBeenCalled();
   });
 
-  it.each(['openai', 'google', 'anthropic', 'groq'])(
+  it.each(['openai', 'google', 'anthropic', 'groq', 'opencode_go'])(
     'returns api_key_missing for %s without an api_key',
     async (serviceType) => {
       const m = vi.fn();
@@ -200,6 +226,12 @@ describe('dispatchAiRequest — preconditions', () => {
     );
     expect(result.ok).toBe(true);
     expect(m).toHaveBeenCalled();
+    // The Agent reaches Node's fetch through the handler-API bridge, not raw.
+    const init = m.mock.calls[0][1] as { dispatcher?: unknown };
+    const { default: undici } = await import('undici');
+    expect(vi.mocked(undici.Dispatcher1Wrapper)).toHaveBeenCalledWith(
+      init.dispatcher
+    );
   });
 
   it('blocks localhost custom URLs by default', async () => {
@@ -316,7 +348,7 @@ describe('dispatchAiRequest — preconditions', () => {
   );
 
   it('transcodes HEIC to JPEG and dispatches it', async () => {
-    const m = mockFetch(anthropicToolBody(SAMPLE));
+    const m = mockFetch(anthropicJsonBody(SAMPLE));
     const result = await dispatchAiRequest(
       baseRequest({
         provider: makeProvider({
@@ -343,7 +375,7 @@ describe('dispatchAiRequest — preconditions', () => {
   it('passes a JPEG mislabeled as HEIC straight through without transcoding (sniffs the bytes)', async () => {
     // Android's photo picker hands the app decoded JPEG bytes but labels them
     // image/heic; the server must trust the bytes, not the label.
-    const m = mockFetch(anthropicToolBody(SAMPLE));
+    const m = mockFetch(anthropicJsonBody(SAMPLE));
     const result = await dispatchAiRequest(
       baseRequest({
         provider: makeProvider({
@@ -367,7 +399,7 @@ describe('dispatchAiRequest — preconditions', () => {
   });
 
   it('transcodes when the bytes are really HEIC even if the client mislabels the mime', async () => {
-    const m = mockFetch(anthropicToolBody(SAMPLE));
+    const m = mockFetch(anthropicJsonBody(SAMPLE));
     const result = await dispatchAiRequest(
       baseRequest({
         provider: makeProvider({
@@ -409,7 +441,7 @@ describe('dispatchAiRequest — preconditions', () => {
   });
 
   it('detects HEIC with an uppercase ftyp brand (case-insensitive)', async () => {
-    mockFetch(anthropicToolBody(SAMPLE));
+    mockFetch(anthropicJsonBody(SAMPLE));
     const result = await dispatchAiRequest(
       baseRequest({
         provider: makeProvider({
@@ -424,7 +456,7 @@ describe('dispatchAiRequest — preconditions', () => {
   });
 
   it('does not crash on a malformed image entry (non-string base64)', async () => {
-    mockFetch(anthropicToolBody(SAMPLE));
+    mockFetch(anthropicJsonBody(SAMPLE));
     const result = await dispatchAiRequest(
       baseRequest({
         provider: makeProvider({
@@ -438,7 +470,7 @@ describe('dispatchAiRequest — preconditions', () => {
   });
 
   it('normalizes uppercase/whitespace HEIC mime types before the transcode check', async () => {
-    const m = mockFetch(anthropicToolBody(SAMPLE));
+    const m = mockFetch(anthropicJsonBody(SAMPLE));
     const result = await dispatchAiRequest(
       baseRequest({
         provider: makeProvider({
@@ -461,7 +493,7 @@ describe('dispatchAiRequest — preconditions', () => {
   });
 
   it('does not crash when an image mime type is missing (non-string)', async () => {
-    mockFetch(anthropicToolBody(SAMPLE));
+    mockFetch(anthropicJsonBody(SAMPLE));
     const result = await dispatchAiRequest(
       baseRequest({
         provider: makeProvider({
@@ -518,7 +550,126 @@ describe('dispatchAiRequest — preconditions', () => {
   });
 });
 
+describe('OpenCode Go dispatch', () => {
+  it('uses the OpenCode Go chat endpoint and required session header', async () => {
+    const m = mockFetch(openAiBody('ready'));
+    const result = await dispatchAiRequest(
+      baseRequest({
+        provider: makeProvider({
+          service_type: 'opencode_go',
+          model_name: 'glm-5.3-flash',
+        }),
+        sessionId: 'stable-conversation-session',
+        jsonSchema: undefined,
+      })
+    );
+
+    expect(result).toMatchObject({ ok: true, text: 'ready' });
+    expect(captured(m)).toMatchObject({
+      url: 'https://opencode.ai/inference/go/openai/v1/chat/completions',
+      headers: {
+        Authorization: 'Bearer sk-test',
+        'x-opencode-session': 'stable-conversation-session',
+      },
+      body: { model: 'glm-5.3-flash' },
+    });
+  });
+
+  it('generates a session header for one-shot requests without a session id', async () => {
+    const m = mockFetch(openAiBody('ready'));
+    await dispatchAiRequest(
+      baseRequest({
+        provider: makeProvider({ service_type: 'opencode_go' }),
+      })
+    );
+
+    expect(captured(m).headers['x-opencode-session']).toMatch(
+      /^[0-9a-f-]{36}$/
+    );
+  });
+});
+
 describe('dispatchAiRequest — text-only structured request shapes', () => {
+  it.each(['gpt-6-astra', 'gpt-6.1-sol', 'gpt-6-sol'])(
+    'uses Responses with strict structured output for %s',
+    async (model) => {
+      const m = mockFetch({
+        status: 'completed',
+        output: [
+          {
+            type: 'message',
+            content: [{ type: 'output_text', text: JSON.stringify(SAMPLE) }],
+          },
+        ],
+      });
+      const result = await dispatchAiRequest(
+        baseRequest({
+          provider: makeProvider({ model_name: model }),
+          temperature: 0,
+        })
+      );
+      const { url, body } = captured(m);
+      expect(url).toBe('https://api.openai.com/v1/responses');
+      expect(body.reasoning).toEqual({ effort: 'medium' });
+      expect(body.temperature).toBeUndefined();
+      expect(body.messages).toBeUndefined();
+      expect(body.text).toMatchObject({
+        format: { type: 'json_schema', name: SCHEMA_NAME, strict: true },
+      });
+      expect(result).toMatchObject({ ok: true, json: SAMPLE });
+    }
+  );
+
+  it('classifies filtered Responses output as refused, without accepting partial text', async () => {
+    mockFetch({
+      status: 'incomplete',
+      incomplete_details: { reason: 'content_filter' },
+      output_text: JSON.stringify(SAMPLE),
+    });
+    const result = await dispatchAiRequest(
+      baseRequest({ provider: makeProvider({ model_name: 'gpt-6-astra' }) })
+    );
+    expect(result).toMatchObject({ ok: false, category: 'refused' });
+  });
+  it('extracts answer JSON without reasoning or provider tool content', async () => {
+    mockFetch({
+      output: [
+        {
+          type: 'reasoning',
+          text: 'private reasoning',
+          content: [{ type: 'reasoning_text', text: 'private analysis' }],
+        },
+        { type: 'web_search_call', text: 'search metadata' },
+        {
+          type: 'message',
+          role: 'assistant',
+          content: [
+            { type: 'reasoning_text', text: 'not an answer' },
+            { type: 'output_text', text: JSON.stringify(SAMPLE) },
+          ],
+        },
+      ],
+    });
+    const result = await dispatchAiRequest(
+      baseRequest({ provider: makeProvider({ model_name: 'gpt-6-astra' }) })
+    );
+    expect(result).toMatchObject({
+      ok: true,
+      json: SAMPLE,
+      text: JSON.stringify(SAMPLE),
+    });
+  });
+  it('does not parse partial Responses output as a successful result', async () => {
+    mockFetch({
+      status: 'incomplete',
+      incomplete_details: { reason: 'max_output_tokens' },
+      output_text: JSON.stringify(SAMPLE),
+    });
+    const result = await dispatchAiRequest(
+      baseRequest({ provider: makeProvider({ model_name: 'gpt-6-astra' }) })
+    );
+    expect(result).toMatchObject({ ok: false, category: 'truncated' });
+  });
   it('openai sends strict json_schema with a strict-transformed schema', async () => {
     const m = mockFetch(openAiBody(JSON.stringify(SAMPLE)));
     await dispatchAiRequest(baseRequest());
@@ -534,9 +685,9 @@ describe('dispatchAiRequest — text-only structured request shapes', () => {
     expect(rf.json_schema.strict).toBe(true);
     // Strict transform: additionalProperties:false everywhere, propertyOrdering gone.
     expect(rf.json_schema.schema.additionalProperties).toBe(false);
-    expect(rf.json_schema.schema.properties?.nested?.additionalProperties).toBe(
-      false
-    );
+    expect(rf.json_schema.schema.properties?.nested).toMatchObject({
+      additionalProperties: false,
+    });
     expect(rf.json_schema.schema.propertyOrdering).toBeUndefined();
     // Text-only: content is a plain string, not an array of blocks.
     const messages = body.messages as Array<{ content: unknown }>;
@@ -564,6 +715,99 @@ describe('dispatchAiRequest — text-only structured request shapes', () => {
     expect(url).toBe('https://api.x.ai/v1/chat/completions');
     expect((body.response_format as { type: string }).type).toBe('json_schema');
     expect(body.provider).toBeUndefined();
+  });
+
+  it('perplexity routes to api.perplexity.ai/v1/responses and uses strict json_schema', async () => {
+    const m = mockFetch({ output_text: JSON.stringify(SAMPLE) });
+    const result = await dispatchAiRequest(
+      baseRequest({
+        provider: makeProvider({
+          service_type: 'perplexity',
+          model_name: 'sonar',
+        }),
+      })
+    );
+    const { url, body } = captured(m);
+    expect(url).toBe('https://api.perplexity.ai/v1/responses');
+    expect((body.response_format as { type: string }).type).toBe('json_schema');
+    expect(body.input).toBeDefined();
+    expect(body.messages).toBeUndefined();
+    expect(body.preset).toBe('fast');
+    expect(body.model).toBeUndefined();
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.json).toEqual(SAMPLE);
+    }
+  });
+
+  it('perplexity maps custom Anthropic models with model and max_output_tokens', async () => {
+    const m = mockFetch({ output_text: JSON.stringify(SAMPLE) });
+    const result = await dispatchAiRequest(
+      baseRequest({
+        provider: makeProvider({
+          service_type: 'perplexity',
+          model_name: 'anthropic/claude-sonnet-4-6',
+        }),
+      })
+    );
+    const { url, body } = captured(m);
+    expect(url).toBe('https://api.perplexity.ai/v1/responses');
+    expect(body.model).toBe('anthropic/claude-sonnet-4-6');
+    expect(body.preset).toBeUndefined();
+    expect(body.max_output_tokens).toBe(4096);
+    expect(result.ok).toBe(true);
+  });
+
+  it('perplexity formats vision requests with input_image and input_text in Responses schema', async () => {
+    const m = mockFetch({ output_text: JSON.stringify(SAMPLE) });
+    const result = await dispatchAiRequest(
+      baseRequest({
+        provider: makeProvider({ service_type: 'perplexity' }),
+        images: [{ mimeType: 'image/jpeg', base64: 'abc123xyz' }],
+      })
+    );
+    const { url, body } = captured(m);
+    expect(url).toBe('https://api.perplexity.ai/v1/responses');
+    expect(body.messages).toBeUndefined();
+    expect(body.input).toEqual([
+      {
+        role: 'user',
+        content: [
+          {
+            type: 'input_image',
+            image_url: 'data:image/jpeg;base64,abc123xyz',
+          },
+          {
+            type: 'input_text',
+            text: 'Do the thing.',
+          },
+        ],
+      },
+    ]);
+    expect(result.ok).toBe(true);
+  });
+
+  it('perplexity extracts text from nested Agent API output message content blocks', async () => {
+    mockFetch({
+      output: [
+        {
+          type: 'message',
+          content: [
+            {
+              type: 'output_text',
+              text: JSON.stringify(SAMPLE),
+            },
+          ],
+        },
+      ],
+    });
+    const result = await dispatchAiRequest(
+      baseRequest({ provider: makeProvider({ service_type: 'perplexity' }) })
+    );
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.json).toEqual(SAMPLE);
+    }
   });
 
   it('meta routes to api.meta.ai and uses json_object fallback (not strict schema)', async () => {
@@ -633,6 +877,44 @@ describe('dispatchAiRequest — text-only structured request shapes', () => {
     expect(messages[0].content).toBe('Do the thing.');
   });
 
+  it('DeepSeek OpenAI-compatible endpoints use json_object with schema in prompt', async () => {
+    const m = mockFetch(openAiBody(JSON.stringify(SAMPLE)));
+    await dispatchAiRequest(
+      baseRequest({
+        provider: makeProvider({
+          service_type: 'openai_compatible',
+          custom_url: 'https://api.deepseek.com/v1',
+        }),
+        images: [IMG],
+      })
+    );
+    const { url, body } = captured(m);
+    expect(url).toBe('https://api.deepseek.com/v1/chat/completions');
+    expect(body.response_format).toEqual({ type: 'json_object' });
+    const content = (
+      body.messages as Array<{ content: Array<Record<string, unknown>> }>
+    )[0].content;
+    const textPart = content.find((part) => part.type === 'text') as {
+      text: string;
+    };
+    expect(textPart.text).toContain(JSON.stringify(toStrictJsonSchema(SCHEMA)));
+    expect(content.some((part) => part.type === 'image_url')).toBe(true);
+  });
+
+  it('does not treat lookalike domains as DeepSeek', async () => {
+    const m = mockFetch(openAiBody(JSON.stringify(SAMPLE)));
+    await dispatchAiRequest(
+      baseRequest({
+        provider: makeProvider({
+          service_type: 'openai_compatible',
+          custom_url: 'https://api.deepseek.com.evil.example/v1',
+        }),
+      })
+    );
+    const { body } = captured(m);
+    expect((body.response_format as { type: string }).type).toBe('json_schema');
+  });
+
   it('custom uses the user-supplied URL as-is and strict json_schema', async () => {
     const m = mockFetch(openAiBody(JSON.stringify(SAMPLE)));
     await dispatchAiRequest(
@@ -673,8 +955,10 @@ describe('dispatchAiRequest — text-only structured request shapes', () => {
     expect(gc.responseSchema.propertyOrdering).toEqual(['answer', 'nested']);
   });
 
-  it('anthropic forces a tool_use call with a strict input_schema', async () => {
-    const m = mockFetch(anthropicToolBody(SAMPLE));
+  // Claude Opus 5.5, Sonnet 5.5 and Fable 5.1 reject a forced `tool_choice`
+  // with a 400, so structured requests must not depend on one.
+  it('anthropic requests JSON outputs with a strict schema, not a forced tool call', async () => {
+    const m = mockFetch(anthropicJsonBody(SAMPLE));
     await dispatchAiRequest(
       baseRequest({
         provider: makeProvider({
@@ -688,19 +972,35 @@ describe('dispatchAiRequest — text-only structured request shapes', () => {
     expect(headers['x-api-key']).toBe('anth-key');
     expect(headers['anthropic-version']).toBe('2023-06-01');
     expect(body.max_tokens).toBeGreaterThanOrEqual(2048);
-    expect(body.tool_choice).toEqual({ type: 'tool', name: SCHEMA_NAME });
-    const tools = body.tools as Array<{
-      name: string;
-      strict: boolean;
-      input_schema: JsonSchemaNode;
-    }>;
-    expect(tools).toHaveLength(1);
-    expect(tools[0].name).toBe(SCHEMA_NAME);
-    expect(tools[0].strict).toBe(true);
-    expect(tools[0].input_schema.additionalProperties).toBe(false);
-    expect(tools[0].input_schema.properties?.nested?.additionalProperties).toBe(
-      false
+    expect(body).not.toHaveProperty('tool_choice');
+    expect(body).not.toHaveProperty('tools');
+    const { format } = body.output_config as {
+      format: { type: string; schema: JsonSchemaNode };
+    };
+    expect(format.type).toBe('json_schema');
+    expect(format.schema.additionalProperties).toBe(false);
+    expect(format.schema.properties?.nested).toMatchObject({
+      additionalProperties: false,
+    });
+  });
+
+  it('anthropic sends no output_config when no schema is requested', async () => {
+    const m = mockFetch({
+      stop_reason: 'end_turn',
+      content: [{ type: 'text', text: JSON.stringify(SAMPLE) }],
+    });
+    await dispatchAiRequest(
+      baseRequest({
+        provider: makeProvider({
+          service_type: 'anthropic',
+          api_key: 'anth-key',
+        }),
+        jsonSchema: undefined,
+        schemaName: undefined,
+        parseJson: true,
+      })
     );
+    expect(captured(m).body).not.toHaveProperty('output_config');
   });
 
   it('ollama asks for JSON and carries the schema in the prompt', async () => {
@@ -723,8 +1023,48 @@ describe('dispatchAiRequest — text-only structured request shapes', () => {
     expect(body.stream).toBe(false);
     // Ollama takes format: 'json' and reads the schema from the prompt.
     expect(body.format).toBe('json');
+    expect(body.think).toBe(false);
     const message = (body.messages as { content: string }[])[0];
     expect(message.content).toContain('conforms to this JSON Schema');
+  });
+
+  it('ollama disables thinking and requests json format when parseJson is true', async () => {
+    const m = mockFetch(ollamaBody(JSON.stringify(SAMPLE)));
+    await dispatchAiRequest(
+      baseRequest({
+        provider: makeProvider({
+          service_type: 'ollama',
+          api_key: undefined,
+          custom_url: 'http://localhost:11434',
+        }),
+        networkPolicy: PRIVATE_NETWORK_POLICY,
+        jsonSchema: undefined,
+        schemaName: undefined,
+        parseJson: true,
+      })
+    );
+    const { body } = captured(m);
+    expect(body.format).toBe('json');
+    expect(body.think).toBe(false);
+  });
+
+  it('ollama omits format and think for plain-text requests', async () => {
+    const m = mockFetch(ollamaBody('plain text'));
+    await dispatchAiRequest(
+      baseRequest({
+        provider: makeProvider({
+          service_type: 'ollama',
+          api_key: undefined,
+          custom_url: 'http://localhost:11434',
+        }),
+        networkPolicy: PRIVATE_NETWORK_POLICY,
+        jsonSchema: undefined,
+        schemaName: undefined,
+      })
+    );
+    const { body } = captured(m);
+    expect(body.format).toBeUndefined();
+    expect(body.think).toBeUndefined();
   });
 
   it('ollama sends a bearer token when the provider has an api key', async () => {
@@ -801,7 +1141,7 @@ describe('dispatchAiRequest — vision request shapes', () => {
   });
 
   it('anthropic sends a base64 image source block', async () => {
-    const m = mockFetch(anthropicToolBody(SAMPLE));
+    const m = mockFetch(anthropicJsonBody(SAMPLE));
     await dispatchAiRequest(
       baseRequest({
         provider: makeProvider({
@@ -903,7 +1243,54 @@ describe('dispatchAiRequest — extraction & success', () => {
   });
 });
 
-describe('dispatchAiRequest — anthropic tool_use extraction', () => {
+// Mistral reasoning models return `message.content` as chunks: `thinking`
+// chunks first, then the answer in `text` chunks.
+describe('dispatchAiRequest — OpenAI-family content chunks', () => {
+  const mistral = makeProvider({
+    service_type: 'mistral',
+    api_key: 'mistral-key',
+    model_name: 'mistral-large-latest',
+  });
+  const thinking = {
+    type: 'thinking',
+    thinking: [{ type: 'text', text: 'The user wants JSON.' }],
+  };
+
+  it('reads the answer from text chunks past thinking chunks', async () => {
+    mockFetch(
+      openAiBody([thinking, { type: 'text', text: JSON.stringify(SAMPLE) }])
+    );
+    const result = await dispatchAiRequest(baseRequest({ provider: mistral }));
+    expect(result).toMatchObject({ ok: true, json: SAMPLE });
+  });
+
+  it('joins several text chunks', async () => {
+    mockFetch(
+      openAiBody([
+        thinking,
+        { type: 'text', text: 'O' },
+        { type: 'text', text: 'K' },
+      ])
+    );
+    const result = await dispatchAiRequest(
+      baseRequest({
+        provider: mistral,
+        jsonSchema: undefined,
+        schemaName: undefined,
+      })
+    );
+    expect(result).toMatchObject({ ok: true, text: 'OK' });
+  });
+
+  it('maps chunks with no answer text → no_content', async () => {
+    mockFetch(openAiBody([thinking]));
+    const result = await dispatchAiRequest(baseRequest({ provider: mistral }));
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.category).toBe('no_content');
+  });
+});
+
+describe('dispatchAiRequest — anthropic JSON output extraction', () => {
   const anthropicReq = (body: unknown) => {
     mockFetch(body);
     return dispatchAiRequest(
@@ -916,8 +1303,8 @@ describe('dispatchAiRequest — anthropic tool_use extraction', () => {
     );
   };
 
-  it('returns the tool_use input object directly (not a re-parsed string)', async () => {
-    const result = await anthropicReq(anthropicToolBody(SAMPLE));
+  it('returns the parsed JSON object from the text block', async () => {
+    const result = await anthropicReq(anthropicJsonBody(SAMPLE));
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.json).toEqual(SAMPLE);
@@ -925,6 +1312,19 @@ describe('dispatchAiRequest — anthropic tool_use extraction', () => {
       // text is the stringification of the object payload.
       expect(result.text).toBe(JSON.stringify(SAMPLE));
     }
+  });
+
+  // Claude Opus 5+, Sonnet 5+ and Haiku 5.5 think by default, so the answer
+  // can follow one or more thinking blocks (empty under display: "omitted").
+  it('reads the answer past leading thinking blocks', async () => {
+    const result = await anthropicReq({
+      stop_reason: 'end_turn',
+      content: [
+        { type: 'thinking', thinking: '', signature: 'sig' },
+        { type: 'text', text: JSON.stringify(SAMPLE) },
+      ],
+    });
+    expect(result).toMatchObject({ ok: true, json: SAMPLE });
   });
 
   it('maps stop_reason refusal → refused', async () => {
@@ -936,32 +1336,28 @@ describe('dispatchAiRequest — anthropic tool_use extraction', () => {
   it('maps stop_reason max_tokens → truncated', async () => {
     const result = await anthropicReq({
       stop_reason: 'max_tokens',
-      content: [
-        { type: 'tool_use', name: SCHEMA_NAME, input: { partial: true } },
-      ],
+      content: [{ type: 'text', text: '{"answer":"tr' }],
     });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.category).toBe('truncated');
   });
 
-  it('maps stop_reason end_turn (no tool call) → no_content', async () => {
+  it('maps a response with only thinking and no text → no_content', async () => {
     const result = await anthropicReq({
       stop_reason: 'end_turn',
-      content: [{ type: 'text', text: 'I cannot help with that.' }],
+      content: [{ type: 'thinking', thinking: '', signature: 'sig' }],
     });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.category).toBe('no_content');
   });
 
-  it('maps a malformed tool_use block → upstream_error', async () => {
+  it('maps text that is not JSON → parse_error', async () => {
     const result = await anthropicReq({
-      stop_reason: 'tool_use',
-      content: [
-        { type: 'tool_use', name: SCHEMA_NAME, input: 'not-an-object' },
-      ],
+      stop_reason: 'end_turn',
+      content: [{ type: 'text', text: 'I cannot help with that.' }],
     });
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.category).toBe('upstream_error');
+    if (!result.ok) expect(result.category).toBe('parse_error');
   });
 
   it('extracts plain text when no schema is requested (label-scan style)', async () => {
@@ -1227,27 +1623,31 @@ describe('dispatchAiRequest — model defaulting', () => {
   });
 
   it('falls back to the vision default when images are present and model_name is unset', async () => {
-    const m = mockFetch(openAiBody(JSON.stringify(SAMPLE)));
+    const m = mockFetch(responsesBody(JSON.stringify(SAMPLE)));
     await dispatchAiRequest(
       baseRequest({
         provider: makeProvider({ model_name: undefined }),
         images: [IMG],
       })
     );
-    // openai vision default
-    expect(captured(m).body.model).toBe('gpt-4.1-mini');
+    // openai vision default, a GPT-6 model, so it goes to Responses
+    const { url, body } = captured(m);
+    expect(url).toBe('https://api.openai.com/v1/responses');
+    expect(body.model).toBe('gpt-6-luna');
   });
 
   it('falls back to the text default when no images and model_name is unset', async () => {
-    const m = mockFetch(openAiBody(JSON.stringify(SAMPLE)));
+    const m = mockFetch(responsesBody(JSON.stringify(SAMPLE)));
     await dispatchAiRequest(
       baseRequest({ provider: makeProvider({ model_name: undefined }) })
     );
-    // openai text default
-    expect(captured(m).body.model).toBe('gpt-4o-mini');
+    // openai text default, a GPT-6 model, so it goes to Responses
+    const { url, body } = captured(m);
+    expect(url).toBe('https://api.openai.com/v1/responses');
+    expect(body.model).toBe('gpt-6-luna');
   });
 
-  it('ollama vision falls back to llava', async () => {
+  it('ollama vision falls back to gemma4', async () => {
     const m = mockFetch(ollamaBody(JSON.stringify(SAMPLE)));
     await dispatchAiRequest(
       baseRequest({
@@ -1261,7 +1661,7 @@ describe('dispatchAiRequest — model defaulting', () => {
         images: [IMG],
       })
     );
-    expect(captured(m).body.model).toBe('llava');
+    expect(captured(m).body.model).toBe('gemma4');
   });
 
   // Shared default: getDefaultModel also feeds normal, food-options, and
@@ -1280,6 +1680,33 @@ describe('dispatchAiRequest — model defaulting', () => {
       })
     );
     expect(captured(m).body.model).toBe('llama3.2');
+  });
+
+  it('openrouter text falls back to google/gemini-3.5-flash-lite', async () => {
+    const m = mockFetch(openAiBody(JSON.stringify(SAMPLE)));
+    await dispatchAiRequest(
+      baseRequest({
+        provider: makeProvider({
+          service_type: 'openrouter',
+          model_name: undefined,
+        }),
+      })
+    );
+    expect(captured(m).body.model).toBe('google/gemini-3.5-flash-lite');
+  });
+
+  it('openrouter vision falls back to google/gemini-3.5-flash-lite', async () => {
+    const m = mockFetch(openAiBody(JSON.stringify(SAMPLE)));
+    await dispatchAiRequest(
+      baseRequest({
+        provider: makeProvider({
+          service_type: 'openrouter',
+          model_name: undefined,
+        }),
+        images: [IMG],
+      })
+    );
+    expect(captured(m).body.model).toBe('google/gemini-3.5-flash-lite');
   });
 });
 
@@ -1385,6 +1812,39 @@ describe('dispatchAiRequest — models that reject temperature', () => {
     expect(captured(second).body.temperature).toBeUndefined();
   });
 
+  // Anthropic has no `param` field and words the rejection as a deprecation,
+  // so a Claude model outside the static gate must still self-heal.
+  it('self-heals on Anthropic\'s "temperature is deprecated" 400', async () => {
+    const m = mockSequence(
+      {
+        ok: false,
+        status: 400,
+        body: JSON.stringify({
+          type: 'error',
+          error: {
+            type: 'invalid_request_error',
+            message: '`temperature` is deprecated for this model.',
+          },
+        }),
+      },
+      { body: anthropicJsonBody(SAMPLE) }
+    );
+    const result = await dispatchAiRequest(
+      baseRequest({
+        provider: makeProvider({
+          service_type: 'anthropic',
+          api_key: 'anth-key',
+          model_name: 'claude-unreleased-9',
+        }),
+        temperature: 0,
+      })
+    );
+    expect(result).toMatchObject({ ok: true, json: SAMPLE });
+    expect(m).toHaveBeenCalledTimes(2);
+    expect(bodyOfCall(m, 0).temperature).toBe(0);
+    expect(bodyOfCall(m, 1)).not.toHaveProperty('temperature');
+  });
+
   it('does not retry a 400 that is not a parameter rejection', async () => {
     const body = JSON.stringify({
       error: { message: 'Invalid API key.', code: 'invalid_api_key' },
@@ -1484,7 +1944,7 @@ describe('dispatchAiRequest — temperature', () => {
   });
 
   it('anthropic sends temperature 0 in the body', async () => {
-    const m = mockFetch(anthropicToolBody(SAMPLE));
+    const m = mockFetch(anthropicJsonBody(SAMPLE));
     await dispatchAiRequest(
       baseRequest({
         provider: makeProvider({
@@ -1498,7 +1958,7 @@ describe('dispatchAiRequest — temperature', () => {
   });
 
   it('anthropic omits temperature when unset', async () => {
-    const m = mockFetch(anthropicToolBody(SAMPLE));
+    const m = mockFetch(anthropicJsonBody(SAMPLE));
     await dispatchAiRequest(
       baseRequest({
         provider: makeProvider({
@@ -1664,13 +2124,319 @@ describe('dispatchAiRequest — 429 rate-limit retry', () => {
       4
     );
   });
+
+  it('retries after a transient 503 service-unavailable response and succeeds', async () => {
+    let calls = 0;
+    global.fetch = vi.fn().mockImplementation(() => {
+      calls++;
+      if (calls === 1) {
+        return Promise.resolve({
+          ok: false,
+          status: 503,
+          text: async () =>
+            JSON.stringify({
+              error: {
+                code: 503,
+                message: 'This model is currently experiencing high demand.',
+                status: 'UNAVAILABLE',
+              },
+            }),
+          json: async () => ({}),
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        text: async () => '',
+        json: async () => openAiBody(JSON.stringify(SAMPLE)),
+      });
+    }) as typeof global.fetch;
+
+    const promise = dispatchAiRequest(baseRequest());
+    await vi.runAllTimersAsync();
+    const result = await promise;
+
+    expect(result.ok).toBe(true);
+    expect(calls).toBe(2);
+  });
+
+  it('retries after an Anthropic 529 overloaded response and succeeds', async () => {
+    let calls = 0;
+    global.fetch = vi.fn().mockImplementation(() => {
+      calls++;
+      if (calls === 1) {
+        return Promise.resolve({
+          ok: false,
+          status: 529,
+          text: async () => '{"type":"overloaded_error"}',
+          json: async () => ({}),
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        text: async () => '',
+        json: async () => openAiBody(JSON.stringify(SAMPLE)),
+      });
+    }) as typeof global.fetch;
+
+    const promise = dispatchAiRequest(baseRequest());
+    await vi.runAllTimersAsync();
+    const result = await promise;
+
+    expect(result.ok).toBe(true);
+    expect(calls).toBe(2);
+  });
+
+  it('honors numeric and HTTP-date Retry-After headers on 503 responses', async () => {
+    let calls = 0;
+    const setTimeoutSpy = vi.spyOn(global, 'setTimeout');
+    vi.setSystemTime(new Date('2026-12-23T14:00:00.000Z'));
+
+    global.fetch = vi.fn().mockImplementation(() => {
+      calls++;
+      if (calls === 1) {
+        return Promise.resolve({
+          ok: false,
+          status: 503,
+          headers: new Headers({ 'Retry-After': '5' }),
+          text: async () => 'Service Unavailable',
+          json: async () => ({}),
+        });
+      }
+      if (calls === 2) {
+        return Promise.resolve({
+          ok: false,
+          status: 503,
+          headers: new Headers({
+            'Retry-After': 'Wed, 23 Dec 2026 14:00:12 GMT',
+          }),
+          text: async () => 'Service Unavailable',
+          json: async () => ({}),
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        text: async () => '',
+        json: async () => openAiBody(JSON.stringify(SAMPLE)),
+      });
+    }) as typeof global.fetch;
+
+    const promise = dispatchAiRequest(baseRequest());
+    await vi.runAllTimersAsync();
+    const result = await promise;
+
+    expect(result.ok).toBe(true);
+    expect(calls).toBe(3);
+    expect(setTimeoutSpy.mock.calls.some(([, ms]) => ms === 5_000)).toBe(true);
+    expect(setTimeoutSpy.mock.calls.some(([, ms]) => ms === 7_000)).toBe(true);
+  });
+
+  it('returns the 503 error immediately without double-reading when retry delay exceeds timeoutMs', async () => {
+    const textSpy = vi
+      .fn()
+      .mockResolvedValueOnce('High demand — retry later')
+      .mockRejectedValue(new TypeError('Body has already been read'));
+
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 503,
+      headers: new Headers({ 'Retry-After': '120' }),
+      text: textSpy,
+      json: async () => ({}),
+    }) as typeof global.fetch;
+
+    const promise = dispatchAiRequest(baseRequest({ timeoutMs: 15_000 }));
+    await vi.runAllTimersAsync();
+    const result = await promise;
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.category).toBe('upstream_error');
+      expect(result.status).toBe(503);
+      expect(result.detail).toContain('High demand');
+    }
+    expect(textSpy).toHaveBeenCalledTimes(1);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores negative numeric Retry-After headers instead of treating them as past dates', async () => {
+    let calls = 0;
+    const setTimeoutSpy = vi.spyOn(global, 'setTimeout');
+
+    global.fetch = vi.fn().mockImplementation(() => {
+      calls++;
+      if (calls === 1) {
+        return Promise.resolve({
+          ok: false,
+          status: 503,
+          headers: new Headers({ 'Retry-After': '-5' }),
+          text: async () => 'Service Unavailable',
+          json: async () => ({}),
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        text: async () => '',
+        json: async () => openAiBody(JSON.stringify(SAMPLE)),
+      });
+    }) as typeof global.fetch;
+
+    const promise = dispatchAiRequest(baseRequest());
+    await vi.runAllTimersAsync();
+    const result = await promise;
+
+    expect(result.ok).toBe(true);
+    expect(calls).toBe(2);
+    expect(setTimeoutSpy.mock.calls.some(([, ms]) => ms === 2_000)).toBe(true);
+    expect(setTimeoutSpy.mock.calls.some(([, ms]) => ms === 0)).toBe(false);
+  });
+
+  it('aborts a pending 503 retry sleep promptly when the caller signal aborts without double-reading', async () => {
+    const controller = new AbortController();
+    const textSpy = vi
+      .fn()
+      .mockResolvedValueOnce('Overloaded')
+      .mockRejectedValue(new TypeError('Body has already been read'));
+
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 503,
+      headers: new Headers({ 'Retry-After': '30' }),
+      text: textSpy,
+      json: async () => ({}),
+    }) as typeof global.fetch;
+
+    const promise = dispatchAiRequest(
+      baseRequest({ signal: controller.signal })
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    controller.abort();
+    const result = await promise;
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.category).toBe('upstream_error');
+      expect(result.status).toBe(503);
+      expect(result.detail).toContain('Overloaded');
+    }
+    expect(textSpy).toHaveBeenCalledTimes(1);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not retry a 500 internal server error', async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 500,
+      text: async () => 'Internal server error',
+      json: async () => ({}),
+    }) as typeof global.fetch;
+
+    const result = await dispatchAiRequest(baseRequest());
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.status).toBe(500);
+    }
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('bounds a temperature-rejection self-heal retry to the remaining dispatch deadline', async () => {
+    const timeoutSpy = vi.spyOn(AbortSignal, 'timeout');
+    let calls = 0;
+    global.fetch = vi.fn().mockImplementation(async () => {
+      calls++;
+      if (calls === 1) {
+        vi.advanceTimersByTime(4_000);
+        return {
+          ok: false,
+          status: 400,
+          text: async () =>
+            JSON.stringify({
+              error: {
+                message: 'Unsupported value: temperature is not supported',
+              },
+            }),
+          json: async () => ({}),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        text: async () => '',
+        json: async () => openAiBody(JSON.stringify(SAMPLE)),
+      };
+    }) as typeof global.fetch;
+
+    try {
+      const result = await dispatchAiRequest(
+        baseRequest({
+          provider: makeProvider({
+            service_type: 'openai_compatible',
+            model_name: 'temp-deadline-model',
+            custom_url: 'http://localhost:8080/v1',
+          }),
+          networkPolicy: PRIVATE_NETWORK_POLICY,
+          temperature: 0.4,
+          timeoutMs: 10_000,
+        })
+      );
+
+      expect(result.ok).toBe(true);
+      expect(calls).toBe(2);
+      expect(timeoutSpy).toHaveBeenNthCalledWith(1, 10_000);
+      expect(timeoutSpy).toHaveBeenNthCalledWith(2, 6_000);
+    } finally {
+      timeoutSpy.mockRestore();
+    }
+  });
 });
 
 describe('toStrictJsonSchema', () => {
+  it('strictly transforms nested unions, definitions and tuple items while retaining boolean schemas', () => {
+    const strict = toStrictJsonSchema({
+      type: 'object',
+      properties: {
+        choice: {
+          anyOf: [
+            {
+              type: 'object',
+              properties: { allowed: true },
+              propertyOrdering: ['allowed'],
+            },
+            { type: 'null' },
+          ],
+        },
+        list: {
+          type: 'array',
+          items: [{ type: ['object', 'null'], properties: {} }, false],
+        },
+      },
+      $defs: { nested: { type: 'object', properties: {} } },
+    });
+    expect(strict).toMatchObject({
+      additionalProperties: false,
+      properties: {
+        choice: {
+          anyOf: [
+            { additionalProperties: false, properties: { allowed: true } },
+            { type: 'null' },
+          ],
+        },
+        list: { items: [{ additionalProperties: false }, false] },
+      },
+      $defs: { nested: { additionalProperties: false } },
+    });
+    expect(JSON.stringify(strict)).not.toContain('propertyOrdering');
+  });
   it('adds additionalProperties:false to every object node and strips propertyOrdering', () => {
     const strict = toStrictJsonSchema(SCHEMA);
     expect(strict.additionalProperties).toBe(false);
-    expect(strict.properties?.nested?.additionalProperties).toBe(false);
+    expect(strict.properties?.nested).toMatchObject({
+      additionalProperties: false,
+    });
     expect(strict.propertyOrdering).toBeUndefined();
   });
 
@@ -1682,12 +2448,12 @@ describe('toStrictJsonSchema', () => {
 });
 
 describe('anthropic max_tokens headroom', () => {
-  // On Claude Opus 5 and Sonnet 5, omitting `thinking` runs adaptive thinking
-  // by default and max_tokens caps thinking *and* the visible response
-  // together. The old 2048 ceiling left a forced tool call at risk of being
-  // truncated, surfacing as stop_reason 'max_tokens'.
-  it('requests enough tokens to survive adaptive thinking plus a tool call', async () => {
-    const m = mockFetch(anthropicToolBody(SAMPLE));
+  // On Claude Opus 5+, Sonnet 5+ and Haiku 5.5, omitting `thinking` runs
+  // adaptive thinking by default and max_tokens caps thinking *and* the
+  // visible response together. The old 2048 ceiling left the structured
+  // response at risk of being truncated, surfacing as stop_reason 'max_tokens'.
+  it('requests enough tokens to survive adaptive thinking plus the response', async () => {
+    const m = mockFetch(anthropicJsonBody(SAMPLE));
     const result = await dispatchAiRequest(
       baseRequest({
         provider: makeProvider({
@@ -1703,31 +2469,35 @@ describe('anthropic max_tokens headroom', () => {
 });
 
 describe('anthropic temperature compatibility', () => {
-  // Claude Opus 4.7+ reject `temperature` with a 400; Sonnet 5 rejects
-  // non-default values. Forwarding it fails the request outright.
-  it.each(['claude-opus-5', 'claude-opus-4-8', 'claude-sonnet-5'])(
-    'omits temperature for %s',
-    async (model) => {
-      const m = mockFetch(anthropicToolBody(SAMPLE));
-      const result = await dispatchAiRequest(
-        baseRequest({
-          provider: makeProvider({
-            service_type: 'anthropic',
-            api_key: 'anth-key',
-            model_name: model,
-          }),
-          temperature: 0.7,
-        })
-      );
-      expect(result.ok).toBe(true);
-      expect(captured(m).body).not.toHaveProperty('temperature');
-    }
-  );
+  // Claude Opus 4.7+ reject `temperature` with a 400; Sonnet 5+ and Haiku 5.5
+  // reject non-default values. Forwarding it fails the request outright.
+  it.each([
+    'claude-opus-5',
+    'claude-opus-5-5',
+    'claude-opus-4-8',
+    'claude-sonnet-5',
+    'claude-sonnet-5-5',
+    'claude-haiku-5-5',
+  ])('omits temperature for %s', async (model) => {
+    const m = mockFetch(anthropicJsonBody(SAMPLE));
+    const result = await dispatchAiRequest(
+      baseRequest({
+        provider: makeProvider({
+          service_type: 'anthropic',
+          api_key: 'anth-key',
+          model_name: model,
+        }),
+        temperature: 0.7,
+      })
+    );
+    expect(result.ok).toBe(true);
+    expect(captured(m).body).not.toHaveProperty('temperature');
+  });
 
   it.each(['claude-sonnet-4-6', 'claude-haiku-4-5'])(
     'still sends temperature for %s',
     async (model) => {
-      const m = mockFetch(anthropicToolBody(SAMPLE));
+      const m = mockFetch(anthropicJsonBody(SAMPLE));
       await dispatchAiRequest(
         baseRequest({
           provider: makeProvider({
@@ -1763,6 +2533,337 @@ describe('JSON extraction with multiple balanced candidates', () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.json).toEqual({ answer: 'ok', nested: { x: 2 } });
+    }
+  });
+});
+
+describe('dispatchAiRequest — default request timeout', () => {
+  // Self-hosted runtimes pay a model cold start on the first request, so any
+  // service type that carries its own URL gets the long default, not just
+  // Ollama. Cloud providers keep the short one.
+  let timeoutSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    timeoutSpy = vi.spyOn(AbortSignal, 'timeout');
+  });
+
+  afterEach(() => {
+    timeoutSpy.mockRestore();
+  });
+
+  it.each([
+    ['openai_compatible', 300_000],
+    ['custom', 300_000],
+    ['openai', 90_000],
+  ])('%s defaults to %sms', async (serviceType, expected) => {
+    mockFetch(openAiBody(JSON.stringify(SAMPLE)));
+    await dispatchAiRequest(
+      baseRequest({
+        provider: makeProvider({
+          service_type: serviceType,
+          custom_url: 'http://localhost:8080/v1',
+        }),
+        networkPolicy: PRIVATE_NETWORK_POLICY,
+      })
+    );
+    expect(timeoutSpy).toHaveBeenCalledWith(expected);
+  });
+
+  it('an explicit timeoutMs still wins over the defaults', async () => {
+    mockFetch(openAiBody(JSON.stringify(SAMPLE)));
+    await dispatchAiRequest(
+      baseRequest({
+        provider: makeProvider({
+          service_type: 'openai_compatible',
+          custom_url: 'http://localhost:8080/v1',
+        }),
+        networkPolicy: PRIVATE_NETWORK_POLICY,
+        timeoutMs: 1_000,
+      })
+    );
+    expect(timeoutSpy).toHaveBeenCalledWith(1_000);
+  });
+
+  it("the service's own request timeout replaces the default", async () => {
+    mockFetch(openAiBody(JSON.stringify(SAMPLE)));
+    await dispatchAiRequest(
+      baseRequest({
+        provider: makeProvider({
+          service_type: 'openai',
+          request_timeout_seconds: 600,
+        }),
+      })
+    );
+    expect(timeoutSpy).toHaveBeenCalledWith(600_000);
+  });
+
+  it('gives a cloud request past 300 s its own dispatcher, and only then', async () => {
+    const fetchMock = mockFetch(openAiBody(JSON.stringify(SAMPLE)));
+    await dispatchAiRequest(
+      baseRequest({
+        provider: makeProvider({
+          service_type: 'openai',
+          request_timeout_seconds: 600,
+        }),
+      })
+    );
+    expect(fetchMock.mock.calls[0]![1]).toHaveProperty('dispatcher');
+
+    fetchMock.mockClear();
+    await dispatchAiRequest(
+      baseRequest({ provider: makeProvider({ service_type: 'openai' }) })
+    );
+    expect(fetchMock.mock.calls[0]![1]).not.toHaveProperty('dispatcher');
+  });
+
+  it('uses a proxy-aware dispatcher when the server routes through a proxy', async () => {
+    vi.stubEnv('HTTPS_PROXY', 'http://proxy.example.test:3128');
+    try {
+      const fetchMock = mockFetch(openAiBody(JSON.stringify(SAMPLE)));
+      await dispatchAiRequest(
+        baseRequest({
+          provider: makeProvider({
+            service_type: 'openai',
+            request_timeout_seconds: 600,
+          }),
+        })
+      );
+      expect(fetchMock.mock.calls[0]![1]).toMatchObject({
+        dispatcher: { proxied: true },
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('reports a deadline reached while reading the answer as a timeout', async () => {
+    const aborted = Object.assign(new Error('aborted'), {
+      name: 'TimeoutError',
+    });
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => {
+        throw aborted;
+      },
+    }) as typeof global.fetch;
+
+    const result = await dispatchAiRequest(
+      baseRequest({ provider: makeProvider({ service_type: 'openai' }) })
+    );
+    expect(result).toMatchObject({ ok: false, category: 'timeout' });
+  });
+
+  it('bounds the whole Ollama request, not only its waits', async () => {
+    const fetchMock = mockFetch({ message: { content: '{}' } });
+    await dispatchAiRequest(
+      baseRequest({
+        provider: makeProvider({
+          service_type: 'ollama',
+          custom_url: 'http://localhost:11434',
+          request_timeout_seconds: 45,
+        }),
+        networkPolicy: PRIVATE_NETWORK_POLICY,
+      })
+    );
+    expect(timeoutSpy).toHaveBeenCalledWith(45_000);
+    expect(fetchMock.mock.calls[0]![1]).toHaveProperty('signal');
+  });
+
+  it('a call-level timeoutMs still wins over the service timeout', async () => {
+    mockFetch(openAiBody(JSON.stringify(SAMPLE)));
+    await dispatchAiRequest(
+      baseRequest({
+        provider: makeProvider({
+          service_type: 'openai',
+          request_timeout_seconds: 600,
+        }),
+        timeoutMs: 2_000,
+      })
+    );
+    expect(timeoutSpy).toHaveBeenCalledWith(2_000);
+  });
+
+  it('maxTimeoutMs caps a longer service timeout without extending a shorter one or the default', async () => {
+    mockFetch(openAiBody(JSON.stringify(SAMPLE)));
+    await dispatchAiRequest(
+      baseRequest({
+        provider: makeProvider({
+          service_type: 'openai',
+          request_timeout_seconds: 600,
+        }),
+        maxTimeoutMs: 60_000,
+      })
+    );
+    expect(timeoutSpy).toHaveBeenCalledWith(60_000);
+
+    timeoutSpy.mockClear();
+    mockFetch(openAiBody(JSON.stringify(SAMPLE)));
+    await dispatchAiRequest(
+      baseRequest({
+        provider: makeProvider({
+          service_type: 'openai',
+          request_timeout_seconds: 30,
+        }),
+        maxTimeoutMs: 120_000,
+      })
+    );
+    expect(timeoutSpy).toHaveBeenCalledWith(30_000);
+
+    timeoutSpy.mockClear();
+    mockFetch(openAiBody(JSON.stringify(SAMPLE)));
+    await dispatchAiRequest(
+      baseRequest({
+        provider: makeProvider({
+          service_type: 'openai',
+        }),
+        maxTimeoutMs: 120_000,
+      })
+    );
+    expect(timeoutSpy).toHaveBeenCalledWith(90_000);
+  });
+});
+
+describe('dispatchAiRequest — Perplexity 403 deprecation handling', () => {
+  it('translates Sonar chat completions deprecation 403 into a user-friendly message', async () => {
+    mockFetch(
+      {
+        error: {
+          message:
+            'Sonar is now the Agent API. Use /v1/responses instead of /v1/sonar. Migrate here: https://docs.perplexity.ai/docs/agent-api/migrate-from-sonar/overview',
+          type: 'chat_completions_not_available',
+          code: 403,
+        },
+      },
+      { ok: false, status: 403 }
+    );
+    const result = await dispatchAiRequest(
+      baseRequest({
+        provider: makeProvider({
+          service_type: 'openai_compatible',
+          custom_url: 'https://api.perplexity.ai',
+          model_name: 'sonar-pro',
+        }),
+      })
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.category).toBe('upstream_error');
+      expect(result.status).toBe(403);
+      expect(result.detail).toContain(
+        'Perplexity has retired the OpenAI-compatible Chat Completions API'
+      );
+      expect(result.detail).toContain('Use OpenRouter with a Perplexity model');
+    }
+  });
+});
+
+describe('dispatchAiRequest — image downscaling & oversized image handling', () => {
+  it('automatically downscales an oversized image before dispatching to provider', async () => {
+    const hugeJpeg = await sharp({
+      create: {
+        width: 3000,
+        height: 2000,
+        channels: 3,
+        background: { r: 100, g: 150, b: 200 },
+      },
+    })
+      .jpeg()
+      .toBuffer();
+
+    const m = mockFetch({
+      choices: [{ message: { content: '{"ok": true}' } }],
+    });
+
+    const result = await dispatchAiRequest(
+      baseRequest({
+        images: [
+          { base64: hugeJpeg.toString('base64'), mimeType: 'image/jpeg' },
+        ],
+      })
+    );
+
+    expect(result.ok).toBe(true);
+    const sentBody = captured(m).body as {
+      messages: Array<{
+        content: Array<{ type: string; image_url?: { url: string } }>;
+      }>;
+    };
+    const imageUrl = sentBody.messages[0].content[0].image_url?.url;
+    expect(imageUrl).toBeDefined();
+    const sentBase64 = imageUrl!.replace(/^data:image\/jpeg;base64,/, '');
+    const sentBuffer = Buffer.from(sentBase64, 'base64');
+    const sentMeta = await sharp(sentBuffer).metadata();
+    expect(sentMeta.width).toBe(2048);
+    expect(sentMeta.height).toBe(1365);
+  });
+
+  it('downscales images to 1280px for ollama to fit consumer GPU VRAM', async () => {
+    const hugeJpeg = await sharp({
+      create: {
+        width: 3000,
+        height: 2000,
+        channels: 3,
+        background: { r: 100, g: 150, b: 200 },
+      },
+    })
+      .jpeg()
+      .toBuffer();
+
+    const m = mockFetch(ollamaBody(JSON.stringify(SAMPLE)));
+
+    const result = await dispatchAiRequest(
+      baseRequest({
+        provider: makeProvider({
+          service_type: 'ollama',
+          api_key: undefined,
+          custom_url: 'http://localhost:11434',
+        }),
+        networkPolicy: PRIVATE_NETWORK_POLICY,
+        images: [
+          { base64: hugeJpeg.toString('base64'), mimeType: 'image/jpeg' },
+        ],
+      })
+    );
+
+    expect(result.ok).toBe(true);
+    const sentBody = captured(m).body as {
+      messages: Array<{ images?: string[] }>;
+    };
+    const sentBase64 = sentBody.messages[0].images?.[0];
+    expect(sentBase64).toBeDefined();
+    const sentBuffer = Buffer.from(sentBase64!, 'base64');
+    const sentMeta = await sharp(sentBuffer).metadata();
+    expect(sentMeta.width).toBe(1280);
+    expect(sentMeta.height).toBe(853);
+  });
+
+  it('translates OpenAI 400 patch-limit rejection into image_too_large category', async () => {
+    mockFetch(
+      {
+        error: {
+          message:
+            'The image you provided requires 48960 patches after processing, exceeding the limit of 30000. Please resize the image and try again.',
+          type: 'invalid_request_error',
+          param: 'messages',
+          code: 'invalid_value',
+        },
+      },
+      { ok: false, status: 400 }
+    );
+
+    const result = await dispatchAiRequest(
+      baseRequest({
+        images: [{ base64: 'abc', mimeType: 'image/jpeg' }],
+      })
+    );
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.category).toBe('image_too_large');
+      expect(result.detail).toBe(
+        'The image is too large for AI analysis. Please try another photo.'
+      );
     }
   });
 });

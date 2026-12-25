@@ -1,21 +1,43 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardHeader } from '@/components/ui/card';
-import { useCreatePresetSessionMutation } from '@/hooks/Exercises/useExerciseEntries';
-import { usePreferences } from '@/contexts/PreferencesContext';
 import {
-  evaluateProgression,
-  type ExerciseProgressionConfig,
-  type LastExercisePerformance,
+  isPresetSessionConflictError,
+  useCreatePresetSessionMutation,
+  useUpdatePresetSessionMutation,
+} from '@/hooks/Exercises/useExerciseEntries';
+import { usePreferences } from '@/contexts/PreferencesContext';
+import { useActiveUser } from '@/contexts/ActiveUserContext';
+import {
+  earlierSessionSetsOf,
+  inventoryConfigFrom,
+  workoutWeightUnit,
 } from '@workspace/shared';
 import {
   DEFAULT_REST_SECONDS,
+  addRoundToWorkoutDraft,
+  addDropSetsToWorkoutExercise,
+  replaceExerciseInWorkoutDraft,
+  setWorkoutAdaptiveDeclined,
+  type WorkoutPlaybackExerciseDraft,
+  mergeLoadAdjustments,
+  resolveDraftExerciseTargets,
+  decrementRoundFromWorkoutDraft,
   addWorkoutSetToExercise,
   clearWorkoutPlaybackDraftFromStorage,
   buildPresetSessionCreateRequestFromDraft,
+  buildPresetSessionUpdateRequestFromDraft,
   completeCurrentWorkoutSet,
   getCurrentWorkoutSetPointer,
   getWorkoutPlaybackRestRemainingSeconds,
@@ -29,28 +51,48 @@ import {
   toggleWorkoutSetCompletion,
   type WorkoutPlaybackRouteState,
   type WorkoutPlaybackDraft,
+  type WorkoutSetEditableField,
   type WorkoutSetPointer,
   updateWorkoutSetAtPointer,
+  listWorkoutSetPointers,
+  getSetByPointer,
 } from '@/utils/workoutPlayback';
 import { formatSecondsClock } from '@/utils/timeFormatters';
-import { localDateTimeToUtc } from '@workspace/shared';
+import { useLoadPlateInventory } from '@/hooks/PlateInventory/usePlateInventory';
+import {
+  localDateTimeToUtc,
+  shouldSuggestVariation,
+  volumeMultiplier,
+} from '@workspace/shared';
+import {
+  fetchWorkoutCoachingSettings,
+  fetchWorkoutCoachingSignals,
+  useWorkoutCoachingSettings,
+} from '@/hooks/Exercises/useWorkoutCoaching';
 import WorkoutPlaybackDialogs from './WorkoutPlaybackDialogs';
 import WorkoutPlaybackExercisesList from './WorkoutPlaybackExercisesList';
+import WorkoutPlaybackIntervalHud from './WorkoutPlaybackIntervalHud';
+import WorkoutPlaybackGuidedCard from './WorkoutPlaybackGuidedCard';
+import WorkoutPlaybackFinishDialog, {
+  type WorkoutFinishSummary,
+} from './WorkoutPlaybackFinishDialog';
 import WorkoutPlaybackSummary from './WorkoutPlaybackSummary';
+// Loaded on first Replace: the exercise dialog pulls in the whole search UI,
+// which the player otherwise never needs.
+const AddExerciseDialog = lazy(
+  () => import('@/pages/Exercises/AddExerciseDialog')
+);
+import type { Exercise } from '@/types/exercises';
+import { buildExerciseReplaceContext } from '@/utils/exerciseAlternatives';
 import { fetchExerciseProgressionStats } from '@/hooks/Exercises/useExerciseEntries';
+import { playIntervalCue } from '@/utils/workoutSounds';
+import { useGuidedWorkoutPreferences } from '@/utils/guidedWorkoutPreferences';
 
 function weightFromKg(weightKg: number, unit: string): number {
   if (!weightKg || weightKg <= 0) return 0;
   return unit === 'lbs' || unit === 'st_lbs'
     ? Math.round(weightKg * 2.20462262 * 10) / 10
     : weightKg;
-}
-
-function weightToKgLocal(weight: number, unit: string): number {
-  if (!weight || weight <= 0) return 0;
-  return unit === 'lbs' || unit === 'st_lbs'
-    ? Math.round((weight / 2.20462262) * 100) / 100
-    : weight;
 }
 
 const MIN_REST_SECONDS = 15;
@@ -69,10 +111,17 @@ function clampRestSeconds(seconds: number): number {
 }
 
 function getInitialDraft(
+  ownerId: string | null,
   requestedDate: string | null,
   routeState: WorkoutPlaybackRouteState | null
 ): WorkoutPlaybackDraft | null {
-  const existingDraft = routeState?.draft ?? null;
+  // A draft handed over by the page that opened the player counts only for the
+  // person it was made for: a resume that finishes after someone else has
+  // taken over must not give them the previous person's workout.
+  const existingDraft =
+    ownerId && routeState?.ownerId === ownerId
+      ? (routeState.draft ?? null)
+      : null;
   if (existingDraft) {
     if (requestedDate && existingDraft.entry_date !== requestedDate) {
       return null;
@@ -85,7 +134,7 @@ function getInitialDraft(
     return null;
   }
 
-  return loadWorkoutPlaybackDraftFromStorage(requestedDate);
+  return loadWorkoutPlaybackDraftFromStorage(ownerId, requestedDate);
 }
 
 function getReturnPath(
@@ -130,9 +179,17 @@ function startRestTimer(
   });
 }
 
-const WorkoutPlaybackPage = () => {
+const WorkoutPlaybackPage = ({ ownerId }: { ownerId: string | null }) => {
   const { t } = useTranslation();
   const { weightUnit, timezone } = usePreferences();
+  // A resumed draft may carry a variation prompt from when it was on; the
+  // current setting decides whether it shows (the draft itself is not touched).
+  const { data: coachingSettings } = useWorkoutCoachingSettings();
+  // Only after a successful read, so a stored prompt never flashes for someone
+  // who turned it off; an older server that omits the field still counts as on.
+  const variationSuggestionsOn =
+    coachingSettings !== undefined &&
+    coachingSettings.variation_suggestions !== false;
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -144,7 +201,7 @@ const WorkoutPlaybackPage = () => {
   const scrubbedRouteStateRef = useRef(false);
   const persistedDraftDateRef = useRef<string | null>(null);
   const [draft, setDraft] = useState<WorkoutPlaybackDraft | null>(() =>
-    getInitialDraft(requestedDate, routeState)
+    getInitialDraft(ownerId, requestedDate, routeState)
   );
   const draftRef = useRef<WorkoutPlaybackDraft | null>(draft);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -156,163 +213,173 @@ const WorkoutPlaybackPage = () => {
     useState<WorkoutSetPointer | null>(null);
   const [restEditorCustomValue, setRestEditorCustomValue] = useState('');
   const [isDiscardDialogOpen, setIsDiscardDialogOpen] = useState(false);
+  const { enabled: guidedWorkoutEnabled } = useGuidedWorkoutPreferences();
+  const [finishSummary, setFinishSummary] =
+    useState<WorkoutFinishSummary | null>(null);
+  const getDraft = useCallback(() => draftRef.current, []);
 
+  const loadPlateInventory = useLoadPlateInventory();
   const { mutateAsync: createPresetSession, isPending: isSaving } =
     useCreatePresetSessionMutation();
-  // Auto-evaluate progression overload for uncompleted exercises on load
+  const { mutateAsync: updatePresetSession } = useUpdatePresetSessionMutation();
+  // Work out the targets of each exercise not yet started, once per workout:
+  // a reopened draft keeps what the lifter typed (and a heavier set 1 never
+  // re-seeds the ramp).
   const progressionCheckedRef = useRef(false);
   useEffect(() => {
     if (!draft || progressionCheckedRef.current) return;
     progressionCheckedRef.current = true;
+    if (draft.load_adjustments_applied) return;
 
-    const isWarmup = (setType?: string | null): boolean => {
-      if (!setType) return false;
-      const lower = setType.toLowerCase();
-      return lower === 'warmup' || lower.includes('warm');
-    };
+    const evaluateDraftTargets = async () => {
+      // The pass awaits the network while the player stays usable; its
+      // results only replace exercises still as they are here.
+      const startedExercises = draft.exercises;
+      const workoutFormat = draft.workout_format ?? 'standard';
+      const isStandard = workoutFormat === 'standard';
+      // A resumed session (#1995) was saved with its targets already in it.
+      const resumed = draft.session_id != null;
+      const notStarted = (exercise: WorkoutPlaybackExerciseDraft) =>
+        !exercise.sets.some((s) => s.completed);
+      const exerciseIds = [
+        ...new Set(draft.exercises.map((e) => e.exercise_id)),
+      ].filter((id): id is string => id != null);
+      // Adaptive coaching (#1560): recent feedback per exercise. A failed
+      // fetch just means no adjustments; it never blocks the workout.
+      const signalsResponse = isStandard
+        ? await fetchWorkoutCoachingSignals(exerciseIds).catch(() => null)
+        : null;
+      const signalById = new Map(
+        (signalsResponse?.signals ?? []).map((signal) => [
+          signal.exercise_id,
+          signal,
+        ])
+      );
+      // The "try a variation?" suggestion can be turned off (#3167); a failed
+      // read leaves it on, as a server without the setting does.
+      const variationsOn = isStandard
+        ? await fetchWorkoutCoachingSettings()
+            .then((settings) => settings.variation_suggestions !== false)
+            .catch(() => true)
+        : true;
 
-    const evaluateDraftProgression = async () => {
-      let hasChanges = false;
-      const updatedExercises = await Promise.all(
-        draft.exercises.map(async (exercise) => {
-          if (exercise.sets.some((s) => s.completed)) return exercise;
-
-          try {
-            const stats = await fetchExerciseProgressionStats(
-              exercise.exercise_id
-            );
-            if (!stats) return exercise;
-            const allPreviousSets = stats?.recentSessions?.[0]?.sets ?? [];
-
-            // Exclude warmup sets from prior session to establish true working baseline
-            const workingPreviousSets = allPreviousSets.filter(
-              (s: {
-                set_type?: string | null;
-                reps?: number | null;
-                weight?: number | null;
-              }) => !isWarmup(s.set_type)
-            );
-
-            if (workingPreviousSets.length > 0) {
-              const firstWorking = workingPreviousSets[0];
-              const rawKg = firstWorking.weight
-                ? Number(firstWorking.weight)
-                : 0;
-              const baseWeightInDisplayUnit =
-                rawKg > 0 ? weightFromKg(rawKg, weightUnit) : 0;
-
-              const lastPerf: LastExercisePerformance = {
-                baseWeight: baseWeightInDisplayUnit,
-                sets: workingPreviousSets.map(
-                  (
-                    s: {
-                      set_number?: number;
-                      reps: number | null;
-                      weight: number | null;
-                    },
-                    idx: number
-                  ) => ({
-                    setNumber: idx + 1,
-                    reps: Number(s.reps) || 0,
-                    weight: s.weight
-                      ? weightFromKg(Number(s.weight), weightUnit)
-                      : 0,
-                  })
-                ),
-              };
-
-              const progressionMode =
-                exercise.progression_mode === 'fixed' ||
-                exercise.progression_mode === 'step_load' ||
-                exercise.progression_mode === 'manual'
-                  ? exercise.progression_mode
-                  : 'rep_goal';
-
-              const incrementType =
-                exercise.increment_type === 'reps' ? 'reps' : 'weight';
-
-              // Only count working sets towards targetSets (exclude warmups)
-              const workingCurrentSets = exercise.sets.filter(
-                (s) => !isWarmup(s.set_type)
-              );
-              const targetSets = workingCurrentSets.length || 3;
-              const effectiveRepGoal = exercise.rep_goal ?? targetSets * 8;
-
-              const config: ExerciseProgressionConfig = {
-                progressionMode,
-                targetSets,
-                repGoal: effectiveRepGoal,
-                incrementType,
-                incrementValue: Number(exercise.increment_value) || 2.5,
-                equipmentBrand: exercise.equipment_brand ?? undefined,
-              };
-
-              const progression = evaluateProgression(config, lastPerf);
-
-              if (progression.goalAchieved) {
-                // Case A: Weight Progression -> Only update working sets (preserve warmups)
-                if (
-                  config.incrementType === 'weight' &&
-                  baseWeightInDisplayUnit > 0
-                ) {
-                  hasChanges = true;
-                  const targetKg = weightToKgLocal(
-                    progression.suggestedWeight,
-                    weightUnit
-                  );
-                  return {
-                    ...exercise,
-                    sets: exercise.sets.map((s) =>
-                      isWarmup(s.set_type) ? s : { ...s, weight: targetKg }
-                    ),
-                  };
-                }
-
-                // Case B: Rep Progression -> Only update working sets (preserve warmups)
-                if (
-                  config.incrementType === 'reps' ||
-                  progressionMode === 'step_load'
-                ) {
-                  hasChanges = true;
-                  const numSets = workingCurrentSets.length || 3;
-                  const baseReps = Math.floor(
-                    progression.suggestedRepGoal / numSets
-                  );
-                  const remainder = progression.suggestedRepGoal % numSets;
-                  let workingSetCounter = 0;
-
-                  return {
-                    ...exercise,
-                    sets: exercise.sets.map((s) => {
-                      if (isWarmup(s.set_type)) return s;
-                      const setReps =
-                        baseReps + (workingSetCounter < remainder ? 1 : 0);
-                      workingSetCounter++;
-                      return { ...s, reps: setReps };
-                    }),
-                  };
-                }
-              }
-            }
-          } catch (e) {
-            console.error(
-              'Failed checking progression for desktop exercise',
-              e
-            );
-          }
-          return exercise;
-        })
+      // Each exercise's last sessions of this preset, as the mobile app and
+      // the server read them (a quick one-exercise workout has no preset). A
+      // failed read is treated as no history.
+      const presetId = /^\d+$/.test(draft.preset_id)
+        ? Number(draft.preset_id)
+        : undefined;
+      const historyIds = resumed
+        ? []
+        : [
+            ...new Set(
+              draft.exercises.filter(notStarted).map((e) => e.exercise_id)
+            ),
+          ].filter((id): id is string => id != null);
+      const historyById = new Map(
+        await Promise.all(
+          historyIds.map(async (exerciseId) => {
+            const stats = await Promise.resolve()
+              .then(() => fetchExerciseProgressionStats(exerciseId, presetId))
+              .catch(() => null);
+            return [
+              exerciseId,
+              {
+                previousSets: stats?.recentSessions?.[0]?.sets ?? [],
+                earlierSessions: earlierSessionSetsOf(stats),
+              },
+            ] as const;
+          })
+        )
       );
 
-      if (hasChanges) {
-        setDraft((current) =>
-          current ? { ...current, exercises: updatedExercises } : current
+      // Saved warm-ups follow the first working set (#3835); a barbell's
+      // empty bar comes from the plate inventory (the standard set when none
+      // is saved or it cannot be read).
+      const plateInventory = resumed
+        ? null
+        : inventoryConfigFrom(
+            await loadPlateInventory(),
+            workoutWeightUnit(weightUnit)
+          );
+
+      const adjustedExercises = draft.exercises.map((exercise) => {
+        if (!notStarted(exercise)) return exercise;
+        const signal =
+          exercise.exercise_id != null
+            ? signalById.get(exercise.exercise_id)
+            : undefined;
+        const suggestVariation =
+          variationsOn && shouldSuggestVariation(signal, exercise.mechanic);
+        if (resumed) {
+          return suggestVariation
+            ? { ...exercise, suggest_variation: true }
+            : exercise;
+        }
+        const targets = resolveDraftExerciseTargets(
+          exercise,
+          {
+            ...(exercise.exercise_id != null
+              ? historyById.get(exercise.exercise_id)
+              : undefined),
+            signal: signal ?? null,
+          },
+          { weightUnit, workoutFormat, inventory: plateInventory }
         );
-      }
+        const adaptive = targets.adaptive;
+        // Nothing to show when the engine is already stepping up.
+        if (
+          !adaptive.reason ||
+          (adaptive.addIncrement && targets.engineIncrementKg != null)
+        ) {
+          return suggestVariation
+            ? { ...targets.exercise, suggest_variation: true }
+            : targets.exercise;
+        }
+        return {
+          ...targets.exercise,
+          suggest_variation: suggestVariation,
+          adaptive: {
+            reason: adaptive.reason,
+            kind: adaptive.kind,
+            suggest_alternative: adaptive.suggestAlternative,
+            declined: false,
+            usual: {
+              sets: targets.usual.sets,
+              ramp_base_weight: targets.usual.ramp_base_weight ?? null,
+            },
+            adapted: {
+              sets: targets.exercise.sets,
+              ramp_base_weight: targets.exercise.ramp_base_weight ?? null,
+            },
+          },
+        };
+      });
+
+      const changed = adjustedExercises.some(
+        (exercise, i) => exercise !== startedExercises[i]
+      );
+      setDraft((current) =>
+        current
+          ? {
+              ...current,
+              ...(changed
+                ? {
+                    exercises: mergeLoadAdjustments(
+                      current.exercises,
+                      startedExercises,
+                      adjustedExercises
+                    ),
+                  }
+                : {}),
+              load_adjustments_applied: true,
+            }
+          : current
+      );
     };
 
-    void evaluateDraftProgression();
-  }, [draft, weightUnit]);
+    void evaluateDraftTargets();
+  }, [draft, weightUnit, loadPlateInventory]);
 
   useEffect(() => {
     if (scrubbedRouteStateRef.current || !routeState?.draft) {
@@ -338,7 +405,10 @@ const WorkoutPlaybackPage = () => {
   useEffect(() => {
     if (!draft) {
       if (persistedDraftDateRef.current) {
-        clearWorkoutPlaybackDraftFromStorage(persistedDraftDateRef.current);
+        clearWorkoutPlaybackDraftFromStorage(
+          ownerId,
+          persistedDraftDateRef.current
+        );
         persistedDraftDateRef.current = null;
       }
       return;
@@ -349,48 +419,100 @@ const WorkoutPlaybackPage = () => {
         persistedDraftDateRef.current &&
         persistedDraftDateRef.current !== draft.entry_date
       ) {
-        clearWorkoutPlaybackDraftFromStorage(persistedDraftDateRef.current);
+        clearWorkoutPlaybackDraftFromStorage(
+          ownerId,
+          persistedDraftDateRef.current
+        );
       }
 
-      saveWorkoutPlaybackDraftToStorage(draft);
+      saveWorkoutPlaybackDraftToStorage(ownerId, draft);
       persistedDraftDateRef.current = draft.entry_date;
     }, 500);
 
     return () => clearTimeout(timer);
-  }, [draft]);
+  }, [draft, ownerId]);
 
   useEffect(() => {
     draftRef.current = draft;
   }, [draft]);
 
-  // Combined interval for both rest timer and elapsed time
-  // Only update draft when timer expires; remaining time derives from target_end_timestamp_ms
+  const lastCountdownSecRef = useRef<number | null>(null);
+
+  // Combined interval for both rest timer and elapsed time.
+  // Only update draft when the timer expires; remaining time derives from
+  // target_end_timestamp_ms. Cues and focus run here in the tick, never inside
+  // the setDraft updater (StrictMode double-invokes updaters).
   useEffect(() => {
     const interval = window.setInterval(() => {
       setElapsedTickMs(Date.now());
 
-      setDraft((currentDraft) => {
-        if (!currentDraft || currentDraft.rest_timer.state !== 'running') {
-          return currentDraft;
+      const currentDraft = draftRef.current;
+      if (!currentDraft || currentDraft.rest_timer.state !== 'running') {
+        lastCountdownSecRef.current = null;
+        return;
+      }
+
+      const nextRemaining = getWorkoutPlaybackRestRemainingSeconds(
+        currentDraft.rest_timer
+      );
+      const pageVisible = document.visibilityState === 'visible';
+
+      if (
+        nextRemaining >= 1 &&
+        nextRemaining <= 3 &&
+        lastCountdownSecRef.current !== nextRemaining
+      ) {
+        lastCountdownSecRef.current = nextRemaining;
+        if (pageVisible) playIntervalCue('countdown');
+      }
+
+      if (nextRemaining > 0) return;
+
+      // The rest ran out on its own (Skip goes through handleSkipRest and
+      // never lands here): chime, then put the cursor in the next set.
+      lastCountdownSecRef.current = null;
+      const expiredEndMs = currentDraft.rest_timer.target_end_timestamp_ms;
+      const targetExIdx =
+        currentDraft.rest_timer.target_exercise_index ??
+        currentDraft.active_exercise_index;
+      const targetSetIdx =
+        currentDraft.rest_timer.target_set_index ??
+        currentDraft.active_set_index;
+
+      setDraft((latest) => {
+        if (
+          !latest ||
+          latest.rest_timer.state !== 'running' ||
+          latest.rest_timer.target_end_timestamp_ms !== expiredEndMs
+        ) {
+          return latest;
         }
-
-        const nextRemaining = getWorkoutPlaybackRestRemainingSeconds(
-          currentDraft.rest_timer
-        );
-
-        // Only update draft state when timer expires to avoid triggering localStorage saves
-        if (nextRemaining <= 0) {
-          return setWorkoutPlaybackRestTimer(currentDraft, {
-            ...currentDraft.rest_timer,
-            state: 'idle',
-            remaining_seconds: 0,
-            target_end_timestamp_ms: null,
-          });
-        }
-
-        // Don't update draft; remaining time is derived from target_end_timestamp_ms in render
-        return currentDraft;
+        return setWorkoutPlaybackRestTimer(latest, {
+          ...latest.rest_timer,
+          state: 'idle',
+          remaining_seconds: 0,
+          target_end_timestamp_ms: null,
+        });
       });
+
+      if (!pageVisible) return;
+      playIntervalCue('work');
+      if (targetExIdx != null && targetSetIdx != null) {
+        window.setTimeout(() => {
+          // First value cell the set renders: weight, else reps, else duration.
+          const el =
+            document.getElementById(
+              `set-weight-${targetExIdx}-${targetSetIdx}`
+            ) ??
+            document.getElementById(
+              `set-reps-${targetExIdx}-${targetSetIdx}`
+            ) ??
+            document.getElementById(
+              `set-duration-${targetExIdx}-${targetSetIdx}`
+            );
+          el?.focus();
+        }, 50);
+      }
     }, 1000);
 
     return () => window.clearInterval(interval);
@@ -410,13 +532,16 @@ const WorkoutPlaybackPage = () => {
         exercise.sets.reduce(
           (setSum, set) =>
             set.completed
-              ? setSum + (Number(set.weight) || 0) * (Number(set.reps) || 0)
+              ? setSum +
+                weightFromKg(Number(set.weight) || 0, weightUnit) *
+                  (Number(set.reps) || 0) *
+                  volumeMultiplier(exercise.load_convention, null)
               : setSum,
           0
         ),
       0
     );
-  }, [draft]);
+  }, [draft, weightUnit]);
 
   const startedAtMs = useMemo(() => {
     if (!draft) {
@@ -494,8 +619,7 @@ const WorkoutPlaybackPage = () => {
   const handleSetFieldChange = useCallback(
     (
       pointer: WorkoutSetPointer,
-      field:
-        'reps' | 'weight' | 'duration' | 'rest_time' | 'set_type' | 'notes',
+      field: WorkoutSetEditableField,
       value: number | string | null
     ) => {
       updateDraft((currentDraft) =>
@@ -508,6 +632,13 @@ const WorkoutPlaybackPage = () => {
   const handleSessionNotesChange = useCallback(
     (value: string) => {
       updateDraft((currentDraft) => ({ ...currentDraft, notes: value }));
+    },
+    [updateDraft]
+  );
+
+  const handleLocationChange = useCallback(
+    (value: string) => {
+      updateDraft((currentDraft) => ({ ...currentDraft, location: value }));
     },
     [updateDraft]
   );
@@ -550,7 +681,47 @@ const WorkoutPlaybackPage = () => {
   const handleAddSet = useCallback(
     (exerciseIndex: number) => {
       updateDraft((currentDraft) =>
-        addWorkoutSetToExercise(currentDraft, exerciseIndex)
+        addWorkoutSetToExercise(currentDraft, exerciseIndex, weightUnit)
+      );
+    },
+    [updateDraft, weightUnit]
+  );
+
+  const handleAddDropSets = useCallback(
+    (exerciseIndex: number) => {
+      updateDraft((currentDraft) =>
+        addDropSetsToWorkoutExercise(
+          currentDraft,
+          exerciseIndex,
+          weightUnit === 'kg' ? 'kg' : 'lbs'
+        )
+      );
+    },
+    [updateDraft, weightUnit]
+  );
+
+  // Index of the exercise being replaced; null while the dialog is closed.
+  const [replaceExerciseIndex, setReplaceExerciseIndex] = useState<
+    number | null
+  >(null);
+
+  const handleReplaceExercise = useCallback(
+    (exercise?: Exercise) => {
+      if (exercise && replaceExerciseIndex !== null) {
+        const index = replaceExerciseIndex;
+        updateDraft((currentDraft) =>
+          replaceExerciseInWorkoutDraft(currentDraft, index, exercise)
+        );
+      }
+      setReplaceExerciseIndex(null);
+    },
+    [replaceExerciseIndex, updateDraft]
+  );
+
+  const handleAdaptiveDeclined = useCallback(
+    (exerciseIndex: number, declined: boolean) => {
+      updateDraft((currentDraft) =>
+        setWorkoutAdaptiveDeclined(currentDraft, exerciseIndex, declined)
       );
     },
     [updateDraft]
@@ -561,6 +732,89 @@ const WorkoutPlaybackPage = () => {
       updateDraft((currentDraft) =>
         removeWorkoutSetFromExercise(currentDraft, pointer)
       );
+    },
+    [updateDraft]
+  );
+
+  const handleAddRound = useCallback(() => {
+    updateDraft((currentDraft) => addRoundToWorkoutDraft(currentDraft));
+  }, [updateDraft]);
+
+  const handleDecrementRound = useCallback(() => {
+    updateDraft((currentDraft) => decrementRoundFromWorkoutDraft(currentDraft));
+  }, [updateDraft]);
+
+  const handleSetIntervalReps = useCallback(
+    (reps: number) => {
+      updateDraft((currentDraft) => ({
+        ...currentDraft,
+        interval_reps_completed: Math.max(0, reps),
+      }));
+    },
+    [updateDraft]
+  );
+
+  const handleSetIntervalStatus = useCallback(
+    (status: 'rx' | 'scaled') => {
+      updateDraft((currentDraft) => ({
+        ...currentDraft,
+        interval_status: status,
+      }));
+    },
+    [updateDraft]
+  );
+
+  const handleCompleteIntervalPhase = useCallback(
+    (prevPhase: { kind: string; stepIndex: number | null; round: number }) => {
+      if (prevPhase.kind !== 'work') return;
+
+      updateDraft((currentDraft) => {
+        const format = currentDraft.workout_format;
+
+        if (format === 'interval') {
+          // Custom interval/HIIT steps map directly to the sequential set pointers
+          const pointers = listWorkoutSetPointers(currentDraft);
+          const stepIdx = prevPhase.stepIndex ?? prevPhase.round - 1;
+          const pointer = pointers[stepIdx];
+          if (!pointer) return currentDraft;
+
+          const set = getSetByPointer(currentDraft, pointer);
+          if (!set || set.completed) return currentDraft;
+
+          return updateWorkoutSetAtPointer(currentDraft, pointer, {
+            completed: true,
+            completed_at: new Date().toISOString(),
+          });
+        }
+
+        if (format === 'tabata' || format === 'emom') {
+          // In Tabata/EMOM, round maps to setIndex (round - 1) on the exercise (stepIndex ?? 0)
+          const exerciseIndex = prevPhase.stepIndex ?? 0;
+          let nextDraft = currentDraft;
+          let exercise = nextDraft.exercises[exerciseIndex];
+          if (!exercise) return currentDraft;
+
+          const setIndex = prevPhase.round - 1;
+          while (exercise.sets.length <= setIndex) {
+            nextDraft = addWorkoutSetToExercise(nextDraft, exerciseIndex);
+            exercise = nextDraft.exercises[exerciseIndex]!;
+          }
+
+          const set = exercise.sets[setIndex];
+          if (!set || set.completed) return nextDraft;
+
+          return updateWorkoutSetAtPointer(
+            nextDraft,
+            { exerciseIndex, setIndex },
+            {
+              completed: true,
+              completed_at: new Date().toISOString(),
+            }
+          );
+        }
+
+        return currentDraft;
+      });
     },
     [updateDraft]
   );
@@ -662,13 +916,13 @@ const WorkoutPlaybackPage = () => {
 
   const handleConfirmDiscard = useCallback(() => {
     if (draft) {
-      clearWorkoutPlaybackDraftFromStorage(draft.entry_date);
+      clearWorkoutPlaybackDraftFromStorage(ownerId, draft.entry_date);
     }
     setDraft(null);
     setSaveError(null);
     setIsDiscardDialogOpen(false);
     navigate(returnPath);
-  }, [draft, navigate, returnPath]);
+  }, [draft, navigate, ownerId, returnPath]);
 
   const handleFinishWorkout = useCallback(async () => {
     if (!draft) return;
@@ -685,12 +939,49 @@ const WorkoutPlaybackPage = () => {
     }
 
     try {
-      await createPresetSession(payload);
-      clearWorkoutPlaybackDraftFromStorage(draft.entry_date);
+      // A draft resumed from a saved session (#1995 phase 1) updates that
+      // session in place, presenting the revision it last saw; a fresh
+      // draft creates a new one, born finished.
+      const saved = draft.session_id
+        ? await updatePresetSession({
+            presetEntryId: draft.session_id,
+            payload: buildPresetSessionUpdateRequestFromDraft(draft, timezone),
+          })
+        : await createPresetSession(payload);
+      const finalStats = getWorkoutPlaybackStats(draft);
+      clearWorkoutPlaybackDraftFromStorage(ownerId, draft.entry_date);
+      // The summary stays up over the cleared player; closing it returns to
+      // the diary the way finishing always has.
+      setFinishSummary({
+        name: draft.name,
+        durationSeconds: elapsedSeconds,
+        caloriesKcal: (saved?.exercises ?? []).reduce(
+          (sum, exercise) => sum + (Number(exercise.calories_burned) || 0),
+          0
+        ),
+        completedSets: finalStats.completedSets,
+        totalSets: finalStats.totalSets,
+        volume: totalVolume,
+        sessionId: saved?.id,
+        exercises: (saved?.exercises ?? []).map((exercise) => ({
+          id: exercise.id,
+          name: exercise.exercise_snapshot?.name ?? '',
+        })),
+      });
       setDraft(null);
       setSaveError(null);
-      navigate(returnPath, { replace: true });
-    } catch {
+    } catch (error) {
+      if (isPresetSessionConflictError(error)) {
+        // Another device or tab saved this session after we last loaded it.
+        // The server kept both sides; tell the user instead of overwriting.
+        setSaveError(
+          t(
+            'exercise.workoutPlaybackDialog.sessionConflictError',
+            'This workout was updated on another device or tab. Close the player, reload the diary, and resume it again.'
+          )
+        );
+        return;
+      }
       setSaveError(
         t(
           'exercise.workoutPlaybackDialog.finishError',
@@ -698,9 +989,31 @@ const WorkoutPlaybackPage = () => {
         )
       );
     }
-  }, [createPresetSession, draft, navigate, returnPath, t, timezone]);
+  }, [
+    createPresetSession,
+    draft,
+    elapsedSeconds,
+    ownerId,
+    t,
+    timezone,
+    totalVolume,
+    updatePresetSession,
+  ]);
+
+  const handleCloseFinishSummary = useCallback(() => {
+    setFinishSummary(null);
+    navigate(returnPath, { replace: true });
+  }, [navigate, returnPath]);
 
   if (!draft) {
+    if (finishSummary) {
+      return (
+        <WorkoutPlaybackFinishDialog
+          summary={finishSummary}
+          onClose={handleCloseFinishSummary}
+        />
+      );
+    }
     return (
       <div className="mx-auto w-full max-w-4xl space-y-4">
         <Button
@@ -734,6 +1047,11 @@ const WorkoutPlaybackPage = () => {
     draft ? getWorkoutPlaybackRestRemainingSeconds(draft.rest_timer) : 0
   );
 
+  const replaceCandidates = draft.exercises.map((exercise) => ({
+    exerciseId: exercise.exercise_id,
+    exerciseName: exercise.exercise_name,
+  }));
+
   return (
     <div className="mx-auto w-full max-w-5xl space-y-4">
       <WorkoutPlaybackSummary
@@ -752,10 +1070,40 @@ const WorkoutPlaybackPage = () => {
         onPauseResumeRest={handlePauseResumeRest}
         onSkipRest={handleSkipRest}
         onSessionNotesChange={handleSessionNotesChange}
+        onLocationChange={handleLocationChange}
         onStartTimeChange={handleStartTimeChange}
       />
 
+      {draft.workout_format && draft.workout_format !== 'standard' && (
+        <WorkoutPlaybackIntervalHud
+          workoutFormat={draft.workout_format}
+          timeCapSeconds={draft.time_cap_seconds}
+          startedAtIso={draft.started_at}
+          roundsCompleted={draft.interval_rounds_completed ?? 0}
+          repsCompleted={draft.interval_reps_completed ?? 0}
+          status={draft.interval_status ?? 'rx'}
+          exercises={draft.exercises}
+          onAddRound={handleAddRound}
+          onDecrementRound={handleDecrementRound}
+          onSetReps={handleSetIntervalReps}
+          onSetStatus={handleSetIntervalStatus}
+          onCompletePhaseWork={handleCompleteIntervalPhase}
+        />
+      )}
+
+      {guidedWorkoutEnabled &&
+        (!draft.workout_format || draft.workout_format === 'standard') && (
+          <WorkoutPlaybackGuidedCard
+            draft={draft}
+            getDraft={getDraft}
+            updateDraft={updateDraft}
+            onCompleteSet={handleCompleteSet}
+            onToggleRestPause={handlePauseResumeRest}
+          />
+        )}
+
       <WorkoutPlaybackExercisesList
+        variationSuggestionsOn={variationSuggestionsOn}
         exercises={draft.exercises}
         setNotesVisibility={setNotesVisibility}
         onToggleSetNotesVisibility={toggleSetNotesVisibility}
@@ -766,8 +1114,28 @@ const WorkoutPlaybackPage = () => {
         onOpenRestEditor={handleOpenRestEditor}
         onRemoveSet={handleRemoveSet}
         onAddSet={handleAddSet}
+        onAddDropSets={handleAddDropSets}
+        onReplaceExercise={setReplaceExerciseIndex}
+        onAdaptiveDeclined={handleAdaptiveDeclined}
         weightUnit={weightUnit}
       />
+
+      {replaceExerciseIndex !== null && (
+        <Suspense fallback={null}>
+          <AddExerciseDialog
+            open
+            onOpenChange={(open) => {
+              if (!open) setReplaceExerciseIndex(null);
+            }}
+            onExerciseAdded={handleReplaceExercise}
+            mode="preset"
+            replaceFor={buildExerciseReplaceContext(
+              replaceCandidates[replaceExerciseIndex],
+              replaceCandidates
+            )}
+          />
+        </Suspense>
+      )}
 
       <WorkoutPlaybackDialogs
         restEditorPointer={restEditorPointer}
@@ -784,4 +1152,14 @@ const WorkoutPlaybackPage = () => {
   );
 };
 
-export default WorkoutPlaybackPage;
+// The draft belongs to the diary being logged. When someone else takes over
+// the page (another account, or another profile), it starts again from that
+// person's own stored draft instead of carrying this one over.
+const WorkoutPlaybackRoute = () => {
+  const { activeUserId } = useActiveUser();
+  return (
+    <WorkoutPlaybackPage key={activeUserId ?? ''} ownerId={activeUserId} />
+  );
+};
+
+export default WorkoutPlaybackRoute;

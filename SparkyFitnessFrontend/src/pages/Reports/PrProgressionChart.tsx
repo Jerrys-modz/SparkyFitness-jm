@@ -13,7 +13,10 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { usePreferences } from '@/contexts/PreferencesContext';
 import { formatWeight } from '@/utils/numberFormatting';
 import { axisLabelText } from '@/utils/chartUtils';
+import { YearBoundaryLines } from '@/components/YearBoundaryLines';
+import { dateAxisPoints } from '@/utils/yearBoundaryLines';
 
+import { useTranslation } from 'react-i18next';
 interface PrData {
   date: string;
   oneRM: number;
@@ -28,7 +31,8 @@ interface PrProgressionChartProps {
 export const PrProgressionChart = ({
   prProgressionData,
 }: PrProgressionChartProps) => {
-  const { weightUnit, formatDate } = usePreferences();
+  const { t } = useTranslation();
+  const { weightUnit, formatDateInUserTimezone } = usePreferences();
 
   const sortedData = useMemo(() => {
     return [...prProgressionData].sort(
@@ -40,7 +44,10 @@ export const PrProgressionChart = ({
     return (
       <Card>
         <CardContent className="h-[300px] flex items-center justify-center text-muted-foreground">
-          No PR data available for this period.
+          {t(
+            'reports.prProgressionChart.noPRDataAvailableFor',
+            'No PR data available for this period.'
+          )}
         </CardContent>
       </Card>
     );
@@ -49,23 +56,33 @@ export const PrProgressionChart = ({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>PR Progression</CardTitle>
+        <CardTitle>
+          {t('reports.prProgressionChart.prProgression', 'PR Progression')}
+        </CardTitle>
       </CardHeader>
       <CardContent>
         <div className="h-[300px] w-full">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={sortedData}>
               <CartesianGrid strokeDasharray="3 3" />
+              <YearBoundaryLines
+                points={dateAxisPoints(sortedData.map((d) => d.date))}
+                mode="point"
+              />
               <XAxis
                 dataKey="date"
-                tickFormatter={(date) => formatDate(date)}
+                tickFormatter={(date) =>
+                  formatDateInUserTimezone(date, 'MMM dd')
+                }
                 minTickGap={30}
               />
               <YAxis
                 tickFormatter={(value) => formatWeight(value, weightUnit)}
               />
               <Tooltip
-                labelFormatter={(label) => formatDate(axisLabelText(label))}
+                labelFormatter={(label) =>
+                  formatDateInUserTimezone(axisLabelText(label), 'MMM dd, yyyy')
+                }
                 formatter={(
                   value:
                     | string

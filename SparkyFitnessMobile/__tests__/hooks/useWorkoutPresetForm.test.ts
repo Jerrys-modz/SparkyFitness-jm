@@ -83,21 +83,33 @@ describe('presetFormReducer', () => {
       exercise: exercise(),
       exerciseClientId: 'e1',
       setClientId: 's1',
+      serverId: 'entry-1',
     });
 
     expect(next.exercises).toHaveLength(1);
     expect(next.exercises[0]).toEqual({
       clientId: 'e1',
+      serverId: 'entry-1',
       exerciseId: 'ex-1',
       exerciseName: 'Bench Press',
       exerciseCategory: 'strength',
       exerciseModality: null,
+      loadConvention: null,
+      bodyweightPercentage: null,
+      exerciseEquipment: [],
       images: ['bench.png'],
       progressionMode: 'rep_goal',
       repGoal: null,
       incrementType: 'weight',
       incrementValue: 5,
       equipmentBrand: null,
+      rampIncrement: null,
+      failuresAllowed: null,
+      deloadPercent: null,
+      amrapBonusReps: null,
+      amrapBonusMultiplier: null,
+      repRangeMin: null,
+      repStep: null,
       sets: [
         {
           clientId: 's1',
@@ -118,6 +130,7 @@ describe('presetFormReducer', () => {
         exercise: exercise(),
         exerciseClientId: 'e1',
         setClientId: 's1',
+        serverId: 'entry-1',
       });
       expect(next.exercises[0].sets[0].restTime).toBe(150);
     } finally {
@@ -131,6 +144,7 @@ describe('presetFormReducer', () => {
       exercise: exercise({ images: undefined as unknown as string[] }),
       exerciseClientId: 'e1',
       setClientId: 's1',
+      serverId: 'entry-1',
     });
     expect(next.exercises[0].images).toEqual([]);
   });
@@ -441,6 +455,38 @@ describe('presetFormReducer', () => {
         duration: null,
         notes: 'go deep',
       });
+    });
+
+    it('carries library equipment so dumbbell warm-ups use the dumbbell step', () => {
+      const withEquipment = preset();
+      withEquipment.exercises[0].equipment = ['dumbbell'];
+      const next = presetFormReducer(
+        { name: '', description: '', exercises: [] },
+        {
+          type: 'POPULATE_FROM_PRESET',
+          preset: withEquipment,
+          weightUnit: 'kg',
+          distanceUnit: 'km',
+          clientIds,
+        }
+      );
+      expect(next.exercises[0].exerciseEquipment).toEqual(['dumbbell']);
+    });
+
+    it('keeps two decimals of a kg weight (61.23 kg is not 61.2) (#4049)', () => {
+      const p = preset();
+      p.exercises[0].sets[0].weight = 61.23;
+      const next = presetFormReducer(
+        { name: '', description: '', exercises: [] },
+        {
+          type: 'POPULATE_FROM_PRESET',
+          preset: p,
+          weightUnit: 'kg',
+          distanceUnit: 'km',
+          clientIds,
+        }
+      );
+      expect(next.exercises[0].sets[0].weight).toBe('61.23');
     });
 
     it('converts stored kg weights to lbs when the unit is lbs', () => {
@@ -773,6 +819,33 @@ describe('presetFormReducer', () => {
       expect(bare.exercises[0].exerciseModality).toBeNull();
     });
 
+    it('keeps snapshot equipment on a session-derived draft', () => {
+      const base = session().exercises[0];
+      const withEquipment = session({
+        exercises: [
+          {
+            ...base,
+            exercise_snapshot: {
+              ...base.exercise_snapshot!,
+              equipment: ['dumbbell'],
+            },
+          },
+        ],
+      });
+      const next = presetFormReducer(
+        { name: '', description: '', exercises: [] },
+        {
+          type: 'POPULATE_FROM_SESSION',
+          session: withEquipment,
+          weightUnit: 'kg',
+          distanceUnit: 'km',
+          clientIds,
+        }
+      );
+      expect(next.exercises[0].exerciseEquipment).toEqual(['dumbbell']);
+      expect(next.exercises[0].snapshot?.equipment).toEqual(['dumbbell']);
+    });
+
     it('falls back to Unknown/null/empty when the exercise snapshot is missing', () => {
       const bare = session({
         description: null,
@@ -836,6 +909,8 @@ describe('useWorkoutPresetForm', () => {
     expect(result.current.state).toEqual({
       name: '',
       description: '',
+      workoutFormat: 'standard',
+      timeCapSeconds: null,
       exercises: [],
     });
     expect(result.current.exercisesModifiedRef.current).toBe(false);

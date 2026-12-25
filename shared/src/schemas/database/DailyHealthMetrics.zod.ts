@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from 'zod';
 
 export const dailyHealthMetricsIdSchema = z.string();
 
@@ -17,6 +17,7 @@ export const dailyHealthMetricsSchema = z.object({
   bmr_calories: z.number().nullable(),
   total_calories: z.number().nullable(),
   total_calories_captured_at: z.coerce.date().nullable(),
+  total_calories_resting: z.number().nullable().optional(),
   highly_active_seconds: z.number().nullable(),
   active_seconds: z.number().nullable(),
   sedentary_seconds: z.number().nullable(),
@@ -49,6 +50,7 @@ export const dailyHealthMetricsSchema = z.object({
   body_battery_drained: z.number().nullable(),
   body_battery_highest: z.number().nullable(),
   body_battery_lowest: z.number().nullable(),
+  total_mindful_minutes: z.number().nullable().optional(),
   created_at: z.coerce.date().nullable(),
   updated_at: z.coerce.date().nullable(),
 });
@@ -68,6 +70,7 @@ export const dailyHealthMetricsInitializerSchema = z.object({
   bmr_calories: z.number().optional().nullable(),
   total_calories: z.number().optional().nullable(),
   total_calories_captured_at: z.coerce.date().optional().nullable(),
+  total_calories_resting: z.number().optional().nullable(),
   highly_active_seconds: z.number().optional().nullable(),
   active_seconds: z.number().optional().nullable(),
   sedentary_seconds: z.number().optional().nullable(),
@@ -100,6 +103,7 @@ export const dailyHealthMetricsInitializerSchema = z.object({
   body_battery_drained: z.number().optional().nullable(),
   body_battery_highest: z.number().optional().nullable(),
   body_battery_lowest: z.number().optional().nullable(),
+  total_mindful_minutes: z.number().optional().nullable(),
   created_at: z.coerce.date().optional().nullable(),
   updated_at: z.coerce.date().optional().nullable(),
 });

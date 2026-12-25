@@ -1,12 +1,6 @@
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  View,
-  Text,
-  ScrollView,
-  TouchableOpacity,
-  Platform,
-} from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCSSVariable } from 'uniwind';
 
@@ -15,18 +9,17 @@ import { useDailySummary } from '../hooks/useDailySummary';
 import { useNutrientDisplayPreferences } from '../hooks/useNutrientDisplayPreferences';
 import { useCustomNutrients } from '../hooks/useCustomNutrients';
 import { useServerConnection } from '../hooks/useServerConnection';
+import { usePreferences } from '../hooks/usePreferences';
+import { useFoodLoggingPreferences } from '../hooks/useFoodLoggingPreferences';
+import { toDisplayCarbs } from '@workspace/shared';
 import { useActiveWorkoutBarPadding } from '../components/ActiveWorkoutBar';
 import { NUTRIENT_META, getNutrientLabel } from '../constants/nutrients';
 import NutritionMacroCard from '../components/NutritionMacroCard';
 import StatusView from '../components/StatusView';
 import Icon from '../components/Icon';
-import {
-  resolveSupplementTotals,
-  FOOD_VARIANT_NUTRIENT_FIELDS,
-} from '@workspace/shared';
-import type { FoodVariantNutrientField } from '@workspace/shared';
+import { formatNutrientGoalProgress } from '../utils/nutrientLocalization';
+import { dayCustomNutrient, dayStandardNutrient } from '../utils/nutrientUtils';
 import type { RootStackScreenProps } from '../types/navigation';
-import type { FoodEntry } from '../types/foodEntries';
 import { formatLocalizedNumber } from '../localization';
 
 type DailyNutritionDetailsScreenProps =
@@ -73,6 +66,11 @@ const DailyNutritionDetailsScreen: React.FC<
   const activeWorkoutBarPadding = useActiveWorkoutBarPadding('stack');
   const { isConnected } = useServerConnection();
 
+  const { preferences: userPreferences } = usePreferences();
+  const { carbDisplayBasis } = useFoodLoggingPreferences();
+  const showNetCarbs =
+    userPreferences?.show_net_carbs === true ||
+    carbDisplayBasis === 'excluding_fiber';
   const { summary, isLoading, isError } = useDailySummary({ date });
   const { preferences } = useNutrientDisplayPreferences({
     enabled: isConnected,
@@ -88,24 +86,12 @@ const DailyNutritionDetailsScreen: React.FC<
 
   // Configure screen header
   const header = useScreenHeader({
+    topInset: 'android-only',
     title: t('dailyNutritionDetails.title', {
       defaultValue: 'Nutrition Details',
     }),
     left: { kind: 'back' },
   });
-
-  // Calculate standard nutrient totals from food entries
-  const calculateNutrientTotal = (
-    entries: FoodEntry[],
-    key: keyof FoodEntry
-  ): number => {
-    return entries.reduce((total, entry) => {
-      if (!entry.serving_size) return total;
-      const value = entry[key];
-      if (typeof value !== 'number') return total;
-      return total + (value * entry.quantity) / entry.serving_size;
-    }, 0);
-  };
 
   // Determine standard and custom display items ordered and filtered by report_tabular preference
   const displayGroups = useMemo(() => {
@@ -136,6 +122,7 @@ const DailyNutritionDetailsScreen: React.FC<
           'iron',
           'caffeine_mg',
           'alcohol_g',
+          'added_sugars',
         ];
 
     // Build lists of nutrients grouped into categories for a clean dashboard view
@@ -154,12 +141,6 @@ const DailyNutritionDetailsScreen: React.FC<
       consumed: number;
       goal?: number;
     }[] = [];
-
-    // Logged supplement doses, full width and zero-filled, so a fixed nutrient computed
-    // from food entries below can have its supplement contribution added back (#2145).
-    const supplements = resolveSupplementTotals(summary.supplementTotals);
-    const isFixedNutrient = (key: string): key is FoodVariantNutrientField =>
-      (FOOD_VARIANT_NUTRIENT_FIELDS as readonly string[]).includes(key);
 
     // Filter and compute standard nutrients in order of visibleKeys
     for (const key of visibleKeys) {
@@ -181,34 +162,11 @@ const DailyNutritionDetailsScreen: React.FC<
 
       const meta = NUTRIENT_META[key];
       if (meta) {
-        // Fields the summary already rolls up include logged supplement doses; recomputing
-        // one from foodEntries would print a different number from the macro card at the
-        // top of this same screen. Fiber is the one that reaches here today, since the
-        // other rolled-up fields are excluded above, but keying on the set rather than on
-        // fiber keeps that true if the exclusion list ever changes.
-        const rolledUp: Record<string, number> = {
-          protein: summary.protein.consumed,
-          carbs: summary.carbs.consumed,
-          fat: summary.fat.consumed,
-          dietary_fiber: summary.fiber.consumed,
-        };
-        // Anything not already rolled up is derived from food entries here, which is
-        // food-only. Every fixed nutrient a supplement can carry has to have its dose
-        // contribution added back, or this screen shows a smaller calcium than Reports
-        // does for the same day.
-        const consumed =
-          rolledUp[key] ??
-          calculateNutrientTotal(summary.foodEntries, key as keyof FoodEntry) +
-            (isFixedNutrient(key) ? supplements[key] : 0);
-        const goal = summary.goals[key as keyof typeof summary.goals] as
-          number | undefined;
-
         standardItems.push({
           key,
           label: getNutrientLabel(t, key),
           unit: meta.unit,
-          consumed,
-          goal: goal && goal > 0 ? goal : undefined,
+          ...dayStandardNutrient(summary, key),
         });
       }
     }
@@ -218,33 +176,26 @@ const DailyNutritionDetailsScreen: React.FC<
     for (const def of customDefs) {
       const isVisible = !reportPref || visibleKeys.includes(def.name);
       if (isVisible) {
-        const consumed = summary.customNutrientTotals[def.name] ?? 0;
-        const goal = summary.customNutrientGoals[def.name] ?? undefined;
         customItems.push({
           key: def.name,
           label: def.name,
           unit: def.unit || 'g',
-          consumed,
-          goal: goal && goal > 0 ? goal : undefined,
+          ...dayCustomNutrient(summary, def.name),
         });
         seenCustom.add(def.name);
       }
     }
 
     // Add any logged custom nutrients not in current custom definitions
-    for (const [name, consumed] of Object.entries(
-      summary.customNutrientTotals
-    )) {
+    for (const name of Object.keys(summary.customNutrientTotals)) {
       if (seenCustom.has(name)) continue;
       const isVisible = !reportPref || visibleKeys.includes(name);
       if (isVisible) {
-        const goal = summary.customNutrientGoals[name] ?? undefined;
         customItems.push({
           key: name,
           label: name,
           unit: 'g',
-          consumed,
-          goal: goal && goal > 0 ? goal : undefined,
+          ...dayCustomNutrient(summary, name),
         });
       }
     }
@@ -273,18 +224,32 @@ const DailyNutritionDetailsScreen: React.FC<
     );
   }
 
+  const calorieBudget =
+    summary.calorieBalance.eaten + summary.calorieBalance.remaining;
+  const carbsConsumedDisplay = showNetCarbs
+    ? toDisplayCarbs(
+        summary.carbs.consumed,
+        summary.fiber.consumed,
+        'excluding_fiber'
+      )
+    : summary.carbs.consumed;
+  const carbsGoalDisplay =
+    showNetCarbs && summary.carbs.goal > 0
+      ? toDisplayCarbs(
+          summary.carbs.goal,
+          summary.fiber.goal ?? 0,
+          'excluding_fiber'
+        )
+      : summary.carbs.goal;
   const goalPercentages = {
-    calories:
-      summary.calorieGoal > 0
-        ? Math.round((summary.caloriesConsumed / summary.calorieGoal) * 100)
-        : null,
+    calories: calorieBudget > 0 ? summary.calorieBalance.progress : null,
     protein:
       summary.protein.goal > 0
         ? Math.round((summary.protein.consumed / summary.protein.goal) * 100)
         : null,
     carbs:
-      summary.carbs.goal > 0
-        ? Math.round((summary.carbs.consumed / summary.carbs.goal) * 100)
+      carbsGoalDisplay > 0
+        ? Math.round((carbsConsumedDisplay / carbsGoalDisplay) * 100)
         : null,
     fat:
       summary.fat.goal > 0
@@ -320,35 +285,11 @@ const DailyNutritionDetailsScreen: React.FC<
       );
     }
 
-    const hasGoal = item.goal !== undefined && item.goal > 0;
+    const goal = item.goal;
+    const hasGoal = goal !== undefined && goal > 0;
     const progressPercent = hasGoal
-      ? Math.min(Math.round((item.consumed / (item.goal || 1)) * 100), 100)
+      ? Math.min(Math.round((item.consumed / goal) * 100), 100)
       : 0;
-
-    let subText = '';
-    if (hasGoal) {
-      const diff = item.goal! - item.consumed;
-      const remainingLabel =
-        diff > 0
-          ? t('dailyNutritionDetails.left', {
-              defaultValue: '{{value}}{{unit}} left',
-              value: formatLocalizedNumber(Math.round(diff)),
-              unit: item.unit,
-            })
-          : diff < 0
-            ? t('dailyNutritionDetails.over', {
-                defaultValue: '{{value}}{{unit}} over',
-                value: formatLocalizedNumber(Math.round(Math.abs(diff))),
-                unit: item.unit,
-              })
-            : t('dailyNutritionDetails.met', { defaultValue: 'met' });
-      const pct = Math.round((item.consumed / item.goal!) * 100);
-      subText = t('dailyNutritionDetails.percentRemaining', {
-        defaultValue: '{{percent}}% · {{remaining}}',
-        percent: pct,
-        remaining: remainingLabel,
-      });
-    }
 
     return (
       <TouchableOpacity
@@ -373,7 +314,7 @@ const DailyNutritionDetailsScreen: React.FC<
               {formatLocalizedNumber(Math.round(item.consumed))}
               {item.unit}
               {hasGoal &&
-                ` / ${formatLocalizedNumber(Math.round(item.goal!))}${item.unit}`}
+                ` / ${formatLocalizedNumber(Math.round(goal))}${item.unit}`}
             </Text>
             <Icon name="chevron-forward" size={14} color={progressTrackColor} />
           </View>
@@ -392,7 +333,9 @@ const DailyNutritionDetailsScreen: React.FC<
                 }}
               />
             </View>
-            <Text className="text-[10px] text-text-muted mt-1">{subText}</Text>
+            <Text className="text-[10px] text-text-muted mt-1">
+              {formatNutrientGoalProgress(t, item.consumed, goal, item.unit)}
+            </Text>
           </>
         )}
       </TouchableOpacity>
@@ -400,12 +343,7 @@ const DailyNutritionDetailsScreen: React.FC<
   };
 
   return (
-    <View
-      className="flex-1 bg-background"
-      // iOS keeps no top inset even without the native header: this modal
-      // sheet already starts below the status bar.
-      style={Platform.OS === 'android' ? { paddingTop: insets.top } : undefined}
-    >
+    <View className="flex-1 bg-background">
       {header}
       <ScrollView
         className="flex-1"
@@ -423,11 +361,19 @@ const DailyNutritionDetailsScreen: React.FC<
           fat={summary.fat.consumed}
           fiber={summary.fiber.consumed}
           goalPercentages={goalPercentages}
-          showNetCarbs={false}
-          calorieGoal={summary.calorieGoal}
+          showNetCarbs={showNetCarbs}
+          calorieGoal={calorieBudget}
           proteinGoal={summary.protein.goal}
-          carbsGoal={summary.carbs.goal}
+          carbsGoal={carbsGoalDisplay}
           fatGoal={summary.fat.goal}
+          onMacroPress={(macro) =>
+            navigation.navigate('NutrientTrends', {
+              nutrientKey: macro.key,
+              nutrientLabel: macro.label,
+              unit: 'g',
+              goal: macro.goal,
+            })
+          }
         />
 
         {/* Predefined Nutrients Section */}

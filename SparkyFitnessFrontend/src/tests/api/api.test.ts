@@ -4,6 +4,7 @@ import {
   gatewayReloadRuntime,
 } from '@/api/api';
 import { toast } from '@/hooks/use-toast';
+import { MFA_ENROLLMENT_REQUIRED_EVENT } from '@/utils/mfaRequirement';
 
 jest.mock('@/hooks/use-toast', () => ({
   toast: jest.fn(),
@@ -52,6 +53,43 @@ describe('apiCall gateway interception handling', () => {
       .spyOn(gatewayReloadRuntime, 'reloadWindowLocation')
       .mockImplementation(mockReload);
     global.fetch = jest.fn();
+  });
+
+  it('preserves cancellation without displaying a network-error toast', async () => {
+    const controller = new AbortController();
+    const error = new DOMException('Aborted', 'AbortError');
+    controller.abort();
+    jest.mocked(global.fetch).mockRejectedValue(error);
+    await expect(
+      apiCall('/chat/transcribe', { signal: controller.signal })
+    ).rejects.toBe(error);
+    expect(mockToast).not.toHaveBeenCalled();
+  });
+
+  it('suppressErrorToast still throws but shows no toast for an HTTP or network error', async () => {
+    jest
+      .mocked(global.fetch)
+      .mockResolvedValueOnce(
+        makeResponse({ status: 500, body: '{"error":"Server exploded"}' })
+      );
+    await expect(
+      apiCall('/v2/reports/compare', { suppressErrorToast: true })
+    ).rejects.toThrow('Server exploded');
+
+    jest.mocked(global.fetch).mockRejectedValueOnce(new TypeError('offline'));
+    await expect(
+      apiCall('/v2/reports/compare', { suppressErrorToast: true })
+    ).rejects.toThrow('offline');
+
+    expect(mockToast).not.toHaveBeenCalled();
+
+    jest
+      .mocked(global.fetch)
+      .mockResolvedValueOnce(
+        makeResponse({ status: 500, body: '{"error":"Server exploded"}' })
+      );
+    await expect(apiCall('/v2/reports/compare')).rejects.toThrow();
+    expect(mockToast).toHaveBeenCalledTimes(1);
   });
 
   it('returns parsed JSON on a normal success response without reloading', async () => {
@@ -217,5 +255,47 @@ describe('apiCall demo restriction handling', () => {
       apiCall('/identity/mfa/email-toggle', { method: 'POST', body: '{}' })
     ).rejects.toThrow();
     expect(mockToast).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('apiCall and the two-step sign-in requirement', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    clearDemoRestrictions();
+    global.fetch = jest.fn();
+  });
+
+  it('raises the setup event instead of a toast for MFA_ENROLLMENT_REQUIRED', async () => {
+    const onRequired = jest.fn();
+    window.addEventListener(MFA_ENROLLMENT_REQUIRED_EVENT, onRequired);
+    jest.mocked(global.fetch).mockResolvedValue(
+      makeResponse({
+        status: 403,
+        body: JSON.stringify({
+          error: 'Two-step sign-in is required on this server.',
+          code: 'MFA_ENROLLMENT_REQUIRED',
+        }),
+      })
+    );
+
+    await expect(apiCall('/foods')).rejects.toMatchObject({
+      status: 403,
+      code: 'MFA_ENROLLMENT_REQUIRED',
+    });
+    expect(onRequired).toHaveBeenCalledTimes(1);
+    expect(mockToast).not.toHaveBeenCalled();
+    window.removeEventListener(MFA_ENROLLMENT_REQUIRED_EVENT, onRequired);
+  });
+
+  it('still toasts other 403 answers', async () => {
+    jest.mocked(global.fetch).mockResolvedValue(
+      makeResponse({
+        status: 403,
+        body: JSON.stringify({ error: 'Admin access required.' }),
+      })
+    );
+
+    await expect(apiCall('/admin/thing')).rejects.toBeTruthy();
+    expect(mockToast).toHaveBeenCalled();
   });
 });

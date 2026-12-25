@@ -11,12 +11,21 @@ export interface AuthResponse {
   twoFactorRedirect?: boolean; // Better Auth native 2FA flag
   mfa_totp_enabled?: boolean;
   mfa_email_enabled?: boolean;
+  emailVerificationRequired?: boolean;
   needs_mfa_setup?: boolean;
   mfaToken?: string;
 }
 
 export interface LoginSettings {
   email: {
+    enabled: boolean;
+  };
+  /** Absent on servers that predate SPARKY_FITNESS_DISABLE_PASSKEY_LOGIN, which always allow passkeys. */
+  passkey?: {
+    enabled: boolean;
+  };
+  /** Absent on servers that predate SPARKY_FITNESS_DISABLE_MAGIC_LINK_LOGIN, which always allow magic links. */
+  magic_link?: {
     enabled: boolean;
   };
   oidc: {
@@ -45,6 +54,7 @@ export interface AccessibleUser {
     can_view_reports?: boolean;
     can_view_food_library?: boolean;
     can_manage_medications?: boolean;
+    can_manage_symptoms?: boolean;
   };
   access_end_date: string | null;
 }
@@ -53,6 +63,7 @@ export interface BetterAuthUser {
   email: string;
   name: string;
   role?: string;
+  emailVerified?: boolean;
   twoFactorEnabled?: boolean;
   mfaEmailEnabled?: boolean;
   mfaTotpEnabled?: boolean;

@@ -15,13 +15,11 @@ import {
   FlatList,
   ScrollView,
   TextInput,
-  Platform,
 } from 'react-native';
 import { CommonActions } from '@react-navigation/native';
 import Toast from 'react-native-toast-message';
 import Button from '../components/ui/Button';
 import StatusView from '../components/StatusView';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCSSVariable } from 'uniwind';
 import { useQueryClient } from '@tanstack/react-query';
 import Icon from '../components/Icon';
@@ -60,6 +58,12 @@ import type { Exercise } from '../types/exercise';
 import type { ExternalExerciseItem } from '../types/externalExercises';
 import type { RootStackScreenProps } from '../types/navigation';
 import { localizeExerciseTaxonomyValue } from '../localization/exerciseTaxonomy';
+import ExerciseAlternativesList from '../components/ExerciseAlternativesList';
+import {
+  exerciseFromAlternative,
+  externalItemFromAlternative,
+} from '../utils/exerciseReplace';
+import type { ExerciseAlternative } from '@workspace/shared';
 
 type ExerciseSearchScreenProps = RootStackScreenProps<'ExerciseSearch'>;
 
@@ -68,16 +72,15 @@ type ExerciseSection = {
   data: Exercise[];
 };
 
-type TabKey = 'search' | 'online';
+type TabKey = 'suggested' | 'search' | 'online';
 
 const ExerciseSearchScreen: React.FC<ExerciseSearchScreenProps> = ({
   navigation,
   route,
 }) => {
-  const { returnKey } = route.params;
+  const { returnKey, replaceFor, focusStyle } = route.params;
   const { t } = useTranslation();
 
-  const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const [accentColor, textMuted, textSecondary, borderSubtle] = useCSSVariable([
     '--color-accent-primary',
@@ -85,13 +88,19 @@ const ExerciseSearchScreen: React.FC<ExerciseSearchScreenProps> = ({
     '--color-text-secondary',
     '--color-border-subtle',
   ]) as [string, string, string, string];
-  const { isConnected } = useServerConnection();
+  const { isConnected, status: connectionStatus } = useServerConnection();
+  // Searching the library works from what the phone saved (src/offline/);
+  // online catalogues and alternatives still need the server.
+  const canSearchLibrary = isConnected || connectionStatus === 'unreachable';
   const { profile } = useProfile();
   const { getImageSource } = useExerciseImageSource();
   const { isNavigationLocked, runNavigationAction } =
     useNavigationActionGuard(navigation);
 
-  const [activeTab, setActiveTab] = useState<TabKey>('search');
+  // Replacing opens on ranked alternatives; free search is one tap away.
+  const [activeTab, setActiveTab] = useState<TabKey>(
+    replaceFor ? 'suggested' : 'search'
+  );
   const ownershipFilter = useAppPreferencesStore(
     (s) => s.exerciseSearchOwnershipFilter
   );
@@ -160,7 +169,6 @@ const ExerciseSearchScreen: React.FC<ExerciseSearchScreenProps> = ({
       return;
     // Default the provider once the list loads; guarded by a ref tracking an
     // explicit user selection, which keeps this from moving to a render-time derive.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setSelectedProvider(providers[0].id);
   }, [providers, selectedProvider]);
 
@@ -244,6 +252,28 @@ const ExerciseSearchScreen: React.FC<ExerciseSearchScreenProps> = ({
       });
     },
     [runNavigationAction, navigation, returnKey, t]
+  );
+
+  const handleSelectAlternative = useCallback(
+    (alternative: ExerciseAlternative) => {
+      if (alternative.origin === 'catalog') {
+        void handleImportExercise(externalItemFromAlternative(alternative));
+        return;
+      }
+      handleSelectExercise(exerciseFromAlternative(alternative));
+    },
+    [handleImportExercise, handleSelectExercise]
+  );
+
+  const handlePreviewAlternative = useCallback(
+    (alternative: ExerciseAlternative) => {
+      if (alternative.origin === 'catalog') {
+        handlePreviewExternalExercise(externalItemFromAlternative(alternative));
+        return;
+      }
+      handlePreviewExercise(exerciseFromAlternative(alternative));
+    },
+    [handlePreviewExercise, handlePreviewExternalExercise]
   );
 
   // --- Shared renderers ---
@@ -495,7 +525,7 @@ const ExerciseSearchScreen: React.FC<ExerciseSearchScreenProps> = ({
   };
 
   const renderSearchTab = () => {
-    if (!isConnected) {
+    if (!canSearchLibrary) {
       return (
         <StatusView
           icon="cloud-offline"
@@ -741,7 +771,7 @@ const ExerciseSearchScreen: React.FC<ExerciseSearchScreenProps> = ({
           renderItem={renderExternalExerciseItem}
           keyboardShouldPersistTaps="handled"
           contentContainerClassName="pb-safe-or-4"
-          ListFooterComponent={renderOnlineFooter()}
+          ListFooterComponent={renderOnlineFooter() ?? undefined}
         />
       </View>
     );
@@ -847,8 +877,35 @@ const ExerciseSearchScreen: React.FC<ExerciseSearchScreenProps> = ({
     );
   };
 
+  const renderSuggestedTab = () => {
+    if (!replaceFor) return null;
+    if (!isConnected) {
+      return (
+        <StatusView
+          icon="cloud-offline"
+          title={t('exerciseSearch.states.connectToView', {
+            defaultValue: 'Connect to a server to view exercises',
+          })}
+        />
+      );
+    }
+    return (
+      <ExerciseAlternativesList
+        replaceFor={replaceFor}
+        disabled={isNavigationLocked || importingExerciseId !== null}
+        importingId={importingExerciseId}
+        onSelect={handleSelectAlternative}
+        onPreview={handlePreviewAlternative}
+        onSearchAll={() => setActiveTab('search')}
+        cards={focusStyle}
+      />
+    );
+  };
+
   const renderTabContent = () => {
     switch (activeTab) {
+      case 'suggested':
+        return renderSuggestedTab();
       case 'search':
         return renderSearchTab();
       case 'online':
@@ -858,6 +915,16 @@ const ExerciseSearchScreen: React.FC<ExerciseSearchScreenProps> = ({
 
   const tabs = useMemo(
     () => [
+      ...(replaceFor
+        ? [
+            {
+              key: 'suggested' as const,
+              label: t('exerciseSearch.tabs.suggested', {
+                defaultValue: 'Suggested',
+              }),
+            },
+          ]
+        : []),
       {
         key: 'search' as const,
         label: t('exerciseSearch.tabs.search', { defaultValue: 'Search' }),
@@ -867,11 +934,14 @@ const ExerciseSearchScreen: React.FC<ExerciseSearchScreenProps> = ({
         label: t('exerciseSearch.tabs.online', { defaultValue: 'Online' }),
       },
     ],
-    [t]
+    [t, replaceFor]
   );
 
   const header = useScreenHeader({
-    title: t('exerciseSearch.title', { defaultValue: 'Exercises' }),
+    topInset: 'android-only',
+    title: replaceFor
+      ? t('exerciseSearch.replaceTitle', { defaultValue: 'Replace Exercise' })
+      : t('exerciseSearch.title', { defaultValue: 'Exercises' }),
     left: {
       kind: 'dismiss',
       onPress: () => navigation.goBack(),
@@ -908,10 +978,7 @@ const ExerciseSearchScreen: React.FC<ExerciseSearchScreenProps> = ({
   });
 
   return (
-    <View
-      className="flex-1 bg-background"
-      style={Platform.OS === 'android' ? { paddingTop: insets.top } : undefined}
-    >
+    <View className="flex-1 bg-background">
       {header}
 
       {/* Segmented control */}
@@ -923,8 +990,9 @@ const ExerciseSearchScreen: React.FC<ExerciseSearchScreenProps> = ({
         />
       </View>
 
-      {/* Search bar */}
-      {renderSearchBar()}
+      {/* Search bar — the Suggested tab ranks, it does not filter by text */}
+      {activeTab !== 'suggested' && renderSearchBar()}
+      {activeTab === 'suggested' && <View className="h-2" />}
 
       {/* Tab content */}
       {renderTabContent()}

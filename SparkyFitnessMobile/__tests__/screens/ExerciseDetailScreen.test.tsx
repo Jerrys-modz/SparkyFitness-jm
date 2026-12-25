@@ -45,6 +45,16 @@ jest.mock('../../src/hooks/useExerciseStats', () => ({
   useExerciseStats: jest.fn(),
 }));
 
+// The trend card reads its own data; here only whether the screen shows it.
+jest.mock('../../src/components/ExerciseTrendCard', () => {
+  const { View }: typeof import('react-native') = require('react-native');
+  const ReactModule: typeof import('react') = require('react');
+  return {
+    __esModule: true,
+    default: () => ReactModule.createElement(View, { testID: 'trend-card' }),
+  };
+});
+
 jest.mock('../../src/hooks/useExerciseHistory', () => ({
   useExerciseHistory: jest.fn(),
 }));
@@ -248,9 +258,8 @@ describe('ExerciseDetailScreen', () => {
     const screen = renderScreen();
 
     // The name lives in the (native) header title.
-    expect(mockNavigation.setOptions).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'Bench Press' })
-    );
+    // The name is a left-aligned page heading, not a bar title.
+    expect(screen.getByRole('header', { name: 'Bench Press' })).toBeTruthy();
     expect(screen.getByText('360')).toBeTruthy();
     expect(screen.getByText('Barbell, Bench')).toBeTruthy();
     expect(screen.getByText('Chest')).toBeTruthy();
@@ -387,9 +396,8 @@ describe('ExerciseDetailScreen', () => {
         <ExerciseDetailScreen navigation={navigation} route={route as any} />
       </Providers>
     );
-    expect(mockNavigation.setOptions).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'Bench Press' })
-    );
+    // The name is a left-aligned page heading, not a bar title.
+    expect(screen.getByRole('header', { name: 'Bench Press' })).toBeTruthy();
 
     screen.rerender(
       <Providers>
@@ -408,9 +416,8 @@ describe('ExerciseDetailScreen', () => {
       </Providers>
     );
 
-    expect(mockNavigation.setOptions).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'Bench Press 2' })
-    );
+    // The name is a left-aligned page heading, not a bar title.
+    expect(screen.getByRole('header', { name: 'Bench Press 2' })).toBeTruthy();
   });
 
   describe('hydration by id', () => {
@@ -433,14 +440,13 @@ describe('ExerciseDetailScreen', () => {
         secondary_muscles: [],
       });
 
-      expect(mockNavigation.setOptions).toHaveBeenCalledWith(
-        expect.objectContaining({ title: 'Sparse Bench' })
-      );
+      // The name is a left-aligned page heading, not a bar title.
+      expect(screen.getByRole('header', { name: 'Sparse Bench' })).toBeTruthy();
 
       await waitFor(() =>
-        expect(mockNavigation.setOptions).toHaveBeenCalledWith(
-          expect.objectContaining({ title: 'Hydrated Bench Press' })
-        )
+        expect(
+          screen.getByRole('header', { name: 'Hydrated Bench Press' })
+        ).toBeTruthy()
       );
       expect(mockFetchExerciseById).toHaveBeenCalledWith(uuidId);
       expect(screen.getByText('Pectorals')).toBeTruthy();
@@ -465,6 +471,59 @@ describe('ExerciseDetailScreen', () => {
 
   describe('records strip', () => {
     const uuidId = '22222222-2222-4222-8222-222222222222';
+
+    const statsWithSessions = (count: number) =>
+      ({
+        data: {
+          bestSet: {
+            entryDate: '2026-01-06',
+            weight: 100,
+            reps: 5,
+            setNumber: 2,
+          },
+          lastSet: null,
+          recentSessions: Array.from({ length: count }, (_, index) => ({
+            entryDate: `2026-01-0${index + 1}`,
+            sets: [],
+          })),
+        },
+      }) as any;
+
+    it('shows the trend card for a lift with two sessions', () => {
+      mockUseExerciseStats.mockReturnValue(statsWithSessions(2));
+      const screen = renderScreen({ id: uuidId });
+      expect(screen.getByTestId('trend-card')).toBeTruthy();
+    });
+
+    it('hides the trend card until a second session exists', () => {
+      mockUseExerciseStats.mockReturnValue(statsWithSessions(1));
+      const screen = renderScreen({ id: uuidId });
+      expect(screen.queryByTestId('trend-card')).toBeNull();
+    });
+
+    it('shows the trend card for a lift logged only in interval or WOD workouts', () => {
+      // Best set skips those workout formats, so stats carry no bestSet.
+      const stats = statsWithSessions(2);
+      stats.data.bestSet = null;
+      mockUseExerciseStats.mockReturnValue(stats);
+      const screen = renderScreen({ id: uuidId });
+      expect(screen.getByTestId('trend-card')).toBeTruthy();
+    });
+
+    it('hides the trend card for cardio', () => {
+      mockUseExerciseStats.mockReturnValue(statsWithSessions(3));
+      const screen = renderScreen({ id: uuidId, category: 'cardio' });
+      expect(screen.queryByTestId('trend-card')).toBeNull();
+    });
+
+    it('shows the trend card for a bodyweight exercise', () => {
+      mockUseExerciseStats.mockReturnValue(statsWithSessions(2));
+      const screen = renderScreen({
+        id: uuidId,
+        modality: 'bodyweight_reps',
+      });
+      expect(screen.getByTestId('trend-card')).toBeTruthy();
+    });
 
     it('renders Best and Last tiles from stats', () => {
       mockUseExerciseStats.mockReturnValue({
@@ -522,11 +581,11 @@ describe('ExerciseDetailScreen', () => {
     it('folds calories per hour into the strip and hides it when empty', () => {
       const screen = renderScreen({ id: uuidId });
 
-      expect(screen.getByText('Cal / hour')).toBeTruthy();
+      expect(screen.getByText('kcal / hour')).toBeTruthy();
       expect(screen.getByText('360')).toBeTruthy();
 
       const empty = renderScreen({ id: uuidId, calories_per_hour: 0 });
-      expect(empty.queryByText('Cal / hour')).toBeNull();
+      expect(empty.queryByText('kcal / hour')).toBeNull();
       expect(empty.queryByText('Best (kg)')).toBeNull();
     });
 

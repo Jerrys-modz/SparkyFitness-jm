@@ -1,10 +1,17 @@
 import React, {
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
+import { isRecipeImportProviderType } from '@workspace/shared';
+import { useQueryClient } from '@tanstack/react-query';
+import {
+  observeRecipeImportOwner,
+  useRecipeImportAccess,
+} from '../hooks/useRecipeImport';
 import { useTranslation } from 'react-i18next';
 import {
   View,
@@ -13,11 +20,13 @@ import {
   SectionList,
   TextInput,
   Platform,
+  type ViewInstance,
 } from 'react-native';
 import Button from '../components/ui/Button';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCSSVariable } from 'uniwind';
 import Icon from '../components/Icon';
+import OfflineBanner from '../components/OfflineBanner';
 import AnchoredMenu, {
   AnchorRect,
   measureAnchoredMenuTrigger,
@@ -65,6 +74,8 @@ import { useProviderColor } from '../utils/providerColor';
 import { interleaveTopMatches } from '../utils/topMatches';
 import { mergeRecent, mergeFrequent, landingKey } from '../utils/landingLists';
 import type { LandingEntry } from '../utils/landingLists';
+import { useFoodSearchSelection } from '../hooks/useFoodSearchSelection';
+import { MULTI_ADD_MAX_ITEMS } from '../utils/multiAddFoodEntries';
 import { useHeaderActionColors } from '../hooks/useHeaderActionColors';
 import {
   createNativeHeaderAccentBadge,
@@ -74,6 +85,9 @@ import {
 import type { NativeStackHeaderItemMenu } from '@react-navigation/native-stack';
 import { useNativeIOSHeadersActive } from '../services/nativeTabBarPreference';
 import { ALL_PROVIDERS_VALUE } from '../constants/foodProviders';
+import { isFoodSelectionMode } from '../utils/foodPickerMode';
+import { useActiveAiServiceSetting } from '../hooks/useActiveAiServiceSetting';
+import { isFoodPhotoAvailable } from '../services/api/aiSettingsApi';
 
 type FoodSearchScreenProps = RootStackScreenProps<'FoodSearch'>;
 
@@ -98,16 +112,30 @@ const FoodSearchScreen: React.FC<FoodSearchScreenProps> = ({
 }) => {
   const { t } = useTranslation();
   const date = route.params?.date;
-  const pickerMode = route.params?.pickerMode ?? 'log-entry';
+  const detailGeneration = useRef(0);
+  const closeSearch = useCallback(() => {
+    detailGeneration.current += 1;
+    navigation.goBack();
+  }, [navigation]);
+  const recipeImportTarget = route.params?.recipeImportTarget;
+  const ownerScope = useRecipeImportAccess();
+  const queryClient = useQueryClient();
+  const pickerMode =
+    route.params?.pickerMode ??
+    (recipeImportTarget ? 'meal-builder' : 'log-entry');
   const mealTypeId = route.params?.mealTypeId;
   const mealPlanTarget = route.params?.mealPlanTarget;
+  const returnRoute = route.params?.returnRoute;
   const isMealBuilderMode = pickerMode === 'meal-builder';
-  const isMealPlanMode = pickerMode === 'meal-plan';
-  const isContainerLinkMode = pickerMode === 'container-link';
-  const selectionPickerMode =
-    isMealBuilderMode || isMealPlanMode || isContainerLinkMode
-      ? pickerMode
-      : undefined;
+  // Saved meals are offered outside the meal builder, and inside it only when
+  // the caller asks (a meal being built links them as sub-meals). Recipe
+  // import, photo estimate and edit-logged-meal never ask.
+  const subMeals = route.params?.subMeals;
+  const excludeMealId = subMeals?.excludeMealId;
+  const offersMeals = !isMealBuilderMode || (!!subMeals && !recipeImportTarget);
+  const selectionPickerMode = isFoodSelectionMode(pickerMode)
+    ? pickerMode
+    : undefined;
   const insets = useSafeAreaInsets();
   const [accentColor, textMuted, textSecondary, favoriteGold] = useCSSVariable([
     '--color-accent-primary',
@@ -120,7 +148,11 @@ const FoodSearchScreen: React.FC<FoodSearchScreenProps> = ({
   const { defaultColor: headerActionColor } = useHeaderActionColors();
   const usesNativeHeader = useNativeIOSHeadersActive();
 
-  const { isConnected } = useServerConnection();
+  const { isConnected, status: connectionStatus } = useServerConnection();
+  // The foods, their servings and the recent lists are kept on the phone, so
+  // they are read while the server is unreachable too (the API clients answer
+  // from the saved copy). Everything else on this screen needs the server.
+  const canReadSavedFoods = isConnected || connectionStatus === 'unreachable';
   const { profile } = useProfile();
   const ownershipFilter = useAppPreferencesStore(
     (s) => s.foodSearchOwnershipFilter
@@ -134,9 +166,9 @@ const FoodSearchScreen: React.FC<FoodSearchScreenProps> = ({
   // sections entirely, matching web.
   const onlineAllowedByOwnership =
     ownershipFilter === 'all' || ownershipFilter === 'public';
-  const { preferences } = usePreferences({ enabled: isConnected });
+  const { preferences } = usePreferences({ enabled: canReadSavedFoods });
   const { recentFoods, topFoods, isLoading, isError, refetch } = useFoods({
-    enabled: isConnected,
+    enabled: canReadSavedFoods,
   });
   const { favoriteFoods, favoriteMeals } = useFavorites({
     enabled: isConnected,
@@ -150,7 +182,7 @@ const FoodSearchScreen: React.FC<FoodSearchScreenProps> = ({
   // building a meal (a meal cannot contain a meal), mirroring the typed-search
   // behaviour. Requested at the section cap so the merge with foods is not
   // starved.
-  const landingMealsEnabled = isConnected && !isMealBuilderMode;
+  const landingMealsEnabled = isConnected && offersMeals;
   const {
     recentMeals,
     isLoading: isRecentMealsLoading,
@@ -187,44 +219,146 @@ const FoodSearchScreen: React.FC<FoodSearchScreenProps> = ({
     }
   }, [refetch, refetchRecentMeals, refetchTopMeals, landingMealsEnabled]);
 
-  const [searchText, setSearchText] = useState('');
+  const [searchText, setSearchText] = useState(
+    () => route.params?.initialQuery ?? ''
+  );
   const [isSearchFocused, setIsSearchFocused] = useState(false);
-  const [loadingFoodId, setLoadingFoodId] = useState<string | null>(null);
+  const [loadingFood, setLoadingFood] = useState<{
+    id: string;
+    scope: string;
+  } | null>(null);
 
   // "+" New Food / New Meal menu, anchored under the button.
-  const addButtonRef = useRef<View>(null);
+  const addButtonRef = useRef<ViewInstance>(null);
   const [menuVisible, setMenuVisible] = useState(false);
   const [menuAnchor, setMenuAnchor] = useState<AnchorRect | null>(null);
+
+  // Multi-select basket (#1980). Diary logging only — picker modes (meal
+  // builder, meal plan, container link) emit single selections and stay
+  // untouched. The basket is deliberately independent of select MODE: mode
+  // only switches the row affordances, so a basket survives typing a search
+  // and single-tap adds; only Clear or a completed batch empties it.
+  const multiSelectAvailable = pickerMode === 'log-entry';
+  const {
+    count: selectionCount,
+    maxItems: selectionMaxItems,
+    isSelected: isFoodSelected,
+    toggle: toggleFoodSelection,
+    addMany: addFoodsToSelection,
+    clear: clearSelection,
+  } = useFoodSearchSelection(MULTI_ADD_MAX_ITEMS, mealTypeId);
+  const [isSelectMode, setIsSelectMode] = useState(false);
+  // Measured basket-bar height (onLayout) so the lists can reserve exactly
+  // the room it needs — a fixed clearance breaks at larger text sizes, and
+  // the explicit contentContainerStyle replaces (not adds to) the
+  // safe-area padding the className provides, so the inset is added here.
+  const [basketBarHeight, setBasketBarHeight] = useState(64);
+  // Gated on availability too: picker modes hide the bar, and reserving its
+  // space there would leave a dead gap above the fold.
+  const basketListPadding =
+    multiSelectAvailable && selectionCount > 0
+      ? { paddingBottom: basketBarHeight + insets.bottom + 24 }
+      : undefined;
+
+  const handleToggleFoodSelection = useCallback(
+    (food: FoodItem) => {
+      // toggle() returns false only for an over-cap add (removals always
+      // succeed), so this toast never fires for a deselect.
+      if (!toggleFoodSelection(food)) {
+        Toast.show({
+          type: 'error',
+          text1: t('foodSearch.multiSelect.limitReached', {
+            defaultValue: 'You can select up to {{limit}} foods',
+            limit: selectionMaxItems,
+          }),
+        });
+      }
+    },
+    [toggleFoodSelection, t, selectionMaxItems]
+  );
+
+  // Adding several foods at once sends them straight to the server and keeps
+  // nothing on the phone, so it waits for a connection.
+  const multiAddUnavailable = connectionStatus === 'unreachable';
+
+  const openMultiAddReview = useCallback(() => {
+    if (multiAddUnavailable) {
+      Toast.show({
+        type: 'info',
+        text1: t('foodSearch.multiSelect.needsConnection', {
+          defaultValue: 'Adding several foods needs a connection',
+        }),
+        text2: t('foodSearch.multiSelect.needsConnectionHint', {
+          defaultValue: 'Add them one at a time to keep them on this phone.',
+        }),
+      });
+      return;
+    }
+    navigation.navigate('FoodEntryMultiAdd', { date, mealTypeId });
+  }, [navigation, date, mealTypeId, multiAddUnavailable, t]);
+
+  const handleSelectAllInSection = useCallback(
+    (entries: LandingEntry[]) => {
+      const foods = entries
+        .filter((entry) => entry.kind === 'food')
+        .map((entry) => entry.food);
+      const { truncated } = addFoodsToSelection(foods);
+      if (truncated) {
+        Toast.show({
+          type: 'error',
+          text1: t('foodSearch.multiSelect.limitReached', {
+            defaultValue: 'You can select up to {{limit}} foods',
+            limit: selectionMaxItems,
+          }),
+        });
+      }
+    },
+    [addFoodsToSelection, selectionMaxItems, t]
+  );
+
+  // Single-tap flows launched while a basket exists must return here (depth
+  // 1), or their success pop unmounts this screen and silently drops the
+  // basket. Gate on the basket, not on select mode — the basket deliberately
+  // outlives Cancel.
+  const basketTapReturnDepth = selectionPickerMode
+    ? 2
+    : isSelectMode || selectionCount > 0
+      ? 1
+      : undefined;
 
   // Local foods: the hook itself only fetches once the query is >= 2 chars.
   const { searchResults, isSearching, isSearchActive } = useFoodSearch(
     searchText,
     {
-      enabled: isConnected,
+      enabled: canReadSavedFoods,
     }
   );
 
   // Local meals (never mixed in while building a meal).
   const { searchResults: mealResults, isSearching: isMealSearching } =
-    useMealSearch(searchText, { enabled: isConnected && !isMealBuilderMode });
+    useMealSearch(searchText, {
+      // The meals are kept on the phone too, so a saved meal can be found
+      // with the server away (a saved meal can be logged offline).
+      enabled: canReadSavedFoods && offersMeals,
+    });
 
   // Online provider results stream in below the local results, always fetched
   // (no separate Online tab). Provider is the user's default.
   const { providers } = useExternalProviders({ enabled: isConnected });
   const getProviderColor = useProviderColor(providers);
   const [selectedProvider, setSelectedProvider] = useState<string | null>(null);
-  const hasUserSelectedProvider = useRef(false);
+  const [hasUserSelectedProvider, setHasUserSelectedProvider] = useState(false);
 
   // Sync to the user's default (or first) provider until the user taps the
   // online section header to peek at a different provider's results.
-  React.useEffect(() => {
-    if (providers.length === 0) return;
+  const defaultProviderChoice = (() => {
+    if (providers.length === 0) return null;
     if (
-      hasUserSelectedProvider.current &&
+      hasUserSelectedProvider &&
       ((selectedProvider === ALL_PROVIDERS_VALUE && providers.length > 1) ||
         providers.some((provider) => provider.id === selectedProvider))
     ) {
-      return;
+      return null;
     }
     // Persisted "All Providers" default. It has its own boolean preference rather
     // than living in default_food_data_provider_id, which is a uuid column and
@@ -236,20 +370,20 @@ const FoodSearchScreen: React.FC<FoodSearchScreenProps> = ({
       preferences?.food_search_all_providers_default &&
       providers.length > 1
     ) {
-      setSelectedProvider(ALL_PROVIDERS_VALUE);
-      return;
+      return ALL_PROVIDERS_VALUE;
     }
     const defaultId = preferences?.default_food_data_provider_id;
     const defaultProvider = defaultId
       ? providers.find((provider) => provider.id === defaultId)
       : undefined;
-    setSelectedProvider(defaultProvider?.id ?? providers[0].id);
-  }, [
-    preferences?.default_food_data_provider_id,
-    preferences?.food_search_all_providers_default,
-    providers,
-    selectedProvider,
-  ]);
+    return defaultProvider?.id ?? providers[0].id;
+  })();
+  if (
+    defaultProviderChoice !== null &&
+    defaultProviderChoice !== selectedProvider
+  ) {
+    setSelectedProvider(defaultProviderChoice);
+  }
 
   const providerOptions = useMemo(() => {
     const opts = providers.map((p) => ({
@@ -272,7 +406,7 @@ const FoodSearchScreen: React.FC<FoodSearchScreenProps> = ({
   }, [providers, t]);
   // Temporary peek at another provider; does not change the saved default.
   const handleSelectProvider = useCallback((id: string) => {
-    hasUserSelectedProvider.current = true;
+    setHasUserSelectedProvider(true);
     setSelectedProvider(id);
   }, []);
 
@@ -305,10 +439,12 @@ const FoodSearchScreen: React.FC<FoodSearchScreenProps> = ({
   // query resets it.
   const [showAllFoods, setShowAllFoods] = useState(false);
   const [showAllMeals, setShowAllMeals] = useState(false);
-  React.useEffect(() => {
+  const [lastSearchText, setLastSearchText] = useState(searchText);
+  if (lastSearchText !== searchText) {
+    setLastSearchText(searchText);
     setShowAllFoods(false);
     setShowAllMeals(false);
-  }, [searchText]);
+  }
   const handleShowAllLocal = useCallback((section: 'foods' | 'meals') => {
     if (section === 'foods') setShowAllFoods(true);
     else setShowAllMeals(true);
@@ -358,43 +494,93 @@ const FoodSearchScreen: React.FC<FoodSearchScreenProps> = ({
         item,
         date,
         pickerMode: selectionPickerMode,
-        returnDepth: selectionPickerMode ? 2 : undefined,
+        ...(recipeImportTarget ? { recipeImportTarget } : {}),
+        // basketTapReturnDepth keeps a basket alive across a single add;
+        // picker modes keep their existing depth-2 return past this screen.
+        returnDepth: basketTapReturnDepth,
         mealTypeId,
         mealPlanTarget,
+        returnRoute,
       });
     },
-    [navigation, date, mealPlanTarget, mealTypeId, selectionPickerMode]
+    [
+      navigation,
+      date,
+      mealPlanTarget,
+      mealTypeId,
+      selectionPickerMode,
+      recipeImportTarget,
+      basketTapReturnDepth,
+      returnRoute,
+    ]
   );
 
   const openCreateFood = useCallback(() => {
+    if (recipeImportTarget) return;
     navigation.navigate('FoodForm', {
       mode: 'create-food',
       date,
+      mealTypeId,
       pickerMode: selectionPickerMode,
-      returnDepth: selectionPickerMode ? 2 : undefined,
+      returnDepth: basketTapReturnDepth,
       mealPlanTarget,
     });
-  }, [navigation, date, mealPlanTarget, selectionPickerMode]);
+  }, [
+    navigation,
+    date,
+    mealTypeId,
+    mealPlanTarget,
+    selectionPickerMode,
+    basketTapReturnDepth,
+    recipeImportTarget,
+  ]);
 
   const openMealAdd = useCallback(() => {
     navigation.navigate('MealAdd');
   }, [navigation]);
 
+  const aiSettingQuery = useActiveAiServiceSetting({
+    enabled: isConnected && !selectionPickerMode && !recipeImportTarget,
+    staleTime: 0,
+  });
+  const describeMealAvailable = isFoodPhotoAvailable(
+    aiSettingQuery.data ?? null
+  );
+
+  const openDescribeMeal = useCallback(() => {
+    if (recipeImportTarget || selectionPickerMode) return;
+    navigation.navigate('FoodPhotoFlow', {
+      screen: 'Describe',
+      params: { date, mealTypeId: mealTypeId ?? undefined },
+    });
+  }, [navigation, date, mealTypeId, selectionPickerMode, recipeImportTarget]);
+
   const openFoodScan = useCallback(() => {
     navigation.navigate('FoodScan', {
       date,
       pickerMode: selectionPickerMode,
-      returnDepth: selectionPickerMode ? 2 : undefined,
+      returnDepth: basketTapReturnDepth,
       // Preserve the originating meal type (MealTypeDetail → FoodSearch → scan).
       mealTypeId: mealTypeId ?? undefined,
       mealPlanTarget,
+      ...(recipeImportTarget ? { recipeImportTarget } : {}),
+      returnRoute,
       // Deliberately no providerId. The food-search provider is not the barcode
       // provider, and the server treats an explicit providerId as winning over
       // default_barcode_provider_id, so forwarding it here silently overrode the
       // user's Barcode Scanning setting. Let the server resolve the preference,
       // matching the "+" → Scan Food entry point.
     });
-  }, [navigation, date, mealPlanTarget, mealTypeId, selectionPickerMode]);
+  }, [
+    navigation,
+    date,
+    mealPlanTarget,
+    mealTypeId,
+    selectionPickerMode,
+    basketTapReturnDepth,
+    recipeImportTarget,
+    returnRoute,
+  ]);
 
   // Only the custom-header path opens the JS menu; on the native path the
   // system presents a UIMenu from the header item directly.
@@ -425,11 +611,12 @@ const FoodSearchScreen: React.FC<FoodSearchScreenProps> = ({
       {
         key: 'food',
         label: t('foodSearch.menu.newFood', { defaultValue: 'New Food' }),
-        icon: 'food',
+        icon: 'food' as const,
         onPress: openCreateFood,
       },
-    ];
-    if (!isMealBuilderMode && !isMealPlanMode) {
+    ].filter(() => !recipeImportTarget);
+    // MealAdd never hands a meal back, so no picker mode offers it.
+    if (!selectionPickerMode && !recipeImportTarget) {
       items.push({
         key: 'meal',
         label: t('foodSearch.menu.newMeal', { defaultValue: 'New Meal' }),
@@ -454,8 +641,8 @@ const FoodSearchScreen: React.FC<FoodSearchScreenProps> = ({
     }
     return items;
   }, [
-    isMealBuilderMode,
-    isMealPlanMode,
+    selectionPickerMode,
+    recipeImportTarget,
     openCreateFood,
     openMealAdd,
     ownershipFilter,
@@ -469,13 +656,14 @@ const FoodSearchScreen: React.FC<FoodSearchScreenProps> = ({
   >(() => {
     const items: NativeStackHeaderItemMenu['menu']['items'] = [
       {
-        type: 'action',
+        type: 'action' as const,
         label: t('foodSearch.menu.newFood', { defaultValue: 'New Food' }),
-        icon: { type: 'sfSymbol', name: 'fork.knife' as never },
+        icon: { type: 'sfSymbol' as const, name: 'fork.knife' as never },
         onPress: openCreateFood,
       },
-    ];
-    if (!isMealBuilderMode && !isMealPlanMode) {
+    ].filter(() => !recipeImportTarget);
+    // MealAdd never hands a meal back, so no picker mode offers it.
+    if (!selectionPickerMode && !recipeImportTarget) {
       items.push({
         type: 'action',
         label: t('foodSearch.menu.newMeal', { defaultValue: 'New Meal' }),
@@ -501,8 +689,8 @@ const FoodSearchScreen: React.FC<FoodSearchScreenProps> = ({
     });
     return items;
   }, [
-    isMealBuilderMode,
-    isMealPlanMode,
+    selectionPickerMode,
+    recipeImportTarget,
     openCreateFood,
     openMealAdd,
     ownershipFilter,
@@ -521,7 +709,7 @@ const FoodSearchScreen: React.FC<FoodSearchScreenProps> = ({
           identifier: 'food-search-close',
           tintColor: headerActionColor,
           accessibilityLabel: t('common.close', { defaultValue: 'Close' }),
-          onPress: () => navigation.goBack(),
+          onPress: closeSearch,
         }),
       ],
       unstable_headerRightItems: () => [
@@ -549,6 +737,7 @@ const FoodSearchScreen: React.FC<FoodSearchScreenProps> = ({
   }, [
     accentColor,
     headerActionColor,
+    closeSearch,
     isOwnershipFiltered,
     localizedFilterLabels,
     nativeMenuItems,
@@ -558,8 +747,48 @@ const FoodSearchScreen: React.FC<FoodSearchScreenProps> = ({
     t,
   ]);
 
+  const detailScope = JSON.stringify([
+    searchText,
+    selectedProvider,
+    ownerScope,
+    profile?.id,
+    recipeImportTarget,
+    pickerMode,
+    date,
+    mealTypeId,
+    mealPlanTarget,
+    ownershipFilter,
+  ]);
+  if (loadingFood && loadingFood.scope !== detailScope) {
+    setLoadingFood(null);
+  }
+  const loadingFoodId =
+    loadingFood?.scope === detailScope ? loadingFood.id : null;
+  useEffect(() => {
+    const owner = observeRecipeImportOwner(queryClient, () => {
+      detailGeneration.current += 1;
+      setLoadingFood(null);
+    });
+    return owner.unsubscribe;
+  }, [queryClient, ownerScope]);
+  useEffect(() => {
+    const stop = navigation.addListener('blur', () => {
+      detailGeneration.current += 1;
+      setLoadingFood(null);
+    });
+    return () => {
+      stop();
+      detailGeneration.current += 1;
+    };
+  }, [navigation]);
+  useEffect(() => {
+    detailGeneration.current += 1;
+  }, [detailScope]);
+
   const handleExternalFoodTap = useCallback(
     async (item: ExternalFoodItem, explicitProviderId?: string) => {
+      const request = ++detailGeneration.current;
+      const current = () => request === detailGeneration.current;
       // Prefer the exact provider id carried by the result row (needed when
       // multiple providers share a type). Fall back to resolving by source: the
       // sentinel in All Providers mode, otherwise the selected provider.
@@ -568,11 +797,24 @@ const FoodSearchScreen: React.FC<FoodSearchScreenProps> = ({
         (selectedProvider === ALL_PROVIDERS_VALUE
           ? providers.find((p) => p.provider_type === item.source)?.id
           : selectedProvider);
+      const toFoodInfo = (value: ExternalFoodItem) =>
+        isRecipeImportProviderType(value.source) ||
+        isRecipeImportProviderType(value.provider_type)
+          ? {
+              ...externalFoodItemToFoodInfo({
+                ...value,
+                recipe_provider_id: providerId ?? undefined,
+              }),
+              recipeImportScope: ownerScope ?? undefined,
+            }
+          : externalFoodItemToFoodInfo(value);
       if (
-        (item.source === 'fatsecret' || item.source === 'yazio') &&
+        (item.source === 'fatsecret' ||
+          item.source === 'yazio' ||
+          recipeImportTarget) &&
         providerId
       ) {
-        setLoadingFoodId(item.id);
+        setLoadingFood({ id: item.id, scope: detailScope });
         try {
           const detailed = await fetchExternalFoodDetails(
             item.source,
@@ -586,11 +828,12 @@ const FoodSearchScreen: React.FC<FoodSearchScreenProps> = ({
               serving_description: item.serving_description,
             }
           );
+          if (!current()) return;
           // The details endpoint does not always echo the photo the search
           // result carried, so re-attach it rather than losing the image the
           // user just saw. Mirrors the web food search.
           showFoodInfo(
-            externalFoodItemToFoodInfo({
+            toFoodInfo({
               ...detailed,
               images: detailed.images?.length ? detailed.images : item.images,
               image_url: detailed.image_url ?? item.image_url,
@@ -599,6 +842,7 @@ const FoodSearchScreen: React.FC<FoodSearchScreenProps> = ({
             })
           );
         } catch (error) {
+          if (!current()) return;
           const message =
             getApiErrorMessage(error) ??
             t('foodSearch.errors.loadNutritionDetails', {
@@ -611,14 +855,22 @@ const FoodSearchScreen: React.FC<FoodSearchScreenProps> = ({
             }),
             text2: message,
           });
-          showFoodInfo(externalFoodItemToFoodInfo(item));
+          if (!recipeImportTarget) showFoodInfo(toFoodInfo(item));
         }
-        setLoadingFoodId(null);
+        if (current()) setLoadingFood(null);
         return;
       }
-      showFoodInfo(externalFoodItemToFoodInfo(item));
+      showFoodInfo(toFoodInfo(item));
     },
-    [selectedProvider, providers, showFoodInfo, t]
+    [
+      selectedProvider,
+      providers,
+      showFoodInfo,
+      recipeImportTarget,
+      detailScope,
+      ownerScope,
+      t,
+    ]
   );
 
   // --- Derived state ---
@@ -652,9 +904,18 @@ const FoodSearchScreen: React.FC<FoodSearchScreenProps> = ({
     () => filterByOwnership(favoriteFoods, ownershipFilter, profile?.id),
     [favoriteFoods, ownershipFilter, profile?.id]
   );
+  // The meal being edited cannot link itself; drop it from every section.
+  const withoutExcluded = useCallback(
+    <T extends { id: string }>(meals: T[]): T[] =>
+      excludeMealId ? meals.filter((meal) => meal.id !== excludeMealId) : meals,
+    [excludeMealId]
+  );
   const filteredFavoriteMeals = useMemo(
-    () => filterByOwnership(favoriteMeals, ownershipFilter, profile?.id),
-    [favoriteMeals, ownershipFilter, profile?.id]
+    () =>
+      withoutExcluded(
+        filterByOwnership(favoriteMeals, ownershipFilter, profile?.id)
+      ),
+    [favoriteMeals, ownershipFilter, profile?.id, withoutExcluded]
   );
   const filteredRecentFoods = useMemo(
     () => filterByOwnership(recentFoods, ownershipFilter, profile?.id),
@@ -665,12 +926,18 @@ const FoodSearchScreen: React.FC<FoodSearchScreenProps> = ({
     [topFoods, ownershipFilter, profile?.id]
   );
   const filteredRecentMeals = useMemo(
-    () => filterByOwnership(recentMeals, ownershipFilter, profile?.id),
-    [recentMeals, ownershipFilter, profile?.id]
+    () =>
+      withoutExcluded(
+        filterByOwnership(recentMeals, ownershipFilter, profile?.id)
+      ),
+    [recentMeals, ownershipFilter, profile?.id, withoutExcluded]
   );
   const filteredTopMeals = useMemo(
-    () => filterByOwnership(topMeals, ownershipFilter, profile?.id),
-    [topMeals, ownershipFilter, profile?.id]
+    () =>
+      withoutExcluded(
+        filterByOwnership(topMeals, ownershipFilter, profile?.id)
+      ),
+    [topMeals, ownershipFilter, profile?.id, withoutExcluded]
   );
 
   const filteredSearchResults = useMemo(
@@ -678,29 +945,28 @@ const FoodSearchScreen: React.FC<FoodSearchScreenProps> = ({
     [searchResults, ownershipFilter, profile?.id]
   );
   const filteredMealResults = useMemo(
-    () => filterByOwnership(mealResults, ownershipFilter, profile?.id),
-    [mealResults, ownershipFilter, profile?.id]
+    () =>
+      withoutExcluded(
+        filterByOwnership(mealResults, ownershipFilter, profile?.id)
+      ),
+    [mealResults, ownershipFilter, profile?.id, withoutExcluded]
   );
 
   // Based on the FILTERED lists: results the ownership filter hides must still
   // produce the status row (which names the filter), not a silently blank list.
   const hasLocalResults =
     filteredSearchResults.length > 0 ||
-    (!isMealBuilderMode && filteredMealResults.length > 0);
+    (offersMeals && filteredMealResults.length > 0);
 
   // Favorites: the first landing section, starred foods and meals intermixed,
   // most recently starred first. Modelled as LandingEntry so every landing
   // section shares one row renderer and one key space.
   //
-  // Meals are withheld in meal-builder mode, matching the rest of the screen:
-  // recent/top meals and meal search are both disabled there. Not because a
-  // meal cannot contain a meal — the model supports that (item_type/
-  // child_meal_id) — but because this picker cannot yet EMIT one, and
-  // handleMealBuilderAdd rejects a 'meal' source outright. Without this gate
-  // Favorites is the only surface that offers a meal and then refuses it two
-  // screens later. Drop the gate once the picker learns to emit child_meal_id.
+  // Meals are offered only while `offersMeals` (see above): a meal being built
+  // may link saved meals, but recipe import and the other builder pickers
+  // cannot emit a linked meal, so they never list one.
   const favoriteEntries = useMemo<LandingEntry[]>(() => {
-    const selectableMeals = isMealBuilderMode ? [] : filteredFavoriteMeals;
+    const selectableMeals = offersMeals ? filteredFavoriteMeals : [];
     const tagged = [
       ...selectableMeals.map((meal) => ({
         entry: {
@@ -730,7 +996,7 @@ const FoodSearchScreen: React.FC<FoodSearchScreenProps> = ({
     return tagged
       .sort((a, b) => b.favoritedAt - a.favoritedAt)
       .map((t) => t.entry);
-  }, [filteredFavoriteFoods, filteredFavoriteMeals, isMealBuilderMode]);
+  }, [filteredFavoriteFoods, filteredFavoriteMeals, offersMeals]);
 
   // One notion of "starred", shared by the landing (which excludes favorites
   // from the sections below Favorites) and the search results (which float them
@@ -844,7 +1110,7 @@ const FoodSearchScreen: React.FC<FoodSearchScreenProps> = ({
           data,
         });
       }
-      if (!isMealBuilderMode && searchMealsFavFirst.length > 0) {
+      if (offersMeals && searchMealsFavFirst.length > 0) {
         const capMeals = willShowOnline && !showAllMeals;
         const shown = capMeals
           ? searchMealsFavFirst.slice(0, LOCAL_RESULT_CAP)
@@ -954,7 +1220,7 @@ const FoodSearchScreen: React.FC<FoodSearchScreenProps> = ({
     stableLocalPending,
     searchFoodsFavFirst,
     searchMealsFavFirst,
-    isMealBuilderMode,
+    offersMeals,
     showOnlineSection,
     selectedProviderName,
     visibleOnlineResults,
@@ -974,6 +1240,19 @@ const FoodSearchScreen: React.FC<FoodSearchScreenProps> = ({
   const renderResultRow = ({ item }: { item: ResultRow }) => (
     <FoodSearchResultRow
       row={item}
+      // Local search results join the multi-select basket (#1980 request 2);
+      // meals stay single-tap and online provider results are out of scope
+      // until the import workflow can feed the basket.
+      selection={
+        isSelectMode && item.type === 'food'
+          ? {
+              isSelected: isFoodSelected(item.food),
+              onToggle: () => handleToggleFoodSelection(item.food),
+              accentColor,
+              inactiveColor: textMuted,
+            }
+          : undefined
+      }
       profileId={profile?.id}
       favoriteKeys={favoriteKeys}
       favoriteGold={favoriteGold}
@@ -982,7 +1261,7 @@ const FoodSearchScreen: React.FC<FoodSearchScreenProps> = ({
       loadingFoodId={loadingFoodId}
       ownershipFilter={ownershipFilter}
       onResetOwnershipFilter={() => setOwnershipFilter('all')}
-      isMealBuilderMode={isMealBuilderMode}
+      isMealBuilderMode={!offersMeals}
       getProviderColor={getProviderColor}
       onSelectFood={showFoodInfo}
       onSelectOnlineFood={handleExternalFoodTap}
@@ -1059,7 +1338,7 @@ const FoodSearchScreen: React.FC<FoodSearchScreenProps> = ({
       {!usesNativeHeader && (
         <Button
           variant="ghost"
-          onPress={() => navigation.goBack()}
+          onPress={closeSearch}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           className="p-0"
           accessibilityLabel={t('common.close', { defaultValue: 'Close' })}
@@ -1114,19 +1393,57 @@ const FoodSearchScreen: React.FC<FoodSearchScreenProps> = ({
             <Icon name="close" size={20} color={textMuted} />
           </Button>
         ) : (
-          <Button
-            variant="header"
-            onPress={openFoodScan}
-            hitSlop={8}
-            className="ml-2"
-            accessibilityLabel={t('foodSearch.accessibility.scanFood', {
-              defaultValue: 'Scan Food',
-            })}
-          >
-            <Icon name="scan" size={20} color={headerActionColor} />
-          </Button>
+          <>
+            {describeMealAvailable && !selectionPickerMode ? (
+              <Button
+                variant="header"
+                onPress={openDescribeMeal}
+                hitSlop={8}
+                className="ml-2"
+                accessibilityLabel={t('foodSearch.accessibility.describeMeal', {
+                  defaultValue: 'Describe meal',
+                })}
+              >
+                <Icon name="microphone" size={20} color={headerActionColor} />
+              </Button>
+            ) : null}
+            <Button
+              variant="header"
+              onPress={openFoodScan}
+              hitSlop={8}
+              className="ml-2"
+              accessibilityLabel={t('foodSearch.accessibility.scanFood', {
+                defaultValue: 'Scan Food',
+              })}
+            >
+              <Icon name="scan" size={20} color={headerActionColor} />
+            </Button>
+          </>
         )}
       </View>
+
+      {multiSelectAvailable && (
+        <Button
+          variant="ghost"
+          onPress={() => setIsSelectMode((prev) => !prev)}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          className="p-0"
+          accessibilityLabel={
+            isSelectMode
+              ? t('foodSearch.multiSelect.cancel', { defaultValue: 'Cancel' })
+              : t('foodSearch.multiSelect.select', { defaultValue: 'Select' })
+          }
+        >
+          <Text
+            className="text-sm font-semibold"
+            style={{ color: headerActionColor }}
+          >
+            {isSelectMode
+              ? t('foodSearch.multiSelect.cancel', { defaultValue: 'Cancel' })
+              : t('foodSearch.multiSelect.select', { defaultValue: 'Select' })}
+          </Text>
+        </Button>
+      )}
 
       {!usesNativeHeader && (
         <View ref={addButtonRef} collapsable={false}>
@@ -1168,7 +1485,9 @@ const FoodSearchScreen: React.FC<FoodSearchScreenProps> = ({
   // --- Body ---
 
   const renderBody = () => {
-    if (!isConnected) {
+    // With the server away the foods kept on the phone are still searched; only
+    // with no server at all is there nothing to show.
+    if (!canReadSavedFoods) {
       return (
         <View className="flex-1 justify-center items-center px-6">
           <Icon name="cloud-offline" size={48} color={accentColor} />
@@ -1194,6 +1513,7 @@ const FoodSearchScreen: React.FC<FoodSearchScreenProps> = ({
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
             contentContainerClassName="pb-safe-or-4"
+            contentContainerStyle={basketListPadding}
           />
         </View>
       );
@@ -1260,15 +1580,40 @@ const FoodSearchScreen: React.FC<FoodSearchScreenProps> = ({
               favoriteKeys={favoriteKeys}
               favoriteGold={favoriteGold}
               onSelect={showFoodInfo}
+              selection={
+                isSelectMode && item.kind === 'food'
+                  ? {
+                      isSelected: isFoodSelected(item.food),
+                      onToggle: () => handleToggleFoodSelection(item.food),
+                      accentColor,
+                      inactiveColor: textMuted,
+                    }
+                  : undefined
+              }
             />
           )}
           renderSectionHeader={({ section }) => (
-            <SectionTitleHeader title={section.title} />
+            <SectionTitleHeader
+              title={section.title}
+              action={
+                isSelectMode &&
+                section.data.some((entry) => entry.kind === 'food')
+                  ? {
+                      label: t('foodSearch.multiSelect.selectAll', {
+                        defaultValue: 'Select all',
+                      }),
+                      onPress: () => handleSelectAllInSection(section.data),
+                      color: accentColor,
+                    }
+                  : undefined
+              }
+            />
           )}
           stickySectionHeadersEnabled
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           contentContainerClassName="pb-safe-or-4"
+          contentContainerStyle={basketListPadding}
         />
       </View>
     );
@@ -1280,7 +1625,71 @@ const FoodSearchScreen: React.FC<FoodSearchScreenProps> = ({
       style={Platform.OS === 'android' ? { paddingTop: insets.top } : undefined}
     >
       {renderHeaderBar()}
+      {connectionStatus === 'unreachable' ? <OfflineBanner /> : null}
       {renderBody()}
+      {/* Basket bar: visible whenever anything is selected in a
+          diary-logging context, in or out of select mode, so a basket built
+          on the landing list is not silently lost after Cancel or while
+          searching. The availability gate matters because the store is
+          global: without it a basket built in the diary flow survives
+          backing out and reappears — with Review — inside the meal-builder /
+          meal-plan / container-link pickers, where Review would write diary
+          entries. Same leak class FoodScanScreen guards for photo scans. */}
+      {multiSelectAvailable && selectionCount > 0 && (
+        <View
+          className="absolute left-4 right-4 rounded-xl bg-raised border border-border-subtle flex-row items-center justify-between px-4 py-3"
+          style={{ bottom: insets.bottom + 12 }}
+          onLayout={(event) =>
+            setBasketBarHeight(event.nativeEvent.layout.height)
+          }
+        >
+          <Text
+            className="text-text-primary text-sm font-semibold"
+            accessibilityLabel={t('foodSearch.multiSelect.selected', {
+              defaultValue: '{{count}} selected',
+              count: selectionCount,
+            })}
+          >
+            {t('foodSearch.multiSelect.selected', {
+              defaultValue: '{{count}} selected',
+              count: selectionCount,
+            })}
+          </Text>
+          <View className="flex-row items-center gap-4">
+            <Button
+              variant="ghost"
+              onPress={clearSelection}
+              className="p-0"
+              accessibilityLabel={t('foodSearch.multiSelect.clear', {
+                defaultValue: 'Clear',
+              })}
+            >
+              <Text
+                className="text-sm font-semibold"
+                style={{ color: accentColor }}
+              >
+                {t('foodSearch.multiSelect.clear', { defaultValue: 'Clear' })}
+              </Text>
+            </Button>
+            <Button
+              variant="ghost"
+              onPress={openMultiAddReview}
+              disabled={multiAddUnavailable}
+              className="p-0"
+              accessibilityLabel={t('foodSearch.multiSelect.review', {
+                defaultValue: 'Review',
+              })}
+            >
+              <Text
+                className="text-sm font-semibold"
+                style={{ color: accentColor }}
+              >
+                {t('foodSearch.multiSelect.review', { defaultValue: 'Review' })}
+              </Text>
+            </Button>
+          </View>
+        </View>
+      )}
       <AnchoredMenu
         visible={menuVisible}
         anchor={menuAnchor}

@@ -16,6 +16,8 @@ export interface FoodEntry {
   unit: string;
   /** Per-occurrence markdown note; independent of the food's own note. */
   notes?: string | null;
+  /** Cooked weight eaten, in `unit`; `quantity` is the raw weight (#3534). */
+  cooked_quantity?: number | null;
   variant_id?: string;
   food_name?: string;
   brand_name?: string;
@@ -46,8 +48,11 @@ export interface FoodEntry {
   caffeine_mg?: number;
   water_ml?: number;
   alcohol_g?: number;
+  added_sugars?: number | null;
   glycemic_index?: string;
   custom_nutrients?: Record<string, string | number>;
+  allergens?: string[] | null;
+  traces?: string[] | null;
 
   // Provider that produced this entry (e.g. 'health_connect'); null/undefined for
   // manually-logged entries. Used by Health Connect writeback to avoid re-exporting

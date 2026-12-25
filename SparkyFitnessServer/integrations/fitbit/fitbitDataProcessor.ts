@@ -1,9 +1,9 @@
 import measurementRepository from '../../models/measurementRepository.js';
 import exerciseEntryRepository from '../../models/exerciseEntry.js';
 import exerciseRepository from '../../models/exercise.js';
-import activityDetailsRepository from '../../models/activityDetailsRepository.js';
 import sleepRepository from '../../models/sleepRepository.js';
 import { log } from '../../config/logging.js';
+import { saveDailyVo2Max } from '../../utils/vo2MaxDailySummary.js';
 import { localDateToDay, todayInZone } from '@workspace/shared';
 /**
  * Helper to parse Fitbit local time string with a provided offset
@@ -389,6 +389,13 @@ async function processFitbitCardioFitness(
         entryTimestamp: new Date(entryDate).toISOString(),
         frequency: 'Daily',
       });
+      await saveDailyVo2Max(
+        userId,
+        createdByUserId,
+        entryDate,
+        score,
+        'fitbit'
+      );
     }
   }
 }
@@ -483,7 +490,6 @@ async function processFitbitSleep(
       duration_in_seconds: Math.round(entry.duration / 1000),
       // Fitbit's minutesAsleep is often the most accurate representation of "Time Asleep"
       time_asleep_in_seconds: entry.minutesAsleep * 60,
-      sleep_score: entry.efficiency, // Fitbit's efficiency (0-100) as a proxy
       source: 'Fitbit',
       deep_sleep_seconds: entry.levels.summary?.deep?.minutes * 60 || 0,
       light_sleep_seconds:
@@ -633,7 +639,12 @@ async function processFitbitActivities(
       avg_heart_rate: activity.averageHeartRate || null,
       notes: `Synced from Fitbit. Steps: ${activitySteps}${activity.duration ? `. Original duration: ${activity.duration}ms` : ''}`,
       entry_source: 'Fitbit',
-      source_id: activity.logId ? activity.logId.toString() : null,
+      // This source skips the manual duplicate check, so without a source_id
+      // createExerciseEntry finds no existing entry and every re-sync would
+      // save the activity again.
+      source_id: activity.logId
+        ? activity.logId.toString()
+        : `fitbit-activity-${activity.startTime}`,
       sets: [
         {
           set_number: 1,
@@ -643,21 +654,24 @@ async function processFitbitActivities(
         },
       ],
     };
-    const newEntry = await exerciseEntryRepository.createExerciseEntry(
+    // Written with the entry so a re-sync replaces the detail instead of
+    // adding another copy.
+    await exerciseEntryRepository.createExerciseEntry(
       userId,
       entryData,
       createdByUserId,
-      'Fitbit'
+      'Fitbit',
+      null,
+      {
+        activityDetail: {
+          provider_name: 'Fitbit',
+          detail_type: 'full_activity_data',
+          detail_data: activity,
+          created_by_user_id: String(createdByUserId),
+          updated_by_user_id: String(createdByUserId),
+        },
+      }
     );
-    if (newEntry && newEntry.id) {
-      await activityDetailsRepository.createActivityDetail(userId, {
-        exercise_entry_id: newEntry.id,
-        provider_name: 'Fitbit',
-        detail_type: 'full_activity_data',
-        detail_data: activity,
-        created_by_user_id: createdByUserId,
-      });
-    }
   }
   // Step Fallback Optimization: Fetch all measurements in one range query to avoid queries-in-a-loop
   const dates = Object.keys(stepsPerDay).sort();

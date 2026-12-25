@@ -15,6 +15,7 @@ import { CheckIcon, CopyIcon } from 'lucide-react';
 import { TooltipIconButton } from '@/components/tooltip-icon-button';
 import { cn } from '@/lib/utils';
 
+import { useTranslation } from 'react-i18next';
 const MarkdownTextImpl = () => {
   return (
     <MarkdownTextPrimitive
@@ -28,6 +29,7 @@ const MarkdownTextImpl = () => {
 export const MarkdownText = memo(MarkdownTextImpl);
 
 const CodeHeader: FC<CodeHeaderProps> = ({ language, code }) => {
+  const { t } = useTranslation();
   const { isCopied, copyToClipboard } = useCopyToClipboard();
   const onCopy = () => {
     if (!code || isCopied) return;
@@ -39,7 +41,10 @@ const CodeHeader: FC<CodeHeaderProps> = ({ language, code }) => {
       <span className="aui-code-header-language text-muted-foreground font-medium lowercase">
         {language}
       </span>
-      <TooltipIconButton tooltip="Copy" onClick={onCopy}>
+      <TooltipIconButton
+        tooltip={t('markdowntext.copy', 'Copy')}
+        onClick={onCopy}
+      >
         {!isCopied && <CopyIcon />}
         {isCopied && <CheckIcon />}
       </TooltipIconButton>
@@ -72,6 +77,23 @@ const useCopyToClipboard = ({
 };
 
 const defaultComponents = memoizeMarkdownComponents({
+  img: ({ src, alt }) => {
+    if (typeof src !== 'string') return null;
+    try {
+      const url = new URL(src, window.location.href);
+      if (
+        !(url.protocol === 'data:' && /^data:image\//i.test(src)) &&
+        !(
+          url.origin === window.location.origin &&
+          /^https?:$/.test(url.protocol)
+        )
+      )
+        return null;
+    } catch {
+      return null;
+    }
+    return <img src={src} alt={alt} />;
+  },
   h1: ({ className, ...props }) => (
     <h1
       className={cn(

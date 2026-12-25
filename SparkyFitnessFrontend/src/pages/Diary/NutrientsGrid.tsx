@@ -8,6 +8,7 @@ import { CalculatedNutrition } from '@/utils/nutritionCalculations';
 import { UserCustomNutrient } from '@/types/customNutrient';
 import { useTranslation } from 'react-i18next';
 import { formatServingLabel } from '@/utils/foodServing';
+import { toDisplayCarbs } from '@workspace/shared';
 
 interface NutrientGridProps {
   nutrition: CalculatedNutrition;
@@ -20,6 +21,7 @@ interface NutrientGridProps {
   ) => number;
   baseVariant: FoodVariant | null | undefined;
   visibleNutrients: string[];
+  showNetCarbs?: boolean;
 }
 
 export const NutrientGrid = ({
@@ -29,6 +31,7 @@ export const NutrientGrid = ({
   convertEnergy,
   baseVariant,
   visibleNutrients,
+  showNetCarbs = false,
 }: NutrientGridProps) => {
   const getEnergyUnitString = (unit: 'kcal' | 'kJ'): string => {
     return unit === 'kcal' ? 'kcal' : 'kJ';
@@ -43,7 +46,11 @@ export const NutrientGrid = ({
             return (
               <div key="calories">
                 <Label className="text-sm">
-                  Calories ({getEnergyUnitString(energyUnit)})
+                  {t(
+                    'diary.nutrientsGrid.calories2',
+                    'Calories ({{energyUnitString}})',
+                    { energyUnitString: getEnergyUnitString(energyUnit) }
+                  )}
                 </Label>
                 <div className="text-lg font-medium">
                   {Math.round(
@@ -71,15 +78,29 @@ export const NutrientGrid = ({
 
           if (key in nutrition && key !== 'custom_nutrients') {
             const meta = getNutrientMetadata(key, customNutrients);
-            const value = nutrition[key as keyof CalculatedNutrition] as number;
+            const rawValue = nutrition[key as keyof CalculatedNutrition] as
+              number | null;
+            const value =
+              key === 'carbs' && showNetCarbs
+                ? toDisplayCarbs(
+                    rawValue ?? 0,
+                    nutrition.dietary_fiber ?? 0,
+                    'excluding_fiber'
+                  )
+                : rawValue;
+            const label =
+              key === 'carbs' && showNetCarbs
+                ? t('nutrition.netCarbs', 'Net Carbs')
+                : t(meta.label, { defaultValue: meta.defaultLabel });
             return (
               <div key={key}>
                 <Label className="text-sm">
-                  {t(meta.label, { defaultValue: meta.defaultLabel })} (
-                  {meta.unit})
+                  {label} ({meta.unit})
                 </Label>
                 <div className="text-lg font-medium">
-                  {formatNutrientValue(key, value, customNutrients)}
+                  {value === null
+                    ? '—'
+                    : formatNutrientValue(key, value, customNutrients)}
                 </div>
               </div>
             );
@@ -92,7 +113,11 @@ export const NutrientGrid = ({
       {baseVariant && (
         <div className="bg-muted p-4 rounded-lg mt-4">
           <h4 className="font-medium mb-2">
-            Base Values (per {formatServingLabel(baseVariant)}):
+            {t(
+              'diary.nutrientsGrid.baseValuesPer2',
+              'Base Values (per {{baseVariant}}):',
+              { baseVariant: formatServingLabel(baseVariant) }
+            )}
           </h4>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
             <div>
@@ -101,9 +126,21 @@ export const NutrientGrid = ({
               )}{' '}
               {getEnergyUnitString(energyUnit)}
             </div>
-            <div>{baseVariant.protein || 0}g protein</div>
-            <div>{baseVariant.carbs || 0}g carbs</div>
-            <div>{baseVariant.fat || 0}g fat</div>
+            <div>
+              {t('diary.nutrientsGrid.gProtein2', '{{protein}}g protein', {
+                protein: baseVariant.protein || 0,
+              })}
+            </div>
+            <div>
+              {t('diary.nutrientsGrid.gCarbs2', '{{carbs}}g carbs', {
+                carbs: baseVariant.carbs || 0,
+              })}
+            </div>
+            <div>
+              {t('diary.nutrientsGrid.gFat2', '{{fat}}g fat', {
+                fat: baseVariant.fat || 0,
+              })}
+            </div>
           </div>
         </div>
       )}

@@ -7,7 +7,7 @@ import { Utensils, Brain, Soup, Zap, Activity } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useActiveUser } from '@/contexts/ActiveUserContext';
-import { todayInZone } from '@workspace/shared';
+import { GLP1_CHECKIN_CATEGORY_NAMES, todayInZone } from '@workspace/shared';
 import { usePreferences } from '@/contexts/PreferencesContext';
 import type { UpdateCustomMeasurementsRequest } from '@workspace/shared';
 import {
@@ -18,44 +18,45 @@ import {
 import { useAddCategoryMutation } from '@/hooks/Settings/useCustomCategories';
 
 // GLP-1 daily check-in metrics, stored as standard daily custom-measurement categories so they
-// also flow into the Check-in page and Reports. `name` is the stable identifier we match on;
-// `label` is the friendly display name.
+// also flow into the Check-in page and Reports. `name` is the stable identifier we match on
+// (shared with mobile as GLP1_CHECKIN_CATEGORY_NAMES); `label` is the friendly display name.
 const GLP_METRICS: {
   key: string;
   name: string;
-  label: string;
+  /** English name stored on the category and used as the translation default. */
+  defaultLabel: string;
   Icon: LucideIcon;
   color: string;
   chip: string;
 }[] = [
   {
     key: 'hunger',
-    name: 'GLP Hunger',
-    label: 'Hunger',
+    name: GLP1_CHECKIN_CATEGORY_NAMES.hunger,
+    defaultLabel: 'Hunger',
     Icon: Utensils,
     color: 'text-orange-500',
     chip: 'bg-orange-100 dark:bg-orange-900/50',
   },
   {
     key: 'food_noise',
-    name: 'GLP Food Noise',
-    label: 'Food noise',
+    name: GLP1_CHECKIN_CATEGORY_NAMES.food_noise,
+    defaultLabel: 'Food noise',
     Icon: Brain,
     color: 'text-violet-500',
     chip: 'bg-violet-100 dark:bg-violet-900/50',
   },
   {
     key: 'fullness',
-    name: 'GLP Fullness',
-    label: 'Fullness',
+    name: GLP1_CHECKIN_CATEGORY_NAMES.fullness,
+    defaultLabel: 'Fullness',
     Icon: Soup,
     color: 'text-emerald-500',
     chip: 'bg-emerald-100 dark:bg-emerald-900/50',
   },
   {
     key: 'energy',
-    name: 'GLP Energy',
-    label: 'Energy',
+    name: GLP1_CHECKIN_CATEGORY_NAMES.energy,
+    defaultLabel: 'Energy',
     Icon: Zap,
     color: 'text-amber-500',
     chip: 'bg-amber-100 dark:bg-amber-900/50',
@@ -118,7 +119,7 @@ export default function GlpDailyCheckIn({
       if (!categoryId) {
         const created = await addCategory({
           name: m.name,
-          display_name: m.label,
+          display_name: m.defaultLabel,
           measurement_type: 'score (0–10)',
           frequency: 'Daily',
           data_type: 'numeric',
@@ -165,7 +166,7 @@ export default function GlpDailyCheckIn({
                   >
                     <m.Icon className={`h-3.5 w-3.5 ${m.color}`} />
                   </span>
-                  {t('medications.checkin.metric.' + m.key, m.label)}
+                  {t('medications.checkin.metric.' + m.key, m.defaultLabel)}
                 </span>
                 <span className="font-semibold tabular-nums">
                   {valueFor(m.key)}{' '}

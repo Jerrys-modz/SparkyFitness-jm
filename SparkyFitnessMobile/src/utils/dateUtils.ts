@@ -1,4 +1,9 @@
-import { localDateToDay } from '@workspace/shared';
+import { getCalendars } from 'expo-localization';
+import {
+  isValidTimeZone,
+  localDateToDay,
+  todayInZone,
+} from '@workspace/shared';
 import type { TFunction } from 'i18next';
 import type { EntryTimeFormat } from './entryTimeDisplay';
 import { formatDateToTimeLabel } from './entryTimeDisplay';
@@ -15,17 +20,32 @@ export const toLocalDateString = (timestamp: string | Date): string => {
   return localDateToDay(localDate);
 };
 
-/** Returns the device's IANA timezone (e.g. 'America/New_York'). */
-export const getDeviceTimezone = (): string =>
-  Intl.DateTimeFormat().resolvedOptions().timeZone;
+/**
+ * Returns the device's current IANA timezone (e.g. 'America/New_York').
+ * Queries expo-localization's native calendar first because Hermes caches
+ * `Intl.DateTimeFormat().resolvedOptions().timeZone` across OS timezone changes
+ * while the JS runtime stays alive.
+ */
+export const getDeviceTimezone = (): string => {
+  try {
+    const calendarTz =
+      typeof getCalendars === 'function' ? getCalendars()?.[0]?.timeZone : null;
+    if (calendarTz && isValidTimeZone(calendarTz)) {
+      return calendarTz;
+    }
+  } catch {
+    // Fall back to Intl when native calendar lookup is unavailable.
+  }
+  return Intl.DateTimeFormat().resolvedOptions().timeZone;
+};
 
 // Get today's date in YYYY-MM-DD format (local timezone)
 export const getTodayDate = (): string => {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
+  const tz = getDeviceTimezone();
+  if (tz && isValidTimeZone(tz)) {
+    return todayInZone(tz);
+  }
+  return localDateToDay(new Date());
 };
 
 // Add or subtract days from a YYYY-MM-DD date string
@@ -72,6 +92,19 @@ export const formatDateLabel = (
   if (normalized === addDays(today, -1))
     return t('date.yesterday', { defaultValue: 'Yesterday' });
   return formatDate(normalized, locale);
+};
+
+export type DateRelation = 'today' | 'past' | 'future';
+
+/**
+ * Returns whether a YYYY-MM-DD date is 'today', 'past', or 'future'
+ * relative to the device-local calendar day.
+ */
+export const getDateRelationToToday = (dateString: string): DateRelation => {
+  const normalized = normalizeDate(dateString);
+  const today = getTodayDate();
+  if (normalized === today) return 'today';
+  return normalized < today ? 'past' : 'future';
 };
 
 // Format a timestamp as a human-readable relative time ("Just now", "3 minutes ago", etc.)
@@ -125,4 +158,50 @@ export const formatRelativeTime = (
     time,
     defaultValue: '{{date}} at {{time}}',
   });
+};
+
+/**
+ * A short age for tight places: "just now", "2m ago", "3h ago", "4d ago".
+ * Past a month it names the date instead, so it never reads "40d ago".
+ */
+export const formatCompactRelativeTime = (
+  timestamp: Date,
+  translate: RelativeTimeTranslator,
+  locale: string,
+  nowMs: number = Date.now()
+): string => {
+  const diffSeconds = Math.floor((nowMs - timestamp.getTime()) / 1000);
+  const diffMinutes = Math.floor(diffSeconds / 60);
+  const diffHours = Math.floor(diffMinutes / 60);
+  const diffDays = Math.floor(diffHours / 24);
+  if (diffSeconds < 60)
+    return translate('date.justNow', { defaultValue: 'Just now' });
+  if (diffMinutes < 60)
+    return translate('date.minutesAgoShort', {
+      count: diffMinutes,
+      defaultValue_one: '{{count}}m ago',
+      defaultValue_other: '{{count}}m ago',
+    });
+  if (diffHours < 24)
+    return translate('date.hoursAgoShort', {
+      count: diffHours,
+      defaultValue_one: '{{count}}h ago',
+      defaultValue_other: '{{count}}h ago',
+    });
+  if (diffDays < 30)
+    return translate('date.daysAgoShort', {
+      count: diffDays,
+      defaultValue_one: '{{count}}d ago',
+      defaultValue_other: '{{count}}d ago',
+    });
+  return timestamp.toLocaleDateString(locale, {
+    month: 'short',
+    day: 'numeric',
+  });
+};
+
+/** Weekday of a `YYYY-MM-DD` calendar day, 0 = Sunday, without any timezone shift. */
+export const weekdayOfDay = (dateString: string): number => {
+  const [year, month, day] = dateString.split('-').map(Number);
+  return new Date(year, month - 1, day).getDay();
 };

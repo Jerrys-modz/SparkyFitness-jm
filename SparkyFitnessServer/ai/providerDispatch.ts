@@ -1,14 +1,25 @@
 import undici from 'undici';
+import { randomUUID } from 'node:crypto';
+import {
+  isGpt6Model,
+  requiresApiKey,
+  requiresCustomUrl,
+} from '@workspace/shared';
 import convert from 'heic-convert';
+import sharp from 'sharp';
 import { log } from '../config/logging.js';
 import {
   getDefaultModel,
   getDefaultVisionModel,
   getOpenAiCompatibleBaseUrl,
+  getPerplexityPreset,
+  OPENCODE_GO_USER_AGENT,
 } from './config.js';
 import {
   createGuardedDispatcher,
   createGuardedFetch,
+  createGuardedFetchWithWait,
+  forNativeFetch,
   assertOutboundUrlShapeAndLiteralAllowed,
   getOutboundUrlBlockedError,
   OutboundUrlShapeError,
@@ -23,7 +34,7 @@ import {
   supportsTemperature,
 } from './modelCapabilities.js';
 
-const { Agent } = undici;
+const { Agent, EnvHttpProxyAgent } = undici;
 
 /**
  * Shared AI provider-dispatch helper.
@@ -40,6 +51,13 @@ export interface ProviderConfig {
   api_key?: string;
   model_name?: string;
   custom_url?: string;
+  reasoning_effort?: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+  /**
+   * The service's own request timeout (30 to 1800 s), set by its owner for a
+   * slow model. Unset uses the defaults below. A call's explicit `timeoutMs`
+   * still wins.
+   */
+  request_timeout_seconds?: number;
 }
 
 export interface DispatchImage {
@@ -49,11 +67,11 @@ export interface DispatchImage {
 
 /** A minimal JSON Schema node. */
 export interface JsonSchemaNode {
-  type?: string;
-  properties?: Record<string, JsonSchemaNode>;
+  type?: string | string[];
+  properties?: Record<string, JsonSchemaNode | boolean>;
   required?: string[];
-  items?: JsonSchemaNode;
-  additionalProperties?: boolean;
+  items?: JsonSchemaNode | boolean | (JsonSchemaNode | boolean)[];
+  additionalProperties?: boolean | JsonSchemaNode;
   propertyOrdering?: string[];
   [k: string]: unknown;
 }
@@ -66,14 +84,20 @@ export interface DispatchRequest {
   images?: DispatchImage[];
   /** Presence => structured output requested. */
   jsonSchema?: JsonSchemaNode;
-  /** OpenAI `json_schema` name / Anthropic tool name. */
+  /** OpenAI `json_schema` name. */
   schemaName?: string;
   /** Unstructured-but-JSON callers (label scan): populate `json` without a schema. */
   parseJson?: boolean;
   /** Forwarded to every provider family; omitted from the request body when unset. */
   temperature?: number;
-  /** Default 90_000; Ollama default 300_000. */
+  /** Default 90_000; 300_000 for custom-URL services (ollama, openai_compatible, custom). */
   timeoutMs?: number;
+  /** Optional upper bound on the resolved timeout; caps provider/default timeouts without extending them. */
+  maxTimeoutMs?: number;
+  /** Optional caller abort signal (e.g. server shutdown) to cancel in-flight fetches and retry waits. */
+  signal?: AbortSignal;
+  /** Stable conversation identifier for providers that require session affinity. */
+  sessionId?: string;
 }
 
 export type DispatchErrorCategory =
@@ -82,6 +106,7 @@ export type DispatchErrorCategory =
   | 'custom_url_missing' // ollama/openai_compatible/custom require custom_url but it's absent/blank
   | 'private_network_forbidden' // custom URL resolved to a blocked internal/private address
   | 'unsupported_media' // e.g. HEIC sent to a provider that rejects it
+  | 'image_too_large' // image resolution/patches/dimensions exceeded provider limits
   | 'timeout'
   | 'upstream_error' // non-2xx, network failure, non-JSON body
   | 'refused' // explicit provider refusal / safety block
@@ -99,20 +124,22 @@ export type DispatchResult =
     };
 
 const DEFAULT_TIMEOUT_MS = 90_000;
-// Ollama is nearly always a local server, where the first request after an idle
-// period pays a cold start: loading a multi-billion-parameter model into VRAM
+/** What undici waits for response headers and body chunks unless told otherwise. */
+const UNDICI_DEFAULT_WAIT_MS = 300_000;
+// Ollama and models using a custom URL are nearly always local, where the first
+// request often triggers a cold start: loading a multi-billion-parameter model
 // can take minutes on modest hardware, before inference begins. 120s was short
 // enough to fail that load outright. Matches CHAT_REQUEST_TIMEOUT_MS in
 // chatService.ts, so the dispatch path is no longer the stricter of the two.
-const OLLAMA_DEFAULT_TIMEOUT_MS = 5 * 60_000;
+const LOCAL_MODEL_TIMEOUT_MS = 5 * 60_000;
 // Ask Ollama to hold the model in memory well past its 5-minute default, so
 // only the first request in a session pays the cold start rather than every
 // request that follows a short pause.
 const OLLAMA_KEEP_ALIVE = '30m';
-// On Claude Opus 5 and Sonnet 5, omitting the `thinking` parameter runs
-// adaptive thinking by default, and max_tokens caps thinking *and* the visible
-// response together. At 2048 with a forced tool call, reasoning could consume
-// the budget and truncate the tool response, surfacing as stop_reason
+// On Claude Opus 5+, Sonnet 5+ and Haiku 5.5, omitting the `thinking`
+// parameter runs adaptive thinking by default, and max_tokens caps thinking
+// *and* the visible response together. At 2048, reasoning could consume the
+// budget and truncate the structured response, surfacing as stop_reason
 // 'max_tokens'. 2048 was also tight for a structured nutrition payload even
 // without thinking. Every Claude model in the catalog supports 8192 output
 // tokens, so it is a safe floor across the board.
@@ -124,16 +151,59 @@ const MAX_DETAIL_BODY_CHARS = 500;
 
 const MAX_FETCH_RETRIES = 3;
 const INITIAL_BACKOFF_MS = 2_000;
+const MIN_RETRY_HEADROOM_MS = 1_000;
+// Transient overload/rate-limit statuses that providers ask clients to retry:
+// 429 rate limit, 503 service unavailable (e.g. Gemini high-demand spikes),
+// and 529 overloaded (Anthropic).
+const RETRYABLE_HTTP_STATUSES = new Set([429, 503, 529]);
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+function sleep(ms: number, signal?: AbortSignal): Promise<boolean> {
+  if (signal?.aborted) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve(false);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve(true);
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+function requestSignal(ms: number, signal?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(ms);
+  return signal ? AbortSignal.any([timeout, signal]) : timeout;
+}
+
+// Standard HTTP Retry-After header: delta-seconds or HTTP-date.
+function parseRetryAfterHeaderMs(
+  header: string | null | undefined,
+  nowMs: number
+): number | null {
+  if (!header) return null;
+  const trimmed = header.trim();
+  if (!trimmed) return null;
+  if (/^-?\d+(?:\.\d+)?$/.test(trimmed)) {
+    const seconds = Number(trimmed);
+    if (!Number.isFinite(seconds) || seconds < 0) return null;
+    const ms = Math.ceil(seconds * 1000);
+    return Number.isFinite(ms) ? ms : null;
+  }
+  const dateMs = Date.parse(trimmed);
+  if (Number.isFinite(dateMs)) {
+    return Math.max(0, dateMs - nowMs);
+  }
+  return null;
 }
 
 // Gemini embeds the wait time in the error body: "Please retry in 11.69562819s"
 function parseRetryAfterMs(body: string): number | null {
   const match = body.match(/retry in (\d+(?:\.\d+)?)s/i);
   if (match) {
-    return Math.ceil(parseFloat(match[1]) * 1000) + 500;
+    const ms = Math.ceil(parseFloat(match[1]) * 1000) + 500;
+    return Number.isFinite(ms) ? ms : null;
   }
   return null;
 }
@@ -161,6 +231,8 @@ const STRICT_SCHEMA_PROVIDERS = new Set([
   'groq',
   'openrouter',
   'xai',
+  'perplexity',
+  'opencode_go',
 ]);
 
 function providerFamily(serviceType: string): ProviderFamily | null {
@@ -168,11 +240,13 @@ function providerFamily(serviceType: string): ProviderFamily | null {
     case 'google':
       return 'google';
     case 'openai':
+    case 'opencode_go':
     case 'openai_compatible':
     case 'mistral':
     case 'groq':
     case 'openrouter':
     case 'xai':
+    case 'perplexity':
     case 'meta': // Muse Spark's OpenAI-compatible endpoint; see openAiFamilyUrl.
     case 'custom':
       return 'openai';
@@ -185,25 +259,10 @@ function providerFamily(serviceType: string): ProviderFamily | null {
   }
 }
 
-function requiresCustomUrl(serviceType: string): boolean {
-  return (
-    serviceType === 'ollama' ||
-    serviceType === 'openai_compatible' ||
-    serviceType === 'custom'
-  );
-}
-
 // Local / self-hosted server types (LM Studio, llama.cpp, Ollama) commonly run
-// without an API key, so a blank key must not hard-fail them. Cloud providers
-// always need one. This mirrors the chat path, which sends `api_key || 'no-key'`
-// for these same types instead of rejecting the request.
-export function requiresApiKey(serviceType: string): boolean {
-  return (
-    serviceType !== 'ollama' &&
-    serviceType !== 'openai_compatible' &&
-    serviceType !== 'custom'
-  );
-}
+// without an API key, so a blank key must not hard-fail them. The rule lives in
+// shared so the web and mobile forms agree with the dispatcher.
+export { requiresApiKey };
 
 // Canonicalize an image MIME type before it drives any downstream decision.
 // MIME types are case-insensitive and may carry stray whitespace (RFC 2045), so
@@ -285,6 +344,81 @@ function sniffImageMime(head: Buffer): string | null {
   return null;
 }
 
+// Maximum pixel dimension (width or height) allowed for images dispatched to
+// AI vision services. OpenAI, Anthropic, and Gemini all recommend or enforce
+// images under 2048px (e.g. OpenAI's 30,000-patch limit and Claude's 1568px/8000px
+// bounds). Oversized camera shots (12-108 MP) are automatically downscaled while
+// preserving aspect ratio and EXIF orientation.
+const MAX_VISION_IMAGE_DIMENSION = 2048;
+// Local/self-hosted vision models (Ollama, local custom endpoints) running on
+// consumer GPUs (e.g. 8 GB VRAM) require significant CUDA buffers for high-res
+// vision patch grids (~1.9 GB buffer at 2048px on 12 MP phone shots), which
+// triggers `cudaMalloc failed` out-of-memory errors. Capping the long edge at
+// 1280px preserves food and label legibility while fitting comfortably within
+// consumer GPU VRAM.
+const LOCAL_MAX_VISION_IMAGE_DIMENSION = 1280;
+
+function resolveMaxImageDimension(family: ProviderFamily): number {
+  if (process.env.TEST_MAX_VISION_IMAGE_DIMENSION) {
+    return Number(process.env.TEST_MAX_VISION_IMAGE_DIMENSION);
+  }
+  if (family === 'ollama') {
+    return LOCAL_MAX_VISION_IMAGE_DIMENSION;
+  }
+  return MAX_VISION_IMAGE_DIMENSION;
+}
+
+async function downscaleImageForDispatch(
+  img: DispatchImage,
+  maxDimension: number
+): Promise<DispatchImage> {
+  if (
+    !img.base64 ||
+    img.base64.length < 1024 ||
+    HEIC_MIME_TYPES.has(img.mimeType)
+  ) {
+    return img;
+  }
+
+  try {
+    const inputBuf = Buffer.from(img.base64, 'base64');
+    const image = sharp(inputBuf);
+    const meta = await image.metadata();
+    const longEdge = Math.max(meta.width ?? 0, meta.height ?? 0);
+
+    if (longEdge > maxDimension && meta.width && meta.height) {
+      const startedAt = Date.now();
+      const resizedBuf = await sharp(inputBuf)
+        .rotate()
+        .resize({
+          width: maxDimension,
+          height: maxDimension,
+          fit: 'inside',
+          withoutEnlargement: true,
+        })
+        .toBuffer();
+
+      log(
+        'info',
+        `providerDispatch: image downscaled (${meta.width}x${meta.height} -> long edge capped at ${maxDimension}) in ${Date.now() - startedAt}ms (${inputBuf.length}B -> ${resizedBuf.length}B)`
+      );
+
+      return {
+        base64: resizedBuf.toString('base64'),
+        mimeType: img.mimeType,
+      };
+    }
+  } catch (error) {
+    // If sharp cannot parse the buffer (e.g. test stub bytes), leave unchanged.
+    log(
+      'debug',
+      `providerDispatch: image downscale skipped: ${error instanceof Error ? error.message : String(error)}`
+    );
+  }
+
+  return img;
+}
+
 /**
  * Normalize each image for dispatch, trusting the actual bytes over the
  * client-declared mime type. Client mimes are unreliable — Android's photo
@@ -294,11 +428,13 @@ function sniffImageMime(head: Buffer): string | null {
  * every provider accepts) and pass everything else through with a corrected
  * mime. Only genuine HEIC that fails to decode is left as HEIC, so the caller
  * detects the leftover mime and fails loud with `unsupported_media`.
+ * Oversized images are subsequently downscaled to fit within vision provider limits.
  */
 async function normalizeImagesForDispatch(
-  images: DispatchImage[]
+  images: DispatchImage[],
+  maxDimension: number
 ): Promise<DispatchImage[]> {
-  return Promise.all(
+  const normalized = await Promise.all(
     images.map(async (img) => {
       // 48 bytes (64 base64 chars, a whole-quantum slice) covers every magic
       // number we check, including the HEIF `ftyp` brand at offset 8.
@@ -354,6 +490,10 @@ async function normalizeImagesForDispatch(
       }
     })
   );
+
+  return Promise.all(
+    normalized.map((img) => downscaleImageForDispatch(img, maxDimension))
+  );
 }
 
 function isBlank(value: string | undefined | null): boolean {
@@ -387,17 +527,23 @@ function stripCodeFences(content: string): string {
 
 /**
  * Convert a Gemini-shaped schema into a strict-mode JSON Schema accepted by
- * both OpenAI `response_format.json_schema` (strict: true) and Anthropic tool
- * `input_schema` (strict: true). Deep clones, recursively strips
+ * both OpenAI `response_format.json_schema` (strict: true) and Anthropic
+ * `output_config.format` (JSON outputs). Deep clones, recursively strips
  * `propertyOrdering` (non-standard, rejected in strict mode) and adds
  * `additionalProperties: false` to every object node.
  */
 export function toStrictJsonSchema(input: unknown): JsonSchemaNode {
   const clone: JsonSchemaNode = JSON.parse(JSON.stringify(input));
-  const walk = (node: JsonSchemaNode): void => {
+  const walk = (
+    node: JsonSchemaNode | boolean | (JsonSchemaNode | boolean)[]
+  ): void => {
     if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      node.forEach(walk);
+      return;
+    }
     delete node.propertyOrdering;
-    if (node.type === 'object') {
+    if (node.type === 'object' || node.type?.includes('object')) {
       node.additionalProperties = false;
       if (node.properties) {
         for (const child of Object.values(node.properties)) {
@@ -406,6 +552,12 @@ export function toStrictJsonSchema(input: unknown): JsonSchemaNode {
       }
     }
     if (node.items) walk(node.items);
+    for (const keyword of ['anyOf', 'allOf', 'oneOf', '$defs', 'definitions']) {
+      const children = node[keyword];
+      if (children && typeof children === 'object') {
+        for (const child of Object.values(children)) walk(child);
+      }
+    }
   };
   walk(clone);
   return clone;
@@ -418,8 +570,14 @@ export function toStrictJsonSchema(input: unknown): JsonSchemaNode {
  */
 function stripAdditionalProperties(input: JsonSchemaNode): JsonSchemaNode {
   const clone: JsonSchemaNode = JSON.parse(JSON.stringify(input));
-  const walk = (node: JsonSchemaNode): void => {
+  const walk = (
+    node: JsonSchemaNode | boolean | (JsonSchemaNode | boolean)[]
+  ): void => {
     if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      node.forEach(walk);
+      return;
+    }
     delete node.additionalProperties;
     if (node.properties) {
       for (const child of Object.values(node.properties)) {
@@ -427,6 +585,12 @@ function stripAdditionalProperties(input: JsonSchemaNode): JsonSchemaNode {
       }
     }
     if (node.items) walk(node.items);
+    for (const keyword of ['anyOf', 'allOf', 'oneOf', '$defs', 'definitions']) {
+      const children = node[keyword];
+      if (children && typeof children === 'object') {
+        for (const child of Object.values(children)) walk(child);
+      }
+    }
   };
   walk(clone);
   return clone;
@@ -440,6 +604,7 @@ interface BuildContext {
   jsonSchema?: JsonSchemaNode;
   toolName: string;
   temperature?: number;
+  sessionId: string;
 }
 
 interface BuiltRequest {
@@ -453,6 +618,9 @@ function openAiFamilyUrl(provider: ProviderConfig): string {
   // provider shares the base-URL map and has `/chat/completions` appended.
   if (provider.service_type === 'custom') {
     return provider.custom_url as string;
+  }
+  if (provider.service_type === 'perplexity') {
+    return 'https://api.perplexity.ai/v1/responses';
   }
   const baseUrl = getOpenAiCompatibleBaseUrl(
     provider.service_type,
@@ -504,9 +672,53 @@ function buildGoogleRequest(
 }
 
 function buildOpenAiFamilyRequest(ctx: BuildContext): BuiltRequest {
+  // GPT-6 tool use and structured output use the Responses protocol. Keep
+  // user-hosted compatible endpoints on their configured Chat protocol.
+  if (ctx.provider.service_type === 'openai' && isGpt6Model(ctx.model)) {
+    const format = ctx.jsonSchema
+      ? {
+          type: 'json_schema',
+          name: ctx.toolName,
+          strict: true,
+          schema: toStrictJsonSchema(ctx.jsonSchema),
+        }
+      : undefined;
+    return {
+      url: 'https://api.openai.com/v1/responses',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${ctx.provider.api_key}`,
+      },
+      body: {
+        model: ctx.model,
+        store: false,
+        reasoning: { effort: ctx.provider.reasoning_effort ?? 'medium' },
+        input: [
+          {
+            role: 'user',
+            content: [
+              { type: 'input_text', text: ctx.prompt },
+              ...ctx.images.map((img) => ({
+                type: 'input_image',
+                image_url: `data:${img.mimeType};base64,${img.base64}`,
+              })),
+            ],
+          },
+        ],
+        ...(format ? { text: { format } } : {}),
+      },
+    };
+  }
+  // DeepSeek's OpenAI-compatible endpoint supports JSON mode, not strict JSON Schema.
+  const isDeepSeek =
+    ctx.provider.service_type === 'openai_compatible' &&
+    /^https:\/\/(?:[^/]+\.)?deepseek\.com(?:[:/]|$)/i.test(
+      ctx.provider.custom_url ?? ''
+    );
   const useStrictSchema =
     ctx.jsonSchema !== undefined &&
-    STRICT_SCHEMA_PROVIDERS.has(ctx.provider.service_type);
+    STRICT_SCHEMA_PROVIDERS.has(ctx.provider.service_type) &&
+    !isDeepSeek;
   // `json_object` mode only guarantees syntactically valid JSON; the model
   // never sees the schema unless it is in the prompt, so embed it there.
   const prompt =
@@ -523,11 +735,50 @@ function buildOpenAiFamilyRequest(ctx: BuildContext): BuiltRequest {
           { type: 'text', text: prompt },
         ]
       : prompt;
+  const perplexityInput =
+    ctx.images.length > 0
+      ? [
+          {
+            role: 'user',
+            content: [
+              ...ctx.images.map((img) => ({
+                type: 'input_image',
+                image_url: `data:${img.mimeType};base64,${img.base64}`,
+              })),
+              { type: 'input_text', text: prompt },
+            ],
+          },
+        ]
+      : prompt;
+
   const body: Record<string, unknown> = {
     model: ctx.model,
     messages: [{ role: 'user', content }],
   };
-  if (ctx.temperature !== undefined) {
+
+  if (ctx.provider.service_type === 'perplexity') {
+    delete body.messages;
+    body.input = perplexityInput;
+
+    const preset = getPerplexityPreset(ctx.model);
+    if (preset) {
+      body.preset = preset;
+      delete body.model;
+    } else {
+      body.model = ctx.model;
+      const modelLower = (ctx.model ?? '').toLowerCase();
+      if (
+        modelLower.startsWith('anthropic/') ||
+        modelLower.includes('claude')
+      ) {
+        body.max_output_tokens = 4096;
+      }
+    }
+  }
+  if (
+    ctx.temperature !== undefined &&
+    ctx.provider.service_type !== 'perplexity'
+  ) {
     body.temperature = ctx.temperature;
   }
   if (ctx.jsonSchema) {
@@ -559,6 +810,10 @@ function buildOpenAiFamilyRequest(ctx: BuildContext): BuiltRequest {
       // Local/self-hosted types may have no key; send the chat path's `no-key`
       // sentinel so a keyless server sees the same header from both paths.
       Authorization: `Bearer ${ctx.provider.api_key || 'no-key'}`,
+      ...(ctx.provider.service_type === 'opencode_go' && {
+        'x-opencode-session': ctx.sessionId,
+        'User-Agent': OPENCODE_GO_USER_AGENT,
+      }),
     },
     body,
   };
@@ -588,15 +843,16 @@ function buildAnthropicRequest(ctx: BuildContext): BuiltRequest {
     body.temperature = ctx.temperature;
   }
   if (ctx.jsonSchema) {
-    body.tools = [
-      {
-        name: ctx.toolName,
-        description: 'Return the structured result via this tool.',
-        input_schema: toStrictJsonSchema(ctx.jsonSchema),
-        strict: true,
+    // JSON outputs rather than a forced tool call: Claude Opus 5.5, Sonnet 5.5
+    // and Fable 5.1 reject `tool_choice` `tool`/`any` with a 400, while
+    // `output_config.format` is supported by every model that supported the
+    // strict tool it replaces.
+    body.output_config = {
+      format: {
+        type: 'json_schema',
+        schema: toStrictJsonSchema(ctx.jsonSchema),
       },
-    ];
-    body.tool_choice = { type: 'tool', name: ctx.toolName };
+    };
   }
   return {
     url: 'https://api.anthropic.com/v1/messages',
@@ -609,7 +865,11 @@ function buildAnthropicRequest(ctx: BuildContext): BuiltRequest {
   };
 }
 
-function buildOllamaRequest(ctx: BuildContext): BuiltRequest {
+function buildOllamaRequest(
+  ctx: BuildContext,
+  parseJson: boolean
+): BuiltRequest {
+  const wantsJson = Boolean(ctx.jsonSchema) || parseJson;
   const prompt = ctx.jsonSchema
     ? `${ctx.prompt}\n\nRespond with a single JSON object that conforms to this JSON Schema:\n${JSON.stringify(toStrictJsonSchema(ctx.jsonSchema))}`
     : ctx.prompt;
@@ -630,8 +890,13 @@ function buildOllamaRequest(ctx: BuildContext): BuiltRequest {
       ...(ctx.temperature !== undefined && { temperature: ctx.temperature }),
     },
   };
-  if (ctx.jsonSchema) {
+  if (wantsJson) {
     body.format = 'json';
+    // Models that reason by default (e.g. gemma4, qwen3, qwen3.6, deepseek-r1)
+    // spend their context tokens generating reasoning traces before writing JSON.
+    // Disabling thinking via `think: false` allows the model to produce valid
+    // structured JSON within the token budget. Non-reasoning models safely ignore it.
+    body.think = false;
   }
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -659,7 +924,7 @@ function buildRequest(
     case 'anthropic':
       return buildAnthropicRequest(ctx);
     case 'ollama':
-      return buildOllamaRequest(ctx);
+      return buildOllamaRequest(ctx, parseJson);
   }
 }
 
@@ -685,13 +950,102 @@ function extractGoogle(data: unknown): ExtractResult {
   return { kind: 'text', text };
 }
 
+function extractTextFromAgentOutput(output: unknown): string | null {
+  if (!Array.isArray(output)) return null;
+  const texts: string[] = [];
+
+  for (const item of output) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as {
+      type?: string;
+      text?: unknown;
+      output_text?: unknown;
+      content?: unknown;
+    };
+    // Responses reasoning and tool items are not assistant answer text.
+    if (obj.type && !['message', 'output_text', 'text'].includes(obj.type))
+      continue;
+    if (typeof obj.text === 'string') {
+      texts.push(obj.text);
+    } else if (typeof obj.output_text === 'string') {
+      texts.push(obj.output_text);
+    } else if (typeof obj.content === 'string') {
+      texts.push(obj.content);
+    } else if (Array.isArray(obj.content)) {
+      for (const block of obj.content) {
+        if (!block || typeof block !== 'object') continue;
+        const b = block as {
+          type?: string;
+          text?: unknown;
+          output_text?: unknown;
+        };
+        if (b.type && !['output_text', 'text'].includes(b.type)) continue;
+        if (typeof b.text === 'string') {
+          texts.push(b.text);
+        } else if (typeof b.output_text === 'string') {
+          texts.push(b.output_text);
+        }
+      }
+    }
+  }
+
+  const combined = texts.join('\n').trim();
+  return combined.length > 0 ? combined : null;
+}
+
 function extractOpenAiFamily(data: unknown): ExtractResult {
   const d = data as {
     choices?: Array<{
       finish_reason?: string;
       message?: { content?: unknown; refusal?: unknown };
     }>;
+    output_text?: unknown;
+    output?: unknown;
+    status?: string;
+    incomplete_details?: { reason?: string };
   };
+  if (d?.status === 'incomplete') {
+    return {
+      kind: 'error',
+      category:
+        d.incomplete_details?.reason === 'content_filter'
+          ? 'refused'
+          : 'truncated',
+      detail: `AI service returned an incomplete response (${d.incomplete_details?.reason || 'unknown reason'}).`,
+    };
+  }
+  // Perplexity Agent API responses (/v1/responses) return `output_text` or `output`
+  if (
+    Array.isArray(d?.output) &&
+    (d.output as unknown[]).some(
+      (item) =>
+        item &&
+        typeof item === 'object' &&
+        'content' in item &&
+        Array.isArray(item.content) &&
+        (item.content as unknown[]).some(
+          (block) =>
+            block &&
+            typeof block === 'object' &&
+            'type' in block &&
+            block.type === 'refusal'
+        )
+    )
+  ) {
+    return {
+      kind: 'error',
+      category: 'refused',
+      detail: 'AI service refused the request.',
+    };
+  }
+  if (typeof d?.output_text === 'string' && d.output_text.trim() !== '') {
+    return { kind: 'text', text: d.output_text };
+  }
+  const agentText = extractTextFromAgentOutput(d?.output);
+  if (agentText) {
+    return { kind: 'text', text: agentText };
+  }
+
   const choice = d?.choices?.[0];
   const message = choice?.message;
   if (message?.refusal) {
@@ -716,28 +1070,36 @@ function extractOpenAiFamily(data: unknown): ExtractResult {
       detail: 'AI service truncated the response (finish_reason: length).',
     };
   }
+  // Reasoning models such as Mistral's return `content` as chunks, with
+  // `thinking` chunks before the answer, so read the answer by chunk type.
   const content = message?.content;
-  if (typeof content !== 'string' || content.trim() === '') {
+  const text =
+    typeof content === 'string'
+      ? content
+      : Array.isArray(content)
+        ? (content as Array<{ type?: unknown; text?: unknown }>)
+            .filter(
+              (chunk) =>
+                chunk?.type === 'text' && typeof chunk.text === 'string'
+            )
+            .map((chunk) => chunk.text)
+            .join('')
+        : '';
+  if (text.trim() === '') {
     return {
       kind: 'error',
       category: 'no_content',
       detail: 'AI service returned no content.',
     };
   }
-  return { kind: 'text', text: content };
+  return { kind: 'text', text };
 }
 
-function extractAnthropic(
-  data: unknown,
-  hasSchema: boolean,
-  toolName: string
-): ExtractResult {
+function extractAnthropic(data: unknown, hasSchema: boolean): ExtractResult {
   const d = data as {
     stop_reason?: string;
     content?: Array<{
       type?: string;
-      name?: string;
-      input?: unknown;
       text?: string;
     }>;
   };
@@ -756,48 +1118,32 @@ function extractAnthropic(
       detail: 'AI service truncated the response (stop_reason: max_tokens).',
     };
   }
-  if (hasSchema) {
-    const toolUseBlock = d?.content?.find(
-      (block) => block?.type === 'tool_use' && block?.name === toolName
-    );
-    if (stopReason === 'tool_use') {
-      if (
-        !toolUseBlock ||
-        typeof toolUseBlock.input !== 'object' ||
-        toolUseBlock.input === null
-      ) {
-        return {
-          kind: 'error',
-          category: 'upstream_error',
-          detail: 'AI service returned a malformed tool_use block.',
-        };
-      }
-      // tool_use input arrives already parsed as an object; pass it through
-      // verbatim rather than re-stringifying then re-parsing.
-      return { kind: 'object', value: toolUseBlock.input };
-    }
-    if (stopReason === 'end_turn') {
-      return {
-        kind: 'error',
-        category: 'no_content',
-        detail: 'AI service returned no tool call (likely safety-blocked).',
-      };
-    }
-    return {
-      kind: 'error',
-      category: 'upstream_error',
-      detail: `AI service returned unexpected stop_reason '${stopReason ?? '<missing>'}'.`,
-    };
-  }
-  const text = d?.content?.find(
-    (block) => typeof block?.text === 'string'
-  )?.text;
-  if (typeof text !== 'string' || text.trim() === '') {
+  // Models that think by default (Claude Opus 5+, Sonnet 5+, Haiku 5.5) can
+  // open the response with `thinking` blocks, so read the answer by block type
+  // rather than position.
+  const text = (d?.content ?? [])
+    .filter((block) => block?.type === 'text' && typeof block.text === 'string')
+    .map((block) => block.text)
+    .join('');
+  if (text.trim() === '') {
     return {
       kind: 'error',
       category: 'no_content',
       detail: 'AI service returned no content.',
     };
+  }
+  if (hasSchema) {
+    // `output_config.format` constrains decoding to the schema, so the text is
+    // the JSON document itself.
+    try {
+      return { kind: 'object', value: JSON.parse(text) };
+    } catch {
+      return {
+        kind: 'error',
+        category: 'parse_error',
+        detail: 'AI service returned invalid JSON.',
+      };
+    }
   }
   return { kind: 'text', text };
 }
@@ -818,8 +1164,7 @@ function extractOllama(data: unknown): ExtractResult {
 function extractResponse(
   family: ProviderFamily,
   data: unknown,
-  hasSchema: boolean,
-  toolName: string
+  hasSchema: boolean
 ): ExtractResult {
   switch (family) {
     case 'google':
@@ -827,7 +1172,7 @@ function extractResponse(
     case 'openai':
       return extractOpenAiFamily(data);
     case 'anthropic':
-      return extractAnthropic(data, hasSchema, toolName);
+      return extractAnthropic(data, hasSchema);
     case 'ollama':
       return extractOllama(data);
   }
@@ -848,26 +1193,76 @@ function timeoutError(): DispatchFailure {
   };
 }
 
-async function readResponse(response: Response): Promise<HttpOutcome> {
+function isImageSizeOrPatchLimitError(status: number, body: string): boolean {
+  if (status !== 400 && status !== 413) return false;
+  const lower = body.toLowerCase();
+  return (
+    lower.includes('patches after processing') ||
+    lower.includes('patch limit') ||
+    /exceeding the limit of \d+ patches/i.test(body) ||
+    /limit of \d+.*resize the image/i.test(body) ||
+    (lower.includes('resize the image') &&
+      (lower.includes('image') ||
+        lower.includes('patch') ||
+        lower.includes('resolution'))) ||
+    /image (?:dimensions?|resolution|size) exceeds?/i.test(body) ||
+    /image is too large/i.test(body) ||
+    /maximum image size exceeded/i.test(body)
+  );
+}
+
+/** The names an expired deadline surfaces as, on the request or while reading. */
+function isTimeoutFailure(error: unknown): boolean {
+  const name = (error as { name?: string } | null)?.name;
+  return (
+    name === 'TimeoutError' ||
+    name === 'AbortError' ||
+    name === 'HeadersTimeoutError' ||
+    name === 'BodyTimeoutError'
+  );
+}
+
+async function readResponse(
+  response: Response,
+  preReadBody?: string
+): Promise<HttpOutcome> {
   if (!response.ok) {
-    let body = '';
-    try {
-      body = await response.text();
-    } catch {
-      // best-effort; body stays empty
+    let body = preReadBody ?? '';
+    if (preReadBody === undefined) {
+      try {
+        body = await response.text();
+      } catch (error) {
+        if (isTimeoutFailure(error)) return { error: timeoutError() };
+        // best-effort; body stays empty
+      }
     }
     // A 400 naming a request parameter is otherwise surfaced as raw JSON the
     // user has to decode; say it in a sentence instead.
     const rejected = describeRejectedParam(response.status, body);
-    const detail = rejected
-      ? `The AI service rejected the '${rejected}' parameter for this model. ${truncateBody(body)}`
-      : `AI service returned status ${response.status}${
-          body ? `: ${truncateBody(body)}` : ''
-        }`;
+    let detail: string;
+    let category: DispatchErrorCategory = 'upstream_error';
+    if (rejected) {
+      detail = `The AI service rejected the '${rejected}' parameter for this model. ${truncateBody(body)}`;
+    } else if (
+      response.status === 403 &&
+      (body.includes('chat_completions_not_available') ||
+        body.includes('Sonar is now the Agent API'))
+    ) {
+      detail =
+        'Perplexity has retired the OpenAI-compatible Chat Completions API (/chat/completions) in favor of the Agent API (/v1/responses). Direct connections via OpenAI-compatible endpoints are not supported. Use OpenRouter with a Perplexity model (e.g., perplexity/sonar or perplexity/sonar-pro) instead.';
+    } else if (isImageSizeOrPatchLimitError(response.status, body)) {
+      category = 'image_too_large';
+      detail =
+        'The image is too large for AI analysis. Please try another photo.';
+    } else {
+      detail = `AI service returned status ${response.status}${
+        body ? `: ${truncateBody(body)}` : ''
+      }`;
+    }
     return {
       error: {
         ok: false,
-        category: 'upstream_error',
+        category,
         status: response.status,
         detail,
       },
@@ -876,7 +1271,8 @@ async function readResponse(response: Response): Promise<HttpOutcome> {
   }
   try {
     return { data: await response.json() };
-  } catch {
+  } catch (error) {
+    if (isTimeoutFailure(error)) return { error: timeoutError() };
     return {
       error: {
         ok: false,
@@ -890,22 +1286,83 @@ async function readResponse(response: Response): Promise<HttpOutcome> {
 async function performFetch(
   built: BuiltRequest,
   timeoutMs: number,
-  networkPolicy?: AiNetworkPolicy
+  networkPolicy?: AiNetworkPolicy,
+  signal?: AbortSignal
 ): Promise<HttpOutcome> {
-  let response: Response | undefined;
-  const fetchImpl = networkPolicy ? createGuardedFetch(networkPolicy) : fetch;
+  // undici waits at most 300 s for response headers and between body chunks,
+  // whatever the abort signal says, so a longer allowance needs a dispatcher
+  // with its own waits (one request's worth of connections, closed after).
+  const longWait = timeoutMs > UNDICI_DEFAULT_WAIT_MS;
+  const ownGuarded =
+    networkPolicy && longWait
+      ? createGuardedFetchWithWait(networkPolicy, timeoutMs)
+      : null;
+  // Cloud providers carry no network policy. Their longer wait needs its own
+  // dispatcher too, proxy-aware when the server routes through a proxy.
+  const ownAgent = !networkPolicy && longWait ? waitingAgent(timeoutMs) : null;
+  const fetchImpl: typeof fetch = ownGuarded
+    ? ownGuarded.fetch
+    : networkPolicy
+      ? createGuardedFetch(networkPolicy)
+      : fetch;
+  try {
+    return await performFetchWith(
+      fetchImpl,
+      built,
+      timeoutMs,
+      ownAgent ? forNativeFetch(ownAgent) : undefined,
+      signal
+    );
+  } finally {
+    ownGuarded?.close();
+    void ownAgent?.destroy();
+  }
+}
 
+/** A one-request dispatcher whose header and body waits last `waitMs`. */
+function waitingAgent(
+  waitMs: number
+): InstanceType<typeof Agent> | InstanceType<typeof EnvHttpProxyAgent> {
+  const waits = { headersTimeout: waitMs, bodyTimeout: waitMs };
+  const proxied = Boolean(
+    process.env.HTTPS_PROXY ||
+    process.env.https_proxy ||
+    process.env.HTTP_PROXY ||
+    process.env.http_proxy
+  );
+  return proxied ? new EnvHttpProxyAgent(waits) : new Agent(waits);
+}
+
+async function performFetchWith(
+  fetchImpl: typeof fetch,
+  built: BuiltRequest,
+  timeoutMs: number,
+  dispatcher?: unknown,
+  signal?: AbortSignal
+): Promise<HttpOutcome> {
+  const deadline = Date.now() + timeoutMs;
+  let response: Response | undefined;
+  let preReadBody: string | undefined;
   for (let attempt = 0; attempt <= MAX_FETCH_RETRIES; attempt++) {
+    if (signal?.aborted) {
+      return { error: timeoutError() };
+    }
+    const remainingMs = attempt === 0 ? timeoutMs : deadline - Date.now();
+    if (remainingMs <= 0) {
+      return { error: timeoutError() };
+    }
+    preReadBody = undefined;
     try {
       response = await fetchImpl(built.url, {
         method: 'POST',
         headers: built.headers,
         body: JSON.stringify(built.body),
-        signal: AbortSignal.timeout(timeoutMs),
-      });
+        signal: requestSignal(remainingMs, signal),
+        // undici-only option; absent, fetch uses its usual dispatcher.
+        ...(dispatcher ? { dispatcher } : {}),
+      } as RequestInit);
     } catch (error) {
-      const name = (error as { name?: string } | null)?.name;
-      if (name === 'TimeoutError' || name === 'AbortError') {
+      if (isTimeoutFailure(error)) {
         return { error: timeoutError() };
       }
       const blockedError = getOutboundUrlBlockedError(error);
@@ -928,30 +1385,52 @@ async function performFetch(
       };
     }
 
-    if (response.status === 429 && attempt < MAX_FETCH_RETRIES) {
+    if (
+      RETRYABLE_HTTP_STATUSES.has(response.status) &&
+      attempt < MAX_FETCH_RETRIES
+    ) {
       let body = '';
       try {
         body = await response.text();
-      } catch {
+      } catch (error) {
+        if (isTimeoutFailure(error)) return { error: timeoutError() };
         // best-effort
       }
-      await sleep(
-        parseRetryAfterMs(body) ?? INITIAL_BACKOFF_MS * Math.pow(2, attempt)
-      );
+      const nowMs = Date.now();
+      const delayMs =
+        parseRetryAfterHeaderMs(
+          response.headers?.get?.('retry-after'),
+          nowMs
+        ) ??
+        parseRetryAfterMs(body) ??
+        INITIAL_BACKOFF_MS * Math.pow(2, attempt);
+      if (deadline - nowMs - delayMs < MIN_RETRY_HEADROOM_MS) {
+        preReadBody = body;
+        break;
+      }
+      const slept = await sleep(delayMs, signal);
+      if (!slept) {
+        preReadBody = body;
+        break;
+      }
       continue;
     }
 
     break;
   }
 
-  return readResponse(response!);
+  return readResponse(response!, preReadBody);
 }
 
 async function performOllama(
   built: BuiltRequest,
   timeoutMs: number,
-  networkPolicy?: AiNetworkPolicy
+  networkPolicy?: AiNetworkPolicy,
+  signal?: AbortSignal
 ): Promise<HttpOutcome> {
+  if (signal?.aborted) {
+    return { error: timeoutError() };
+  }
   // The undici Agent carries the long header/body timeouts Ollama needs; it is
   // passed via the non-standard `dispatcher` fetch option (not in DOM types).
   const agent = networkPolicy
@@ -971,12 +1450,20 @@ async function performOllama(
         headers: built.headers,
         body: JSON.stringify(built.body),
         redirect: 'manual',
+        // The agent's waits are per header and per chunk; this bounds the whole
+        // request to the same time, as the other providers are bounded.
+        signal: requestSignal(timeoutMs, signal),
         // @ts-expect-error undici dispatcher option is not in fetch DOM types
-        dispatcher: agent,
+        dispatcher: forNativeFetch(agent),
       });
     } catch (error) {
       const name = (error as { name?: string } | null)?.name;
-      if (name === 'HeadersTimeoutError' || name === 'BodyTimeoutError') {
+      if (
+        name === 'TimeoutError' ||
+        name === 'AbortError' ||
+        name === 'HeadersTimeoutError' ||
+        name === 'BodyTimeoutError'
+      ) {
         return { error: timeoutError() };
       }
       const blockedError = getOutboundUrlBlockedError(error);
@@ -1007,11 +1494,30 @@ async function performOllama(
 }
 
 function resolveTimeout(req: DispatchRequest, family: ProviderFamily): number {
-  if (typeof req.timeoutMs === 'number') return req.timeoutMs;
-  if (family === 'ollama') {
-    return OLLAMA_DEFAULT_TIMEOUT_MS;
+  let base: number;
+  if (typeof req.timeoutMs === 'number') {
+    base = req.timeoutMs;
+  } else {
+    const own = req.provider.request_timeout_seconds;
+    if (typeof own === 'number' && Number.isFinite(own) && own > 0) {
+      base = Math.round(own * 1000);
+    } else if (
+      family === 'ollama' ||
+      requiresCustomUrl(req.provider.service_type)
+    ) {
+      base = LOCAL_MODEL_TIMEOUT_MS;
+    } else {
+      base = DEFAULT_TIMEOUT_MS;
+    }
   }
-  return DEFAULT_TIMEOUT_MS;
+  if (
+    typeof req.maxTimeoutMs === 'number' &&
+    Number.isFinite(req.maxTimeoutMs) &&
+    req.maxTimeoutMs > 0
+  ) {
+    return Math.min(base, req.maxTimeoutMs);
+  }
+  return base;
 }
 
 export function extractJsonCandidate(text: string): unknown {
@@ -1169,7 +1675,8 @@ export async function dispatchAiRequest(
   // to convert the image stays HEIC and we fail loud below rather than shipping
   // bytes the provider might reject.
   if (hasImages) {
-    images = await normalizeImagesForDispatch(images);
+    const maxDimension = resolveMaxImageDimension(family);
+    images = await normalizeImagesForDispatch(images, maxDimension);
     if (images.some((img) => HEIC_MIME_TYPES.has(img.mimeType))) {
       return {
         ok: false,
@@ -1185,6 +1692,7 @@ export async function dispatchAiRequest(
     (hasImages
       ? getDefaultVisionModel(serviceType)
       : getDefaultModel(serviceType));
+  const sessionId = req.sessionId?.trim() || randomUUID();
 
   const toolName = schemaName ?? DEFAULT_SCHEMA_NAME;
 
@@ -1199,6 +1707,7 @@ export async function dispatchAiRequest(
     jsonSchema,
     toolName,
     temperature,
+    sessionId,
   });
   const temperature = supportsTemperature(serviceType, model)
     ? req.temperature
@@ -1206,17 +1715,19 @@ export async function dispatchAiRequest(
   let built = buildRequest(family, buildCtx(temperature), Boolean(parseJson));
 
   const timeoutMs = resolveTimeout(req, family);
-  const send = () =>
+  const dispatchDeadline = Date.now() + timeoutMs;
+  const send = (budgetMs: number) =>
     family === 'ollama'
-      ? performOllama(built, timeoutMs, networkPolicy)
-      : performFetch(built, timeoutMs, networkPolicy);
+      ? performOllama(built, budgetMs, networkPolicy, req.signal)
+      : performFetch(built, budgetMs, networkPolicy, req.signal);
 
-  let outcome = await send();
+  let outcome = await send(timeoutMs);
 
   // Self-heal: if the provider rejected a sampling parameter we sent, drop it,
-  // remember the rejection, and retry exactly once. This is what lets a model
-  // family we have never heard of work on first use. Bounded to a single extra
-  // attempt, and independent of the 429 backoff loop inside performFetch.
+  // remember the rejection, and retry exactly once within the remaining
+  // dispatch deadline. This is what lets a model family we have never heard of
+  // work on first use. Bounded to a single extra attempt, and independent of
+  // the retry backoff loop inside performFetch.
   if ('error' in outcome && temperature !== undefined && outcome.rawBody) {
     const rejected = detectRejectedParam(
       outcome.error.status ?? 0,
@@ -1224,8 +1735,11 @@ export async function dispatchAiRequest(
     );
     if (rejected === 'temperature') {
       recordRejectedParam(serviceType, model, rejected);
-      built = buildRequest(family, buildCtx(undefined), Boolean(parseJson));
-      outcome = await send();
+      const retryBudgetMs = dispatchDeadline - Date.now();
+      if (retryBudgetMs > 0) {
+        built = buildRequest(family, buildCtx(undefined), Boolean(parseJson));
+        outcome = await send(retryBudgetMs);
+      }
     }
   }
 
@@ -1233,12 +1747,7 @@ export async function dispatchAiRequest(
     return outcome.error;
   }
 
-  const extracted = extractResponse(
-    family,
-    outcome.data,
-    Boolean(jsonSchema),
-    toolName
-  );
+  const extracted = extractResponse(family, outcome.data, Boolean(jsonSchema));
 
   if (extracted.kind === 'error') {
     return {

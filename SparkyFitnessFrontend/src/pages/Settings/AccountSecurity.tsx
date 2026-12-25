@@ -12,6 +12,8 @@ import MFASettings from '@/pages/Settings/MFASettings';
 import PasskeySettings from '@/pages/Settings/PasskeySettings';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/hooks/useAuth';
+import { useMfaStatusQuery } from '@/hooks/Auth/useAuth';
+import { usePreferences } from '@/contexts/PreferencesContext';
 import { PasswordFormState } from './SettingsPage';
 import { toast } from '@/hooks/use-toast';
 import { useState } from 'react';
@@ -22,7 +24,9 @@ import {
 
 export const AccountSecurity = () => {
   const { t } = useTranslation();
+  const { loggingLevel } = usePreferences();
   const { user } = useAuth();
+  const { data: mfaStatus } = useMfaStatusQuery(user?.id);
   const [passwordForm, setPasswordForm] = useState<PasswordFormState>({
     current_password: '',
     new_password: '',
@@ -40,8 +44,11 @@ export const AccountSecurity = () => {
   const handleEmailChange = async () => {
     if (!newEmail || newEmail === user?.email) {
       toast({
-        title: 'Error',
-        description: 'Please enter a new email address',
+        title: t('common.error', 'Error'),
+        description: t(
+          'settings.accountSecurity.pleaseEnterANewEmail',
+          'Please enter a new email address'
+        ),
         variant: 'destructive',
       });
       return;
@@ -55,8 +62,11 @@ export const AccountSecurity = () => {
   const handlePasswordChange = async () => {
     if (!passwordForm.current_password) {
       toast({
-        title: 'Error',
-        description: 'Current password is required',
+        title: t('common.error', 'Error'),
+        description: t(
+          'settings.accountSecurity.currentPasswordIsRequired',
+          'Current password is required'
+        ),
         variant: 'destructive',
       });
       return;
@@ -64,8 +74,11 @@ export const AccountSecurity = () => {
 
     if (passwordForm.new_password !== passwordForm.confirm_password) {
       toast({
-        title: 'Error',
-        description: 'New passwords do not match',
+        title: t('common.error', 'Error'),
+        description: t(
+          'settings.accountSecurity.newPasswordsDoNotMatch',
+          'New passwords do not match'
+        ),
         variant: 'destructive',
       });
       return;
@@ -73,7 +86,7 @@ export const AccountSecurity = () => {
 
     if (passwordForm.new_password.length < 8) {
       toast({
-        title: 'Error',
+        title: t('common.error', 'Error'),
         description: t('settings.accountSecurity.passwordLengthError'),
         variant: 'destructive',
       });
@@ -271,7 +284,10 @@ export const AccountSecurity = () => {
         <Separator />
         <PasskeySettings />
         <Separator />
-        <MFASettings />
+        <MFASettings
+          emailCodesAvailable={mfaStatus?.emailCodesAvailable ?? true}
+          loggingLevel={loggingLevel}
+        />
       </AccordionContent>
     </AccordionItem>
   );

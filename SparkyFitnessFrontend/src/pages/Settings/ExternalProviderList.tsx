@@ -1,4 +1,5 @@
 import { Database, GripVertical } from 'lucide-react';
+import { MCP_SERVER_PROVIDER_TYPE } from '@workspace/shared';
 import type { ExternalDataProvider } from './ExternalProviderSettings';
 import {
   useExternalProviders,
@@ -37,6 +38,7 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 
+import { useTranslation } from 'react-i18next';
 interface ExternalProviderListProps {
   showAddForm: boolean;
   isAdminMode?: boolean;
@@ -53,6 +55,7 @@ const SortableProviderRow = ({
   children,
   disabled = false,
 }: SortableProviderRowProps) => {
+  const { t } = useTranslation();
   const {
     attributes,
     listeners,
@@ -80,7 +83,10 @@ const SortableProviderRow = ({
       <div className="flex items-start gap-3">
         <button
           type="button"
-          aria-label="Drag to reorder provider"
+          aria-label={t(
+            'settings.externalProviderList.dragToReorderProvider',
+            'Drag to reorder provider'
+          )}
           className="mt-1 text-muted-foreground hover:text-foreground cursor-grab active:cursor-grabbing disabled:opacity-40"
           {...attributes}
           {...listeners}
@@ -98,6 +104,7 @@ const ExternalProviderList = ({
   showAddForm,
   isAdminMode = false,
 }: ExternalProviderListProps) => {
+  const { t } = useTranslation();
   const [editingProvider, setEditingProvider] = useState<string | null>(null);
   const [editData, setEditData] = useState<Partial<ExternalDataProvider>>({});
 
@@ -235,8 +242,13 @@ const ExternalProviderList = ({
         editData.provider_type === 'mealie' ||
         editData.provider_type === 'tandoor' ||
         editData.provider_type === 'norish' ||
+        editData.provider_type === 'valhalla' ||
+        editData.provider_type === 'zeppbridge' ||
+        editData.provider_type === 'open_meteo' ||
         editData.provider_type === 'free-exercise-db' ||
-        editData.provider_type === 'openfoodfacts'
+        editData.provider_type === 'openfoodfacts' ||
+        editData.provider_type === 'coros_mcp' ||
+        editData.provider_type === MCP_SERVER_PROVIDER_TYPE
           ? editData.base_url || null
           : null,
       withings_last_sync_at:
@@ -259,11 +271,27 @@ const ExternalProviderList = ({
         editData.provider_type === 'oura' ? editData.oura_last_sync_at : null,
       oura_token_expires:
         editData.provider_type === 'oura' ? editData.oura_token_expires : null,
+      huawei_last_sync_at:
+        editData.provider_type === 'huawei'
+          ? editData.huawei_last_sync_at
+          : null,
+      huawei_token_expires:
+        editData.provider_type === 'huawei'
+          ? editData.huawei_token_expires
+          : null,
       polar_last_sync_at:
         editData.provider_type === 'polar' ? editData.polar_last_sync_at : null,
       polar_token_expires:
         editData.provider_type === 'polar'
           ? editData.polar_token_expires
+          : null,
+      coros_last_sync_at:
+        editData.provider_type === 'coros_mcp'
+          ? editData.coros_last_sync_at
+          : null,
+      coros_token_expires:
+        editData.provider_type === 'coros_mcp'
+          ? editData.coros_token_expires
           : null,
       strava_last_sync_at:
         editData.provider_type === 'strava'
@@ -278,10 +306,15 @@ const ExternalProviderList = ({
         editData.provider_type === 'garmin' ||
         editData.provider_type === 'fitbit' ||
         editData.provider_type === 'oura' ||
+        editData.provider_type === 'huawei' ||
         editData.provider_type === 'googlehealth' ||
         editData.provider_type === 'hevy' ||
+        editData.provider_type === 'liftosaur' ||
+        editData.provider_type === 'intervals' ||
+        editData.provider_type === 'zeppbridge' ||
         editData.provider_type === 'strava' ||
-        editData.provider_type === 'polar'
+        editData.provider_type === 'polar' ||
+        editData.provider_type === 'coros_mcp'
           ? editData.sync_frequency
           : undefined,
     };
@@ -295,6 +328,10 @@ const ExternalProviderList = ({
           app_key: providerUpdateData.app_key,
           base_url: providerUpdateData.base_url,
           is_active: providerUpdateData.is_active,
+          provider_options:
+            editData.provider_type === MCP_SERVER_PROVIDER_TYPE
+              ? (editData.provider_options ?? undefined)
+              : undefined,
         };
         await updateGlobalProvider({
           id: providerId,
@@ -396,8 +433,15 @@ const ExternalProviderList = ({
       fitbit_token_expires: provider.fitbit_token_expires || '',
       oura_last_sync_at: provider.oura_last_sync_at || '',
       oura_token_expires: provider.oura_token_expires || '',
+      huawei_last_sync_at: provider.huawei_last_sync_at || '',
+      huawei_token_expires: provider.huawei_token_expires || '',
       polar_last_sync_at: provider.polar_last_sync_at || '',
       polar_token_expires: provider.polar_token_expires || '',
+      coros_last_sync_at: provider.coros_last_sync_at || '',
+      coros_token_expires: provider.coros_token_expires || '',
+      liftosaur_last_sync_at: provider.liftosaur_last_sync_at || '',
+      intervals_last_sync_at: provider.intervals_last_sync_at || '',
+      provider_options: provider.provider_options ?? null,
     });
   };
 
@@ -410,9 +454,17 @@ const ExternalProviderList = ({
     return (
       <div className="text-center py-8 text-muted-foreground">
         <Database className="h-12 w-12 mx-auto mb-4 opacity-50" />
-        <p>No data providers configured yet.</p>
+        <p>
+          {t(
+            'settings.externalProviderList.noDataProvidersConfiguredYet',
+            'No data providers configured yet.'
+          )}
+        </p>
         <p className="text-sm">
-          Add your first data provider to enable search from external sources.
+          {t(
+            'settings.externalProviderList.addYourFirstDataProvider',
+            'Add your first data provider to enable search from external sources.'
+          )}
         </p>
       </div>
     );

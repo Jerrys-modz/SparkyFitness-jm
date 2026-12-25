@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DateRangePickerWithPresets } from '@/components/ui/DateRangeWithPresets';
 import { Button } from '@/components/ui/button';
@@ -9,7 +10,15 @@ import {
   Activity,
   Table as TableIcon,
   Pill,
+  HeartPulse,
+  Heart,
+  GitCompareArrows,
+  SlidersHorizontal,
+  type LucideIcon,
 } from 'lucide-react';
+import { filterByFeature, type FeatureKey } from '@workspace/shared';
+import Tooth from '@/components/icons/Tooth';
+import { useWebFeatures } from '@/hooks/Settings/useWebFeatures';
 
 interface ReportsControlsProps {
   startDate: string;
@@ -18,6 +27,11 @@ interface ReportsControlsProps {
   onEndDateChange: (date: string) => void;
   activeTab: string;
   onTabChange: (tab: string) => void;
+  showDateRange: boolean;
+  /** First day on record; offers the "All time" range when set. */
+  allTimeStart?: string | null;
+  /** Shown under the date range, beside the report pills. */
+  action?: ReactNode;
 }
 
 const ReportsControls = ({
@@ -27,10 +41,21 @@ const ReportsControls = ({
   onEndDateChange,
   activeTab,
   onTabChange,
+  showDateRange,
+  allTimeStart,
+  action,
 }: ReportsControlsProps) => {
   const { t } = useTranslation();
+  const { isShown } = useWebFeatures();
 
-  const reportTypes = [
+  // A report of an optional feature names it in `feature`; its pill leaves
+  // while that feature is off (Settings > Features).
+  const reportTypes: {
+    id: string;
+    label: string;
+    icon: LucideIcon;
+    feature?: FeatureKey;
+  }[] = [
     {
       id: 'charts',
       label: t('reports.nutrientsTab', 'Nutrients'),
@@ -42,9 +67,21 @@ const ReportsControls = ({
       icon: Activity,
     },
     {
+      id: 'heart-rate',
+      label: t('reports.heartRateTab', 'Heart Rate'),
+      icon: Heart,
+    },
+    {
       id: 'fasting',
       label: t('reports.fasting.insightsTab', 'Fasting'),
       icon: TrendingUp,
+      feature: 'fasting',
+    },
+    {
+      id: 'oral-care',
+      label: t('reports.oralCareTab', 'Oral care'),
+      icon: Tooth,
+      feature: 'oralCare',
     },
     {
       id: 'exercise-charts',
@@ -65,11 +102,28 @@ const ReportsControls = ({
       id: 'medications-reports',
       label: t('reports.medicationsTab', 'Medications'),
       icon: Pill,
+      feature: 'medications',
+    },
+    {
+      id: 'symptoms-reports',
+      label: t('reports.symptomsTab', 'Symptoms'),
+      icon: HeartPulse,
+      feature: 'symptoms',
     },
     {
       id: 'table',
       label: t('reports.tableTab', 'Table'),
       icon: TableIcon,
+    },
+    {
+      id: 'custom',
+      label: t('reports.customTab', 'Custom'),
+      icon: SlidersHorizontal,
+    },
+    {
+      id: 'compare',
+      label: t('reports.compareTab', 'Compare'),
+      icon: GitCompareArrows,
     },
   ];
 
@@ -77,7 +131,7 @@ const ReportsControls = ({
     <div className="w-full flex flex-col lg:flex-row items-center gap-4 lg:gap-6">
       {/* Navigation Pills */}
       <div className="flex flex-wrap items-center justify-center lg:justify-start gap-1 flex-1">
-        {reportTypes.map((type) => {
+        {filterByFeature(reportTypes, isShown).map((type) => {
           const Icon = type.icon;
           const isActive = activeTab === type.id;
           return (
@@ -99,18 +153,26 @@ const ReportsControls = ({
         })}
       </div>
 
-      {/* Vertical Divider (Desktop Only) */}
-      <div className="hidden lg:block w-px h-6 bg-border" />
+      {(showDateRange || action) && (
+        <>
+          {/* Vertical Divider (Desktop Only) */}
+          <div className="hidden lg:block w-px h-6 bg-border" />
 
-      {/* Secondary Filter: Date Picker */}
-      <div className="shrink-0">
-        <DateRangePickerWithPresets
-          startDate={startDate}
-          endDate={endDate}
-          onStartDateChange={onStartDateChange}
-          onEndDateChange={onEndDateChange}
-        />
-      </div>
+          <div className="shrink-0 flex flex-col items-center lg:items-end gap-2">
+            {/* Secondary Filter: Date Picker */}
+            {showDateRange && (
+              <DateRangePickerWithPresets
+                startDate={startDate}
+                endDate={endDate}
+                onStartDateChange={onStartDateChange}
+                onEndDateChange={onEndDateChange}
+                allTimeStart={allTimeStart}
+              />
+            )}
+            {action}
+          </div>
+        </>
+      )}
     </div>
   );
 };

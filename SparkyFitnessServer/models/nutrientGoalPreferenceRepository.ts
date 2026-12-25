@@ -1,5 +1,6 @@
 import { getClient } from '../db/poolManager.js';
 import type { NutrientGoalType } from '@workspace/shared';
+import type { PoolClient } from 'pg';
 
 const TABLE_NAME = 'user_nutrient_goal_preferences';
 
@@ -70,14 +71,84 @@ async function deleteNutrientGoalPreference(
   }
 }
 
-async function renameNutrientGoalPreferenceKey(
+export interface NutrientGoalPreferenceWrite {
+  nutrientKey: string;
+  // null removes the override, so the built-in default applies again.
+  goalType: NutrientGoalType | null;
+  targetMin: number | null;
+  targetMax: number | null;
+}
+
+// Several overrides at once, in one transaction: all of them are saved or none.
+async function setNutrientGoalPreferences(
   userId: string,
-  oldKey: string,
-  newKey: string
+  writes: NutrientGoalPreferenceWrite[]
 ): Promise<void> {
+  if (writes.length === 0) return;
   const client = await getClient(userId);
   try {
     await client.query('BEGIN');
+    for (const write of writes) {
+      if (write.goalType === null) {
+        const deleted = await client.query(
+          `DELETE FROM ${TABLE_NAME} WHERE user_id = $1 AND nutrient_key = $2`,
+          [userId, write.nutrientKey]
+        );
+        // RLS drops rows the actor may not write from the DELETE without an
+        // error; refuse instead of reporting a reset that did nothing.
+        if (deleted.rowCount === 0) {
+          const access = await client.query(
+            'SELECT public.has_diary_access($1) AS ok',
+            [userId]
+          );
+          if (access.rows[0]?.ok !== true) {
+            throw Object.assign(
+              new Error(
+                `permission denied to reset the goal direction of ${write.nutrientKey}`
+              ),
+              { code: '42501' }
+            );
+          }
+        }
+      } else {
+        await client.query(
+          `INSERT INTO ${TABLE_NAME} (user_id, nutrient_key, goal_type, target_min, target_max)
+           VALUES ($1, $2, $3, $4, $5)
+           ON CONFLICT (user_id, nutrient_key)
+           DO UPDATE SET goal_type = EXCLUDED.goal_type,
+                         target_min = EXCLUDED.target_min,
+                         target_max = EXCLUDED.target_max,
+                         updated_at = NOW()`,
+          [
+            userId,
+            write.nutrientKey,
+            write.goalType,
+            write.targetMin,
+            write.targetMax,
+          ]
+        );
+      }
+    }
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function renameNutrientGoalPreferenceKey(
+  userId: string,
+  oldKey: string,
+  newKey: string,
+  // When given, the caller owns the transaction and the client's lifetime.
+  sharedClient?: PoolClient
+): Promise<void> {
+  if (oldKey === newKey) return;
+  const client = sharedClient ?? (await getClient(userId));
+  try {
+    if (!sharedClient) await client.query('BEGIN');
     // ON CONFLICT DO NOTHING: if the user somehow already has an override at
     // newKey, keep it and drop the stale oldKey row rather than erroring.
     await client.query(
@@ -92,12 +163,12 @@ async function renameNutrientGoalPreferenceKey(
       `DELETE FROM ${TABLE_NAME} WHERE user_id = $1 AND nutrient_key = $2`,
       [userId, oldKey]
     );
-    await client.query('COMMIT');
+    if (!sharedClient) await client.query('COMMIT');
   } catch (error) {
-    await client.query('ROLLBACK');
+    if (!sharedClient) await client.query('ROLLBACK');
     throw error;
   } finally {
-    client.release();
+    if (!sharedClient) client.release();
   }
 }
 
@@ -106,10 +177,12 @@ export {
   upsertNutrientGoalPreference,
   deleteNutrientGoalPreference,
   renameNutrientGoalPreferenceKey,
+  setNutrientGoalPreferences,
 };
 export default {
   getNutrientGoalPreferences,
   upsertNutrientGoalPreference,
   deleteNutrientGoalPreference,
   renameNutrientGoalPreferenceKey,
+  setNutrientGoalPreferences,
 };

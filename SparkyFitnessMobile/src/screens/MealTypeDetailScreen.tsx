@@ -1,4 +1,10 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { RefreshControl, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,21 +16,29 @@ import ServingAdjustSheet, {
 import CopyMealSheet, {
   type CopyMealSheetRef,
 } from '../components/CopyMealSheet';
+import TimeSheet, { type TimeSheetRef } from '../components/TimeSheet';
 import SwipeableFoodRow from '../components/SwipeableFoodRow';
+import { createDiaryEntrySelectionHeader } from '../components/DiaryEntrySelectionBar';
+import { useDiaryEntrySelection } from '../hooks/useDiaryEntrySelection';
 import StatusView from '../components/StatusView';
+import ServerGate from '../components/ServerGate';
 import { useActiveWorkoutBarPadding } from '../components/ActiveWorkoutBar';
 import { useDailySummary, useServerConnection, useMealTypes } from '../hooks';
 import { useCopyFoodEntries } from '../hooks/useCopyFoodEntries';
+import { useOfferJumpToCopiedDay } from '../hooks/useOfferJumpToCopiedDay';
+import { subscribeAccountChanged } from '../offline/events';
 import { usePreferences } from '../hooks/usePreferences';
 import { useScreenHeader } from '../hooks/useScreenHeader';
-import { useNativeIOSHeadersActive } from '../services/nativeTabBarPreference';
 import { formatDateLabel } from '../utils/dateUtils';
+import { diaryEntryImage } from '../utils/foodImages';
+import { useEnergyUnit } from '../hooks/useEnergyUnit';
+import { energyUnitLabel, formatEnergyNumber } from '../utils/energyUnit';
 import {
   calculateEntryNutrition,
   calculateMealNutrition,
   filterFoodEntriesByMealTypeId,
   getHistoricalMealTypeLabel,
-  getMealPercentage,
+  getMealTargetCalories,
 } from '../utils/mealNutrition';
 import type { RootStackScreenProps } from '../types/navigation';
 import { getLocalizedMealLabel } from '../constants/meals';
@@ -36,26 +50,29 @@ const MealTypeDetailScreen: React.FC<MealTypeDetailScreenProps> = ({
   route,
 }) => {
   const { t, i18n: translationI18n } = useTranslation();
+  const energyUnit = useEnergyUnit();
   const dateLocale = translationI18n.language.startsWith('pl')
     ? 'pl-PL'
     : 'en-US';
   const { date, mealType, mealTypeId, mealLabel } = route.params;
   const insets = useSafeAreaInsets();
-  const usesNativeHeader = useNativeIOSHeadersActive();
   const activeWorkoutBarPadding = useActiveWorkoutBarPadding('stack');
   const servingSheetRef = useRef<ServingAdjustSheetRef>(null);
   const copySheetRef = useRef<CopyMealSheetRef>(null);
+  const timeSheetRef = useRef<TimeSheetRef>(null);
   const accentColor = useCSSVariable('--color-accent-primary') as string;
 
-  const { isConnected, isLoading: isConnectionLoading } = useServerConnection();
+  const { isConnected } = useServerConnection();
   const { summary, isLoading, isError, refetch } = useDailySummary({
     date,
     enabled: isConnected,
   });
   const { preferences } = usePreferences({ enabled: isConnected });
-  const showNetCarbs = preferences?.show_net_carbs === true;
+  const showNetCarbs =
+    preferences?.show_net_carbs === true ||
+    preferences?.carb_display_basis === 'excluding_fiber';
 
-  const { mealTypes } = useMealTypes();
+  const { mealTypes, allMealTypes } = useMealTypes();
 
   const [refreshing, setRefreshing] = useState(false);
 
@@ -88,29 +105,66 @@ const MealTypeDetailScreen: React.FC<MealTypeDetailScreenProps> = ({
         summary?.foodEntries ?? [],
         mealTypeId,
         mealTypeName,
-        mealTypes
+        allMealTypes
       ),
-    [summary?.foodEntries, mealTypeId, mealTypeName, mealTypes]
+    [summary?.foodEntries, mealTypeId, mealTypeName, allMealTypes]
   );
-  const nutrition = useMemo(() => calculateMealNutrition(entries), [entries]);
-  const isSystemMealType = resolvedType ? resolvedType.user_id === null : false;
-  const targetCalories = useMemo(() => {
-    // Target-calorie percentages are only meaningful for SYSTEM meal types: a
-    // custom type named "breakfast" (or a historical group) must never inherit
-    // the system Breakfast target calories.
-    if (!isSystemMealType || !summary?.goals || !summary?.calorieGoal) return 0;
-    const percentage = getMealPercentage(mealTypeName, summary.goals);
-    return Math.round((summary.calorieGoal * percentage) / 100);
-  }, [isSystemMealType, summary, mealTypeName]);
+  const moveSheetRef = useRef<CopyMealSheetRef>(null);
+  const diarySelection = useDiaryEntrySelection({
+    date,
+    entries,
+    enabled: isConnected,
+    moveSheetRef,
+    timeSheetRef,
+  });
+  const { cancelSelection } = diarySelection;
+  useEffect(
+    () => navigation.addListener('blur', cancelSelection),
+    [navigation, cancelSelection]
+  );
 
-  const { copyMeal, isPending: isCopying } = useCopyFoodEntries({
-    onSuccess: () => copySheetRef.current?.dismiss(),
+  const nutrition = useMemo(() => calculateMealNutrition(entries), [entries]);
+  const mealHasImages = useMemo(
+    () => entries.some((entry) => diaryEntryImage(entry) !== null),
+    [entries]
+  );
+  const isSystemMealType = resolvedType ? resolvedType.user_id === null : false;
+  const targetCalories = useMemo(
+    () =>
+      getMealTargetCalories(
+        mealTypeName,
+        isSystemMealType,
+        summary?.goals,
+        summary?.calorieGoal
+      ),
+    [isSystemMealType, summary, mealTypeName]
+  );
+
+  const offerJumpToCopiedDay = useOfferJumpToCopiedDay();
+  useEffect(() => {
+    // Reauthentication can leave this screen mounted. Dismiss the old
+    // selection now, before a late response could close a new copy sheet.
+    return subscribeAccountChanged(() => copySheetRef.current?.dismiss());
+  }, []);
+
+  const {
+    copyMeal,
+    copyMealToDays,
+    isPending: isCopying,
+  } = useCopyFoodEntries({
+    onSuccess: (payload) => {
+      copySheetRef.current?.dismiss();
+      offerJumpToCopiedDay(payload.sourceDate, payload.targetDate);
+    },
+    onManySuccess: () => copySheetRef.current?.dismiss(),
   });
   // "other" is a synthetic bucket that aggregates every non-standard meal type,
   // so it has no single real meal type to copy from (the server would match
   // nothing). Only offer copy for concrete meal types.
   const canCopy =
-    isConnected && entries.length > 0 && mealTypeName.toLowerCase() !== 'other';
+    isConnected &&
+    entries.length > 0 &&
+    (!!mealTypeId || mealTypeName.toLowerCase() !== 'other');
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -119,29 +173,7 @@ const MealTypeDetailScreen: React.FC<MealTypeDetailScreenProps> = ({
   }, [refetch]);
 
   const renderContent = () => {
-    if (!isConnectionLoading && !isConnected) {
-      return (
-        <StatusView
-          icon="cloud-offline"
-          iconTone="muted"
-          iconSize={64}
-          title={t('mealTypeDetail.states.noServer', {
-            defaultValue: 'No server configured',
-          })}
-          subtitle={t('mealTypeDetail.states.noServerHint', {
-            defaultValue:
-              'Configure your server connection in Settings to view meal nutrition.',
-          })}
-          action={{
-            label: t('common.goToSettings', { defaultValue: 'Go to Settings' }),
-            onPress: () => navigation.navigate('Tabs', { screen: 'Settings' }),
-            variant: 'primary',
-          }}
-        />
-      );
-    }
-
-    if (isLoading || isConnectionLoading) {
+    if (isLoading) {
       return (
         <StatusView
           loading
@@ -211,7 +243,7 @@ const MealTypeDetailScreen: React.FC<MealTypeDetailScreenProps> = ({
           name={label}
           brand={
             targetCalories > 0
-              ? `${formatDateLabel(date, t, dateLocale)} · ${t('mealTypeDetail.targetCalories', { defaultValue: 'Target: {{calories}} kcal', calories: targetCalories })}`
+              ? `${formatDateLabel(date, t, dateLocale)} · ${t('mealTypeDetail.targetCaloriesWithUnit', { defaultValue: 'Target: {{calories}} {{unit}}', calories: formatEnergyNumber(targetCalories, energyUnit), unit: energyUnitLabel(energyUnit, t) })}`
               : formatDateLabel(date, t, dateLocale)
           }
           values={nutrition.values}
@@ -241,6 +273,8 @@ const MealTypeDetailScreen: React.FC<MealTypeDetailScreenProps> = ({
               key={entry.id || index}
               entry={entry}
               nutrition={calculateEntryNutrition(entry)}
+              selection={diarySelection.rowSelection(entry)}
+              reserveThumbnailSpace={mealHasImages}
               onAdjustServing={(foodEntry) =>
                 servingSheetRef.current?.present(foodEntry)
               }
@@ -251,9 +285,22 @@ const MealTypeDetailScreen: React.FC<MealTypeDetailScreenProps> = ({
     );
   };
 
+  const { isSelecting } = diarySelection;
+  const selectionHeader = isSelecting
+    ? createDiaryEntrySelectionHeader(t, diarySelection)
+    : null;
   const header = useScreenHeader({
-    left: { kind: 'back' },
-    right: [
+    title: selectionHeader?.title,
+    nativeTitle:
+      selectionHeader?.title ??
+      mealLabel ??
+      t('screens.meal', { defaultValue: 'Meal' }),
+    nativeOptions: {
+      headerBackVisible: !isSelecting,
+      gestureEnabled: !isSelecting,
+    },
+    left: selectionHeader?.left ?? { kind: 'back' },
+    right: selectionHeader?.right ?? [
       {
         kind: 'icon',
         sfSymbol: 'plus',
@@ -263,6 +310,7 @@ const MealTypeDetailScreen: React.FC<MealTypeDetailScreenProps> = ({
           navigation.navigate('FoodSearch', {
             date,
             mealTypeId: resolvedType?.id,
+            returnRoute: 'MealTypeDetail',
           }),
         accessibilityLabel: t('mealTypeDetail.accessibility.addFood', {
           defaultValue: 'Add Food',
@@ -272,20 +320,57 @@ const MealTypeDetailScreen: React.FC<MealTypeDetailScreenProps> = ({
       ...(canCopy
         ? [
             {
-              kind: 'icon' as const,
+              kind: 'menu' as const,
               sfSymbol: 'doc.on.doc',
               ionicon: 'copy-outline',
-              role: 'secondary' as const,
-              onPress: () =>
-                copySheetRef.current?.present(
-                  date,
-                  mealTypeId ?? null,
-                  mealTypeName
-                ),
-              accessibilityLabel: t('mealTypeDetail.accessibility.copyMeal', {
-                defaultValue: 'Copy meal to another day',
+              items: [
+                {
+                  label: t('mealTypeDetail.accessibility.copyMeal', {
+                    defaultValue: 'Copy meal to another day',
+                  }),
+                  icon: 'calendar' as const,
+                  sfSymbol: 'calendar',
+                  onPress: () =>
+                    copySheetRef.current?.present(
+                      date,
+                      mealTypeId ?? null,
+                      mealTypeName
+                    ),
+                },
+                {
+                  label: t('familyDiary.copyToFamily', {
+                    defaultValue: 'Copy to family',
+                  }),
+                  icon: 'people' as const,
+                  sfSymbol: 'person.2',
+                  onPress: () =>
+                    navigation.navigate('FamilyMembers', {
+                      copySource: {
+                        sourceDate: date,
+                        mealTypeId: mealTypeId ?? null,
+                        mealTypeName,
+                      },
+                    }),
+                },
+              ],
+              accessibilityLabel: t('familyDiary.copyMealOptions', {
+                defaultValue: 'Copy meal',
               }),
               identifier: 'meal-type-detail-copy',
+            },
+          ]
+        : []),
+      ...(diarySelection.canMoveMeal
+        ? [
+            {
+              kind: 'icon' as const,
+              sfSymbol: 'arrow.left.arrow.right',
+              ionicon: 'swap-horizontal-outline' as const,
+              onPress: () => diarySelection.openMove(entries),
+              accessibilityLabel: t('diarySelection.moveMeal', {
+                defaultValue: 'Move meal',
+              }),
+              identifier: 'meal-type-detail-move',
             },
           ]
         : []),
@@ -293,13 +378,10 @@ const MealTypeDetailScreen: React.FC<MealTypeDetailScreenProps> = ({
   });
 
   return (
-    <View
-      className="flex-1 bg-background"
-      style={usesNativeHeader ? undefined : { paddingTop: insets.top }}
-    >
+    <View className="flex-1 bg-background">
       {header}
 
-      {renderContent()}
+      <ServerGate>{renderContent()}</ServerGate>
 
       <ServingAdjustSheet
         ref={servingSheetRef}
@@ -308,7 +390,19 @@ const MealTypeDetailScreen: React.FC<MealTypeDetailScreenProps> = ({
       <CopyMealSheet
         ref={copySheetRef}
         isPending={isCopying}
-        onCopy={copyMeal}
+        onCopy={(payload) => copyMeal(payload)}
+        onCopyMany={(payloads) => void copyMealToDays(payloads)}
+      />
+      <CopyMealSheet
+        ref={moveSheetRef}
+        isPending={diarySelection.isPending}
+        move={diarySelection.move}
+      />
+      <TimeSheet
+        ref={timeSheetRef}
+        value=""
+        commitOn="done"
+        onSelectTime={(time) => diarySelection.applyTime(time || null)}
       />
     </View>
   );

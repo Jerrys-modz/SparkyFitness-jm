@@ -19,6 +19,7 @@ import {
 import { SyncDuration } from './healthconnect/preferences';
 import { migrateEnabledMetricPermissionsIfNeeded } from './shared/healthPermissionMigration';
 import {
+  enabledRequiredWritebackPermissions,
   enabledWritebackPermissions,
   loadAllEnabledPermissions as loadAllEnabledPermissionsShared,
 } from './shared/healthPermissionSets';
@@ -31,6 +32,8 @@ HealthConnectTransformation.setOwnPackageName(Application.applicationId);
 
 export const initHealthConnect = HealthConnect.initHealthConnect;
 export const requestHealthPermissions = HealthConnect.requestHealthPermissions;
+export const requestGrantedHealthPermissions =
+  HealthConnect.requestGrantedHealthPermissions;
 export const ensureHistoryReadPermission =
   HealthConnect.ensureHistoryReadPermission;
 export const readHealthRecords = HealthConnect.readHealthRecords;
@@ -112,10 +115,14 @@ export const refreshEnabledMetricPermissions = async (
   migrateEnabledMetricPermissionsIfNeeded({
     healthMetricStates,
     extraPermissions: enabledWritebackPermissions(writebackStates),
+    requiredExtraPermissions:
+      enabledRequiredWritebackPermissions(writebackStates),
     metrics: HEALTH_METRICS,
     loadHealthPreference,
     saveHealthPreference,
+    getGrantedHealthPermissions: HealthConnect.getGrantedHealthPermissions,
     requestHealthPermissions,
+    requestGrantedHealthPermissions,
     logTag: '[HealthConnectService]',
   });
 
@@ -149,10 +156,12 @@ export const stopObservers = (): void => {};
 
 export const syncHealthData = (
   syncDuration: SyncDuration,
-  healthMetricStates: HealthMetricStates = {}
+  healthMetricStates: HealthMetricStates = {},
+  forceTelemetry = false
 ): Promise<SyncResult> =>
   runForegroundSync(healthReadProvider, syncDuration, healthMetricStates, {
     logTag: '[HealthConnectService]',
     emptyMessage: 'No health data to sync.',
     timeoutLabelPrefix: 'Health Connect query',
+    forceTelemetry,
   });

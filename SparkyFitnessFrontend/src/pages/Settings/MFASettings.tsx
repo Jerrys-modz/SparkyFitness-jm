@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import { useOnChange } from '@/hooks/useOnChange';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
@@ -9,8 +10,8 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Eye, EyeOff, Copy, RefreshCw, Lock } from 'lucide-react';
 import { authClient } from '@/lib/auth-client';
 import { toast } from '@/hooks/use-toast';
-import { log } from '@/utils/logging';
-import { usePreferences } from '@/contexts/PreferencesContext';
+import { log, type UserLoggingLevel } from '@/utils/logging';
+import { getUserLoggingLevel } from '@/utils/userPreferences';
 import QRCodeComponent from 'react-qr-code';
 
 // Handle ESM/CJS interop where the default export might be an object
@@ -21,10 +22,26 @@ import { useToggleEmailMfaMutation } from '@/hooks/Settings/useProfile';
 import { getErrorMessage } from '@/utils/api';
 import { BetterAuthUser } from '@/types/auth';
 
-const MFASettings = () => {
+interface MFASettingsProps {
+  /**
+   * False when the server cannot send email: email codes are then not offered
+   * (a code that never arrives would lock the person out). An account that
+   * already has them on still sees the card, so it can turn them off.
+   */
+  emailCodesAvailable?: boolean;
+  /**
+   * The person's logging preference. The setup page shown before the app
+   * loads has no preferences yet and uses the default.
+   */
+  loggingLevel?: UserLoggingLevel;
+}
+
+const MFASettings = ({
+  emailCodesAvailable = true,
+  loggingLevel = getUserLoggingLevel(),
+}: MFASettingsProps) => {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const { loggingLevel } = usePreferences();
   const [totpLoading, setTotpLoading] = useState(false);
   const [emailLoading, setEmailLoading] = useState(false);
   const [backupLoading, setBackupLoading] = useState(false);
@@ -50,18 +67,23 @@ const MFASettings = () => {
     | null
   >(null);
 
-  useEffect(() => {
+  useOnChange([session], () => {
     if (session?.user) {
       setTotpEnabled(!!(session.user as BetterAuthUser).mfaTotpEnabled);
       setEmailMfaEnabled(!!(session.user as BetterAuthUser).mfaEmailEnabled);
     }
-  }, [session]);
+  });
 
   const handlePasswordAction = async () => {
-    if (!confirmPassword) {
+    // SSO-only accounts have no password; the server skips the check for them,
+    // so turning email MFA off may go ahead with the field left blank.
+    if (!confirmPassword && pendingAction !== 'disableEmail') {
       toast({
-        title: 'Error',
-        description: 'Password is required.',
+        title: t('common.error', 'Error'),
+        description: t(
+          'settings.mfaSettings.passwordIsRequired',
+          'Password is required.'
+        ),
         variant: 'destructive',
       });
       return;
@@ -87,7 +109,13 @@ const MFASettings = () => {
           }
           setOtpAuthUrl(enableRes.data.totpURI);
           setRecoveryCodes(enableRes.data.backupCodes);
-          toast({ title: 'Success', description: 'Scan QR code to verify.' });
+          toast({
+            title: t('common.success', 'Success'),
+            description: t(
+              'settings.mfaSettings.scanQRCodeToVerify',
+              'Scan QR code to verify.'
+            ),
+          });
           await refetch();
           break;
         }
@@ -97,10 +125,31 @@ const MFASettings = () => {
           });
           if (disableRes.error) throw disableRes.error;
 
-          toast({ title: 'Success', description: 'TOTP disabled.' });
+          toast({
+            title: t('common.success', 'Success'),
+            description: t(
+              'settings.mfaSettings.totpDisabled',
+              'TOTP disabled.'
+            ),
+          });
           await refetch();
           queryClient.invalidateQueries({ queryKey: ['users'] });
           queryClient.refetchQueries({ queryKey: ['users'], type: 'all' });
+          break;
+        }
+        case 'disableEmail': {
+          await toggleEmailMfa({
+            enabled: false,
+            currentPassword: confirmPassword || undefined,
+          });
+          toast({
+            title: t('common.success', 'Success'),
+            description: t(
+              'settings.mfaSettings.emailMFADisabled',
+              'Email MFA disabled.'
+            ),
+          });
+          await refetch();
           break;
         }
         case 'generateBackup': {
@@ -110,7 +159,13 @@ const MFASettings = () => {
           if (backupRes.error) throw backupRes.error;
           setRecoveryCodes(backupRes.data.backupCodes);
           setShowRecoveryCodes(true);
-          toast({ title: 'Success', description: 'Backup codes generated.' });
+          toast({
+            title: t('common.success', 'Success'),
+            description: t(
+              'settings.mfaSettings.backupCodesGenerated',
+              'Backup codes generated.'
+            ),
+          });
           await refetch();
           break;
         }
@@ -122,8 +177,13 @@ const MFASettings = () => {
       const message = getErrorMessage(error);
       log(loggingLevel, 'ERROR', 'MFA Action Error:', error);
       toast({
-        title: 'Error',
-        description: message || 'Failed to perform action',
+        title: t('common.error', 'Error'),
+        description:
+          message ||
+          t(
+            'settings.mfaSettings.failedToPerformAction',
+            'Failed to perform action'
+          ),
         variant: 'destructive',
       });
     } finally {
@@ -141,7 +201,13 @@ const MFASettings = () => {
       });
       if (error) throw error;
 
-      toast({ title: 'Success', description: 'TOTP verified and enabled!' });
+      toast({
+        title: t('common.success', 'Success'),
+        description: t(
+          'settings.mfaSettings.totpVerifiedAndEnabled',
+          'TOTP verified and enabled!'
+        ),
+      });
       await refetch();
       queryClient.invalidateQueries({ queryKey: ['users'] });
       queryClient.refetchQueries({ queryKey: ['users'], type: 'all' });
@@ -151,8 +217,12 @@ const MFASettings = () => {
       const message = getErrorMessage(error);
       log(loggingLevel, 'ERROR', 'Error verifying TOTP:', error);
       toast({
-        title: 'Error',
-        description: `Failed to verify TOTP: ${message}`,
+        title: t('common.error', 'Error'),
+        description: t(
+          'settings.mfaSettings.failedToVerifyTOTP',
+          'Failed to verify TOTP: {{message}}',
+          { message }
+        ),
         variant: 'destructive',
       });
     } finally {
@@ -163,32 +233,25 @@ const MFASettings = () => {
   const handleEnableEmailMfa = async () => {
     setEmailLoading(true);
     try {
-      await toggleEmailMfa(true);
-      toast({ title: 'Success', description: 'Email MFA enabled!' });
-      await refetch();
-    } catch (error: unknown) {
-      const message = getErrorMessage(error);
+      await toggleEmailMfa({ enabled: true });
       toast({
-        title: 'Error',
-        description: message || 'Failed to enable Email MFA',
-        variant: 'destructive',
+        title: t('common.success', 'Success'),
+        description: t(
+          'settings.mfaSettings.emailMFAEnabled',
+          'Email MFA enabled!'
+        ),
       });
-    } finally {
-      setEmailLoading(false);
-    }
-  };
-
-  const handleDisableEmailMfa = async () => {
-    setEmailLoading(true);
-    try {
-      await toggleEmailMfa(false);
-      toast({ title: 'Success', description: 'Email MFA disabled.' });
       await refetch();
     } catch (error: unknown) {
       const message = getErrorMessage(error);
       toast({
-        title: 'Error',
-        description: message || 'Failed to disable Email MFA',
+        title: t('common.error', 'Error'),
+        description:
+          message ||
+          t(
+            'settings.mfaSettings.failedToEnableEmailMFA',
+            'Failed to enable Email MFA'
+          ),
         variant: 'destructive',
       });
     } finally {
@@ -199,8 +262,11 @@ const MFASettings = () => {
   const copyRecoveryCodes = () => {
     navigator.clipboard.writeText(recoveryCodes.join('\n'));
     toast({
-      title: 'Copied',
-      description: 'Recovery codes copied to clipboard.',
+      title: t('settings.mfaSettings.copied', 'Copied'),
+      description: t(
+        'settings.mfaSettings.recoveryCodesCopiedToClipboard',
+        'Recovery codes copied to clipboard.'
+      ),
     });
   };
 
@@ -228,6 +294,11 @@ const MFASettings = () => {
                 'settings.mfa.passwordRequired',
                 'Please enter your account password to modify security settings.'
               )}
+              {pendingAction === 'disableEmail' &&
+                ` ${t(
+                  'settings.mfa.passwordSsoHint',
+                  'Leave blank if you sign in with SSO.'
+                )}`}
             </p>
             <form
               onSubmit={(e) => {
@@ -382,8 +453,11 @@ const MFASettings = () => {
               {emailMfaEnabled ? (
                 <Button
                   variant="destructive"
-                  onClick={handleDisableEmailMfa}
-                  disabled={emailLoading}
+                  onClick={() => {
+                    setPendingAction('disableEmail');
+                    setShowPasswordPrompt(true);
+                  }}
+                  disabled={emailLoading || showPasswordPrompt}
                 >
                   {emailLoading ? (
                     <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
@@ -391,7 +465,10 @@ const MFASettings = () => {
                   {t('settings.mfa.disable', 'Disable')}
                 </Button>
               ) : (
-                <Button onClick={handleEnableEmailMfa} disabled={emailLoading}>
+                <Button
+                  onClick={handleEnableEmailMfa}
+                  disabled={emailLoading || !emailCodesAvailable}
+                >
                   {emailLoading ? (
                     <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
                   ) : null}
@@ -409,10 +486,15 @@ const MFASettings = () => {
             </p>
           ) : (
             <p className="text-sm text-muted-foreground">
-              {t(
-                'settings.mfa.emailDisabled',
-                'Email Code MFA is currently disabled.'
-              )}
+              {emailCodesAvailable
+                ? t(
+                    'settings.mfa.emailDisabled',
+                    'Email Code MFA is currently disabled.'
+                  )
+                : t(
+                    'settings.mfa.emailUnavailable',
+                    "Email codes aren't available: this server can't send email. Its admin needs to set the email host, user and password."
+                  )}
             </p>
           )}
         </CardContent>

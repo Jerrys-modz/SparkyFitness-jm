@@ -308,6 +308,55 @@ describe('useExternalFoodSearch', () => {
     });
   });
 
+  test('shows a product once when a later page returns it again', async () => {
+    const food = (id: string, name: string) => ({
+      id,
+      name,
+      brand: null,
+      calories: 100,
+      protein: 10,
+      carbs: 10,
+      fat: 5,
+      serving_size: 100,
+      serving_unit: 'g',
+      source: 'openfoodfacts',
+    });
+    mockSearchExternalFoods
+      .mockResolvedValueOnce(
+        makePaginatedResult([food('1', 'Food A'), food('', 'No code')], {
+          page: 1,
+          hasMore: true,
+          totalCount: 4,
+        })
+      )
+      .mockResolvedValueOnce(
+        makePaginatedResult(
+          [food('1', 'Food A'), food('2', 'Food B'), food('', 'No code')],
+          { page: 2, hasMore: false, totalCount: 4 }
+        )
+      );
+
+    const { result } = renderHook(
+      () => useExternalFoodSearch('food', 'openfoodfacts'),
+      { wrapper: createQueryWrapper(queryClient) }
+    );
+
+    await waitFor(() => {
+      expect(result.current.hasNextPage).toBe(true);
+    });
+
+    result.current.fetchNextPage();
+
+    await waitFor(() => {
+      expect(result.current.searchResults.map((item) => item.name)).toEqual([
+        'Food A',
+        'No code',
+        'Food B',
+        'No code',
+      ]);
+    });
+  });
+
   test('fetches for fatsecret provider type with providerId', async () => {
     mockSearchExternalFoods.mockResolvedValue(
       makePaginatedResult([
@@ -516,6 +565,284 @@ describe('useExternalFoodSearch', () => {
       );
       expect(result.current.searchResults).toHaveLength(1);
       expect(result.current.searchResults[0].source).toBe('swissfood');
+    });
+  });
+
+  test('reports canadian-nutrient-file as a supported provider', () => {
+    const { result } = renderHook(
+      () => useExternalFoodSearch('salmon', 'canadian-nutrient-file'),
+      { wrapper: createQueryWrapper(queryClient) }
+    );
+
+    expect(result.current.isProviderSupported).toBe(true);
+  });
+
+  test('fetches for canadian-nutrient-file provider type without providerId', async () => {
+    mockSearchExternalFoods.mockResolvedValue(
+      makePaginatedResult([
+        {
+          id: 'cnf-1',
+          name: 'Atlantic Salmon',
+          brand: 'Canadian Nutrient File (Health Canada)',
+          calories: 208,
+          protein: 20,
+          carbs: 0,
+          fat: 13,
+          serving_size: 100,
+          serving_unit: 'g',
+          source: 'canadian-nutrient-file',
+        },
+      ])
+    );
+
+    const { result } = renderHook(
+      () => useExternalFoodSearch('salmon', 'canadian-nutrient-file'),
+      { wrapper: createQueryWrapper(queryClient) }
+    );
+
+    await waitFor(() => {
+      expect(mockSearchExternalFoods).toHaveBeenCalledWith(
+        'canadian-nutrient-file',
+        'salmon',
+        1,
+        undefined,
+        undefined
+      );
+      expect(result.current.searchResults).toHaveLength(1);
+      expect(result.current.searchResults[0].source).toBe(
+        'canadian-nutrient-file'
+      );
+    });
+  });
+
+  test('reports livsmedelsverket as a supported provider', () => {
+    const { result } = renderHook(
+      () => useExternalFoodSearch('lax', 'livsmedelsverket'),
+      { wrapper: createQueryWrapper(queryClient) }
+    );
+
+    expect(result.current.isProviderSupported).toBe(true);
+  });
+
+  test('fetches for livsmedelsverket provider type without providerId', async () => {
+    mockSearchExternalFoods.mockResolvedValue(
+      makePaginatedResult([
+        {
+          id: 'slv-1',
+          name: 'Lax kokt',
+          brand: 'Swedish Food Agency (Livsmedelsverket)',
+          calories: 180,
+          protein: 21,
+          carbs: 0,
+          fat: 11,
+          serving_size: 100,
+          serving_unit: 'g',
+          source: 'livsmedelsverket',
+        },
+      ])
+    );
+
+    const { result } = renderHook(
+      () => useExternalFoodSearch('lax', 'livsmedelsverket'),
+      { wrapper: createQueryWrapper(queryClient) }
+    );
+
+    await waitFor(() => {
+      expect(mockSearchExternalFoods).toHaveBeenCalledWith(
+        'livsmedelsverket',
+        'lax',
+        1,
+        undefined,
+        undefined
+      );
+      expect(result.current.searchResults).toHaveLength(1);
+      expect(result.current.searchResults[0].source).toBe('livsmedelsverket');
+    });
+  });
+
+  test('reports cooktool as a supported provider', () => {
+    const { result } = renderHook(
+      () =>
+        useExternalFoodSearch('banana', 'cooktool', {
+          providerId: 'provider-ctk-1',
+        }),
+      { wrapper: createQueryWrapper(queryClient) }
+    );
+
+    expect(result.current.isProviderSupported).toBe(true);
+  });
+
+  test('does not fetch for non-public cooktool without providerId', () => {
+    const { result } = renderHook(
+      () => useExternalFoodSearch('banana', 'cooktool'),
+      { wrapper: createQueryWrapper(queryClient) }
+    );
+
+    expect(result.current.isProviderSupported).toBe(true);
+    expect(mockSearchExternalFoods).not.toHaveBeenCalled();
+    expect(result.current.searchResults).toEqual([]);
+  });
+
+  test('fetches for cooktool with providerId', async () => {
+    mockSearchExternalFoods.mockResolvedValue(
+      makePaginatedResult([
+        {
+          id: 'ing:6433',
+          name: 'Bananas, raw',
+          brand: undefined,
+          calories: 89,
+          protein: 1.1,
+          carbs: 22.8,
+          fat: 0.3,
+          serving_size: 100,
+          serving_unit: 'g',
+          source: 'cooktool',
+        },
+      ])
+    );
+
+    const { result } = renderHook(
+      () =>
+        useExternalFoodSearch('banana', 'cooktool', {
+          providerId: 'provider-ctk-1',
+        }),
+      { wrapper: createQueryWrapper(queryClient) }
+    );
+
+    await waitFor(() => {
+      expect(mockSearchExternalFoods).toHaveBeenCalledWith(
+        'cooktool',
+        'banana',
+        1,
+        'provider-ctk-1',
+        undefined
+      );
+      expect(result.current.searchResults).toHaveLength(1);
+      expect(result.current.searchResults[0].source).toBe('cooktool');
+    });
+  });
+
+  test('reports nutrientgraph as a supported provider', () => {
+    const { result } = renderHook(
+      () =>
+        useExternalFoodSearch('pomme', 'nutrientgraph', {
+          providerId: 'provider-ng-1',
+        }),
+      { wrapper: createQueryWrapper(queryClient) }
+    );
+
+    expect(result.current.isProviderSupported).toBe(true);
+  });
+
+  test('does not fetch for non-public nutrientgraph without providerId', () => {
+    const { result } = renderHook(
+      () => useExternalFoodSearch('pomme', 'nutrientgraph'),
+      { wrapper: createQueryWrapper(queryClient) }
+    );
+
+    expect(result.current.isProviderSupported).toBe(true);
+    expect(mockSearchExternalFoods).not.toHaveBeenCalled();
+    expect(result.current.searchResults).toEqual([]);
+  });
+
+  test('fetches for nutrientgraph with providerId', async () => {
+    mockSearchExternalFoods.mockResolvedValue(
+      makePaginatedResult([
+        {
+          id: 'ciqual:4008',
+          name: 'Potato, peeled, raw',
+          brand: undefined,
+          calories: 80,
+          protein: 2,
+          carbs: 17,
+          fat: 0.1,
+          serving_size: 100,
+          serving_unit: 'g',
+          source: 'nutrientgraph',
+        },
+      ])
+    );
+
+    const { result } = renderHook(
+      () =>
+        useExternalFoodSearch('pomme', 'nutrientgraph', {
+          providerId: 'provider-ng-1',
+        }),
+      { wrapper: createQueryWrapper(queryClient) }
+    );
+
+    await waitFor(() => {
+      expect(mockSearchExternalFoods).toHaveBeenCalledWith(
+        'nutrientgraph',
+        'pomme',
+        1,
+        'provider-ng-1',
+        undefined
+      );
+      expect(result.current.searchResults).toHaveLength(1);
+      expect(result.current.searchResults[0].source).toBe('nutrientgraph');
+    });
+  });
+
+  test('reports food-info as a supported provider', () => {
+    const { result } = renderHook(
+      () =>
+        useExternalFoodSearch('banana', 'food-info', {
+          providerId: 'provider-fi-1',
+        }),
+      { wrapper: createQueryWrapper(queryClient) }
+    );
+
+    expect(result.current.isProviderSupported).toBe(true);
+  });
+
+  test('does not fetch for non-public food-info without providerId', () => {
+    const { result } = renderHook(
+      () => useExternalFoodSearch('banana', 'food-info'),
+      { wrapper: createQueryWrapper(queryClient) }
+    );
+
+    expect(result.current.isProviderSupported).toBe(true);
+    expect(mockSearchExternalFoods).not.toHaveBeenCalled();
+    expect(result.current.searchResults).toEqual([]);
+  });
+
+  test('fetches for food-info with providerId', async () => {
+    mockSearchExternalFoods.mockResolvedValue(
+      makePaginatedResult([
+        {
+          id: '790774',
+          name: 'Bananas, overripe, raw',
+          brand: undefined,
+          calories: 85,
+          protein: 0.7,
+          carbs: 20.1,
+          fat: 0.2,
+          serving_size: 100,
+          serving_unit: 'g',
+          source: 'food-info',
+        },
+      ])
+    );
+
+    const { result } = renderHook(
+      () =>
+        useExternalFoodSearch('banana', 'food-info', {
+          providerId: 'provider-fi-1',
+        }),
+      { wrapper: createQueryWrapper(queryClient) }
+    );
+
+    await waitFor(() => {
+      expect(mockSearchExternalFoods).toHaveBeenCalledWith(
+        'food-info',
+        'banana',
+        1,
+        'provider-fi-1',
+        undefined
+      );
+      expect(result.current.searchResults).toHaveLength(1);
+      expect(result.current.searchResults[0].source).toBe('food-info');
     });
   });
 

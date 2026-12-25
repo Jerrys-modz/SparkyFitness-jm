@@ -16,7 +16,11 @@ import { Zap, Loader2, Fingerprint, AlertCircle, Sparkles } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { usePreferences } from '@/contexts/PreferencesContext';
 import { debug, info, error } from '@/utils/logging';
-import { authClient } from '@/lib/auth-client';
+import {
+  authClient,
+  followOAuthRedirect,
+  followOAuthRedirectOrThrow,
+} from '@/lib/auth-client';
 
 import { useAuth } from '@/hooks/useAuth';
 import useToggle from '@/hooks/use-toggle';
@@ -43,6 +47,7 @@ const Auth = () => {
   const { t } = useTranslation();
   const { loggingLevel } = usePreferences();
   const { signIn, user: authUser, loading: authLoading } = useAuth();
+  const isOAuthFlow = new URLSearchParams(window.location.search).has('sig');
   debug(loggingLevel, 'Auth: Component rendered.');
 
   const [loading, setLoading] = useState(false);
@@ -61,9 +66,17 @@ const Auth = () => {
     useState(false);
   const [isDemoDisclaimerOpen, setIsDemoDisclaimerOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [verificationNotice, setVerificationNotice] = useState<string | null>(
+    null
+  );
+  const [resendEmail, setResendEmail] = useState<string | null>(null);
+  const [resendingVerification, setResendingVerification] = useState(false);
+  const oauthContinuationStartedRef = useRef(false);
 
   const queryClient = useQueryClient();
   const { data: loginSettings } = useAuthSettings();
+  const passkeyEnabled = loginSettings?.passkey?.enabled !== false;
+  const magicLinkEnabled = loginSettings?.magic_link?.enabled !== false;
   const { mutateAsync: loginUser } = useLoginUserMutation();
   const { mutateAsync: demoLogin, isPending: isDemoLoginPending } =
     useDemoLoginMutation();
@@ -75,7 +88,21 @@ const Auth = () => {
     const fetchAuthSettings = async () => {
       // PREVENT AUTO-REDIRECT: If we already have a user or are still loading auth status
       if (authUser || authLoading) {
-        if (authUser) {
+        if (authUser && isOAuthFlow && !oauthContinuationStartedRef.current) {
+          oauthContinuationStartedRef.current = true;
+          try {
+            const { data, error: continuationError } =
+              await authClient.oauth2.continue({ postLogin: true });
+            if (continuationError) throw continuationError;
+            followOAuthRedirectOrThrow(
+              data,
+              t('auth.oauth.missingRedirectUrl')
+            );
+          } catch (reason) {
+            setFormError(getErrorMessage(reason));
+            oauthContinuationStartedRef.current = false;
+          }
+        } else if (authUser && !isOAuthFlow) {
           navigate('/');
         }
         return;
@@ -132,6 +159,8 @@ const Auth = () => {
     navigate,
     loginSettings,
     initiateOidcLogin,
+    isOAuthFlow,
+    t,
   ]);
 
   // Passkey Conditional UI (Autofill)
@@ -142,12 +171,21 @@ const Auth = () => {
   // which aborts the first -- the AbortError swallowed below. Read it through a
   // ref so a preferences load cannot disturb an in-flight request.
   const loggingLevelRef = useRef(loggingLevel);
-  loggingLevelRef.current = loggingLevel;
+  useEffect(() => {
+    loggingLevelRef.current = loggingLevel;
+  });
   const passkeyAutofillStartedRef = useRef(false);
 
   useEffect(() => {
     // Only attempt if not already logged in, and only ever once per mount.
-    if (authUser || authLoading || passkeyAutofillStartedRef.current) {
+    // Wait for the login settings so autofill never starts when passkeys are off.
+    if (
+      authUser ||
+      authLoading ||
+      !loginSettings ||
+      !passkeyEnabled ||
+      passkeyAutofillStartedRef.current
+    ) {
       return;
     }
 
@@ -185,7 +223,8 @@ const Auth = () => {
         await authClient.signIn.passkey({
           autoFill: true,
           fetchOptions: {
-            onSuccess() {
+            onSuccess(ctx) {
+              if (followOAuthRedirect(ctx.data)) return;
               info(
                 loggingLevelRef.current,
                 'Auth: Passkey autofill successful.'
@@ -227,7 +266,7 @@ const Auth = () => {
     };
 
     initPasskeyAutofill();
-  }, [authUser, authLoading, navigate]);
+  }, [authUser, authLoading, loginSettings, passkeyEnabled, navigate]);
 
   const triggerMfaChallenge = useCallback(
     async (
@@ -317,21 +356,41 @@ const Auth = () => {
     }
 
     setLoading(true);
+    setFormError(null);
+    setVerificationNotice(null);
+    setResendEmail(null);
 
-    const data: AuthResponse = await registerUser({
-      email,
-      password,
-      fullName,
-    });
-    info(loggingLevel, 'Auth: Sign up successful.');
-    signIn(
-      data.userId,
-      data.userId,
-      email,
-      data.role || 'user',
-      true,
-      fullName
-    );
+    try {
+      const data: AuthResponse = await registerUser({
+        email,
+        password,
+        fullName,
+      });
+      if (data.emailVerificationRequired) {
+        info(loggingLevel, 'Auth: Sign up requires email verification.');
+        setResendEmail(email);
+        setVerificationNotice(
+          t(
+            'auth.verificationEmailSent',
+            'Account created! Please check your email and click the verification link before signing in.'
+          )
+        );
+        setLoading(false);
+        return;
+      }
+      info(loggingLevel, 'Auth: Sign up successful.');
+      signIn(
+        data.userId,
+        data.userId,
+        email,
+        data.role || 'user',
+        true,
+        fullName
+      );
+    } catch (err: unknown) {
+      error(loggingLevel, 'Auth: Sign up failed:', err);
+      setFormError(getErrorMessage(err));
+    }
 
     setLoading(false);
     debug(loggingLevel, 'Auth: Sign up loading state set to false.');
@@ -351,6 +410,8 @@ const Auth = () => {
 
     try {
       setFormError(null);
+      setVerificationNotice(null);
+      setResendEmail(null);
       const data: AuthResponse = await loginUser({ email, password });
 
       if (data.status === 'MFA_REQUIRED' || data.twoFactorRedirect) {
@@ -383,7 +444,14 @@ const Auth = () => {
       );
     } catch (err: unknown) {
       error(loggingLevel, 'Auth: Sign in failed:', err);
-      setFormError(getErrorMessage(err));
+      const msg = getErrorMessage(err);
+      setFormError(msg);
+      if (
+        /email.*not.*verif|verify.*email|EMAIL_NOT_VERIFIED/i.test(msg) &&
+        email.trim()
+      ) {
+        setResendEmail(email.trim());
+      }
     }
 
     setLoading(false);
@@ -405,8 +473,9 @@ const Auth = () => {
     }
     setLoading(true);
     try {
-      const { error } = await authClient.signIn.passkey();
+      const { data, error } = await authClient.signIn.passkey();
       if (error) throw error;
+      if (followOAuthRedirect(data)) return;
 
       info(loggingLevel, 'Auth: Passkey sign-in successful.');
       toast({
@@ -440,10 +509,13 @@ const Auth = () => {
           <div className="flex flex-col items-center justify-center p-8 bg-white dark:bg-gray-800 rounded-lg shadow-xl border border-gray-100 dark:border-gray-700 animate-in fade-in zoom-in duration-300">
             <Loader2 className="h-12 w-12 animate-spin text-primary mb-6" />
             <h2 className="text-xl font-bold text-gray-900 dark:text-gray-100 mb-2">
-              Almost there!
+              {t('auth.almostThere', 'Almost there!')}
             </h2>
             <p className="text-muted-foreground animate-pulse text-sm">
-              Securing your family dashboard...
+              {t(
+                'auth.securingYourFamilyDashboard',
+                'Securing your family dashboard...'
+              )}
             </p>
           </div>
         ) : showMfaChallenge && mfaChallengeProps ? (
@@ -454,7 +526,7 @@ const Auth = () => {
               <div className="flex items-center justify-center mb-4">
                 <img
                   src="/images/SparkyFitness.webp"
-                  alt="SparkyFitness Logo"
+                  alt={t('auth.sparkyFitnessLogo', 'SparkyFitness Logo')}
                   className="h-10 w-10 mr-2"
                 />
                 <CardTitle className="text-2xl font-bold text-gray-900 dark:text-gray-300">
@@ -462,322 +534,533 @@ const Auth = () => {
                 </CardTitle>
               </div>
               <CardDescription>
-                Built for Families. Powered by AI. Track food, fitness, water,
-                and health — together.
+                {t(
+                  'auth.builtForFamiliesPoweredBy',
+                  'Built for Families. Powered by AI. Track food, fitness, water, and health — together.'
+                )}
               </CardDescription>
             </CardHeader>
             <CardContent>
               {loginSettings?.warning && (
                 <div className="mb-4 p-3 rounded-md bg-yellow-50 border border-yellow-200 text-sm text-yellow-800">
-                  <p className="font-semibold">Warning</p>
+                  <p className="font-semibold">
+                    {t('auth.warning', 'Warning')}
+                  </p>
                   <p>{loginSettings.warning}</p>
                 </div>
               )}
-              {formError && (
-                <Alert variant="destructive" className="mb-4">
-                  <AlertCircle className="h-4 w-4" />
-                  <AlertTitle>Authentication Failed</AlertTitle>
-                  <AlertDescription>{formError}</AlertDescription>
-                </Alert>
-              )}
-              {(loginSettings?.email?.enabled ?? true) ? (
-                <Tabs defaultValue="signin" className="w-full">
-                  {!loginSettings?.signup_disabled && (
-                    <TabsList className="h-10 grid w-full grid-cols-2">
-                      <TabsTrigger
-                        value="signin"
-                        onClick={() => {
-                          setFormError(null);
-                          debug(loggingLevel, 'Auth: Switched to Sign In tab.');
-                        }}
-                      >
-                        Sign In
-                      </TabsTrigger>
-                      <TabsTrigger
-                        value="signup"
-                        onClick={() => {
-                          setFormError(null);
-                          debug(loggingLevel, 'Auth: Switched to Sign Up tab.');
-                        }}
-                      >
-                        Sign Up
-                      </TabsTrigger>
-                    </TabsList>
-                  )}
-                  {loginSettings?.signup_disabled && (
-                    <p className="text-center text-xs text-muted-foreground">
-                      Registration is currently disabled.
-                    </p>
-                  )}
-                  <TabsContent value="signin">
-                    <form onSubmit={handleSignIn} className="space-y-4">
-                      <div className="space-y-2">
-                        <Label htmlFor="signin-email">Email</Label>
-                        <Input
-                          id="signin-email"
-                          type="email"
-                          placeholder="Enter your email"
-                          value={email}
-                          onChange={(e) => {
-                            debug(
-                              loggingLevel,
-                              'Auth: Sign In email input changed.'
-                            );
-                            setEmail(e.target.value);
-                          }}
-                          required
-                          autoComplete="username webauthn"
-                        />
-                      </div>
-                      <div className="space-y-2 relative">
-                        <Label htmlFor="signin-password">Password</Label>
-                        <Input
-                          id="signin-password"
-                          type={showPassword ? 'text' : 'password'}
-                          placeholder="Enter your password"
-                          value={password}
-                          onChange={(e) => {
-                            debug(
-                              loggingLevel,
-                              'Auth: Sign In password input changed.'
-                            );
-                            setPassword(e.target.value);
-                          }}
-                          required
-                          autoComplete="current-password webauthn"
-                        />
-                        <PasswordToggle
-                          showPassword={showPassword}
-                          passwordToggleHandler={passwordToggleHandler}
-                        />
-                      </div>
-                      <div className="text-right text-sm">
-                        <a
-                          href="/forgot-password"
-                          className="font-medium text-primary hover:underline"
-                        >
-                          Forgot password?
-                        </a>
-                      </div>
-                      <Button
-                        type="submit"
-                        className="w-full"
-                        disabled={loading}
-                      >
-                        {loading ? 'Signing in...' : 'Sign In'}
-                      </Button>
-                    </form>
-                    <div className="relative my-6">
-                      <div className="absolute inset-0 flex items-center">
-                        <span className="w-full border-t" />
-                      </div>
-                      <div className="relative flex justify-center text-xs uppercase">
-                        <span className="bg-background px-2 text-muted-foreground">
-                          Or sign in with
-                        </span>
-                      </div>
-                    </div>
-                    <Button
-                      variant="outline"
-                      className="w-full bg-primary/5 hover:bg-primary/10 border-primary/20 flex items-center justify-center mb-2"
-                      onClick={handlePasskeySignIn}
-                      disabled={loading}
-                    >
-                      <Fingerprint className="h-4 w-4 mr-2 text-primary" /> Sign
-                      in with Passkey
-                    </Button>
-                    <Button
-                      variant="outline"
-                      className="w-full dark:bg-gray-800 dark:hover:bg-gray-600 flex items-center justify-center mb-2"
-                      onClick={() => setIsMagicLinkRequestDialogOpen(true)}
-                    >
-                      <Zap className="h-4 w-4 mr-2" /> Request Magic Link
-                    </Button>
-                    {loginSettings?.oidc.enabled && (
-                      <>
-                        {loginSettings.oidc.providers?.map((provider) => (
-                          <Button
-                            key={provider.id}
-                            variant="outline"
-                            className="w-full dark:bg-gray-800 dark:hover:bg-gray-600 flex items-center justify-center"
-                            onClick={() => {
-                              if (provider.id) {
-                                initiateOidcLogin({
-                                  providerId: provider.id,
-                                  requestSignUp: provider.auto_register,
+              {verificationNotice ? (
+                <div className="space-y-4">
+                  <Alert>
+                    <AlertTitle>
+                      {t('auth.verifyEmailTitle', 'Email Verification')}
+                    </AlertTitle>
+                    <AlertDescription className="space-y-2">
+                      <p>{verificationNotice}</p>
+                      {resendEmail && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={resendingVerification}
+                          onClick={async () => {
+                            setResendingVerification(true);
+                            try {
+                              const res =
+                                await authClient.sendVerificationEmail({
+                                  email: resendEmail,
+                                  callbackURL: '/verify-email',
                                 });
+                              if (res?.error) throw res.error;
+                              toast({
+                                title: t(
+                                  'auth.verificationEmailResent',
+                                  'Verification email sent'
+                                ),
+                                description: t(
+                                  'auth.checkInbox',
+                                  'Please check your inbox.'
+                                ),
+                              });
+                            } catch (e) {
+                              toast({
+                                title: t('common.error', 'Error'),
+                                description: getErrorMessage(e),
+                                variant: 'destructive',
+                              });
+                            } finally {
+                              setResendingVerification(false);
+                            }
+                          }}
+                        >
+                          {resendingVerification
+                            ? t('auth.resendingVerification', 'Sending...')
+                            : t(
+                                'auth.resendVerificationEmail',
+                                'Resend verification email'
+                              )}
+                        </Button>
+                      )}
+                    </AlertDescription>
+                  </Alert>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full"
+                    onClick={() => {
+                      setVerificationNotice(null);
+                      setResendEmail(null);
+                      setFormError(null);
+                    }}
+                  >
+                    {t('auth.backToLogin', 'Back to Sign In')}
+                  </Button>
+                </div>
+              ) : (
+                <>
+                  {formError && (
+                    <Alert variant="destructive" className="mb-4">
+                      <AlertCircle className="h-4 w-4" />
+                      <AlertTitle>
+                        {t(
+                          'auth.authenticationFailed',
+                          'Authentication Failed'
+                        )}
+                      </AlertTitle>
+                      <AlertDescription className="space-y-2">
+                        <p>{formError}</p>
+                        {resendEmail && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={resendingVerification}
+                            onClick={async () => {
+                              setResendingVerification(true);
+                              try {
+                                const res =
+                                  await authClient.sendVerificationEmail({
+                                    email: resendEmail,
+                                    callbackURL: '/verify-email',
+                                  });
+                                if (res?.error) throw res.error;
+                                toast({
+                                  title: t(
+                                    'auth.verificationEmailResent',
+                                    'Verification email sent'
+                                  ),
+                                  description: t(
+                                    'auth.checkInbox',
+                                    'Please check your inbox.'
+                                  ),
+                                });
+                              } catch (e) {
+                                toast({
+                                  title: t('common.error', 'Error'),
+                                  description: getErrorMessage(e),
+                                  variant: 'destructive',
+                                });
+                              } finally {
+                                setResendingVerification(false);
                               }
                             }}
                           >
-                            {provider.logo_url && (
-                              <img
-                                src={provider.logo_url}
-                                alt={`${provider.display_name} logo`}
-                                className="h-5 w-5 mr-2"
-                              />
-                            )}
-                            {provider.display_name || 'Sign In with OIDC'}
+                            {resendingVerification
+                              ? t('auth.resendingVerification', 'Sending...')
+                              : t(
+                                  'auth.resendVerificationEmail',
+                                  'Resend verification email'
+                                )}
                           </Button>
-                        ))}
-                      </>
-                    )}
-                  </TabsContent>
-
-                  {!loginSettings?.signup_disabled && (
-                    <TabsContent value="signup">
-                      <form onSubmit={handleSignUp} className="space-y-4">
-                        <div className="space-y-2">
-                          <Label htmlFor="signup-name">Full Name</Label>
-                          <Input
-                            id="signup-name"
-                            type="text"
-                            placeholder="Enter your full name"
-                            value={fullName}
-                            onChange={(e) => {
-                              debug(
-                                loggingLevel,
-                                'Auth: Sign Up full name input changed.'
-                              );
-                              setFullName(e.target.value);
-                            }}
-                            autoComplete="name"
-                            required
-                          />
-                        </div>
-                        <div className="space-y-2">
-                          <Label htmlFor="signup-email">Email</Label>
-                          <Input
-                            id="signup-email"
-                            type="email"
-                            placeholder="Enter your email"
-                            value={email}
-                            onChange={(e) => {
-                              debug(
-                                loggingLevel,
-                                'Auth: Sign Up email input changed.'
-                              );
-                              setEmail(e.target.value);
-                            }}
-                            required
-                            autoComplete="username"
-                          />
-                        </div>
-                        <div className="space-y-2 relative">
-                          <Label htmlFor="signup-password">Password</Label>
-                          <Input
-                            id="signup-password"
-                            type={showPassword ? 'text' : 'password'}
-                            placeholder="Create a password"
-                            value={password}
-                            onChange={(e) => {
-                              debug(
-                                loggingLevel,
-                                'Auth: Sign Up password input changed.'
-                              );
-                              setPassword(e.target.value);
-                              setPasswordError(
-                                validatePassword(e.target.value)
-                              );
-                            }}
-                            required
-                            minLength={8}
-                            autoComplete="new-password"
-                          />
-                          <PasswordToggle
-                            showPassword={showPassword}
-                            passwordToggleHandler={passwordToggleHandler}
-                          />
-                          {passwordError && (
-                            <p className="text-red-500 text-sm">
-                              {passwordError}
-                            </p>
-                          )}
-                        </div>
-                        <Button
-                          type="submit"
-                          className="w-full"
-                          disabled={loading || !!passwordError}
-                        >
-                          {loading ? 'Creating account...' : 'Sign Up'}
-                        </Button>
-                      </form>
-                    </TabsContent>
+                        )}
+                      </AlertDescription>
+                    </Alert>
                   )}
-                </Tabs>
-              ) : (
-                <div className="space-y-4">
-                  {/* Passkey is always available */}
-                  <Button
-                    variant="outline"
-                    className="w-full dark:bg-gray-800 dark:hover:bg-gray-600 flex items-center justify-center"
-                    onClick={handlePasskeySignIn}
-                    disabled={loading}
-                  >
-                    <Fingerprint className="h-4 w-4 mr-2 text-primary" /> Sign
-                    in with Passkey
-                  </Button>
-
-                  {loginSettings?.oidc?.enabled &&
-                    loginSettings.oidc.providers?.length > 0 && (
-                      <>
-                        <div className="flex items-center my-4">
-                          <div className="flex-grow border-t border-gray-300 dark:border-gray-700"></div>
-                          <span className="flex-shrink mx-4 text-gray-400 text-xs uppercase">
-                            Or sign in with
-                          </span>
-                          <div className="flex-grow border-t border-gray-300 dark:border-gray-700"></div>
-                        </div>
-                        <div className="space-y-2">
-                          {loginSettings.oidc.providers.map((provider) => (
-                            <Button
-                              key={provider.id}
-                              variant="outline"
-                              className="w-full dark:bg-gray-800 dark:hover:bg-gray-600 flex items-center justify-center"
-                              onClick={() => {
-                                if (provider.id) {
-                                  initiateOidcLogin({
-                                    providerId: provider.id,
-                                  });
-                                }
-                              }}
-                            >
-                              {provider.logo_url && (
-                                <img
-                                  src={provider.logo_url}
-                                  alt={`${provider.display_name} logo`}
-                                  className="h-5 w-5 mr-2"
-                                />
+                  {(loginSettings?.email?.enabled ?? true) ? (
+                    <Tabs defaultValue="signin" className="w-full">
+                      {!loginSettings?.signup_disabled && (
+                        <TabsList className="h-10 grid w-full grid-cols-2">
+                          <TabsTrigger
+                            value="signin"
+                            onClick={() => {
+                              setFormError(null);
+                              debug(
+                                loggingLevel,
+                                'Auth: Switched to Sign In tab.'
+                              );
+                            }}
+                          >
+                            {t('auth.signIn', 'Sign In')}
+                          </TabsTrigger>
+                          <TabsTrigger
+                            value="signup"
+                            onClick={() => {
+                              setFormError(null);
+                              debug(
+                                loggingLevel,
+                                'Auth: Switched to Sign Up tab.'
+                              );
+                            }}
+                          >
+                            {t('auth.signUp', 'Sign Up')}
+                          </TabsTrigger>
+                        </TabsList>
+                      )}
+                      {loginSettings?.signup_disabled && (
+                        <p className="text-center text-xs text-muted-foreground">
+                          {t(
+                            'auth.registrationIsCurrentlyDisabled',
+                            'Registration is currently disabled.'
+                          )}
+                        </p>
+                      )}
+                      <TabsContent value="signin">
+                        <form onSubmit={handleSignIn} className="space-y-4">
+                          <div className="space-y-2">
+                            <Label htmlFor="signin-email">
+                              {t('auth.email', 'Email')}
+                            </Label>
+                            <Input
+                              id="signin-email"
+                              type="email"
+                              placeholder={t(
+                                'auth.enterYourEmail',
+                                'Enter your email'
                               )}
-                              {provider.display_name || 'Sign In with OIDC'}
+                              value={email}
+                              onChange={(e) => {
+                                debug(
+                                  loggingLevel,
+                                  'Auth: Sign In email input changed.'
+                                );
+                                setEmail(e.target.value);
+                              }}
+                              required
+                              autoComplete="username webauthn"
+                            />
+                          </div>
+                          <div className="space-y-2 relative">
+                            <Label htmlFor="signin-password">
+                              {t('auth.password', 'Password')}
+                            </Label>
+                            <Input
+                              id="signin-password"
+                              type={showPassword ? 'text' : 'password'}
+                              placeholder={t(
+                                'auth.enterYourPassword',
+                                'Enter your password'
+                              )}
+                              value={password}
+                              onChange={(e) => {
+                                debug(
+                                  loggingLevel,
+                                  'Auth: Sign In password input changed.'
+                                );
+                                setPassword(e.target.value);
+                              }}
+                              required
+                              autoComplete="current-password webauthn"
+                            />
+                            <PasswordToggle
+                              showPassword={showPassword}
+                              passwordToggleHandler={passwordToggleHandler}
+                            />
+                          </div>
+                          <div className="text-right text-sm">
+                            <a
+                              href="/forgot-password"
+                              className="font-medium text-primary hover:underline"
+                            >
+                              {t('auth.forgotPassword', 'Forgot password?')}
+                            </a>
+                          </div>
+                          <Button
+                            type="submit"
+                            className="w-full"
+                            disabled={loading}
+                          >
+                            {loading
+                              ? t('auth.signingIn', 'Signing in...')
+                              : t('auth.signIn', 'Sign In')}
+                          </Button>
+                        </form>
+                        {(passkeyEnabled ||
+                          magicLinkEnabled ||
+                          loginSettings?.oidc.enabled) && (
+                          <div className="relative my-6">
+                            <div className="absolute inset-0 flex items-center">
+                              <span className="w-full border-t" />
+                            </div>
+                            <div className="relative flex justify-center text-xs uppercase">
+                              <span className="bg-background px-2 text-muted-foreground">
+                                {t('auth.orSignInWith', 'Or sign in with')}
+                              </span>
+                            </div>
+                          </div>
+                        )}
+                        {passkeyEnabled && (
+                          <Button
+                            variant="outline"
+                            className="w-full bg-primary/5 hover:bg-primary/10 border-primary/20 flex items-center justify-center mb-2"
+                            onClick={handlePasskeySignIn}
+                            disabled={loading}
+                          >
+                            <Fingerprint className="h-4 w-4 mr-2 text-primary" />{' '}
+                            {t(
+                              'auth.signInWithPasskey',
+                              'Sign in with Passkey'
+                            )}
+                          </Button>
+                        )}
+                        {magicLinkEnabled && (
+                          <Button
+                            variant="outline"
+                            className="w-full dark:bg-gray-800 dark:hover:bg-gray-600 flex items-center justify-center mb-2"
+                            onClick={() =>
+                              setIsMagicLinkRequestDialogOpen(true)
+                            }
+                          >
+                            <Zap className="h-4 w-4 mr-2" />{' '}
+                            {t('auth.requestMagicLink', 'Request Magic Link')}
+                          </Button>
+                        )}
+                        {loginSettings?.oidc.enabled && (
+                          <>
+                            {loginSettings.oidc.providers?.map((provider) => (
+                              <Button
+                                key={provider.id}
+                                variant="outline"
+                                className="w-full dark:bg-gray-800 dark:hover:bg-gray-600 flex items-center justify-center"
+                                onClick={() => {
+                                  if (provider.id) {
+                                    initiateOidcLogin({
+                                      providerId: provider.id,
+                                      requestSignUp: provider.auto_register,
+                                    });
+                                  }
+                                }}
+                              >
+                                {provider.logo_url && (
+                                  <img
+                                    src={provider.logo_url}
+                                    alt={t(
+                                      'auth.logo',
+                                      '{{display_name}} logo',
+                                      {
+                                        display_name: provider.display_name,
+                                      }
+                                    )}
+                                    className="h-5 w-5 mr-2"
+                                  />
+                                )}
+                                {provider.display_name ||
+                                  t('auth.signInWithOIDC', 'Sign In with OIDC')}
+                              </Button>
+                            ))}
+                          </>
+                        )}
+                      </TabsContent>
+
+                      {!loginSettings?.signup_disabled && (
+                        <TabsContent value="signup">
+                          <form onSubmit={handleSignUp} className="space-y-4">
+                            <div className="space-y-2">
+                              <Label htmlFor="signup-name">
+                                {t('auth.fullName', 'Full Name')}
+                              </Label>
+                              <Input
+                                id="signup-name"
+                                type="text"
+                                placeholder={t(
+                                  'auth.enterYourFullName',
+                                  'Enter your full name'
+                                )}
+                                value={fullName}
+                                onChange={(e) => {
+                                  debug(
+                                    loggingLevel,
+                                    'Auth: Sign Up full name input changed.'
+                                  );
+                                  setFullName(e.target.value);
+                                }}
+                                autoComplete="name"
+                                required
+                              />
+                            </div>
+                            <div className="space-y-2">
+                              <Label htmlFor="signup-email">
+                                {t('auth.email', 'Email')}
+                              </Label>
+                              <Input
+                                id="signup-email"
+                                type="email"
+                                placeholder={t(
+                                  'auth.enterYourEmail',
+                                  'Enter your email'
+                                )}
+                                value={email}
+                                onChange={(e) => {
+                                  debug(
+                                    loggingLevel,
+                                    'Auth: Sign Up email input changed.'
+                                  );
+                                  setEmail(e.target.value);
+                                }}
+                                required
+                                autoComplete="username"
+                              />
+                            </div>
+                            <div className="space-y-2 relative">
+                              <Label htmlFor="signup-password">
+                                {t('auth.password', 'Password')}
+                              </Label>
+                              <Input
+                                id="signup-password"
+                                type={showPassword ? 'text' : 'password'}
+                                placeholder={t(
+                                  'auth.createAPassword',
+                                  'Create a password'
+                                )}
+                                value={password}
+                                onChange={(e) => {
+                                  debug(
+                                    loggingLevel,
+                                    'Auth: Sign Up password input changed.'
+                                  );
+                                  setPassword(e.target.value);
+                                  setPasswordError(
+                                    validatePassword(e.target.value)
+                                  );
+                                }}
+                                required
+                                minLength={8}
+                                autoComplete="new-password"
+                              />
+                              <PasswordToggle
+                                showPassword={showPassword}
+                                passwordToggleHandler={passwordToggleHandler}
+                              />
+                              {passwordError && (
+                                <p className="text-red-500 text-sm">
+                                  {passwordError}
+                                </p>
+                              )}
+                            </div>
+                            <Button
+                              type="submit"
+                              className="w-full"
+                              disabled={loading || !!passwordError}
+                            >
+                              {loading
+                                ? t(
+                                    'auth.creatingAccount',
+                                    'Creating account...'
+                                  )
+                                : t('auth.signUp', 'Sign Up')}
                             </Button>
-                          ))}
-                        </div>
-                      </>
-                    )}
-                </div>
-              )}
-              {loginSettings?.demo_mode && (
-                <div className="mt-6 pt-4 border-t border-gray-200 dark:border-gray-700">
-                  <Button
-                    type="button"
-                    variant="default"
-                    className="w-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-semibold py-2.5 shadow-md flex items-center justify-center gap-2 transition-all hover:scale-[1.01]"
-                    onClick={() => setIsDemoDisclaimerOpen(true)}
-                    disabled={loading || isDemoLoginPending}
-                  >
-                    <Sparkles className="h-4 w-4" />
-                    {t(
-                      'auth.exploreDemo',
-                      '🚀 Explore Live Demo (1-Click Login)'
-                    )}
-                  </Button>
-                  <p className="text-center text-xs text-muted-foreground mt-1">
-                    {t(
-                      'auth.demoSubtext',
-                      'Interactive sandbox • Resets daily at 00:00 UTC'
-                    )}
-                  </p>
-                </div>
+                          </form>
+                        </TabsContent>
+                      )}
+                    </Tabs>
+                  ) : (
+                    <div className="space-y-4">
+                      {passkeyEnabled && (
+                        <Button
+                          variant="outline"
+                          className="w-full dark:bg-gray-800 dark:hover:bg-gray-600 flex items-center justify-center"
+                          onClick={handlePasskeySignIn}
+                          disabled={loading}
+                        >
+                          <Fingerprint className="h-4 w-4 mr-2 text-primary" />{' '}
+                          {t('auth.signInWithPasskey', 'Sign in with Passkey')}
+                        </Button>
+                      )}
+                      {magicLinkEnabled && (
+                        <Button
+                          variant="outline"
+                          className="w-full dark:bg-gray-800 dark:hover:bg-gray-600 flex items-center justify-center"
+                          onClick={() => setIsMagicLinkRequestDialogOpen(true)}
+                        >
+                          <Zap className="h-4 w-4 mr-2" />{' '}
+                          {t('auth.requestMagicLink', 'Request Magic Link')}
+                        </Button>
+                      )}
+
+                      {loginSettings?.oidc?.enabled &&
+                        loginSettings.oidc.providers?.length > 0 && (
+                          <>
+                            {(passkeyEnabled || magicLinkEnabled) && (
+                              <div className="flex items-center my-4">
+                                <div className="flex-grow border-t border-gray-300 dark:border-gray-700"></div>
+                                <span className="flex-shrink mx-4 text-gray-400 text-xs uppercase">
+                                  {t('auth.orSignInWith', 'Or sign in with')}
+                                </span>
+                                <div className="flex-grow border-t border-gray-300 dark:border-gray-700"></div>
+                              </div>
+                            )}
+                            <div className="space-y-2">
+                              {loginSettings.oidc.providers.map((provider) => (
+                                <Button
+                                  key={provider.id}
+                                  variant="outline"
+                                  className="w-full dark:bg-gray-800 dark:hover:bg-gray-600 flex items-center justify-center"
+                                  onClick={() => {
+                                    if (provider.id) {
+                                      initiateOidcLogin({
+                                        providerId: provider.id,
+                                      });
+                                    }
+                                  }}
+                                >
+                                  {provider.logo_url && (
+                                    <img
+                                      src={provider.logo_url}
+                                      alt={t(
+                                        'auth.logo',
+                                        '{{display_name}} logo',
+                                        {
+                                          display_name: provider.display_name,
+                                        }
+                                      )}
+                                      className="h-5 w-5 mr-2"
+                                    />
+                                  )}
+                                  {provider.display_name ||
+                                    t(
+                                      'auth.signInWithOIDC',
+                                      'Sign In with OIDC'
+                                    )}
+                                </Button>
+                              ))}
+                            </div>
+                          </>
+                        )}
+                    </div>
+                  )}
+                  {loginSettings?.demo_mode && (
+                    <div className="mt-6 pt-4 border-t border-gray-200 dark:border-gray-700">
+                      <Button
+                        type="button"
+                        variant="default"
+                        className="w-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-semibold py-2.5 shadow-md flex items-center justify-center gap-2 transition-all hover:scale-[1.01]"
+                        onClick={() => setIsDemoDisclaimerOpen(true)}
+                        disabled={loading || isDemoLoginPending}
+                      >
+                        <Sparkles className="h-4 w-4" />
+                        {t(
+                          'auth.exploreDemo',
+                          '🚀 Explore Live Demo (1-Click Login)'
+                        )}
+                      </Button>
+                      <p className="text-center text-xs text-muted-foreground mt-1">
+                        {t(
+                          'auth.demoSubtext',
+                          'Interactive sandbox • Resets daily at 00:00 UTC'
+                        )}
+                      </p>
+                    </div>
+                  )}
+                </>
               )}
             </CardContent>
           </Card>

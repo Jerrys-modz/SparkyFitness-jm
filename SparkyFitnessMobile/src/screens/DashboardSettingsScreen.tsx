@@ -1,14 +1,29 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import React, { useCallback } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, Text, View } from 'react-native';
+import { useDerivedValue, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 
 import { useActiveWorkoutBarPadding } from '../components/ActiveWorkoutBar';
+import FeaturesOffNotice from '../components/FeaturesOffNotice';
+import { ReorderSwitchRow } from '../components/ReorderSwitchRow';
 import SettingsRow, { SettingsRowGroup } from '../components/SettingsRow';
 import StatusView from '../components/StatusView';
 import Switch from '../components/ui/Switch';
+import {
+  computeReorderTargetIndex,
+  resetReorderDragPreview,
+  useReorderRowGeometry,
+} from '../components/WorkoutReorderList';
+import { isShownByFeature } from '@workspace/shared';
+import {
+  DASHBOARD_CARD_FEATURES,
+  DASHBOARD_CARD_SUBTITLES,
+  DASHBOARD_CARD_TITLES,
+  type DashboardCardKey,
+} from '../constants/dashboardCards';
 import {
   useCustomNutrients,
   useNutrientDisplayPreferences,
@@ -16,6 +31,8 @@ import {
 } from '../hooks';
 import { nutrientDisplayPreferencesQueryKey } from '../hooks/queryKeys';
 import { useScreenHeader } from '../hooks/useScreenHeader';
+import { useDiscreetMode } from '../hooks/useDiscreetMode';
+import { useMobileFeatures } from '../hooks/useMobileFeatures';
 import {
   updateNutrientDisplayPreference,
   type NutrientDisplayPreference,
@@ -23,12 +40,15 @@ import {
 import { useNativeIOSHeadersActive } from '../services/nativeTabBarPreference';
 import { useAppPreferencesStore } from '../stores/appPreferencesStore';
 import type { RootStackScreenProps } from '../types/navigation';
+import { resolveDashboardCardOrder } from '../utils/dashboardCardPreferences';
 import { toggleNutrientVisibility } from '../utils/nutrientUtils';
+import { mergeSubsetOrder, moveItem } from '../utils/reorderUtils';
 
 type DashboardSettingsScreenProps = RootStackScreenProps<'DashboardSettings'>;
 
 const SUMMARY_VIEW_GROUP = 'summary';
 const MOBILE_PLATFORM = 'mobile';
+const DASHBOARD_CARD_ROW_HEIGHT = 72;
 
 // Matches what the server synthesizes for the summary/mobile row when the user
 // has never customized it. Only used defensively if the row is somehow absent
@@ -48,7 +68,25 @@ const DashboardSettingsScreen: React.FC<DashboardSettingsScreenProps> = ({
   const insets = useSafeAreaInsets();
   const activeWorkoutBarPadding = useActiveWorkoutBarPadding('stack');
   const usesNativeHeader = useNativeIOSHeadersActive();
+  const { isEnabled: isFeatureOn } = useMobileFeatures();
+  const { discreetMode } = useDiscreetMode();
 
+  const calorieRingCardVisible = useAppPreferencesStore(
+    (s) => s.calorieRingCardVisible
+  );
+  const setCalorieRingCardVisible = useAppPreferencesStore(
+    (s) => s.setCalorieRingCardVisible
+  );
+  const macrosCardVisible = useAppPreferencesStore((s) => s.macrosCardVisible);
+  const setMacrosCardVisible = useAppPreferencesStore(
+    (s) => s.setMacrosCardVisible
+  );
+  const exerciseCardVisible = useAppPreferencesStore(
+    (s) => s.exerciseCardVisible
+  );
+  const setExerciseCardVisible = useAppPreferencesStore(
+    (s) => s.setExerciseCardVisible
+  );
   const fastingCardVisible = useAppPreferencesStore(
     (s) => s.fastingCardVisible
   );
@@ -71,6 +109,12 @@ const DashboardSettingsScreen: React.FC<DashboardSettingsScreenProps> = ({
   const setCaffeineCardVisible = useAppPreferencesStore(
     (s) => s.setCaffeineCardVisible
   );
+  const bloodAlcoholCardVisible = useAppPreferencesStore(
+    (s) => s.bloodAlcoholCardVisible
+  );
+  const setBloodAlcoholCardVisible = useAppPreferencesStore(
+    (s) => s.setBloodAlcoholCardVisible
+  );
   const askSparkyVisible = useAppPreferencesStore((s) => s.askSparkyVisible);
   const setAskSparkyVisible = useAppPreferencesStore(
     (s) => s.setAskSparkyVisible
@@ -78,15 +122,254 @@ const DashboardSettingsScreen: React.FC<DashboardSettingsScreenProps> = ({
   const medicationsCardVisible = useAppPreferencesStore(
     (s) => s.medicationsCardVisible
   );
+  const setMedicationsCardVisible = useAppPreferencesStore(
+    (s) => s.setMedicationsCardVisible
+  );
+  const symptomsCardVisible = useAppPreferencesStore(
+    (s) => s.symptomsCardVisible
+  );
+  const setSymptomsCardVisible = useAppPreferencesStore(
+    (s) => s.setSymptomsCardVisible
+  );
+  const moodCardVisible = useAppPreferencesStore((s) => s.moodCardVisible);
+  const setMoodCardVisible = useAppPreferencesStore(
+    (s) => s.setMoodCardVisible
+  );
   const progressPhotosCardVisible = useAppPreferencesStore(
     (s) => s.progressPhotosCardVisible
   );
   const setProgressPhotosCardVisible = useAppPreferencesStore(
     (s) => s.setProgressPhotosCardVisible
   );
-  const setMedicationsCardVisible = useAppPreferencesStore(
-    (s) => s.setMedicationsCardVisible
+  const healthTrendsCardVisible = useAppPreferencesStore(
+    (s) => s.healthTrendsCardVisible
   );
+  const setHealthTrendsCardVisible = useAppPreferencesStore(
+    (s) => s.setHealthTrendsCardVisible
+  );
+  const mindfulnessCardVisible = useAppPreferencesStore(
+    (s) => s.mindfulnessCardVisible
+  );
+  const setMindfulnessCardVisible = useAppPreferencesStore(
+    (s) => s.setMindfulnessCardVisible
+  );
+  const oralCareCardVisible = useAppPreferencesStore(
+    (s) => s.oralCareCardVisible
+  );
+  const setOralCareCardVisible = useAppPreferencesStore(
+    (s) => s.setOralCareCardVisible
+  );
+  const routinesCardVisible = useAppPreferencesStore(
+    (s) => s.routinesCardVisible
+  );
+  const setRoutinesCardVisible = useAppPreferencesStore(
+    (s) => s.setRoutinesCardVisible
+  );
+  const labResultsCardVisible = useAppPreferencesStore(
+    (s) => s.labResultsCardVisible
+  );
+  const setLabResultsCardVisible = useAppPreferencesStore(
+    (s) => s.setLabResultsCardVisible
+  );
+  const challengesCardVisible = useAppPreferencesStore(
+    (s) => s.challengesCardVisible
+  );
+  const setChallengesCardVisible = useAppPreferencesStore(
+    (s) => s.setChallengesCardVisible
+  );
+  const trainingLoadCardVisible = useAppPreferencesStore(
+    (s) => s.trainingLoadCardVisible
+  );
+  const setTrainingLoadCardVisible = useAppPreferencesStore(
+    (s) => s.setTrainingLoadCardVisible
+  );
+  const dailyScoresCardVisible = useAppPreferencesStore(
+    (s) => s.dailyScoresCardVisible
+  );
+  const setDailyScoresCardVisible = useAppPreferencesStore(
+    (s) => s.setDailyScoresCardVisible
+  );
+
+  const dashboardCardOrder = useAppPreferencesStore(
+    (s) => s.dashboardCardOrder
+  );
+  const setDashboardCardOrder = useAppPreferencesStore(
+    (s) => s.setDashboardCardOrder
+  );
+
+  const orderedCards = useMemo(
+    () => resolveDashboardCardOrder(dashboardCardOrder),
+    [dashboardCardOrder]
+  );
+  // The cards of features turned off in Settings → Features are left out, as
+  // the Dashboard leaves them out; their place and switch are kept for when
+  // the feature comes back.
+  const visibleCards = useMemo(
+    () =>
+      orderedCards.filter((key) =>
+        isShownByFeature(DASHBOARD_CARD_FEATURES[key], isFeatureOn)
+      ),
+    [orderedCards, isFeatureOn]
+  );
+
+  const cardVisibilityMap: Record<DashboardCardKey, boolean> = {
+    calorieRing: calorieRingCardVisible,
+    askSparky: askSparkyVisible,
+    macros: macrosCardVisible,
+    exercise: exerciseCardVisible,
+    hydration: hydrationCardVisible,
+    caffeine: caffeineCardVisible,
+    bloodAlcohol: bloodAlcoholCardVisible,
+    fasting: fastingCardVisible,
+    cycle: cycleCardVisible,
+    medications: medicationsCardVisible,
+    symptoms: symptomsCardVisible,
+    mood: moodCardVisible,
+    progressPhotos: progressPhotosCardVisible,
+    healthTrends: healthTrendsCardVisible,
+    mindfulness: mindfulnessCardVisible,
+    oralCare: oralCareCardVisible,
+    routines: routinesCardVisible,
+    labResults: labResultsCardVisible,
+    challenges: challengesCardVisible,
+    trainingLoad: trainingLoadCardVisible,
+    dailyScores: dailyScoresCardVisible,
+  };
+
+  const setCardVisibility = useCallback(
+    (key: DashboardCardKey, isVisible: boolean) => {
+      switch (key) {
+        case 'calorieRing':
+          setCalorieRingCardVisible(isVisible);
+          break;
+        case 'askSparky':
+          setAskSparkyVisible(isVisible);
+          break;
+        case 'macros':
+          setMacrosCardVisible(isVisible);
+          break;
+        case 'exercise':
+          setExerciseCardVisible(isVisible);
+          break;
+        case 'hydration':
+          setHydrationCardVisible(isVisible);
+          break;
+        case 'caffeine':
+          setCaffeineCardVisible(isVisible);
+          break;
+        case 'bloodAlcohol':
+          setBloodAlcoholCardVisible(isVisible);
+          break;
+        case 'fasting':
+          setFastingCardVisible(isVisible);
+          break;
+        case 'cycle':
+          setCycleCardVisible(isVisible);
+          break;
+        case 'medications':
+          setMedicationsCardVisible(isVisible);
+          break;
+        case 'symptoms':
+          setSymptomsCardVisible(isVisible);
+          break;
+        case 'mood':
+          setMoodCardVisible(isVisible);
+          break;
+        case 'progressPhotos':
+          setProgressPhotosCardVisible(isVisible);
+          break;
+        case 'healthTrends':
+          setHealthTrendsCardVisible(isVisible);
+          break;
+        case 'mindfulness':
+          setMindfulnessCardVisible(isVisible);
+          break;
+        case 'oralCare':
+          setOralCareCardVisible(isVisible);
+          break;
+        case 'routines':
+          setRoutinesCardVisible(isVisible);
+          break;
+        case 'labResults':
+          setLabResultsCardVisible(isVisible);
+          break;
+        case 'challenges':
+          setChallengesCardVisible(isVisible);
+          break;
+        case 'trainingLoad':
+          setTrainingLoadCardVisible(isVisible);
+          break;
+        case 'dailyScores':
+          setDailyScoresCardVisible(isVisible);
+          break;
+      }
+    },
+    [
+      setCalorieRingCardVisible,
+      setAskSparkyVisible,
+      setMacrosCardVisible,
+      setExerciseCardVisible,
+      setHydrationCardVisible,
+      setCaffeineCardVisible,
+      setBloodAlcoholCardVisible,
+      setFastingCardVisible,
+      setCycleCardVisible,
+      setMedicationsCardVisible,
+      setSymptomsCardVisible,
+      setMoodCardVisible,
+      setProgressPhotosCardVisible,
+      setHealthTrendsCardVisible,
+      setMindfulnessCardVisible,
+      setOralCareCardVisible,
+      setRoutinesCardVisible,
+      setLabResultsCardVisible,
+      setChallengesCardVisible,
+      setTrainingLoadCardVisible,
+      setDailyScoresCardVisible,
+    ]
+  );
+
+  const { strides, offsets } = useReorderRowGeometry(
+    visibleCards.length,
+    DASHBOARD_CARD_ROW_HEIGHT
+  );
+
+  const activeDragIndex = useSharedValue(-1);
+  const panY = useSharedValue(0);
+  const committingTranslate = useSharedValue(0);
+  const pendingDragResetRef = useRef(false);
+
+  const targetIndex = useDerivedValue(() =>
+    activeDragIndex.value < 0
+      ? -1
+      : computeReorderTargetIndex(
+          strides,
+          offsets,
+          activeDragIndex.value,
+          panY.value
+        )
+  );
+
+  const handleMove = useCallback(
+    (fromIndex: number, toIndex: number) => {
+      if (fromIndex === toIndex) return;
+      const newOrder = mergeSubsetOrder(
+        orderedCards,
+        moveItem(visibleCards, fromIndex, toIndex)
+      );
+      pendingDragResetRef.current = true;
+      setDashboardCardOrder(newOrder);
+    },
+    [orderedCards, visibleCards, setDashboardCardOrder]
+  );
+
+  // Release the floating transform only once the reordered rows have rendered, so
+  // clearing it is a visual no-op instead of a one-frame snap-back.
+  useEffect(() => {
+    if (!pendingDragResetRef.current) return;
+    pendingDragResetRef.current = false;
+    resetReorderDragPreview(activeDragIndex, panY, committingTranslate);
+  }, [visibleCards, committingTranslate, activeDragIndex, panY]);
 
   const queryClient = useQueryClient();
   const { isConnected } = useServerConnection();
@@ -192,7 +475,7 @@ const DashboardSettingsScreen: React.FC<DashboardSettingsScreenProps> = ({
           <Text className="text-text-secondary text-sm">
             {t('dashboardSettings.customNutrientsDescription', {
               defaultValue:
-                'Custom nutrients are created in the SparkyFitness web app. Once you add some, they will appear here so you can choose which show on your Dashboard.',
+                'Add custom nutrients in Settings > Food Settings > Custom Nutrients. Once you add some, they will appear here so you can choose which show on your Dashboard.',
             })}
           </Text>
         </View>
@@ -225,10 +508,7 @@ const DashboardSettingsScreen: React.FC<DashboardSettingsScreenProps> = ({
   });
 
   return (
-    <View
-      className="flex-1 bg-background"
-      style={usesNativeHeader ? undefined : { paddingTop: insets.top }}
-    >
+    <View className="flex-1 bg-background">
       {header}
       <ScrollView
         contentContainerStyle={{
@@ -240,138 +520,72 @@ const DashboardSettingsScreen: React.FC<DashboardSettingsScreenProps> = ({
           usesNativeHeader ? 'automatic' : 'never'
         }
       >
-        <SettingsRowGroup>
-          <SettingsRow
-            title={t('dashboardSettings.askSparky', {
-              defaultValue: 'Ask Sparky',
-            })}
-            subtitle={t('dashboardSettings.askSparkySubtitle', {
-              defaultValue:
-                'Show the Ask Sparky chat launcher on the Dashboard',
-            })}
-            rightAccessory={
-              <Switch
-                accessibilityLabel={t('dashboardSettings.askSparky', {
-                  defaultValue: 'Ask Sparky',
+        <Text className="text-text-secondary text-sm mb-4">
+          {t('dashboardSettings.description', {
+            defaultValue:
+              'Drag a card by its handle to reorder your Dashboard. Toggle off to hide cards you do not use.',
+          })}
+        </Text>
+
+        <View className="bg-surface rounded-xl overflow-hidden shadow-sm mb-6">
+          {visibleCards.map((cardKey, index) => {
+            // Discreet mode (assumed until the cycle settings load) never
+            // names cycle.
+            const title =
+              cardKey === 'cycle' && discreetMode
+                ? t('dashboardSettings.wellness', { defaultValue: 'Wellness' })
+                : DASHBOARD_CARD_TITLES[cardKey](t);
+            const subtitle = DASHBOARD_CARD_SUBTITLES[cardKey](t);
+            return (
+              <ReorderSwitchRow
+                key={cardKey}
+                testID={`dashboard-card-row-${cardKey}`}
+                dragHandleTestID={`dashboard-card-drag-handle-${cardKey}`}
+                switchTestID={`dashboard-card-switch-${cardKey}`}
+                index={index}
+                lastIndex={visibleCards.length - 1}
+                title={title}
+                subtitle={subtitle}
+                isEnabled={cardVisibilityMap[cardKey]}
+                onToggle={(enabled) => setCardVisibility(cardKey, enabled)}
+                onMove={handleMove}
+                onConfigure={
+                  cardKey === 'healthTrends'
+                    ? () => navigation.navigate('HealthTrendsSettings')
+                    : undefined
+                }
+                configureTestID={`dashboard-card-configure-${cardKey}`}
+                configureA11yLabel={t('dashboardSettings.configureCard', {
+                  defaultValue: 'Configure {{name}}',
+                  name: title,
                 })}
-                value={askSparkyVisible}
-                onValueChange={setAskSparkyVisible}
+                rowHeight={DASHBOARD_CARD_ROW_HEIGHT}
+                reorderA11yLabel={t('dashboardSettings.reorder', {
+                  defaultValue: 'Reorder {{name}}',
+                  name: title,
+                })}
+                reorderA11yHint={t('dashboardSettings.reorderHint', {
+                  defaultValue: 'Reorder this card on your Dashboard',
+                })}
+                activeDragIndex={activeDragIndex}
+                panY={panY}
+                committingTranslate={committingTranslate}
+                targetIndex={targetIndex}
+                strides={strides}
               />
+            );
+          })}
+        </View>
+        {visibleCards.length < orderedCards.length && (
+          <FeaturesOffNotice
+            className="-mt-3 mb-6"
+            onManage={
+              isConnected
+                ? () => navigation.navigate('FeatureSettings')
+                : undefined
             }
           />
-          <SettingsRow
-            title={t('dashboardSettings.hydration', {
-              defaultValue: 'Hydration',
-            })}
-            subtitle={t('dashboardSettings.hydrationSubtitle', {
-              defaultValue: 'Show the hydration card on the Dashboard',
-            })}
-            rightAccessory={
-              <Switch
-                accessibilityLabel={t('dashboardSettings.hydration', {
-                  defaultValue: 'Hydration',
-                })}
-                value={hydrationCardVisible}
-                onValueChange={setHydrationCardVisible}
-              />
-            }
-          />
-          <SettingsRow
-            title={t('dashboardSettings.caffeine', {
-              defaultValue: 'Caffeine',
-            })}
-            subtitle={t('dashboardSettings.caffeineSubtitle', {
-              defaultValue: 'Show the active caffeine card on the Dashboard',
-            })}
-            rightAccessory={
-              <Switch
-                accessibilityLabel={t('dashboardSettings.caffeine', {
-                  defaultValue: 'Caffeine',
-                })}
-                value={caffeineCardVisible}
-                onValueChange={setCaffeineCardVisible}
-              />
-            }
-          />
-          <SettingsRow
-            title={t('dashboardSettings.fasting', { defaultValue: 'Fasting' })}
-            subtitle={t('dashboardSettings.fastingSubtitle', {
-              defaultValue: 'Show the fasting card on the Dashboard',
-            })}
-            rightAccessory={
-              <Switch
-                accessibilityLabel={t('dashboardSettings.fasting', {
-                  defaultValue: 'Fasting',
-                })}
-                value={fastingCardVisible}
-                onValueChange={setFastingCardVisible}
-              />
-            }
-          />
-          <SettingsRow
-            title={t('dashboardSettings.cyclePregnancy', {
-              defaultValue: 'Cycle & Pregnancy',
-            })}
-            subtitle={t('dashboardSettings.cyclePregnancySubtitle', {
-              defaultValue: 'Show the wellness card on the Dashboard',
-            })}
-            rightAccessory={
-              <Switch
-                accessibilityLabel={t('dashboardSettings.cyclePregnancy', {
-                  defaultValue: 'Cycle & Pregnancy',
-                })}
-                value={cycleCardVisible}
-                onValueChange={setCycleCardVisible}
-              />
-            }
-          />
-          <SettingsRow
-            title={t('dashboardSettings.medications', {
-              defaultValue: 'Medications',
-            })}
-            subtitle={t('dashboardSettings.medicationsSubtitle', {
-              defaultValue: 'Show the medications card on the Dashboard',
-            })}
-            rightAccessory={
-              <Switch
-                accessibilityLabel={t('dashboardSettings.medications', {
-                  defaultValue: 'Medications',
-                })}
-                value={medicationsCardVisible}
-                onValueChange={setMedicationsCardVisible}
-              />
-            }
-          />
-          <SettingsRow
-            title={t('dashboardSettings.progressPhotos', {
-              defaultValue: 'Progress Photos',
-            })}
-            subtitle={t('dashboardSettings.progressPhotosSubtitle', {
-              defaultValue: 'Show the progress photos card on the Dashboard',
-            })}
-            rightAccessory={
-              <Switch
-                accessibilityLabel={t('dashboardSettings.progressPhotos', {
-                  defaultValue: 'Progress Photos',
-                })}
-                value={progressPhotosCardVisible}
-                onValueChange={setProgressPhotosCardVisible}
-              />
-            }
-          />
-          <SettingsRow
-            title={t('dashboardSettings.healthTrends', {
-              defaultValue: 'Health Trends',
-            })}
-            subtitle={t('dashboardSettings.healthTrendsSubtitle', {
-              defaultValue:
-                'Choose which graphs show on the Dashboard and their order',
-            })}
-            subtitleNumberOfLines={2}
-            onPress={() => navigation.navigate('HealthTrendsSettings')}
-            testID="dashboard-settings-health-trends"
-          />
-        </SettingsRowGroup>
+        )}
 
         <Text className="text-base font-semibold text-text-primary mb-4">
           {t('dashboardSettings.customNutrientDisplay', {

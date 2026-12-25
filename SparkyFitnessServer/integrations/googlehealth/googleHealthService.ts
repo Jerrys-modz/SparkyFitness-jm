@@ -3,6 +3,9 @@ import { getSystemClient } from '../../db/poolManager.js';
 import { encrypt, decrypt, ENCRYPTION_KEY } from '../../security/encryption.js';
 import { log } from '../../config/logging.js';
 import { logRawResponse } from '../../utils/diagnosticLogger.js';
+import { withProviderTokenLock } from '../../models/externalProviderRepository.js';
+import { claimOAuthState, persistOAuthState } from '../../utils/oauthState.js';
+import { isPermissionRejection } from '../../services/providerFetchResult.js';
 
 function anonymizeGoogleHealthData(data: unknown): unknown {
   if (Array.isArray(data)) return data.map(anonymizeGoogleHealthData);
@@ -92,16 +95,10 @@ function googleTimeToIso(t: unknown): string | null {
 async function getAuthorizationUrl(userId: string, redirectUri: string) {
   const client = await getSystemClient();
   try {
-    const result = await client.query(
-      `SELECT encrypted_app_id, app_id_iv, app_id_tag
-       FROM external_data_providers
-       WHERE user_id = $1 AND provider_type = 'googlehealth'`,
-      [userId]
-    );
-    if (result.rows.length === 0) {
-      throw new Error('Google Health client credentials not found for user.');
-    }
-    const { encrypted_app_id, app_id_iv, app_id_tag } = result.rows[0];
+    // One statement issues the nonce and returns the credentials, so the
+    // client_id in this URL always belongs to the row holding the nonce.
+    const { state, encrypted_app_id, app_id_iv, app_id_tag } =
+      await persistOAuthState(client, { userId, providerType: 'googlehealth' });
     const clientId = await decrypt(
       encrypted_app_id,
       app_id_iv,
@@ -115,7 +112,7 @@ async function getAuthorizationUrl(userId: string, redirectUri: string) {
       scope: GOOGLE_HEALTH_SCOPES,
       access_type: 'offline',
       prompt: 'consent', // force refresh_token to always be returned
-      state: userId,
+      state,
     });
     return `${GOOGLE_AUTH_URL}?${params.toString()}`;
   } finally {
@@ -124,29 +121,29 @@ async function getAuthorizationUrl(userId: string, redirectUri: string) {
 }
 
 async function exchangeCodeForTokens(
-  userId: string,
+  state: unknown,
   code: string,
-  redirectUri: string
+  redirectUri: string,
+  actorUserId: string
 ) {
   const client = await getSystemClient();
   try {
-    const providerResult = await client.query(
-      `SELECT encrypted_app_id, app_id_iv, app_id_tag, encrypted_app_key, app_key_iv, app_key_tag
-       FROM external_data_providers
-       WHERE user_id = $1 AND provider_type = 'googlehealth'`,
-      [userId]
-    );
-    if (providerResult.rows.length === 0) {
-      throw new Error('Google Health client credentials not found for user.');
-    }
+    // Consumes the single-use state before anything is decrypted or sent to
+    // Google; the claimed row is the one that gets the tokens.
     const {
+      id: providerRowId,
+      user_id: ownerUserId,
       encrypted_app_id,
       app_id_iv,
       app_id_tag,
       encrypted_app_key,
       app_key_iv,
       app_key_tag,
-    } = providerResult.rows[0];
+    } = await claimOAuthState(client, {
+      state,
+      providerType: 'googlehealth',
+      actorUserId,
+    });
     const clientId = await decrypt(
       encrypted_app_id,
       app_id_iv,
@@ -184,12 +181,12 @@ async function exchangeCodeForTokens(
     const expiresIn = Number(expires_in) || 3600;
     const tokenExpiresAt = new Date(Date.now() + expiresIn * 1000);
 
-    await client.query(
+    const saved = await client.query(
       `UPDATE external_data_providers
        SET encrypted_access_token = $1, access_token_iv = $2, access_token_tag = $3,
            encrypted_refresh_token = $4, refresh_token_iv = $5, refresh_token_tag = $6,
            scope = $7, token_expires_at = $8, external_user_id = $9, is_active = TRUE, updated_at = NOW()
-       WHERE user_id = $10 AND provider_type = 'googlehealth'`,
+       WHERE id = $10 AND user_id = $11 AND provider_type = 'googlehealth'`,
       [
         encryptedAccessToken.encryptedText,
         encryptedAccessToken.iv,
@@ -200,9 +197,15 @@ async function exchangeCodeForTokens(
         scope,
         tokenExpiresAt,
         'google',
-        userId,
+        providerRowId,
+        ownerUserId,
       ]
     );
+    if (!saved.rowCount) {
+      throw new Error(
+        'Google Health account could not be linked: the provider changed while linking.'
+      );
+    }
     return { success: true, externalUserId: 'google' };
   } catch (error) {
     log(
@@ -218,110 +221,115 @@ async function exchangeCodeForTokens(
 async function refreshAccessToken(userId: string) {
   const client = await getSystemClient();
   try {
-    const providerResult = await client.query(
-      `SELECT encrypted_app_id, app_id_iv, app_id_tag, encrypted_app_key, app_key_iv, app_key_tag,
+    return await withProviderTokenLock(client, async () => {
+      const providerResult = await client.query(
+        `SELECT encrypted_app_id, app_id_iv, app_id_tag, encrypted_app_key, app_key_iv, app_key_tag,
               encrypted_refresh_token, refresh_token_iv, refresh_token_tag
        FROM external_data_providers
-       WHERE user_id = $1 AND provider_type = 'googlehealth'`,
-      [userId]
-    );
-    if (providerResult.rows.length === 0) {
-      throw new Error('Google Health credentials not found for token refresh.');
-    }
-    const {
-      encrypted_app_id,
-      app_id_iv,
-      app_id_tag,
-      encrypted_app_key,
-      app_key_iv,
-      app_key_tag,
-      encrypted_refresh_token,
-      refresh_token_iv,
-      refresh_token_tag,
-    } = providerResult.rows[0];
+       WHERE user_id = $1 AND provider_type = 'googlehealth'
+       FOR UPDATE`,
+        [userId]
+      );
+      if (providerResult.rows.length === 0) {
+        throw new Error(
+          'Google Health credentials not found for token refresh.'
+        );
+      }
+      const {
+        encrypted_app_id,
+        app_id_iv,
+        app_id_tag,
+        encrypted_app_key,
+        app_key_iv,
+        app_key_tag,
+        encrypted_refresh_token,
+        refresh_token_iv,
+        refresh_token_tag,
+      } = providerResult.rows[0];
 
-    const clientId = await decrypt(
-      encrypted_app_id,
-      app_id_iv,
-      app_id_tag,
-      ENCRYPTION_KEY
-    );
-    const clientSecret = await decrypt(
-      encrypted_app_key,
-      app_key_iv,
-      app_key_tag,
-      ENCRYPTION_KEY
-    );
-    const refreshToken = await decrypt(
-      encrypted_refresh_token,
-      refresh_token_iv,
-      refresh_token_tag,
-      ENCRYPTION_KEY
-    );
-
-    const params = new URLSearchParams();
-    params.append('grant_type', 'refresh_token');
-    // @ts-expect-error TS(2345)
-    params.append('refresh_token', refreshToken);
-    params.append('client_id', clientId as string);
-    params.append('client_secret', clientSecret as string);
-
-    const response = await axios.post(GOOGLE_TOKEN_URL, params, {
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    });
-
-    const {
-      access_token,
-      refresh_token: newRefreshToken,
-      expires_in,
-      scope,
-    } = response.data;
-
-    const encryptedAccessToken = await encrypt(access_token, ENCRYPTION_KEY);
-    const expiresIn = Number(expires_in) || 3600;
-    const tokenExpiresAt = new Date(Date.now() + expiresIn * 1000);
-
-    // Google may or may not return a new refresh token on each refresh
-    if (newRefreshToken) {
-      const encryptedNewRefreshToken = await encrypt(
-        newRefreshToken,
+      const clientId = await decrypt(
+        encrypted_app_id,
+        app_id_iv,
+        app_id_tag,
         ENCRYPTION_KEY
       );
-      await client.query(
-        `UPDATE external_data_providers
+      const clientSecret = await decrypt(
+        encrypted_app_key,
+        app_key_iv,
+        app_key_tag,
+        ENCRYPTION_KEY
+      );
+      const refreshToken = await decrypt(
+        encrypted_refresh_token,
+        refresh_token_iv,
+        refresh_token_tag,
+        ENCRYPTION_KEY
+      );
+
+      const params = new URLSearchParams();
+      params.append('grant_type', 'refresh_token');
+      // @ts-expect-error TS(2345)
+      params.append('refresh_token', refreshToken);
+      params.append('client_id', clientId as string);
+      params.append('client_secret', clientSecret as string);
+
+      const response = await axios.post(GOOGLE_TOKEN_URL, params, {
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      });
+
+      const {
+        access_token,
+        refresh_token: newRefreshToken,
+        expires_in,
+        scope,
+      } = response.data;
+
+      const encryptedAccessToken = await encrypt(access_token, ENCRYPTION_KEY);
+      const expiresIn = Number(expires_in) || 3600;
+      const tokenExpiresAt = new Date(Date.now() + expiresIn * 1000);
+
+      // Google may or may not return a new refresh token on each refresh
+      if (newRefreshToken) {
+        const encryptedNewRefreshToken = await encrypt(
+          newRefreshToken,
+          ENCRYPTION_KEY
+        );
+        await client.query(
+          `UPDATE external_data_providers
          SET encrypted_access_token = $1, access_token_iv = $2, access_token_tag = $3,
              encrypted_refresh_token = $4, refresh_token_iv = $5, refresh_token_tag = $6,
              scope = $7, token_expires_at = $8, updated_at = NOW()
          WHERE user_id = $9 AND provider_type = 'googlehealth'`,
-        [
-          encryptedAccessToken.encryptedText,
-          encryptedAccessToken.iv,
-          encryptedAccessToken.tag,
-          encryptedNewRefreshToken.encryptedText,
-          encryptedNewRefreshToken.iv,
-          encryptedNewRefreshToken.tag,
-          scope,
-          tokenExpiresAt,
-          userId,
-        ]
-      );
-    } else {
-      await client.query(
-        `UPDATE external_data_providers
+          [
+            encryptedAccessToken.encryptedText,
+            encryptedAccessToken.iv,
+            encryptedAccessToken.tag,
+            encryptedNewRefreshToken.encryptedText,
+            encryptedNewRefreshToken.iv,
+            encryptedNewRefreshToken.tag,
+            scope,
+            tokenExpiresAt,
+            userId,
+          ]
+        );
+      } else {
+        await client.query(
+          `UPDATE external_data_providers
          SET encrypted_access_token = $1, access_token_iv = $2, access_token_tag = $3,
              scope = $4, token_expires_at = $5, updated_at = NOW()
          WHERE user_id = $6 AND provider_type = 'googlehealth'`,
-        [
-          encryptedAccessToken.encryptedText,
-          encryptedAccessToken.iv,
-          encryptedAccessToken.tag,
-          scope,
-          tokenExpiresAt,
-          userId,
-        ]
-      );
-    }
-    return access_token;
+          [
+            encryptedAccessToken.encryptedText,
+            encryptedAccessToken.iv,
+            encryptedAccessToken.tag,
+            scope,
+            tokenExpiresAt,
+            userId,
+          ]
+        );
+      }
+      return access_token;
+    });
   } catch (error) {
     const googleError = (error as { response?: { data?: unknown } })?.response
       ?.data;
@@ -704,6 +712,7 @@ async function fetchDailyRollupRange(
   const start = new Date(startDate);
   const end = new Date(endDate);
   const allPoints: Record<string, unknown>[] = [];
+  const failedDays: string[] = [];
   const current = new Date(start);
   while (current <= end) {
     const dateStr = current.toISOString().split('T')[0];
@@ -712,8 +721,17 @@ async function fetchDailyRollupRange(
       if (response?.rollupDataPoints?.length) {
         allPoints.push(...response.rollupDataPoints);
       }
-    } catch {
-      // individual day failure is non-fatal
+    } catch (error) {
+      // A failed day does not stop the range; callers see it in failedDays. A
+      // permission rejection repeats on every run, so it is left out of both
+      // failedDays and the log.
+      if (!isPermissionRejection(error)) {
+        failedDays.push(dateStr);
+        log(
+          'warn',
+          `[googleHealthService] Failed to fetch ${dataType} rollup for ${dateStr}: ${(error as Error).message}`
+        );
+      }
     }
     current.setUTCDate(current.getUTCDate() + 1);
   }
@@ -722,7 +740,7 @@ async function fetchDailyRollupRange(
     `raw_rollup_${dataType.replace(/-/g, '_')}`,
     anonymizeGoogleHealthData({ rollupDataPoints: allPoints })
   );
-  return { rollupDataPoints: allPoints };
+  return { rollupDataPoints: allPoints, failedDays };
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
@@ -748,6 +766,31 @@ async function fetchHeartRate(
     log(
       'error',
       `[googleHealthService] Error fetching resting heart rate for user ${userId}: ${(error as Error).message}`
+    );
+    throw error;
+  }
+}
+
+// Individual heart rate readings between two instants (RFC 3339). Unlike
+// fetchDataPointsRange there is no unfiltered fallback: without the filter the
+// API would return every reading the account has ever recorded.
+async function fetchHeartRateSamples(
+  userId: string,
+  startIso: string,
+  endIso: string,
+  providedToken: string | null = null
+) {
+  const accessToken =
+    providedToken || ((await getValidAccessToken(userId)) as string);
+  try {
+    return await fetchDataPointsList(accessToken, 'heart-rate', {
+      pageSize: 1000,
+      filter: `heart_rate.sample_time.physical_time >= "${startIso}" AND heart_rate.sample_time.physical_time < "${endIso}"`,
+    });
+  } catch (error) {
+    log(
+      'error',
+      `[googleHealthService] Error fetching heart rate samples for user ${userId}: ${(error as Error).message}`
     );
     throw error;
   }
@@ -1082,7 +1125,8 @@ async function fetchVO2Max(
 }
 
 // Activity Minutes breakdown — matches Fitbit's minutesSedentary/LightlyActive/FairlyActive/VeryActive
-// Google data type: activity-level (session segments, aggregated per day in processor)
+// Google data types: active-minutes and sedentary-period (dailyRollup). One list holds
+// both; each point carries its own payload key (activeMinutes / sedentaryPeriod).
 async function fetchActivityMinutes(
   userId: string,
   startDate: string,
@@ -1092,12 +1136,24 @@ async function fetchActivityMinutes(
   const accessToken =
     providedToken || ((await getValidAccessToken(userId)) as string);
   try {
-    return await fetchDataPointsRange(
+    const activeMinutes = await fetchDailyRollupRange(
       accessToken,
-      'activity-level',
+      'active-minutes',
       startDate,
       endDate
     );
+    const sedentaryPeriod = await fetchDailyRollupRange(
+      accessToken,
+      'sedentary-period',
+      startDate,
+      endDate
+    );
+    return {
+      rollupDataPoints: [
+        ...activeMinutes.rollupDataPoints,
+        ...sedentaryPeriod.rollupDataPoints,
+      ],
+    };
   } catch (error) {
     log(
       'error',
@@ -1192,6 +1248,7 @@ export { getValidAccessToken };
 export { getStatus };
 export { disconnectGoogleHealth };
 export { fetchHeartRate };
+export { fetchHeartRateSamples };
 export { fetchSteps };
 export { fetchWeight };
 export { fetchSpO2 };
@@ -1220,6 +1277,7 @@ export default {
   getStatus,
   disconnectGoogleHealth,
   fetchHeartRate,
+  fetchHeartRateSamples,
   fetchSteps,
   fetchWeight,
   fetchSpO2,

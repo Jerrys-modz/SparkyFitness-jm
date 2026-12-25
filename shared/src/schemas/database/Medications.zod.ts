@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from 'zod';
 
 // Branded so a public.medications id cannot be passed where another table's id belongs.
 // z.string().and(z.object(...)) was the shape here, but an intersection of a
@@ -7,7 +7,7 @@ import { z } from "zod";
 export const medicationsIdSchema = z
   .string()
   .uuid()
-  .brand<"public.medications">();
+  .brand<'public.medications'>();
 
 // A user id is a UUID string. z.any() accepted anything and inferred as any,
 // which erased the contract for every consumer of these types.
@@ -62,7 +62,20 @@ const medicationsFieldsSchema = z.object({
   nutrients: medicationNutrientsSchema,
   notes: z.string().nullable(),
   source: z.string(),
+  /**
+   * Provider-stable record id for an imported medication (Apple Health's
+   * medication concept identifier). NULL for a row made in Sparky.
+   */
+  source_id: z.string().nullable(),
   custom_fields: z.unknown(),
+  stock_quantity: z.number().nullable(),
+  stock_counted_at: z.date().nullable(),
+  stock_units_per_dose: z.number().nullable(),
+  low_stock_threshold: z.number().nullable(),
+  low_stock_days: z.number().int().nullable(),
+  /** Client-minted key of the last refill applied, so a repeat adds nothing. */
+  // Not selected with the medication: only the refill itself reads it.
+  refill_ids: z.array(z.string().uuid()).optional(),
   created_at: z.date(),
   updated_at: z.date(),
 });

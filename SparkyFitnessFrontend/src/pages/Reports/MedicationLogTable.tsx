@@ -54,6 +54,8 @@ interface MedicationLogTableProps {
   symptomEntries: SymptomEntry[];
   startDate: string;
   endDate: string;
+  /** False while Symptoms is turned off on purpose: no Symptoms column. */
+  showSymptoms?: boolean;
 }
 
 export default function MedicationLogTable({
@@ -63,6 +65,7 @@ export default function MedicationLogTable({
   symptomEntries,
   startDate,
   endDate,
+  showSymptoms = true,
 }: MedicationLogTableProps) {
   const { t } = useTranslation();
   const { formatTime: formatTimePref } = usePreferences();
@@ -188,21 +191,31 @@ export default function MedicationLogTable({
           {t('medications.reports.logTableTitle', 'Medication Log Table')}
         </CardTitle>
         <CardDescription>
-          {t(
-            'medications.reports.logTableDesc',
-            'Per-day dose counts and times for {{start}}–{{end}}, including same-day symptoms.',
-            { start: startDate, end: endDate }
-          )}
+          {showSymptoms
+            ? t(
+                'medications.reports.logTableDesc',
+                'Per-day dose counts and times for {{start}}–{{end}}, including same-day symptoms.',
+                { start: startDate, end: endDate }
+              )
+            : t(
+                'medications.reports.logTableDescNoSymptoms',
+                'Per-day dose counts and times for {{start}}–{{end}}.',
+                { start: startDate, end: endDate }
+              )}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
         {sections.map(({ medication, rows, totalDoses }) => (
           <div key={medication.id} className="space-y-2">
             <h4 className="text-sm font-semibold">
-              {medication.display_name || medication.name} —{' '}
-              {t('medications.reports.dosesLogged', '{{count}} doses logged', {
-                count: totalDoses,
-              })}
+              {t(
+                'medications.reports.dosesLogged2',
+                '{{display_name}} — {{count}} doses logged',
+                {
+                  display_name: medication.display_name || medication.name,
+                  count: totalDoses,
+                }
+              )}
             </h4>
             <div className="rounded-md border overflow-x-auto">
               <Table>
@@ -218,9 +231,11 @@ export default function MedicationLogTable({
                     <TableHead className="text-right">
                       {t('medications.calendar.skipped', 'Skipped')}
                     </TableHead>
-                    <TableHead>
-                      {t('medications.reports.symptomsColumn', 'Symptoms')}
-                    </TableHead>
+                    {showSymptoms && (
+                      <TableHead>
+                        {t('medications.reports.symptomsColumn', 'Symptoms')}
+                      </TableHead>
+                    )}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -233,13 +248,20 @@ export default function MedicationLogTable({
                         {row.taken + row.prn + row.injections}
                         {row.prn > 0 && (
                           <span className="text-xs text-muted-foreground ml-1">
-                            ({row.prn} PRN)
+                            {t(
+                              'reports.medicationLogTable.prn',
+                              '({{prn}} PRN)',
+                              { prn: row.prn }
+                            )}
                           </span>
                         )}
                         {row.injections > 0 && (
                           <span className="text-xs text-muted-foreground ml-1">
-                            ({row.injections}{' '}
-                            {t('medications.reports.injectionAbbrev', 'inj')})
+                            {t(
+                              'medications.reports.inj',
+                              '({{injections}} inj)',
+                              { injections: row.injections }
+                            )}
                           </span>
                         )}
                       </TableCell>
@@ -249,31 +271,33 @@ export default function MedicationLogTable({
                       <TableCell className="text-right tabular-nums">
                         {row.skipped || '—'}
                       </TableCell>
-                      <TableCell>
-                        <div className="flex flex-wrap gap-1">
-                          {row.symptoms.length === 0 && (
-                            <span className="text-xs text-muted-foreground">
-                              —
-                            </span>
-                          )}
-                          {row.symptoms.map((s, idx) => (
-                            <Badge
-                              key={`${s.name}-${idx}`}
-                              variant="secondary"
-                              className={`text-[10px] px-1.5 py-0 border-none font-semibold ${
-                                s.isSideEffect
-                                  ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
-                                  : 'bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-300'
-                              }`}
-                            >
-                              {t(
-                                `medications.symptomNames.${s.name}`,
-                                s.name.replaceAll('_', ' ')
-                              )}
-                            </Badge>
-                          ))}
-                        </div>
-                      </TableCell>
+                      {showSymptoms && (
+                        <TableCell>
+                          <div className="flex flex-wrap gap-1">
+                            {row.symptoms.length === 0 && (
+                              <span className="text-xs text-muted-foreground">
+                                —
+                              </span>
+                            )}
+                            {row.symptoms.map((s, idx) => (
+                              <Badge
+                                key={`${s.name}-${idx}`}
+                                variant="secondary"
+                                className={`text-[10px] px-1.5 py-0 border-none font-semibold ${
+                                  s.isSideEffect
+                                    ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
+                                    : 'bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-300'
+                                }`}
+                              >
+                                {t(
+                                  `medications.symptomNames.${s.name}`,
+                                  s.name.replaceAll('_', ' ')
+                                )}
+                              </Badge>
+                            ))}
+                          </div>
+                        </TableCell>
+                      )}
                     </TableRow>
                   ))}
                 </TableBody>

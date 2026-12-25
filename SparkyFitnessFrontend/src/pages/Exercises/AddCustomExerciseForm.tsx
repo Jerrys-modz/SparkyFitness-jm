@@ -1,6 +1,8 @@
 // pages/Exercises/AddCustomExerciseForm.tsx
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
+import ExerciseLoadConventionField from './ExerciseLoadConventionField';
+import BodyweightPercentageField from './BodyweightPercentageField';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -17,7 +19,20 @@ import {
   EXERCISE_CATEGORIES,
   EXERCISE_MODALITY_OPTIONS,
 } from '@/constants/exercises';
-import { isExerciseModality } from '@workspace/shared';
+import {
+  isExerciseModality,
+  CANONICAL_MUSCLES,
+  CANONICAL_EQUIPMENT,
+  isCanonicalMuscle,
+  isCanonicalEquipment,
+  resolveCanonicalOrCustomMuscle,
+  resolveCanonicalOrCustomEquipment,
+} from '@workspace/shared';
+import { HealthActivityTypeSelect } from '@/components/HealthActivityTypeSelect';
+import { TagInput } from '@/components/ui/TagInput';
+import { localizeMuscle, localizeEquipment } from '@/utils/exerciseTaxonomy';
+import { usePreferences } from '@/contexts/PreferencesContext';
+import { kcalFromEnergyInput, shownEnergyInput } from '@/utils/energyInput';
 
 interface AddCustomExerciseFormProps {
   form: ReturnType<typeof useAddCustomExerciseForm>;
@@ -27,6 +42,7 @@ export default function AddCustomExerciseForm({
   form,
 }: AddCustomExerciseFormProps) {
   const { t } = useTranslation();
+  const { energyUnit, getEnergyUnitString } = usePreferences();
   const {
     newExerciseName,
     setNewExerciseName,
@@ -34,6 +50,12 @@ export default function AddCustomExerciseForm({
     setNewExerciseCategory,
     newExerciseModality,
     setNewExerciseModality,
+    newExerciseHealthActivityType,
+    setNewExerciseHealthActivityType,
+    newExerciseLoadConvention,
+    setNewExerciseLoadConvention,
+    newExerciseBodyweightPercentage,
+    setNewExerciseBodyweightPercentage,
     newExerciseCalories,
     manualCaloriesPerHour,
     setManualCaloriesPerHour,
@@ -132,31 +154,90 @@ export default function AddCustomExerciseForm({
         </Select>
       </div>
 
+      {/* Health activity type (#1750) */}
+      <div className="grid grid-cols-4 items-start gap-4">
+        <Label htmlFor="health-activity-type" className="text-right pt-2">
+          {t(
+            'exercise.addExerciseDialog.healthActivityTypeLabel',
+            'Health activity type'
+          )}
+        </Label>
+        <div className="col-span-3 space-y-1">
+          <HealthActivityTypeSelect
+            id="health-activity-type"
+            value={newExerciseHealthActivityType}
+            onChange={setNewExerciseHealthActivityType}
+            exercise={{
+              name: newExerciseName,
+              category: newExerciseCategory,
+              modality: newExerciseModality,
+            }}
+          />
+          <p className="text-xs text-muted-foreground">
+            {t(
+              'exercise.addExerciseDialog.healthActivityTypeHint',
+              'Used when the mobile app writes your workouts to Apple Health or Health Connect.'
+            )}
+          </p>
+        </div>
+      </div>
+      <ExerciseLoadConventionField
+        id="load-convention"
+        modality={newExerciseModality}
+        value={newExerciseLoadConvention}
+        onChange={setNewExerciseLoadConvention}
+      />
+      <BodyweightPercentageField
+        id="bodyweight-percentage"
+        modality={newExerciseModality}
+        value={newExerciseBodyweightPercentage}
+        onChange={setNewExerciseBodyweightPercentage}
+        layout="row"
+      />
+
       {/* Calories */}
       <div className="grid grid-cols-4 items-center gap-4">
         <Label htmlFor="calories" className="text-right">
           {t(
-            'exercise.addExerciseDialog.caloriesPerHourLabel',
-            'Calories/Hour'
+            'exercise.addExerciseDialog.caloriesPerHourWithUnit',
+            'Calories/Hour ({{unit}})',
+            { unit: getEnergyUnitString(energyUnit) }
           )}
         </Label>
         <Input
           id="calories"
           type="number"
-          value={
+          value={shownEnergyInput(
             manualCaloriesPerHour !== undefined
-              ? manualCaloriesPerHour.toString()
-              : newExerciseCalories.toString()
-          }
-          onChange={(e) => setManualCaloriesPerHour(Number(e.target.value))}
-          placeholder="Calculated: 300"
+              ? manualCaloriesPerHour
+              : newExerciseCalories,
+            energyUnit
+          ).toString()}
+          onChange={(e) => {
+            const raw = e.target.value;
+            setManualCaloriesPerHour(
+              raw === ''
+                ? undefined
+                : Number(kcalFromEnergyInput(Number(raw), energyUnit))
+            );
+          }}
+          placeholder={t(
+            'exercises.addCustomExerciseForm.calculated300',
+            'Calculated: 300'
+          )}
           className="col-span-3"
         />
         <p className="col-span-4 text-xs text-muted-foreground">
           {t(
-            'exercise.addExerciseDialog.caloriesPerHourHint',
-            'Leave blank to use system calculated calories per hour ({{newExerciseCalories}} cal/hour).',
-            { newExerciseCalories }
+            'exercise.addExerciseDialog.caloriesPerHourHintWithUnit',
+            'Leave blank to use system calculated calories per hour ({{newExerciseCalories}} {{unit}}/hour).',
+            {
+              newExerciseCalories: shownEnergyInput(
+                newExerciseCalories,
+                energyUnit
+              ),
+              unit: getEnergyUnitString(energyUnit),
+            }
           )}
         </p>
       </div>
@@ -283,17 +364,19 @@ export default function AddCustomExerciseForm({
       {/* Equipment */}
       <div className="grid grid-cols-4 items-start gap-4">
         <Label htmlFor="equipment" className="text-right mt-1">
-          {t(
-            'exercise.addExerciseDialog.equipmentLabel',
-            'Equipment (comma-separated)'
-          )}
+          {t('exercise.addExerciseDialog.equipmentLabel', 'Equipment')}
         </Label>
-        <Textarea
-          id="equipment"
-          value={newExerciseEquipment}
-          onChange={(e) => setNewExerciseEquipment(e.target.value)}
-          className="col-span-3"
-        />
+        <div className="col-span-3">
+          <TagInput
+            id="equipment"
+            value={newExerciseEquipment}
+            onChange={setNewExerciseEquipment}
+            suggestions={CANONICAL_EQUIPMENT}
+            resolveValue={resolveCanonicalOrCustomEquipment}
+            getLabel={(eq) => localizeEquipment(t, eq)}
+            isCanonical={isCanonicalEquipment}
+          />
+        </div>
       </div>
 
       {/* Primary Muscles */}
@@ -301,15 +384,21 @@ export default function AddCustomExerciseForm({
         <Label htmlFor="primaryMuscles" className="text-right mt-1">
           {t(
             'exercise.addExerciseDialog.primaryMusclesLabel',
-            'Primary Muscles (comma-separated)'
+            'Primary Muscles'
           )}
         </Label>
-        <Textarea
-          id="primaryMuscles"
-          value={newExercisePrimaryMuscles}
-          onChange={(e) => setNewExercisePrimaryMuscles(e.target.value)}
-          className="col-span-3"
-        />
+        <div className="col-span-3">
+          <TagInput
+            id="primaryMuscles"
+            value={newExercisePrimaryMuscles}
+            onChange={setNewExercisePrimaryMuscles}
+            suggestions={CANONICAL_MUSCLES}
+            resolveValue={resolveCanonicalOrCustomMuscle}
+            getLabel={(m) => localizeMuscle(t, m)}
+            isCanonical={isCanonicalMuscle}
+            showBodyMapHint
+          />
+        </div>
       </div>
 
       {/* Secondary Muscles */}
@@ -317,15 +406,21 @@ export default function AddCustomExerciseForm({
         <Label htmlFor="secondaryMuscles" className="text-right mt-1">
           {t(
             'exercise.addExerciseDialog.secondaryMusclesLabel',
-            'Secondary Muscles (comma-separated)'
+            'Secondary Muscles'
           )}
         </Label>
-        <Textarea
-          id="secondaryMuscles"
-          value={newExerciseSecondaryMuscles}
-          onChange={(e) => setNewExerciseSecondaryMuscles(e.target.value)}
-          className="col-span-3"
-        />
+        <div className="col-span-3">
+          <TagInput
+            id="secondaryMuscles"
+            value={newExerciseSecondaryMuscles}
+            onChange={setNewExerciseSecondaryMuscles}
+            suggestions={CANONICAL_MUSCLES}
+            resolveValue={resolveCanonicalOrCustomMuscle}
+            getLabel={(m) => localizeMuscle(t, m)}
+            isCanonical={isCanonicalMuscle}
+            showBodyMapHint
+          />
+        </div>
       </div>
 
       {/* Instructions */}
@@ -369,7 +464,11 @@ export default function AddCustomExerciseForm({
               >
                 <img
                   src={url}
-                  alt={`preview ${index}`}
+                  alt={t(
+                    'exercises.addCustomExerciseForm.preview',
+                    'preview {{index}}',
+                    { index }
+                  )}
                   className="w-full h-full object-cover rounded"
                 />
                 <Button

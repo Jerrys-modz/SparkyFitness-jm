@@ -1,191 +1,156 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  exerciseWeightUnit,
+  inventoryForExerciseUnit,
+} from '../utils/exerciseUnits';
 import { useTranslation } from 'react-i18next';
 import {
   Alert,
+  AppState,
   Keyboard,
   LayoutAnimation,
-  Modal,
-  Pressable,
+  Platform,
   Text,
   View,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
-  type TextInput,
+  type LayoutChangeEvent,
+  useWindowDimensions,
 } from 'react-native';
 import {
-  KeyboardAvoidingView,
-  KeyboardAwareScrollView,
-  KeyboardProvider,
-  KeyboardStickyView,
   type KeyboardAwareScrollViewRef,
+  useKeyboardState,
 } from 'react-native-keyboard-controller';
+import {
+  calculateWarmupSets,
+  findDropSetBaseIndex,
+  findWarmupBaseIndex,
+  usesBarbell,
+} from '@workspace/shared';
 import { useIsFocused } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Animated, { LinearTransition } from 'react-native-reanimated';
-import Toast from 'react-native-toast-message';
 import { useQueryClient } from '@tanstack/react-query';
 
 import ActiveWorkoutHeader, {
+  ActiveWorkoutStripButtons,
   buildExerciseProgress,
 } from '../components/ActiveWorkoutHeader';
-import ActiveWorkoutRail, {
-  useSupersetBorders,
-} from '../components/ActiveWorkoutRail';
-import ActiveWorkoutExerciseCard from '../components/ActiveWorkoutExerciseCard';
+import { useSupersetBorders } from '../components/ActiveWorkoutRail';
 import type { SetRowAccessoryHandle } from '../components/ActiveWorkoutSetRow';
-import KeyboardCollapsible from '../components/KeyboardCollapsible';
 import {
-  SetInputAccessoryBar,
+  SET_ACCESSORY_BAR_HEIGHT,
+  StickySetInputAccessoryBar,
   useDeactivateOnKeyboardDismiss,
   type SetAccessoryAction,
+  type ActivateSetOptions,
   type SetInputField,
 } from '../components/SetRowChrome';
-import { MetricColumnMenu, SetTypeMenu } from '../components/WorkoutMenus';
-import ActiveWorkoutRestBar, {
-  REST_BAR_GLASS_CLEARANCE,
+import { MetricColumnMenu } from '../components/WorkoutMenus';
+import PlateCalculatorSheet from '../components/PlateCalculatorSheet';
+import {
+  storedWeightInUnit,
+  weightFromKg,
+  weightToKg,
+} from '../utils/unitConversions';
+import {
+  ActiveWorkoutCompactRestRow,
+  COMPACT_REST_ROW_HEIGHT,
+  MIN_WINDOW_HEIGHT_FOR_COMPACT_REST_ROW,
+  LiveActiveWorkoutRestBar,
 } from '../components/ActiveWorkoutRestBar';
-import ActionSheet, {
-  type ActionSheetItem,
-  type ActionSheetRef,
-} from '../components/ActionSheet';
+import type { ActionSheetRef } from '../components/ActionSheet';
 import { type AnchorRect } from '../components/AnchoredMenu';
-import ExerciseSetRestSheet, {
-  type ExerciseSetRestSheetRef,
-  type ExerciseSetRestUpdate,
-} from '../components/ExerciseSetRestSheet';
+import type { ExerciseSetRestSheetRef } from '../components/ExerciseSetRestSheet';
+import ExerciseSetRestSheet from '../components/ExerciseSetRestSheet';
 import WorkoutDurationSheet, {
   type WorkoutDurationSheetRef,
 } from '../components/WorkoutDurationSheet';
-import WorkoutReorderList from '../components/WorkoutReorderList';
+import FocusExercisesSheet from '../components/FocusExercisesSheet';
+import FocusSetOptionsPage from '../components/FocusSetOptionsPage';
+import FocusWorkoutSettingsPage from '../components/FocusWorkoutSettingsPage';
+import FocusEffortSheet, {
+  effortStartValue,
+} from '../components/FocusEffortSheet';
+import { type EffortMetric } from '../components/FocusEffortSlider';
+import FocusPrCard from '../components/FocusPrCard';
+import { formatLocalizedNumber } from '../localization';
+import ActiveWorkoutIntervalHud from '../components/ActiveWorkoutIntervalHud';
+import ActiveWorkoutGuidedCard from '../components/ActiveWorkoutGuidedCard';
+import ActiveWorkoutRenameModal from '../components/ActiveWorkoutRenameModal';
+import ActiveWorkoutLocationModal from '../components/ActiveWorkoutLocationModal';
+import { setWorkoutReorderSource } from '../services/workoutReorderSource';
+import ActiveWorkoutOverflowSheet, {
+  type OverflowMenuState,
+} from '../components/ActiveWorkoutOverflowSheet';
+import ActiveWorkoutFocusView from '../components/ActiveWorkoutFocusView';
+import FocusRestCard from '../components/FocusRestCard';
 import Button from '../components/ui/Button';
-import FormInput from '../components/FormInput';
 import { useActiveWorkoutAutosave } from '../hooks/useActiveWorkoutAutosave';
-import { invalidateExerciseCache } from '../hooks/invalidateExerciseCache';
 import { useExerciseImageSource } from '../hooks/useExerciseImageSource';
 import { useNavigationActionGuard } from '../hooks/useNavigationActionGuard';
+import { usePlateInventory } from '../hooks/usePlateInventory';
 import { usePreferences } from '../hooks/usePreferences';
-import { useRestCountdown } from '../hooks/useRestCountdown';
-import { useSelectedExercise } from '../hooks/useSelectedExercise';
-import { deleteWorkout } from '../services/api/exerciseApi';
-import { addLog } from '../services/LogService';
-import { useNativeIOSTabsActive } from '../services/nativeTabBarPreference';
+import { useVerticalBar } from '../hooks/useVerticalBar';
 import { getActiveServerConfig } from '../services/storage';
 import {
   useActiveWorkoutStore,
   type ActiveSetPatch,
 } from '../stores/activeWorkoutStore';
-import { normalizeDate } from '../utils/dateUtils';
+import { useFocusHold } from '../hooks/useFocusHold';
+import {
+  shouldPlaceHeaderInStatusRow,
+  statusRowCluster,
+  verticalStripBottom,
+} from '../utils/activeWorkoutHeaderLayout';
+import { useStatusOcclusion } from '../hooks/useStatusOcclusion';
+import { AnimatedStripBox } from '../components/AnimatedStripBox';
 import { runAfterKeyboardSettles } from '../utils/keyboardFocus';
 import {
   buildExerciseReorderItems,
   describeActiveSet,
-  exerciseFromSnapshot,
-  formatDuration,
+  describeActiveSetAssumed,
+  FOCUS_SUPERSET_PALETTE_VARS,
+  firstSetInputField,
   formatSetLoad,
-  getSupersetRuns,
   rendersCardioEffortForm,
-  summarizeWorkoutSpan,
+  resolveSnapshotModality,
+  isCardioModality,
+  isDurationModality,
+  isWeightDurationModality,
+  effectiveSetDurationSec,
+  exerciseOffersSides,
+  effectiveMetricColumn,
+  isMetricClampedToRpe,
+  isWarmupSetType,
+  quantizeSetWeightKg,
+  resolveCurrentSetId,
+  SET_TYPE_OPTIONS,
+  normalizeWeightUnit,
 } from '../utils/workoutSession';
 import { useAppPreferencesStore } from '../stores/appPreferencesStore';
+import { resolveWarmupOptions } from '../utils/warmupSettings';
+import { useLiveWorkoutCalories } from '../stores/liveHeartRateStore';
+import { useActiveWorkoutIntervalLifecycle } from '../hooks/useActiveWorkoutIntervalLifecycle';
+import { useActiveWorkoutDiscard } from '../hooks/useActiveWorkoutDiscard';
+import { useActiveWorkoutFinish } from '../hooks/useActiveWorkoutFinish';
+import { useActiveWorkoutExerciseActions } from '../hooks/useActiveWorkoutExerciseActions';
+import { useHydrateWorkoutExerciseSettings } from '../hooks/useHydrateWorkoutExerciseSettings';
+import { useLiveCoachingSignals } from '../hooks/useLiveCoachingSignals';
+import { FocusLogLockContext } from '../components/focusLogLock';
 import type { RootStackScreenProps } from '../types/navigation';
 
 type Props = RootStackScreenProps<'ActiveWorkout'>;
 
-/**
- * Centered modal prompt for renaming the live workout. Rendered here rather
- * than reaching for `Alert.prompt` because that is iOS-only; this works on both
- * platforms and matches the app's themed controls.
- */
-function RenameWorkoutDialog({
-  visible,
-  initialName,
-  onCancel,
-  onSubmit,
-}: {
-  visible: boolean;
-  initialName: string;
-  onCancel: () => void;
-  onSubmit: (name: string) => void;
-}) {
-  const { t } = useTranslation();
-  const inputRef = useRef<TextInput>(null);
-  const [value, setValue] = useState(initialName);
-  // Re-seed the field to the current name each time the dialog opens.
-  const [wasVisible, setWasVisible] = useState(visible);
-  if (visible !== wasVisible) {
-    setWasVisible(visible);
-    if (visible) setValue(initialName);
-  }
-  const trimmed = value.trim();
-  const submit = () => {
-    if (trimmed.length > 0) onSubmit(trimmed);
-  };
+/** Breathing room kept between the sets and the floating focus rest card. */
+const FOCUS_REST_OVERLAY_GAP = 16;
 
-  return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={onCancel}
-      onShow={() => inputRef.current?.focus()}
-    >
-      {/* A native Modal renders in its own window, so the root KeyboardProvider
-          doesn't reach it; mount a local one so KeyboardAvoidingView tracks the
-          keyboard on both platforms (RN's own KAV is a no-op on Android). */}
-      <KeyboardProvider>
-        <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
-          <Pressable
-            className="flex-1 justify-center px-6"
-            style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}
-            onPress={onCancel}
-            accessibilityLabel={t('workout.dismissRename', {
-              defaultValue: 'Dismiss rename',
-            })}
-          >
-            {/* Absorb taps on the card so only the backdrop dismisses. */}
-            <Pressable
-              className="bg-surface rounded-2xl p-5"
-              onPress={() => {}}
-              accessible={false}
-            >
-              <Text className="text-lg font-semibold text-text-primary mb-3">
-                {t('workout.renameWorkout', { defaultValue: 'Rename workout' })}
-              </Text>
-              <FormInput
-                ref={inputRef}
-                value={value}
-                onChangeText={setValue}
-                placeholder={t('workout.renamePlaceholder', {
-                  defaultValue: 'Workout name',
-                })}
-                autoCapitalize="words"
-                autoCorrect={false}
-                returnKeyType="done"
-                onSubmitEditing={submit}
-              />
-              <View className="flex-row justify-end gap-2 mt-4">
-                <Button variant="ghost" onPress={onCancel}>
-                  {t('common.cancel', { defaultValue: 'Cancel' })}
-                </Button>
-                <Button
-                  variant="primary"
-                  onPress={submit}
-                  disabled={trimmed.length === 0}
-                >
-                  {t('common.save', { defaultValue: 'Save' })}
-                </Button>
-              </View>
-            </Pressable>
-          </Pressable>
-        </KeyboardAvoidingView>
-      </KeyboardProvider>
-    </Modal>
-  );
-}
+/** Whether a logged record opens the full-screen PR card (Workout settings). */
+const celebratesRecords = () =>
+  useAppPreferencesStore.getState().focusCelebrateRecords;
 
 function ActiveWorkoutScreen({ navigation, route }: Props) {
+  useLiveCoachingSignals();
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
+  const railBeside = useVerticalBar();
   const session = useActiveWorkoutStore((s) => s.session);
   const sessionId = useActiveWorkoutStore((s) => s.sessionId);
   const sourcePresetId = useActiveWorkoutStore((s) => s.sourcePresetId);
@@ -197,72 +162,122 @@ function ActiveWorkoutScreen({ navigation, route }: Props) {
   const prSetIds = useActiveWorkoutStore((s) => s.prSetIds);
   const setRenderKeys = useActiveWorkoutStore((s) => s.setRenderKeys);
   const activeSetId = useActiveWorkoutStore((s) => s.activeSetId);
-  const {
-    state: restState,
-    remainingMs: restRemainingMs,
-    progress: restProgress,
-  } = useRestCountdown({ selfTick: false });
-  const usesGlassRestBar = useNativeIOSTabsActive();
+  const plannedSetValues = useActiveWorkoutStore((s) => s.plannedSetValues);
+  const previousSessionSets = useActiveWorkoutStore(
+    (s) => s.previousSessionSets
+  );
+  const exerciseConfigs = useActiveWorkoutStore((s) => s.exerciseConfigs);
+  const coachingSignals = useActiveWorkoutStore((s) => s.coachingSignals);
+  const declinedAdaptive = useActiveWorkoutStore((s) => s.declinedAdaptive);
+  const exerciseUnits = useActiveWorkoutStore((s) => s.exerciseUnits);
+  // Only the rest state's transitions reach the screen; the countdown itself
+  // ticks inside the rest bar.
+  const restState = useActiveWorkoutStore((s) => s.rest.state);
   const createdByLiveStart = useActiveWorkoutStore((s) => s.createdByLiveStart);
   const queryClient = useQueryClient();
 
   const metricColumn = useAppPreferencesStore(
     (s) => s.activeWorkoutMetricColumn
   );
+  const guidedWorkoutEnabled = useAppPreferencesStore(
+    (s) => s.guidedWorkoutEnabled
+  );
 
   const { preferences } = usePreferences();
-  const weightUnit = (preferences?.default_weight_unit ?? 'kg') as 'kg' | 'lbs';
+  const weightUnit = normalizeWeightUnit(preferences?.default_weight_unit);
   const distanceUnit =
     (preferences?.default_distance_unit as 'km' | 'miles') ?? 'km';
+  // One exercise's unit: the preference unless the lifter switched it (#4049).
+  const unitFor = useCallback(
+    (entryId: string) => exerciseWeightUnit(exerciseUnits, entryId, weightUnit),
+    [exerciseUnits, weightUnit]
+  );
   const { getImageSource } = useExerciseImageSource();
 
-  // Preset ids are per-server; a config switched since the workout started
-  // (such as the user backgrounding this screen, switching servers in
-  // settings, and coming back) can resolve the id against the wrong server's
-  // preset. sourcePresetId/sourceServerConfigId are fixed for the whole
-  // session, so a switch that happens without this screen unmounting would
-  // never re-trigger the check on its own — re-verify on every focus regain
-  // instead, and clear immediately so a stale verified id from the old
-  // server can't leak through while the fresh check is in flight.
+  const workoutFormat = useActiveWorkoutStore((s) => s.workoutFormat);
+  useActiveWorkoutIntervalLifecycle(workoutFormat, guidedWorkoutEnabled);
+
+  const showFocusNowBanner = useAppPreferencesStore((s) => s.focusNowBanner);
+  // The one-exercise view is the only layout. Guided mode and the interval
+  // formats render their own card / HUD at the top of it and drive set timing
+  // themselves, so the hold screen and the post-set effort / PR flow, which
+  // belong to a plain standard workout, stay off for them.
+  const standardFocus =
+    (workoutFormat ?? 'standard') === 'standard' && !guidedWorkoutEnabled;
+  // A standard-format rest that is running blocks logging a new set (the
+  // interval formats and guided mode own their rest and never lock).
+  const logLocked = restState !== 'ready' && standardFocus;
+
+  // The exercise on show in the focus view, for the header's "2/6" pill.
+  const [focusIndex, setFocusIndex] = useState(0);
+
   const isFocused = useIsFocused();
   const [verifiedSourcePresetId, setVerifiedSourcePresetId] = useState<
     number | undefined
   >(undefined);
+  // Which preset/server pair the check above last settled for. Until it has
+  // settled, the cards' history is the unscoped "last time anywhere" rather
+  // than this preset's, so it must not be captured yet (see below).
+  const presetCheckKey = `${sourcePresetId ?? ''}|${sourceServerConfigId ?? ''}`;
+  const [settledPresetCheckKey, setSettledPresetCheckKey] = useState<
+    string | null
+  >(null);
   useEffect(() => {
-    if (!isFocused || sourcePresetId == null) {
-      setVerifiedSourcePresetId(undefined);
-      return;
-    }
+    if (!isFocused || sourcePresetId == null) return;
     let cancelled = false;
-    setVerifiedSourcePresetId(undefined);
     void (async () => {
       try {
         const config = await getActiveServerConfig();
-        if (cancelled || config?.id !== sourceServerConfigId) return;
-        setVerifiedSourcePresetId(sourcePresetId);
+        if (cancelled) return;
+        setVerifiedSourcePresetId(
+          config?.id === sourceServerConfigId ? sourcePresetId : undefined
+        );
       } catch {
-        // Storage read failed — leave verifiedSourcePresetId cleared.
+        if (!cancelled) setVerifiedSourcePresetId(undefined);
       }
+      if (!cancelled) setSettledPresetCheckKey(presetCheckKey);
     })();
     return () => {
       cancelled = true;
     };
-  }, [isFocused, sourcePresetId, sourceServerConfigId]);
-  const { flush } = useActiveWorkoutAutosave();
+  }, [isFocused, sourcePresetId, sourceServerConfigId, presetCheckKey]);
+
+  const effectiveVerifiedSourcePresetId =
+    isFocused && sourcePresetId != null ? verifiedSourcePresetId : undefined;
+  // The store keeps the first history each exercise reports, and the watch's
+  // targets, a lock-screen complete and the rest notification all read it.
+  // Capturing before the preset check settles would pin the unscoped history
+  // while the rows go on to show this preset's, so the watch would miss a
+  // progression the phone displays.
+  const historyScopeSettled =
+    sourcePresetId == null ||
+    (isFocused && settledPresetCheckKey === presetCheckKey);
+
+  // The set cell holding the keyboard (its render key) and which field. The
+  // ref is written with the state, not by an effect after the commit, so the
+  // rest-expiry subscription below already sees a tap from the same tick.
+  const [focusedSetKey, setFocusedSetKeyState] = useState<string | null>(null);
+  const focusedSetKeyRef = useRef<string | null>(null);
+  const setFocusedSetKey = useCallback((key: string | null) => {
+    focusedSetKeyRef.current = key;
+    setFocusedSetKeyState(key);
+  }, []);
+  const [focusedField, setFocusedField] = useState<SetInputField>('weight');
+  // The inputs the focused editor shows, in order, when it reports them (a
+  // superset page's has no RPE): Next walks them and never offers a field
+  // the editor cannot focus.
+  const [focusedFields, setFocusedFields] = useState<
+    readonly SetInputField[] | null
+  >(null);
+
+  // While a set is being edited the autosave holds the server's replies back
+  // from the keyboard (see useActiveWorkoutAutosave).
+  const { flush, wasLastFailureConflict, resolveConflictWithLocalCopy } =
+    useActiveWorkoutAutosave({
+      editing: focusedSetKey != null,
+    });
   const { runNavigationAction } = useNavigationActionGuard(navigation);
 
-  // One 1s tick drives the elapsed clock and re-renders the rest countdown
-  // (`useRestCountdown` is told not to stack a second interval on top). Set
-  // rows are memoized, so ticks only re-render the header and rest bar.
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, []);
-
-  // Flush unsaved edits when the screen loses focus, and on mount when a cold
-  // start rehydrated a dirty session (the autosave hook wasn't mounted to see
-  // that revision).
   useEffect(() => {
     if (useActiveWorkoutStore.getState().hasUnsavedChanges) void flush();
     const unsubscribe = navigation.addListener('blur', () => {
@@ -271,27 +286,24 @@ function ActiveWorkoutScreen({ navigation, route }: Props) {
     return unsubscribe;
   }, [navigation, flush]);
 
-  // A cold-start deep link (e.g. tapping the workout Live Activity) can land
-  // here before the persisted store rehydrates, so an empty sessionId proves
-  // nothing until hydration completes.
   const [storeHydrated, setStoreHydrated] = useState(() =>
     useActiveWorkoutStore.persist.hasHydrated()
   );
   useEffect(() => {
     if (storeHydrated) return;
-    // Hydration may have finished between the initial read and this effect.
-    if (useActiveWorkoutStore.persist.hasHydrated()) {
-      setStoreHydrated(true);
-      return;
-    }
     return useActiveWorkoutStore.persist.onFinishHydration(() =>
       setStoreHydrated(true)
     );
   }, [storeHydrated]);
 
-  // If the route is opened with no live workout (stale deep link), bail out.
-  // Finish/Discard clear the session themselves and own their navigation, so
-  // this only auto-pops when the screen *arrived* without a session.
+  const safeGoBack = useCallback(() => {
+    if (navigation.canGoBack()) {
+      navigation.goBack();
+    } else {
+      navigation.navigate('Tabs', { screen: 'Diary' });
+    }
+  }, [navigation]);
+
   const hadSessionRef = useRef(sessionId != null);
   useEffect(() => {
     if (sessionId != null) {
@@ -299,8 +311,20 @@ function ActiveWorkoutScreen({ navigation, route }: Props) {
       return;
     }
     if (!storeHydrated) return;
-    if (!hadSessionRef.current && navigation.canGoBack()) navigation.goBack();
-  }, [sessionId, storeHydrated, navigation]);
+    if (!hadSessionRef.current) {
+      safeGoBack();
+      return;
+    }
+    // The session was cleared from outside this screen — ended on the paired
+    // watch, or from the active-workout bar — while it was showing or while
+    // it sat further down the stack (`isFocused` re-runs this on return).
+    // This screen's own Finish/Discard navigate synchronously as they clear;
+    // `navigation.isFocused()` reads the live navigation state, so it is
+    // already false for them even if the hook value has not caught up.
+    // Without this the screen sat on "No active workout" with no header and
+    // no way back but force-quitting.
+    if (isFocused && navigation.isFocused()) safeGoBack();
+  }, [sessionId, storeHydrated, safeGoBack, navigation, isFocused]);
 
   const activeExerciseId = useMemo(() => {
     if (session == null || activeSetId == null) return null;
@@ -311,367 +335,193 @@ function ActiveWorkoutScreen({ navigation, route }: Props) {
     );
   }, [session, activeSetId]);
 
-  // Reorder overlay. Gated on ≥2 draggable items (a lone exercise or a single
-  // all-in-one superset run has nothing to reorder).
-  const [reorderVisible, setReorderVisible] = useState(false);
   const reorderItemCount = useMemo(
     () => buildExerciseReorderItems(session?.exercises ?? []).length,
     [session]
   );
-  const handleOpenReorder = useCallback(() => {
-    // Live set inputs commit on blur; dismiss the keyboard so a focused edit
-    // lands before the overlay covers the list.
-    Keyboard.dismiss();
-    setReorderVisible(true);
-  }, []);
+  // The first working set's weight, typed or assumed, that a warm-up ramp
+  // builds towards. Null for cardio and timed exercises, or when that set has
+  // no weight yet.
+  const warmupWeightKg = useCallback(
+    (entryId: string): number | null => {
+      const ex = session?.exercises.find((e) => e.id === entryId);
+      if (!ex) return null;
+      const modality = resolveSnapshotModality(ex.exercise_snapshot);
+      if (isCardioModality(modality) || isDurationModality(modality))
+        return null;
+      const baseIndex = findWarmupBaseIndex(
+        ex.sets,
+        (s) => s.weight ?? plannedSetValues[String(s.id)]?.weight
+      );
+      if (baseIndex < 0) return null;
+      const base = ex.sets[baseIndex];
+      return Number(base.weight ?? plannedSetValues[String(base.id)]?.weight);
+    },
+    [session, plannedSetValues]
+  );
+  const warmupCalculatorEnabled = useAppPreferencesStore(
+    (s) => s.warmupCalculatorEnabled
+  );
+  const warmupMethod = useAppPreferencesStore((s) => s.warmupMethod);
+  const warmupPlateRounding = useAppPreferencesStore(
+    (s) => s.warmupPlateRounding
+  );
+  const warmupDumbbellRounding = useAppPreferencesStore(
+    (s) => s.warmupDumbbellRounding
+  );
+  // The bar a barbell exercise's warm-ups never go under.
+  const { inventory: plateInventory } = usePlateInventory(weightUnit);
+  const canAddWarmups = useCallback(
+    (entryId: string): boolean => {
+      if (!warmupCalculatorEnabled) return false;
+      const weightKg = warmupWeightKg(entryId);
+      if (weightKg == null) return false;
+      const ex = session?.exercises.find((e) => e.id === entryId);
+      const unit = unitFor(entryId);
+      // A warm-up already logged means the ramp is under way.
+      if (
+        ex?.sets.some(
+          (s) =>
+            isWarmupSetType(s.set_type) &&
+            (completedSetIds[String(s.id)] != null || s.completed_at != null)
+        )
+      ) {
+        return false;
+      }
+      // A weight findWarmupBaseIndex accepts can still round to nothing
+      // (2 kg against the default 2.5 kg plate step). Hide the action then.
+      return (
+        calculateWarmupSets(
+          weightKg,
+          unit,
+          resolveWarmupOptions(
+            { warmupMethod, warmupPlateRounding, warmupDumbbellRounding },
+            unit,
+            ex?.exercise_snapshot?.equipment,
+            inventoryForExerciseUnit(plateInventory, unit, weightUnit),
+            exerciseConfigs[entryId]?.machine?.weight_stack
+          )
+        ).length > 0
+      );
+    },
+    [
+      warmupCalculatorEnabled,
+      warmupWeightKg,
+      session,
+      completedSetIds,
+      weightUnit,
+      unitFor,
+      warmupMethod,
+      warmupPlateRounding,
+      warmupDumbbellRounding,
+      plateInventory,
+      exerciseConfigs,
+    ]
+  );
+  const handleAddWarmups = useCallback(
+    (entryId: string) => {
+      const weightKg = warmupWeightKg(entryId);
+      if (weightKg == null) return;
+      const ex = session?.exercises.find((e) => e.id === entryId);
+      const unit = unitFor(entryId);
+      useActiveWorkoutStore
+        .getState()
+        .addWarmupSetsToExercise(
+          entryId,
+          weightKg,
+          unit,
+          resolveWarmupOptions(
+            useAppPreferencesStore.getState(),
+            unit,
+            ex?.exercise_snapshot?.equipment,
+            inventoryForExerciseUnit(plateInventory, unit, weightUnit),
+            exerciseConfigs[entryId]?.machine?.weight_stack
+          )
+        );
+    },
+    [
+      warmupWeightKg,
+      weightUnit,
+      unitFor,
+      session,
+      plateInventory,
+      exerciseConfigs,
+    ]
+  );
 
+  const handleReorderMove = useCallback((from: number, to: number) => {
+    useActiveWorkoutStore.getState().reorderExercises(from, to);
+  }, []);
+  const [exercisesSheetVisible, setExercisesSheetVisible] = useState(false);
+  const handleOpenExercisesSheet = useCallback(() => {
+    Keyboard.dismiss();
+    setExercisesSheetVisible(true);
+  }, []);
+  const handleCloseExercisesSheet = useCallback(
+    () => setExercisesSheetVisible(false),
+    []
+  );
+
+  const handleOpenReorder = useCallback(() => {
+    Keyboard.dismiss();
+    // A reorder screen opened from a workout form can still be in the stack
+    // below this one, holding the form's list. `navigate` would return to it;
+    // push a new one, which finds no form source and edits this session.
+    setWorkoutReorderSource(null);
+    runNavigationAction(() => navigation.push('WorkoutReorder'));
+  }, [navigation, runNavigationAction]);
+
+  // The focus view opens its own settings page.
+  const [focusSettingsOpen, setFocusSettingsOpen] = useState(false);
   const handleOpenWorkoutSettings = useCallback(() => {
     Keyboard.dismiss();
-    navigation.navigate('WorkoutSettings');
-  }, [navigation]);
+    setFocusSettingsOpen(true);
+  }, []);
 
-  // Superset display: adjacent 2+ runs get a flat left rail (log cards) and a
-  // bottom bar (rail thumbs) in a per-group palette color.
   const exercisesForBorders = useMemo(
     () => session?.exercises ?? [],
     [session]
   );
-  const { runs: supersetRuns, borders: supersetBorders } =
-    useSupersetBorders(exercisesForBorders);
-
-  // Expanded state: the cursor's exercise auto-expands as the workout
-  // advances, auto-collapsing only the previously auto-expanded card; cards
-  // the user opened by hand stay open.
-  const [userExpandedIds, setUserExpandedIds] = useState<ReadonlySet<string>>(
-    () => new Set<string>()
-  );
-  const [autoExpandedId, setAutoExpandedId] = useState<string | null>(
-    activeExerciseId
-  );
-  const [focusedExerciseId, setFocusedExerciseId] = useState<string | null>(
-    activeExerciseId
-  );
+  // The focus view draws supersets in the watch's lilac group colour.
+  const { runs: supersetRuns, borders: focusSupersetBorders } =
+    useSupersetBorders(exercisesForBorders, FOCUS_SUPERSET_PALETTE_VARS);
 
   const scrollRef = useRef<KeyboardAwareScrollViewRef>(null);
-  const cardOffsetsRef = useRef<Record<string, number>>({});
-  const viewportHeightRef = useRef(0);
-  const programmaticScrollUntilRef = useRef(0);
 
-  const scrollToExercise = useCallback((entryId: string) => {
-    const y = cardOffsetsRef.current[entryId];
-    if (y == null) return;
-    programmaticScrollUntilRef.current = Date.now() + 600;
-    scrollRef.current?.scrollTo({ y: Math.max(0, y - 8), animated: true });
+  // The rest bar, "do this now" and similar callers ask the focus view to
+  // show an exercise; a new `seq` is a new request.
+  const [focusShowRequest, setFocusShowRequest] = useState<{
+    id: string;
+    seq: number;
+  } | null>(null);
+
+  const handleShowExercise = useCallback((entryId: string) => {
+    setFocusShowRequest((prev) => ({
+      id: entryId,
+      seq: (prev?.seq ?? 0) + 1,
+    }));
   }, []);
 
-  // Follow the cursor: when the active exercise changes, adopt it as the
-  // auto-expanded/focused card. Render-time state adjust (not an effect) so
-  // the expansion lands in the same commit as the cursor move.
-  const [prevActiveExerciseId, setPrevActiveExerciseId] =
-    useState(activeExerciseId);
-  if (activeExerciseId !== prevActiveExerciseId) {
-    // Keep a just-finished exercise expanded instead of auto-collapsing it as
-    // the cursor moves on: promote it into the user-expanded set (still
-    // collapsible by hand). Only when it's fully logged; a jump that leaves
-    // holes shouldn't pin it open.
-    const leaving = prevActiveExerciseId;
-    if (leaving != null) {
-      const leavingExercise = session?.exercises.find((e) => e.id === leaving);
-      const leavingDone =
-        leavingExercise != null &&
-        leavingExercise.sets.length > 0 &&
-        leavingExercise.sets.every((s) => completedSetIds[String(s.id)]);
-      if (leavingDone) {
-        setUserExpandedIds((prev) => {
-          if (prev.has(leaving)) return prev;
-          const next = new Set(prev);
-          next.add(leaving);
-          return next;
-        });
-      }
-    }
-    setPrevActiveExerciseId(activeExerciseId);
-    if (activeExerciseId != null) {
-      setAutoExpandedId(activeExerciseId);
-      setFocusedExerciseId(activeExerciseId);
-    }
-  }
-
-  useEffect(() => {
-    if (activeExerciseId == null) return;
-    // Logging a set dismisses the keyboard as the cursor advances; starting
-    // the follow scroll mid-hide makes the two motions fight, so wait for the
-    // hide to finish. With no keyboard up, defer so the newly expanded card
-    // has a measured offset before scrolling.
-    return runAfterKeyboardSettles(
-      () => scrollToExercise(activeExerciseId),
-      350
-    );
-  }, [activeExerciseId, scrollToExercise]);
-
-  const handleToggleExpanded = useCallback(
-    (entryId: string) => {
-      setUserExpandedIds((prev) => {
-        const next = new Set(prev);
-        if (next.has(entryId)) {
-          next.delete(entryId);
-        } else if (autoExpandedId === entryId) {
-          // Collapsing the auto-expanded card.
-          setAutoExpandedId(null);
-        } else {
-          next.add(entryId);
-        }
-        return next;
-      });
-    },
-    [autoExpandedId]
-  );
-
-  const handleRailPress = useCallback(
-    (entryId: string) => {
-      setUserExpandedIds((prev) => {
-        if (prev.has(entryId) || autoExpandedId === entryId) return prev;
-        const next = new Set(prev);
-        next.add(entryId);
-        return next;
-      });
-      setFocusedExerciseId(entryId);
-      setTimeout(() => scrollToExercise(entryId), 100);
-    },
-    [autoExpandedId, scrollToExercise]
-  );
-
-  // Tapping the rest bar outside its controls brings the on-deck set back
-  // into view (same expand/focus/scroll as tapping the exercise's rail thumb).
-  const handlePressRestBar = useCallback(() => {
-    if (activeExerciseId != null) handleRailPress(activeExerciseId);
-  }, [activeExerciseId, handleRailPress]);
-
-  const handleScroll = useCallback(
-    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      if (Date.now() < programmaticScrollUntilRef.current) return;
-      const offset = event.nativeEvent.contentOffset.y;
-      const probe = offset + viewportHeightRef.current / 3;
-      let candidate: string | null = null;
-      let candidateY = -Infinity;
-      for (const [entryId, y] of Object.entries(cardOffsetsRef.current)) {
-        if (y <= probe && y > candidateY) {
-          candidate = entryId;
-          candidateY = y;
-        }
-      }
-      if (candidate != null) setFocusedExerciseId(candidate);
-    },
-    []
-  );
-
-  // Distinguishes an ExerciseSearch return bound for Replace (an entry id) from
-  // one bound for Add (null). Cleared on consume and whenever Add is opened, so
-  // a cancelled replace can't misroute a later add.
-  const replaceTargetEntryIdRef = useRef<string | null>(null);
-
-  // ExerciseSearch return. Replace swaps the exercise in place; Add appends to
-  // the end without moving the cursor, so expand the new card and scroll it
-  // into view (deferred so the card has a measured offset before scrolling).
-  useSelectedExercise(route.params, (exercise) => {
-    const replaceTarget = replaceTargetEntryIdRef.current;
-    if (replaceTarget != null) {
-      replaceTargetEntryIdRef.current = null;
-      useActiveWorkoutStore.getState().replaceExercise(replaceTarget, exercise);
-      setFocusedExerciseId(replaceTarget);
-      return;
-    }
-    useActiveWorkoutStore.getState().addExercise(exercise);
-    const exercises = useActiveWorkoutStore.getState().session?.exercises ?? [];
-    const added = exercises[exercises.length - 1];
-    if (added != null) {
-      const id = added.id;
-      setUserExpandedIds((prev) => {
-        const next = new Set(prev);
-        next.add(id);
-        return next;
-      });
-      setFocusedExerciseId(id);
-      setTimeout(() => scrollToExercise(id), 350);
-    }
-  });
-
-  const handleAddExercise = useCallback(() => {
-    replaceTargetEntryIdRef.current = null;
-    runNavigationAction(() => {
-      navigation.navigate('ExerciseSearch', { returnKey: route.key });
-    });
-  }, [navigation, route.key, runNavigationAction]);
-
-  const handleReplaceExercise = useCallback(
-    (entryId: string) => {
-      replaceTargetEntryIdRef.current = entryId;
-      runNavigationAction(() => {
-        navigation.navigate('ExerciseSearch', { returnKey: route.key });
-      });
-    },
-    [navigation, route.key, runNavigationAction]
-  );
-
-  const handleRemoveExercise = useCallback(
-    (entryId: string) => {
-      const exercise = useActiveWorkoutStore
-        .getState()
-        .session?.exercises.find((e) => e.id === entryId);
-      const name =
-        exercise?.exercise_snapshot?.name ??
-        t('workout.thisExercise', { defaultValue: 'this exercise' });
-      Alert.alert(
-        t('workout.removeExerciseTitle', { defaultValue: 'Remove exercise?' }),
-        t('workout.removeExerciseMessage', {
-          defaultValue: '{{name}} will be removed from this workout.',
-          name,
-        }),
-        [
-          {
-            text: t('common.cancel', { defaultValue: 'Cancel' }),
-            style: 'cancel',
-          },
-          {
-            text: t('common.remove', { defaultValue: 'Remove' }),
-            style: 'destructive',
-            onPress: () =>
-              useActiveWorkoutStore.getState().removeExercise(entryId),
-          },
-        ]
-      );
-    },
-    [t]
-  );
-
-  const handleClearExerciseSets = useCallback((entryId: string) => {
-    useActiveWorkoutStore.getState().clearExerciseCompletions(entryId);
-  }, []);
-
-  const handleClearAllSets = useCallback(() => {
-    Alert.alert(
-      t('workout.clearAllSetsTitle', {
-        defaultValue: 'Clear all logged sets?',
-      }),
-      t('workout.clearAllSetsMessage', {
-        defaultValue:
-          'Un-checks every logged set in this workout. Your set weights and reps are kept.',
-      }),
-      [
-        {
-          text: t('common.cancel', { defaultValue: 'Cancel' }),
-          style: 'cancel',
-        },
-        {
-          text: t('common.clear', { defaultValue: 'Clear' }),
-          style: 'destructive',
-          onPress: () => useActiveWorkoutStore.getState().clearAllCompletions(),
-        },
-      ]
-    );
-  }, [t]);
-
-  // Tap an exercise thumbnail → its library detail. Maps the session's full
-  // snapshot to an Exercise so the detail screen gets muscles/equipment/etc.
-  const handlePressThumb = useCallback(
-    (entryId: string) => {
-      const entry = useActiveWorkoutStore
-        .getState()
-        .session?.exercises.find((e) => e.id === entryId);
-      if (entry == null) return;
-      const exercise = exerciseFromSnapshot(
-        entry.exercise_snapshot,
-        entry.exercise_id,
-        t
-      );
-      runNavigationAction(() => {
-        navigation.navigate('ExerciseDetail', {
-          item: exercise,
-          hideWorkoutActions: true,
-        });
-      });
-    },
-    [navigation, runNavigationAction, t]
-  );
-
-  // Exercise rest drawer (All / per-set rest editing, committed on Done).
   const setRestSheetRef = useRef<ExerciseSetRestSheetRef>(null);
-  const handlePressRestChip = useCallback(
-    (entryId: string, _currentSec: number | null) => {
-      const store = useActiveWorkoutStore.getState();
-      const exercise = store.session?.exercises.find((e) => e.id === entryId);
-      if (!exercise || !store.session) return;
+  const {
+    handleAddExercise,
+    handleReplaceExercise,
+    handleRemoveExercise,
+    handleClearExerciseSets,
+    handleClearAllSets,
+    handlePressThumb,
+    handlePressRestChip,
+    handleApplySetRests,
+  } = useActiveWorkoutExerciseActions({
+    navigation,
+    route,
+    runNavigationAction,
+    setRestSheetRef,
+  });
+  // An exercise can arrive without how weight and reps count; without it the
+  // set menu has no left and right sides.
+  useHydrateWorkoutExerciseSettings();
 
-      // Check if this exercise is part of a superset
-      const run = getSupersetRuns(store.session.exercises).find((r) =>
-        r.entryIds.includes(entryId)
-      );
-      const isSupersetMember = run != null;
-
-      setRestSheetRef.current?.present(
-        exercise.exercise_snapshot?.name ??
-          t('workout.exercise', { defaultValue: 'Exercise' }),
-        exercise.sets.map((set) => ({
-          setId: String(set.id),
-          setNumber: set.set_number,
-          restSec: set.rest_time,
-        })),
-        isSupersetMember
-      );
-    },
-    [t]
-  );
-  const handleApplySetRests = useCallback(
-    (updates: ExerciseSetRestUpdate[]) => {
-      const store = useActiveWorkoutStore.getState();
-      if (!store.session) return;
-
-      // Find which exercise these updates belong to by matching the first set ID
-      const firstUpdate = updates[0];
-      if (!firstUpdate) return;
-      const exercise = store.session.exercises.find((e) =>
-        e.sets.some((s) => String(s.id) === firstUpdate.setId)
-      );
-      if (!exercise) return;
-
-      // Check if this is a superset member
-      const run = getSupersetRuns(store.session.exercises).find((r) =>
-        r.entryIds.includes(exercise.id)
-      );
-
-      if (run) {
-        // Superset rest is per-round and shared across members: applies each
-        // changed round (matched by set_number) to every member's matching
-        // set, so editing one round doesn't overwrite the others.
-        const memberExercises = store.session.exercises.filter((e) =>
-          run.entryIds.includes(e.id)
-        );
-        for (const update of updates) {
-          const changedSet = exercise.sets.find(
-            (s) => String(s.id) === update.setId
-          );
-          if (!changedSet) continue;
-          for (const member of memberExercises) {
-            const roundSet = member.sets.find(
-              (s) => s.set_number === changedSet.set_number
-            );
-            if (roundSet)
-              store.updateSetField(String(roundSet.id), {
-                rest_time: update.seconds,
-              });
-          }
-        }
-      } else {
-        // Solo exercise: update individual sets
-        for (const update of updates) {
-          store.updateSetField(update.setId, { rest_time: update.seconds });
-        }
-      }
-    },
-    []
-  );
-
-  // Metric column picker.
   const [metricMenu, setMetricMenu] = useState<{
     anchor: AnchorRect;
     clampedToRpe: boolean;
@@ -683,30 +533,24 @@ function ActiveWorkoutScreen({ navigation, route }: Props) {
     []
   );
 
-  // Rename dialog.
   const [renameVisible, setRenameVisible] = useState(false);
   const handleRenameSubmit = useCallback((newName: string) => {
     useActiveWorkoutStore.getState().renameSession(newName);
     setRenameVisible(false);
   }, []);
 
-  // Per-set note inline expand, toggled by long-pressing the set row. Keyed by
-  // render key (the card translates the row's set id) so the panel stays with
-  // the same logical set across an autosave id churn. A stale key after a
-  // delete/reconcile is harmless: no matching row renders.
+  const [locationVisible, setLocationVisible] = useState(false);
+  const handleLocationSubmit = useCallback((location: string | null) => {
+    useActiveWorkoutStore.getState().setSessionLocation(location);
+    setLocationVisible(false);
+  }, []);
+
   const [expandedSetKey, setExpandedSetKey] = useState<string | null>(null);
   const handleToggleSetDetail = useCallback((setKey: string) => {
-    // Animate the panel (and the rows it pushes) in/out. easeInEaseOut matches
-    // the card wrapper's 300ms LinearTransition, so the internal reflow and the
-    // card's frame grow/shrink together. Same idiom as CollapsibleSection.
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setExpandedSetKey((prev) => (prev === setKey ? null : setKey));
   }, []);
 
-  // Per-exercise note editor: which exercise's note field the card ⋮ "Notes"
-  // item revealed. Selecting "Notes" again toggles the empty editor back off; a
-  // saved (non-empty) note stays visible regardless, because the card also
-  // shows the field whenever `exercise.notes` is set.
   const [noteEditorEntryId, setNoteEditorEntryId] = useState<string | null>(
     null
   );
@@ -714,15 +558,6 @@ function ActiveWorkoutScreen({ navigation, route }: Props) {
     (entryId: string) => {
       const opening = noteEditorEntryId !== entryId;
       setNoteEditorEntryId(opening ? entryId : null);
-      // Opening reveals the field, so make sure the card is expanded to show it.
-      if (opening) {
-        setUserExpandedIds((prev) => {
-          if (prev.has(entryId)) return prev;
-          const next = new Set(prev);
-          next.add(entryId);
-          return next;
-        });
-      }
     },
     [noteEditorEntryId]
   );
@@ -733,145 +568,51 @@ function ActiveWorkoutScreen({ navigation, route }: Props) {
     []
   );
 
-  // Card ⋮ menu, presented as a bottom sheet titled with the exercise name.
-  // 'main' offers the exercise actions; 'pick' swaps the superset candidate
-  // list (ungrouped exercises other than the current one) into the same sheet.
-  const [overflowMenu, setOverflowMenu] = useState<{
-    entryId: string;
-    mode: 'main' | 'pick';
-  } | null>(null);
+  const [overflowMenu, setOverflowMenu] = useState<OverflowMenuState | null>(
+    null
+  );
   const overflowSheetRef = useRef<ActionSheetRef>(null);
   const handlePressOverflow = useCallback((entryId: string) => {
-    // The sheet slides into the keyboard's space, so drop the keyboard first,
-    // mirroring what logging a set does.
     Keyboard.dismiss();
     setOverflowMenu({ entryId, mode: 'main' });
     overflowSheetRef.current?.present();
   }, []);
 
-  const overflowMenuItems = useMemo<ActionSheetItem[]>(() => {
-    if (overflowMenu == null || session == null) return [];
-    const { entryId, mode } = overflowMenu;
-    const groupedIds = new Set(supersetRuns.flatMap((run) => run.entryIds));
-    const candidates = session.exercises.filter(
-      (e) => e.id !== entryId && !groupedIds.has(e.id)
-    );
-
-    if (mode === 'pick') {
-      return candidates.map((candidate) => ({
-        key: candidate.id,
-        label:
-          candidate.exercise_snapshot?.name ??
-          t('workout.exercise', { defaultValue: 'Exercise' }),
-        onPress: () => {
-          useActiveWorkoutStore.getState().supersetWith(entryId, candidate.id);
-        },
-      }));
-    }
-
-    const entry = session.exercises.find((e) => e.id === entryId);
-    const entryHasCompleted =
-      entry?.sets.some((s) => completedSetIds[String(s.id)] != null) ?? false;
-    // The cardio effort form owns completion inline (tap the check to un-log),
-    // so the set-table Clear action would be redundant set-speak there.
-    const entryIsCardioForm =
-      entry != null &&
-      rendersCardioEffortForm(entry.exercise_snapshot, entry.sets.length);
-
-    const items: ActionSheetItem[] = [];
-    items.push({
-      key: 'view',
-      label: t('workout.viewExercise', { defaultValue: 'View exercise' }),
-      onPress: () => handlePressThumb(entryId),
-    });
-    items.push({
-      key: 'notes',
-      label: t('workout.notes', { defaultValue: 'Notes' }),
-      onPress: () => handleToggleExerciseNote(entryId),
-    });
-    if (candidates.length > 0) {
-      items.push({
-        key: 'superset-with',
-        label: t('workout.supersetWith', { defaultValue: 'Superset with…' }),
-        // Keeps the sheet presented; the candidate list swaps in place.
-        dismissOnPress: false,
-        onPress: () => {
-          setOverflowMenu((prev) => (prev ? { ...prev, mode: 'pick' } : prev));
-        },
-      });
-    }
-    if (groupedIds.has(entryId)) {
-      items.push({
-        key: 'ungroup',
-        label: t('workout.removeFromSuperset', {
-          defaultValue: 'Remove from superset',
-        }),
-        onPress: () => {
-          useActiveWorkoutStore.getState().ungroupExercise(entryId);
-        },
-      });
-    }
-    // handleReplaceExercise writes replaceTargetEntryIdRef only inside this
-    // deferred onPress (on menu tap), never during render, but the linter can't
-    // see that through the memo. Same pattern as BottomSheetPicker's trigger.
-    // eslint-disable-next-line react-hooks/refs
-    items.push({
-      key: 'replace',
-      label: t('workout.replaceExercise', { defaultValue: 'Replace exercise' }),
-      onPress: () => handleReplaceExercise(entryId),
-    });
-    if (entryHasCompleted && !entryIsCardioForm) {
-      items.push({
-        key: 'clear',
-        label: t('workout.clearLoggedSets', {
-          defaultValue: 'Clear logged sets',
-        }),
-        destructive: true,
-        onPress: () => handleClearExerciseSets(entryId),
-      });
-    }
-    items.push({
-      key: 'remove',
-      label: t('workout.removeExercise', { defaultValue: 'Remove exercise' }),
-      destructive: true,
-      onPress: () => handleRemoveExercise(entryId),
-    });
-    return items;
-  }, [
-    overflowMenu,
-    session,
-    supersetRuns,
-    completedSetIds,
-    handlePressThumb,
-    handleToggleExerciseNote,
-    handleReplaceExercise,
-    handleClearExerciseSets,
-    handleRemoveExercise,
-    t,
-  ]);
-
-  // Live editing: which set cell is tap-focused (the keyboard target). Keyed by
-  // render key (the card translates the row's set id) so focus survives an
-  // autosave id churn. Distinct from activeSetId (the cursor / log ring), so
-  // tapping an earlier set to fix a value doesn't move the cursor.
-  const [focusedSetKey, setFocusedSetKey] = useState<string | null>(null);
-  const [focusedField, setFocusedField] = useState<SetInputField>('weight');
-  const handleActivateSet = useCallback(
-    (setKey: string, field: Exclude<SetInputField, 'rpe'>) => {
-      setFocusedField(field);
-      setFocusedSetKey(setKey);
-    },
-    []
-  );
-  // Tapping the RPE column focuses that row's RPE input directly (the row's
-  // focus effect reads `focusedField`).
-  const handleActivateRpe = useCallback((setKey: string) => {
-    setFocusedField('rpe');
-    setFocusedSetKey(setKey);
+  const handleSwapExercise = useCallback((entryId: string) => {
+    Keyboard.dismiss();
+    setOverflowMenu({ entryId, mode: 'swap' });
+    overflowSheetRef.current?.present();
   }, []);
 
-  // Live rows register their sticky-bar handles here, keyed by render key;
-  // the accessory bar dispatches to the focused row's handle at press time.
+  const handleDoExerciseNow = useCallback(
+    (entryId: string) => {
+      useActiveWorkoutStore.getState().doExerciseNow(entryId);
+      handleShowExercise(entryId);
+    },
+    [handleShowExercise]
+  );
+
+  const handleActivateSet = useCallback(
+    (
+      setKey: string,
+      field: Exclude<SetInputField, 'rpe'>,
+      options?: ActivateSetOptions
+    ) => {
+      setFocusedField(field);
+      setFocusedFields(options?.fields ?? null);
+      setFocusedSetKey(setKey);
+    },
+    [setFocusedSetKey]
+  );
+  const handleActivateRpe = useCallback(
+    (setKey: string) => {
+      setFocusedField('rpe');
+      setFocusedFields(null);
+      setFocusedSetKey(setKey);
+    },
+    [setFocusedSetKey]
+  );
+
   const accessoryHandlesRef = useRef<Record<string, SetRowAccessoryHandle>>({});
   const handleRegisterAccessoryHandle = useCallback(
     (key: string, handle: SetRowAccessoryHandle | null) => {
@@ -881,57 +622,326 @@ function ActiveWorkoutScreen({ navigation, route }: Props) {
     []
   );
 
-  // The keyboard leaving — accessory Done, a tap outside the grid, the
-  // Android back gesture — always ends the cell edit: clearing the focus
-  // state flushes the row's drafts (deactivation commit) and hides the bar.
-  useDeactivateOnKeyboardDismiss(useCallback(() => setFocusedSetKey(null), []));
+  // When a rest runs out on its own, put the cursor in the next set's first
+  // value cell so the lifter can type without tapping. Skip / dismiss don't
+  // stamp restExpiredAt, so they never steal focus, and neither does an
+  // expiry while a set cell already has the keyboard: the lifter is typing
+  // there. Turned off in Workout Settings (#3581), the rest ends with the
+  // keyboard closed. A store subscription (not an effect on the value)
+  // because this reacts to an event, once.
+  const isFocusedRef = useRef(isFocused);
+  useEffect(() => {
+    isFocusedRef.current = isFocused;
+  }, [isFocused]);
+  useEffect(
+    () =>
+      useActiveWorkoutStore.subscribe((state, prev) => {
+        if (
+          state.restExpiredAt == null ||
+          state.restExpiredAt === prev.restExpiredAt
+        )
+          return;
+        if (
+          !useAppPreferencesStore.getState().focusNextSetOnRestEnd ||
+          !isFocusedRef.current ||
+          focusedSetKeyRef.current != null ||
+          AppState.currentState !== 'active' ||
+          state.activeSetId == null
+        )
+          return;
+        const setId = state.activeSetId;
+        const exercise = state.session?.exercises.find((e) =>
+          e.sets.some((s) => String(s.id) === setId)
+        );
+        if (!exercise) return;
+        const key = state.setRenderKeys[setId] ?? setId;
+        // In the one-exercise view the lifter may have paged to another
+        // exercise; its row isn't mounted, so there is nothing to focus and
+        // a stuck focused key would hold autosave. Stay where they went.
+        if (accessoryHandlesRef.current[key] == null) return;
+        handleActivateSet(
+          key,
+          firstSetInputField(
+            resolveSnapshotModality(exercise.exercise_snapshot)
+          )
+        );
+      }),
+    [handleActivateSet]
+  );
+
+  useDeactivateOnKeyboardDismiss(
+    useCallback(() => setFocusedSetKey(null), [setFocusedSetKey]),
+    focusedSetKey != null
+  );
+
+  // The set the plate calculator is open for (its weight is kg, as stored).
+  const [plateCalc, setPlateCalc] = useState<{
+    setId: string;
+    entryId: string;
+    weightKg: number | null;
+    equipment: readonly string[] | null;
+    exerciseName?: string;
+    setNumber?: number;
+  } | null>(null);
+  // The plate calculator's target for a set: only a barbell exercise has one.
+  // Reads the store so a weight committed a moment ago (a row flushing its
+  // draft) is not missed by a stale render.
+  const plateTargetFor = useCallback(
+    (setId: string, weightKgOverride?: number | null) => {
+      const current = useActiveWorkoutStore.getState().session;
+      const ex = current?.exercises.find((e) =>
+        e.sets.some((s) => String(s.id) === setId)
+      );
+      const equipment = ex?.exercise_snapshot?.equipment ?? null;
+      if (!ex || !usesBarbell(equipment)) return null;
+      const set = ex.sets.find((s) => String(s.id) === setId);
+      // The focus strip passes the weight it shows (typed or assumed), so the
+      // calculator opens on the same target.
+      const weightKg = Number(
+        weightKgOverride ?? set?.weight ?? plannedSetValues[setId]?.weight
+      );
+      return {
+        setId,
+        entryId: ex.id,
+        weightKg: Number.isFinite(weightKg) && weightKg > 0 ? weightKg : null,
+        equipment,
+        exerciseName: ex.exercise_snapshot?.name,
+        setNumber: set?.set_number,
+      };
+    },
+    [plannedSetValues]
+  );
+  const openPlateCalculator = useCallback(
+    (setId: string, weightKg?: number | null) => {
+      const target = plateTargetFor(setId, weightKg);
+      if (target) setPlateCalc(target);
+    },
+    [plateTargetFor]
+  );
 
   const handleAccessoryDone = useCallback(() => {
     setFocusedSetKey(null);
     Keyboard.dismiss();
-  }, []);
+  }, [setFocusedSetKey]);
 
-  const handleCompleteSet = useCallback((setId: string) => {
-    useActiveWorkoutStore.getState().completeSet(setId);
-    // Logging advances the cursor and (usually) starts a rest; drop the
-    // keyboard so the rest bar is unobstructed and the logged inputs collapse.
-    setFocusedSetKey(null);
-    setExpandedSetKey(null);
-    Keyboard.dismiss();
-    // When that was the last unlogged set, the cursor has nowhere to advance,
-    // so the follow-cursor scroll won't fire. Surface the End Workout button
-    // instead. Deferred past the keyboard hide and the just-logged card's
-    // layout settle; guarded so handleScroll doesn't re-home the focused
-    // exercise mid-scroll.
-    const store = useActiveWorkoutStore.getState();
-    const completed = store.completedSetIds;
-    const remaining =
-      store.session?.exercises.reduce(
-        (sum, e) => sum + e.sets.filter((s) => !completed[String(s.id)]).length,
-        0
-      ) ?? 0;
-    if (remaining === 0) {
-      runAfterKeyboardSettles(() => {
-        programmaticScrollUntilRef.current = Date.now() + 600;
-        scrollRef.current?.scrollToEnd({ animated: true });
-      }, 350);
+  // The keyboard bar is mounted the whole time, so its props are memoized: a
+  // screen render that changes nothing on it (a sheet or menu opening, a rest
+  // pausing or resuming) must not re-render it. Next walks weight → reps → RPE
+  // (or a cardio form's duration → distance); the last field offers Log on an
+  // unlogged set, Next Set on a logged one, or only Done.
+  const accessoryActions = useMemo<SetAccessoryAction[]>(() => {
+    if (focusedSetKey == null || session == null) return [];
+    const key = focusedSetKey;
+    const focusedSetId =
+      Object.keys(setRenderKeys).find((id) => setRenderKeys[id] === key) ?? key;
+    const focusedEntryIsCardioForm = session.exercises.some(
+      (e) =>
+        e.sets.some((s) => String(s.id) === focusedSetId) &&
+        rendersCardioEffortForm(e.exercise_snapshot, e.sets.length)
+    );
+    const focusedExercise = session.exercises.find((e) =>
+      e.sets.some((s) => String(s.id) === focusedSetId)
+    );
+    // A multi-set cardio row has a distance cell after its duration cell, so
+    // it walks duration -> distance -> RPE like the one-set form does.
+    const focusedIsDurationDistance =
+      resolveSnapshotModality(focusedExercise?.exercise_snapshot) ===
+      'duration_distance';
+    const computedNextField = focusedEntryIsCardioForm
+      ? focusedField === 'duration'
+        ? ('distance' as const)
+        : null
+      : focusedField === 'weight'
+        ? ('reps' as const)
+        : focusedField === 'duration' && focusedIsDurationDistance
+          ? ('distance' as const)
+          : (focusedField === 'reps' ||
+                focusedField === 'duration' ||
+                (focusedField === 'distance' && focusedIsDurationDistance)) &&
+              metricColumn === 'rpe'
+            ? ('rpe' as const)
+            : null;
+    // An editor that reports its inputs walks them in its own order (a
+    // weighted hold: weight -> seconds); otherwise the modality's walk.
+    const reportedIndex = focusedFields?.indexOf(focusedField) ?? -1;
+    const nextField =
+      focusedFields == null
+        ? computedNextField
+        : reportedIndex >= 0
+          ? (focusedFields[reportedIndex + 1] ?? null)
+          : null;
+    const focusedSetCompleted = completedSetIds[focusedSetId] != null;
+    const showCalculator =
+      focusedField === 'weight' &&
+      usesBarbell(focusedExercise?.exercise_snapshot?.equipment);
+    return [
+      ...(showCalculator
+        ? [
+            {
+              key: 'plate-calculator',
+              label: t('plates.calculatorShort', {
+                defaultValue: 'Calculator',
+              }),
+              onPress: () => {
+                // The row commits its weight draft when it loses focus, which
+                // happens after this handler: flush first so the calculator
+                // sees what is on screen.
+                accessoryHandlesRef.current[key]?.flushWeight?.();
+                setFocusedSetKey(null);
+                Keyboard.dismiss();
+                openPlateCalculator(focusedSetId);
+              },
+            },
+          ]
+        : []),
+      ...(nextField != null
+        ? [
+            {
+              key: 'next',
+              label: t('workout.next', { defaultValue: 'Next' }),
+              onPress: () => {
+                accessoryHandlesRef.current[key]?.focusField(nextField);
+              },
+            },
+          ]
+        : []),
+      ...(nextField == null && focusedSetCompleted && !focusedEntryIsCardioForm
+        ? [
+            {
+              key: 'next-set',
+              label: t('workout.nextSet', { defaultValue: 'Next Set' }),
+              onPress: () => {
+                accessoryHandlesRef.current[key]?.advance();
+              },
+            },
+          ]
+        : []),
+      ...(!focusedSetCompleted
+        ? [
+            {
+              key: 'log',
+              label: t('workout.log', { defaultValue: 'Log' }),
+              bold: true,
+              disabled: logLocked,
+              onPress: () => {
+                accessoryHandlesRef.current[key]?.log();
+              },
+            },
+          ]
+        : []),
+    ];
+  }, [
+    focusedSetKey,
+    focusedField,
+    focusedFields,
+    session,
+    setRenderKeys,
+    completedSetIds,
+    metricColumn,
+    openPlateCalculator,
+    setFocusedSetKey,
+    logLocked,
+    t,
+  ]);
+
+  // While a rest runs, the keyboard bar carries its controls: the docked rest
+  // bar is behind the keyboard. A short screen leaves the row out, or it would
+  // cover the set being edited. The row ticks on the shared clock by itself,
+  // so the element only changes when a rest starts or ends.
+  const restRunning = restState !== 'ready';
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const barCarriesRest =
+    restRunning && windowHeight >= MIN_WINDOW_HEIGHT_FOR_COMPACT_REST_ROW;
+  const accessoryRestSlot = useMemo(
+    () => (barCarriesRest ? <ActiveWorkoutCompactRestRow /> : undefined),
+    [barCarriesRest]
+  );
+
+  // What the focus view shows after a logged set: the effort sheet (only with
+  // the effort column on and no effort yet), then the PR card for a record
+  // (unless Celebrate records is off).
+  const [postSet, setPostSet] = useState<{
+    setId: string;
+    stage: 'effort' | 'pr';
+  } | null>(null);
+  const handleClosePrCard = useCallback(() => setPostSet(null), []);
+  const startPostSetFlow = useCallback((setId: string) => {
+    const state = useActiveWorkoutStore.getState();
+    const exercise = state.session?.exercises.find((e) =>
+      e.sets.some((s) => String(s.id) === setId)
+    );
+    const set = exercise?.sets.find((s) => String(s.id) === setId);
+    if (exercise == null || set == null || state.completedSetIds[setId] == null)
+      return;
+    const modality = resolveSnapshotModality(exercise.exercise_snapshot);
+    const column = useAppPreferencesStore.getState().activeWorkoutMetricColumn;
+    const effective = effectiveMetricColumn(column, modality);
+    const effortColumnOn = effective === 'rpe' || effective === 'rir';
+    const hasEffort = set.rpe != null || set.rir != null;
+    if (
+      effortColumnOn &&
+      useAppPreferencesStore.getState().watchRpeEnabled &&
+      !hasEffort &&
+      !isWarmupSetType(set.set_type)
+    ) {
+      setPostSet({ setId, stage: 'effort' });
+    } else if (state.prSetIds[setId] && celebratesRecords()) {
+      setPostSet({ setId, stage: 'pr' });
     }
   }, []);
-  // The rest bar's ready-state Complete button targets the cursor set; the id
-  // is read at press time so the handler can't act on a stale cursor.
-  const handleCompleteActiveSet = useCallback(() => {
-    const id = useActiveWorkoutStore.getState().activeSetId;
-    if (id != null) handleCompleteSet(id);
-  }, [handleCompleteSet]);
+
+  const handleCompleteSet = useCallback(
+    (setId: string) => {
+      useActiveWorkoutStore.getState().completeSet(setId);
+      if (standardFocus) startPostSetFlow(setId);
+      setFocusedSetKey(null);
+      setExpandedSetKey(null);
+      Keyboard.dismiss();
+      const store = useActiveWorkoutStore.getState();
+      const completed = store.completedSetIds;
+      const remaining =
+        store.session?.exercises.reduce(
+          (sum, e) =>
+            sum + e.sets.filter((s) => !completed[String(s.id)]).length,
+          0
+        ) ?? 0;
+      if (remaining === 0) {
+        runAfterKeyboardSettles(() => {
+          scrollRef.current?.scrollToEnd({ animated: true });
+        }, 350);
+      }
+    },
+    [setFocusedSetKey, startPostSetFlow, standardFocus]
+  );
+
+  // What the focus view's controls call; a tap during a rest logs nothing,
+  // except re-marking a set that comes before the current one.
+  // The hold finish and the guided card use handleCompleteSet directly.
+  const handleLogTap = useCallback(
+    (setId: string) => {
+      if (logLocked) {
+        const { steps, activeSetId: currentId } =
+          useActiveWorkoutStore.getState();
+        const at = steps.findIndex((step) => step.setId === setId);
+        const current = steps.findIndex((step) => step.setId === currentId);
+        if (at < 0 || current < 0 || at >= current) return;
+      }
+      handleCompleteSet(setId);
+    },
+    [logLocked, handleCompleteSet]
+  );
+
   const handleUncomplete = useCallback((setId: string) => {
     useActiveWorkoutStore.getState().uncompleteSet(setId);
   }, []);
+
   const handleCommitField = useCallback(
     (setId: string, patch: ActiveSetPatch) => {
       useActiveWorkoutStore.getState().updateSetField(setId, patch);
     },
     []
   );
+
   const handleAddSet = useCallback((entryId: string) => {
     useActiveWorkoutStore.getState().addSetToExercise(entryId);
   }, []);
@@ -974,16 +984,17 @@ function ActiveWorkoutScreen({ navigation, route }: Props) {
     [t]
   );
 
-  // Set-type menu: tapping a set number (or long-pressing the row) anchors
-  // the shared SetTypeMenu. Replaces an Alert, which capped at 3 buttons on
-  // Android and hid half the options.
   const [setTypeMenu, setSetTypeMenu] = useState<{
     setId: string;
     anchor: AnchorRect;
   } | null>(null);
+  // The page's note field flushes its draft on unmount, after the menu state is
+  // already null; keep the last id so that final commit still reaches the set.
+  const [lastSetOptionsId, setLastSetOptionsId] = useState('');
   const handlePressSetType = useCallback(
     (setId: string, anchor: AnchorRect) => {
       setSetTypeMenu({ setId, anchor });
+      setLastSetOptionsId(setId);
     },
     []
   );
@@ -995,282 +1006,127 @@ function ActiveWorkoutScreen({ navigation, route }: Props) {
     }
     return null;
   }, [setTypeMenu, session]);
-
-  const handleDiscard = useCallback(() => {
-    // Live-start sessions exist on the server only because the user hit Start,
-    // so discarding deletes them instead of leaving a stray diary workout.
-    // Sessions started from WorkoutDetail keep their keep-server-edits discard.
-    if (createdByLiveStart && sessionId != null) {
-      const idToDelete = sessionId;
-      // entry_date can round-trip as an ISO timestamp; un-normalized it would
-      // silently miss the daily-summary cache key on invalidation.
-      const entryDate =
-        session?.entry_date != null ? normalizeDate(session.entry_date) : null;
-      Alert.alert(
-        t('workout.discardWorkoutTitle', { defaultValue: 'Discard workout?' }),
-        t('workout.discardWorkoutMessage', {
-          defaultValue: 'This deletes the workout from your diary.',
-        }),
-        [
-          {
-            text: t('common.cancel', { defaultValue: 'Cancel' }),
-            style: 'cancel',
-          },
-          {
-            text: t('workout.discard', { defaultValue: 'Discard' }),
-            style: 'destructive',
-            onPress: () => {
-              // Clear and exit first: clearing cancels the pending autosave
-              // debounce and frees the user immediately; the delete finishes in
-              // the background (a racing autosave 404s harmlessly server-side).
-              useActiveWorkoutStore.getState().clearWorkout();
-              navigation.goBack();
-              deleteWorkout(idToDelete)
-                .then(() => {
-                  if (entryDate != null)
-                    invalidateExerciseCache(queryClient, entryDate);
-                })
-                .catch((error: unknown) => {
-                  addLog(
-                    `Failed to delete discarded live-start workout: ${error}`,
-                    'ERROR'
-                  );
-                  Toast.show({
-                    type: 'error',
-                    text1: t('workout.couldntDelete', {
-                      defaultValue: "Couldn't delete workout",
-                    }),
-                    text2: t('workout.remainsInDiary', {
-                      defaultValue: 'It remains in your diary.',
-                    }),
-                  });
-                });
-            },
-          },
-        ]
-      );
-      return;
+  const setSideCurrent = useMemo(() => {
+    if (setTypeMenu == null || session == null) return null;
+    for (const exercise of session.exercises) {
+      const set = exercise.sets.find((s) => String(s.id) === setTypeMenu.setId);
+      if (set) return set.side ?? null;
     }
-
-    Alert.alert(
-      t('workout.discardWorkoutTitle', { defaultValue: 'Discard workout?' }),
-      t('workout.clearWorkoutMessage', {
-        defaultValue:
-          'Clears your progress on this device and drops unsaved changes. Edits already saved to the server are kept.',
-      }),
-      [
-        {
-          text: t('common.cancel', { defaultValue: 'Cancel' }),
-          style: 'cancel',
-        },
-        {
-          text: t('workout.discard', { defaultValue: 'Discard' }),
-          style: 'destructive',
-          onPress: () => {
-            useActiveWorkoutStore.getState().clearWorkout();
-            navigation.goBack();
-          },
-        },
-      ]
+    return null;
+  }, [setTypeMenu, session]);
+  // Side items only on a one-sided exercise, or one with a side already set.
+  const setSideAllowed = useMemo(() => {
+    if (setTypeMenu == null || session == null) return false;
+    const exercise = session.exercises.find((e) =>
+      e.sets.some((s) => String(s.id) === setTypeMenu.setId)
     );
-  }, [createdByLiveStart, sessionId, session, queryClient, navigation, t]);
+    return exercise != null && exerciseOffersSides(exercise);
+  }, [setTypeMenu, session]);
 
-  const handleFinish = useCallback(async () => {
-    // "Discard changes" sits one tap from "Retry", and a mis-tap would
-    // silently lose every set logged since the last successful save, so the
-    // destructive exit gets its own confirm.
-    function confirmDiscardChanges(): void {
-      Alert.alert(
-        t('workout.discardChangesTitle', {
-          defaultValue: 'Discard unsaved changes?',
-        }),
-        t('workout.discardChangesMessage', {
-          defaultValue:
-            "Sets and edits that haven't reached the server will be lost. Changes already saved are kept.",
-        }),
-        [
-          {
-            text: t('common.cancel', { defaultValue: 'Cancel' }),
-            style: 'cancel',
-          },
-          {
-            text: t('workout.discard', { defaultValue: 'Discard' }),
-            style: 'destructive',
-            onPress: () => {
-              useActiveWorkoutStore.getState().clearWorkout();
-              navigation.goBack();
-            },
-          },
-        ]
-      );
-    }
-    // Named so the failure alert's Retry can re-run the same attempt.
-    async function attempt(): Promise<void> {
-      const ok = await flush();
-      if (!ok) {
-        Alert.alert(
-          t('workout.saveError', {
-            defaultValue: 'Could not save your workout',
-          }),
-          t('workout.failedChangesMessage', {
-            defaultValue: 'Some changes have not reached the server yet.',
-          }),
-          [
-            {
-              text: t('workout.retry', { defaultValue: 'Retry' }),
-              onPress: () => void attempt(),
-            },
-            {
-              text: t('common.discardChanges', {
-                defaultValue: 'Discard changes',
-              }),
-              style: 'destructive',
-              onPress: confirmDiscardChanges,
-            },
-            {
-              text: t('common.cancel', { defaultValue: 'Cancel' }),
-              style: 'cancel',
-            },
-          ]
-        );
-        return;
-      }
-      // The celebration screen renders entirely from this snapshot, so it must
-      // be taken before clearWorkout. With zero completed sets there is
-      // nothing to celebrate — finish exits straight back to the diary.
-      const state = useActiveWorkoutStore.getState();
-      const celebration =
-        state.session != null && Object.keys(state.completedSetIds).length > 0
-          ? {
-              session: state.session,
-              completedSetIds: state.completedSetIds,
-              prSetIds: state.prSetIds,
-              startedAt: state.startedAt,
-              finishedAt: Date.now(),
-              sourcePresetId: state.sourcePresetId,
-              sourceServerConfigId: state.sourceServerConfigId,
-              plannedSetValues: state.plannedSetValues,
-            }
-          : null;
-      useActiveWorkoutStore.getState().clearWorkout();
-      if (celebration != null) {
-        navigation.replace('WorkoutComplete', celebration);
-      } else {
-        navigation.goBack();
-      }
-    }
-    await attempt();
-  }, [flush, navigation, t]);
+  const { handleDiscard } = useActiveWorkoutDiscard({
+    sessionId,
+    session,
+    createdByLiveStart,
+    queryClient,
+    safeGoBack,
+  });
 
-  // Long-gap guard on the way out: a workout left open across a long break
-  // (forgotten overnight, one straggler set the next morning) would stamp the
-  // whole wall-clock span as exercise duration — and the server derives
-  // calories from duration. Offer the gap-clamped active time before finishing.
   const durationSheetRef = useRef<WorkoutDurationSheetRef>(null);
-  const maybeAdjustDurationThenFinish = useCallback(() => {
-    const { completedSetIds: completed, startedAt } =
-      useActiveWorkoutStore.getState();
-    const span = summarizeWorkoutSpan(completed, startedAt);
-    if (span == null || !span.hasLongGap) {
-      void handleFinish();
-      return;
-    }
-    const activeLabel = formatDuration(span.activeMinutes);
-    Alert.alert(
-      t('workout.adjustDurationTitle', {
-        defaultValue: 'Adjust workout duration?',
-      }),
-      t('workout.endWorkoutMessage', {
-        defaultValue:
-          'This workout spans {{span}}, including a long break. Log {{active}} of active time instead?',
-        span: formatDuration(span.totalMinutes),
-        active: activeLabel,
-      }),
-      [
-        {
-          text: t('workout.logWorkout', {
-            defaultValue: 'Log {{name}}',
-            name: activeLabel,
-          }),
-          onPress: () => {
-            useActiveWorkoutStore
-              .getState()
-              .setWorkoutDurationMinutes(span.activeMinutes);
-            void handleFinish();
-          },
-        },
-        {
-          text: t('workout.keep', {
-            defaultValue: 'Keep {{name}}',
-            name: formatDuration(span.totalMinutes),
-          }),
-          onPress: () => void handleFinish(),
-        },
-        {
-          text: t('workout.custom', { defaultValue: 'Custom…' }),
-          onPress: () =>
-            durationSheetRef.current?.present(
-              span.activeMinutes,
-              Math.floor(span.totalMinutes)
-            ),
-        },
-      ]
-    );
-  }, [handleFinish, t]);
+  const openMenuRef = useRef<(() => void) | null>(null);
+  const { handleConfirmEnd, handleDurationSave } = useActiveWorkoutFinish({
+    navigation,
+    session,
+    completedSetIds,
+    flush,
+    wasLastFailureConflict,
+    resolveConflictWithLocalCopy,
+    durationSheetRef,
+    safeGoBack,
+  });
 
-  const handleDurationSave = useCallback(
-    (minutes: number) => {
-      useActiveWorkoutStore.getState().setWorkoutDurationMinutes(minutes);
-      void handleFinish();
-    },
-    [handleFinish]
+  // Everything handed to a memoized child below is kept stable here, so a
+  // screen render that changes nothing for that child (a cell gaining focus,
+  // a rest starting) does not re-render it.
+  const progress = useMemo(
+    () =>
+      session == null ? [] : buildExerciseProgress(session, completedSetIds),
+    [session, completedSetIds]
   );
+  const liveCalories = useLiveWorkoutCalories();
+  const exerciseCount = session?.exercises.length ?? 0;
+  const focusedEntryId = String(
+    session?.exercises[Math.min(focusIndex, exerciseCount - 1)]?.id ?? ''
+  );
+  const focusBar = useMemo(
+    () => ({
+      position: Math.min(focusIndex, exerciseCount - 1) + 1,
+      total: exerciseCount,
+      onOpenList: handleOpenExercisesSheet,
+      exerciseEntryId: focusedEntryId,
+      caloriesKcal: liveCalories,
+    }),
+    [
+      focusIndex,
+      exerciseCount,
+      handleOpenExercisesSheet,
+      focusedEntryId,
+      liveCalories,
+    ]
+  );
+  const handleOpenRename = useCallback(() => setRenameVisible(true), []);
+  const handleOpenLocation = useCallback(() => setLocationVisible(true), []);
+  // The header's laid-out height: the strip buttons are placed from window
+  // coordinates, and the content they sit in starts right below it.
+  // UIKit's own reserved regions say where the status content ends, a running
+  // Live Activity included, which no inset reports. Read only where it matters.
+  const statusRegions = useStatusOcclusion(
+    railBeside ||
+      shouldPlaceHeaderInStatusRow({
+        os: Platform.OS,
+        railBeside,
+        topInset: insets.top,
+        windowWidth,
+      })
+  );
+  const [headerHeight, setHeaderHeight] = useState(0);
+  const handleHeaderLayout = useCallback((e: LayoutChangeEvent) => {
+    setHeaderHeight(e.nativeEvent.layout.height);
+  }, []);
 
-  const handleConfirmEnd = useCallback(() => {
-    // Commit any focused-but-unblurred input (a set value or a note) into the
-    // store before the finish flush reads it. keyboardShouldPersistTaps keeps
-    // the field focused when End Workout is tapped, so blur it explicitly; the
-    // commit lands well before the user confirms the dialog. On iOS the alert
-    // would blur it anyway; this closes the same gap on Android.
-    Keyboard.dismiss();
-    const totalSets =
-      session?.exercises.reduce((sum, e) => sum + e.sets.length, 0) ?? 0;
-    const doneSets =
-      session?.exercises.reduce(
-        (sum, e) =>
-          sum + e.sets.filter((s) => completedSetIds[String(s.id)]).length,
-        0
-      ) ?? 0;
-    const remaining = totalSets - doneSets;
-    const message =
-      remaining > 0
-        ? t('workout.setsRemaining', {
-            defaultValue:
-              '{{done}} of {{total}} sets logged. {{remaining}} still to go.',
-            done: doneSets,
-            total: totalSets,
-            remaining,
-          })
-        : t('workout.allSetsLogged', {
-            defaultValue: 'All {{total}} sets logged. Nice work!',
-            total: totalSets,
-          });
-    Alert.alert(
-      t('workout.endWorkoutTitle', { defaultValue: 'End workout?' }),
-      message,
-      [
-        {
-          text: t('workout.keepGoing', { defaultValue: 'Keep going' }),
-          style: 'cancel',
-        },
-        {
-          text: t('workout.endWorkout', { defaultValue: 'End Workout' }),
-          style: 'default',
-          onPress: maybeAdjustDurationThenFinish,
-        },
-      ]
-    );
-  }, [session, completedSetIds, maybeAdjustDurationThenFinish, t]);
+  // The timed hold in the focus view; its screen replaces the footer.
+  const hold = useFocusHold({
+    session,
+    activeSetId,
+    enabled: standardFocus,
+    onFinish: handleCompleteSet,
+  });
+  // The focus view logs a set (or starts a hold) from the active-set card, so
+  // its bar only shows while a rest runs.
+  const restBarVisible = restRunning && hold.phase === 'idle';
+  // The focus view's rest card floats over the bottom of the page, so the
+  // scroll content keeps its height clear while it shows. It hides behind the
+  // keyboard, whose bar carries the rest controls instead.
+  const [focusRestHeight, setFocusRestHeight] = useState(0);
+  // The interval formats own their rest (the HUD), so the overlay would be a
+  // second timer. Guided mode shares the standard card: it is the one set of
+  // rest controls (-15 s, Pause, +15 s, Skip), and the guided card shows only
+  // what is next.
+  // A field can stay focused with no keyboard on screen (a hardware keyboard,
+  // or a tap on a button that leaves the field focused); the keyboard bar then
+  // isn't there to carry the rest, so the card stays up.
+  const keyboardUp = useKeyboardState((state) => state.isVisible);
+  const focusRestOverlay =
+    restRunning &&
+    !(focusedSetKey != null && keyboardUp) &&
+    (workoutFormat ?? 'standard') === 'standard';
+  const scrollContentStyle = useMemo(() => {
+    const basePadding = insets.bottom + 16;
+    return {
+      paddingBottom: focusRestOverlay
+        ? basePadding + focusRestHeight + FOCUS_REST_OVERLAY_GAP
+        : basePadding,
+    };
+  }, [focusRestOverlay, focusRestHeight, insets.bottom]);
 
   if (session == null || sessionId == null) {
     return (
@@ -1285,295 +1141,437 @@ function ActiveWorkoutScreen({ navigation, route }: Props) {
     );
   }
 
-  const progress = buildExerciseProgress(session, completedSetIds);
   const hasAnyCompletedSets = Object.keys(completedSetIds).length > 0;
-
-  // The bar stays up through 'ready' (compact on-deck row with a Complete
-  // button) as long as a set remains to complete; it only leaves once the
-  // workout is done.
-  const restBarVisible = restState !== 'ready' || activeSetId != null;
-  // With Liquid Glass tabs active the rest bar floats over the log instead of
-  // docking below it, so the scroll content reserves clearance for the pill.
-  const restBarPadding = usesGlassRestBar
-    ? REST_BAR_GLASS_CLEARANCE + insets.bottom
-    : 16;
-  const activeSetDescription = describeActiveSet(session, activeSetId);
-  const restLabel =
-    activeSetDescription == null
-      ? ''
-      : `${activeSetDescription.exerciseName ?? t('workout.exercise', { defaultValue: 'Exercise' })} · ${t('workout.setNumber', { defaultValue: 'Set {{number}}', number: activeSetDescription.setNumber })}`;
-  // Target load for the upcoming set, shown under the rest label so the user
-  // knows what's next while resting.
+  // Assumed-aware, like the workout bar: a set with empty fields shows the
+  // target its row shows in grey, so the banner and the rest line read
+  // "load × reps" whenever one is known.
+  const activeSetDescription = describeActiveSetAssumed(session, activeSetId, {
+    previousSessionSets,
+    plannedSetValues,
+    exerciseConfigs,
+    weightUnit,
+    exerciseUnits,
+    workoutFormat,
+    coachingSignals,
+    declinedAdaptive,
+  });
   const restNextSetText =
     activeSetDescription == null
       ? null
-      : formatSetLoad(activeSetDescription, weightUnit, t);
+      : formatSetLoad(
+          activeSetDescription,
+          unitFor(activeSetDescription.entryId),
+          t
+        );
 
-  // Sticky accessory bar (both platforms) for the focused set cell. The
-  // focused row registered its handle by render key; its set id — needed for
-  // completion state — reverses through setRenderKeys (identity when the id
-  // never churned).
-  const focusedSetId =
-    focusedSetKey == null
+  // The last logged set, which the Exercises sheet's Undo reverts.
+  const lastLoggedSetId = Object.entries(completedSetIds).reduce<string | null>(
+    (latest, [id, at]) =>
+      latest == null || at > completedSetIds[latest] ? id : latest,
+    null
+  );
+  const undoDescription = describeActiveSet(session, lastLoggedSetId);
+  const undoLoad =
+    undoDescription != null
+      ? formatSetLoad(undoDescription, unitFor(undoDescription.entryId), t)
+      : null;
+  const exercisesUndo =
+    lastLoggedSetId != null && undoDescription != null
+      ? {
+          detail: [undoDescription.exerciseName, undoLoad]
+            .filter((part) => part != null && part !== '')
+            .join(' · '),
+          onUndo: () => handleUncomplete(lastLoggedSetId),
+        }
+      : null;
+  const focusRestNextText =
+    activeSetDescription == null
       ? null
-      : (Object.keys(setRenderKeys).find(
-          (id) => setRenderKeys[id] === focusedSetKey
-        ) ?? focusedSetKey);
-  // The cardio effort form has its own two-field walk (duration → distance)
-  // and no RPE cell, so the bar's Next must not aim at inputs it lacks.
-  const focusedEntryIsCardioForm =
-    focusedSetId != null &&
-    session.exercises.some(
-      (e) =>
-        e.sets.some((s) => String(s.id) === focusedSetId) &&
-        rendersCardioEffortForm(e.exercise_snapshot, e.sets.length)
+      : restNextSetText != null
+        ? `${t('workout.setNumber', { defaultValue: 'Set {{number}}', number: activeSetDescription.setNumber })} · ${restNextSetText}`
+        : t('workout.setNumber', {
+            defaultValue: 'Set {{number}}',
+            number: activeSetDescription.setNumber,
+          });
+  const focusNowBanner =
+    showFocusNowBanner && activeSetDescription != null
+      ? {
+          exerciseName: activeSetDescription.exerciseName,
+          setNumber: activeSetDescription.setNumber,
+          setCount: activeSetDescription.setCount,
+          load: restNextSetText,
+        }
+      : undefined;
+
+  // The set the Set type menu / Set options page is open for.
+  const setOptionsSet = (() => {
+    if (setTypeMenu == null) return null;
+    for (const exercise of session.exercises) {
+      const set = exercise.sets.find((s) => String(s.id) === setTypeMenu.setId);
+      if (set) return { exercise, set };
+    }
+    return null;
+  })();
+  const handleSelectSetType = (type: (typeof SET_TYPE_OPTIONS)[number]) => {
+    const setId = setTypeMenu?.setId;
+    if (setId != null) {
+      useActiveWorkoutStore
+        .getState()
+        .updateSetField(setId, { set_type: type });
+    }
+  };
+  const openSetPlateCalculator = (() => {
+    const setId = setTypeMenu?.setId;
+    if (setId == null) return undefined;
+    const target = plateTargetFor(setId);
+    if (!target) return undefined;
+    return () => {
+      setPlateCalc(target);
+      setSetTypeMenu(null);
+    };
+  })();
+  const generateDropSets = (() => {
+    const ex = setOptionsSet?.exercise;
+    if (ex == null) return undefined;
+    // Drop from the last working set with a weight, typed or assumed.
+    const baseIndex = findDropSetBaseIndex(
+      ex.sets,
+      (s) => s.weight ?? plannedSetValues[String(s.id)]?.weight
     );
-  // The keyboard walk: weight → reps → RPE (when that column is shown); a
-  // duration cell is its row's only value input, so it walks straight to RPE.
-  // The last field's bar drops Next and leads with Log.
-  const accessoryNextField = focusedEntryIsCardioForm
-    ? focusedField === 'duration'
-      ? ('distance' as const)
-      : null
-    : focusedField === 'weight'
-      ? ('reps' as const)
-      : (focusedField === 'reps' || focusedField === 'duration') &&
-          metricColumn === 'rpe'
-        ? ('rpe' as const)
-        : null;
-  const focusedSetCompleted =
-    focusedSetId != null && completedSetIds[focusedSetId] != null;
-  const accessoryActions: SetAccessoryAction[] = [
-    ...(accessoryNextField != null
-      ? [
-          {
-            key: 'next',
-            label: t('workout.next', { defaultValue: 'Next' }),
-            onPress: () => {
-              if (focusedSetKey == null) return;
-              accessoryHandlesRef.current[focusedSetKey]?.focusField(
-                accessoryNextField
-              );
-            },
-          },
-        ]
-      : []),
-    // A completed set has no Log, so its last field would dead-end with only
-    // Done — Next Set moves on to the following row (or adds one on the last
-    // set), matching the edit forms' bar. The cardio form is its exercise's
-    // whole log, so there is no set to move on to and its bar ends at Done.
-    ...(accessoryNextField == null &&
-    focusedSetCompleted &&
-    !focusedEntryIsCardioForm
-      ? [
-          {
-            key: 'next-set',
-            label: t('workout.nextSet', { defaultValue: 'Next Set' }),
-            onPress: () => {
-              if (focusedSetKey == null) return;
-              accessoryHandlesRef.current[focusedSetKey]?.advance();
-            },
-          },
-        ]
-      : []),
-    // Any uncompleted set is loggable (matching its ring), so a focused row
-    // doesn't dead-end on the last field with only Done.
-    ...(focusedSetId != null && !focusedSetCompleted
-      ? [
-          {
-            key: 'log',
-            label: t('workout.log', { defaultValue: 'Log' }),
-            bold: true,
-            onPress: () => {
-              if (focusedSetKey == null) return;
-              accessoryHandlesRef.current[focusedSetKey]?.log();
-            },
-          },
-        ]
-      : []),
-  ];
+    if (baseIndex < 0) return undefined;
+    const baseSet = ex.sets[baseIndex];
+    const weightKg = Number(
+      baseSet.weight ?? plannedSetValues[String(baseSet.id)]?.weight
+    );
+    return () => {
+      useActiveWorkoutStore
+        .getState()
+        .addDropSetsToExercise(ex.id, weightKg, unitFor(ex.id));
+      setSetTypeMenu(null);
+    };
+  })();
 
-  return (
-    <View className="flex-1 bg-background" style={{ paddingTop: insets.top }}>
-      <ActiveWorkoutHeader
-        name={session.name}
-        startedAt={startedAt}
-        now={now}
-        progress={progress}
-        onBack={() => navigation.goBack()}
-        onDiscard={handleDiscard}
-        onEndWorkout={handleConfirmEnd}
-        onRename={() => setRenameVisible(true)}
-        onAddExercise={handleAddExercise}
-        onReorder={reorderItemCount >= 2 ? handleOpenReorder : undefined}
-        onOpenSettings={handleOpenWorkoutSettings}
-        onClearAllSets={hasAnyCompletedSets ? handleClearAllSets : undefined}
-      />
+  // The set behind the post-set effort sheet / PR card.
+  // `postSet.setId` is the id seen when the set was logged; autosave can swap
+  // it, so every read and write goes through the set's current id.
+  const postSetId =
+    postSet != null
+      ? resolveCurrentSetId(session, setRenderKeys, postSet.setId)
+      : null;
+  const postSetTarget = (() => {
+    if (postSetId == null) return null;
+    for (const exercise of session.exercises) {
+      const set = exercise.sets.find((s) => String(s.id) === postSetId);
+      if (set) return { exercise, set };
+    }
+    return null;
+  })();
+  const effortMetric: EffortMetric = metricColumn === 'rir' ? 'rir' : 'rpe';
+  const postSetModality =
+    postSetTarget != null
+      ? resolveSnapshotModality(postSetTarget.exercise.exercise_snapshot)
+      : null;
+  const postSetTimed =
+    postSetModality != null &&
+    (isDurationModality(postSetModality) ||
+      isWeightDurationModality(postSetModality));
+  // The exercise just logged is shown in its own unit, switched or not.
+  const postSetUnit =
+    postSetTarget != null ? unitFor(postSetTarget.exercise.id) : weightUnit;
+  const postSetSummary =
+    postSetTarget != null && postSetModality != null
+      ? formatSetLoad(
+          {
+            weightKg: postSetTarget.set.weight ?? null,
+            reps: postSetTimed ? null : (postSetTarget.set.reps ?? null),
+            durationSec: postSetTimed
+              ? effectiveSetDurationSec(postSetTarget.set, postSetModality)
+              : null,
+          },
+          postSetUnit,
+          t
+        )
+      : null;
+  const finishEffortPrompt = (value: number | null) => {
+    if (postSet == null) return;
+    if (value != null && postSetId != null) {
+      handleCommitField(
+        postSetId,
+        effortMetric === 'rir' ? { rir: value } : { rpe: value }
+      );
+    }
+    const isPr =
+      postSetId != null &&
+      useActiveWorkoutStore.getState().prSetIds[postSetId] &&
+      celebratesRecords();
+    setPostSet(isPr ? { setId: postSet.setId, stage: 'pr' } : null);
+  };
+  const prDetail = (() => {
+    if (postSetTarget == null) return null;
+    const { exercise, set } = postSetTarget;
+    const baseline =
+      useActiveWorkoutStore.getState().prBaseline[exercise.exercise_id ?? ''];
+    if (baseline?.weight == null || set.weight == null) return null;
+    const gainKg = set.weight - baseline.weight;
+    if (gainKg <= 0) return null;
+    const fmt = (kg: number) =>
+      `${formatLocalizedNumber(weightFromKg(kg, postSetUnit), { maximumFractionDigits: 2 })} ${postSetUnit}`;
+    return { gain: `+${fmt(gainKg)}`, previous: fmt(baseline.weight) };
+  })();
+  const prLoad =
+    postSetTarget != null
+      ? (formatSetLoad(
+          {
+            weightKg: postSetTarget.set.weight ?? null,
+            reps: postSetTarget.set.reps ?? null,
+            durationSec: null,
+          },
+          postSetUnit,
+          t
+        ) ?? '')
+      : '';
 
-      {/* Collapses while the keyboard is up to hand its ~105px back to the log. */}
-      <KeyboardCollapsible>
-        <ActiveWorkoutRail
-          exercises={session.exercises}
-          completedSetIds={completedSetIds}
-          focusedEntryId={focusedExerciseId}
-          activeEntryId={activeExerciseId}
-          supersetBorders={supersetBorders}
-          getImageSource={getImageSource}
-          onPressExercise={handleRailPress}
-          onPressAdd={handleAddExercise}
-        />
-      </KeyboardCollapsible>
+  const footerButtons = (
+    <>
+      <Button variant="ghost" onPress={handleAddExercise} className="mt-5 mx-1">
+        {t('workout.addExercise', { defaultValue: 'Add an Exercise' })}
+      </Button>
 
-      <KeyboardAwareScrollView
-        ref={scrollRef}
-        className="flex-1"
-        contentContainerClassName="px-3 pt-2"
-        contentContainerStyle={{
-          paddingBottom: restBarVisible ? restBarPadding : insets.bottom + 16,
-        }}
-        onScroll={handleScroll}
-        scrollEventThrottle={32}
-        onLayout={(e) => {
-          viewportHeightRef.current = e.nativeEvent.layout.height;
-        }}
-        keyboardShouldPersistTaps="handled"
-        // Clearance above the keyboard for the focused input: the sticky
-        // accessory bar occupies the first ~48px, the rest keeps the row
-        // readable above it.
-        bottomOffset={80}
-        // A real dismissal (Done, tap outside) shouldn't scroll the log back
-        // to its pre-keyboard position — the user is usually mid-list.
-        disableScrollOnKeyboardHide
+      <Button
+        variant="primary"
+        onPress={handleConfirmEnd}
+        className="mt-2 mb-2 mx-1"
       >
-        {session.exercises.map((exercise) => {
-          const isExpanded =
-            userExpandedIds.has(exercise.id) || autoExpandedId === exercise.id;
-          const supersetBorder = supersetBorders.get(exercise.id) ?? null;
-          const card = (
-            <ActiveWorkoutExerciseCard
-              exercise={exercise}
-              expanded={isExpanded}
-              completedSetIds={completedSetIds}
-              prSetIds={prSetIds}
-              excludePresetEntryId={sessionId ?? undefined}
-              sourcePresetId={verifiedSourcePresetId}
-              activeSetId={activeSetId}
-              focusedSetKey={focusedSetKey}
-              setRenderKeys={setRenderKeys}
-              activeField={focusedField}
-              metricColumn={metricColumn}
-              weightUnit={weightUnit}
-              distanceUnit={distanceUnit}
-              getImageSource={getImageSource}
-              onPressThumb={handlePressThumb}
-              onToggleExpanded={handleToggleExpanded}
-              onPressRestChip={handlePressRestChip}
-              onPressMetricHeader={handlePressMetricHeader}
-              onPressOverflow={handlePressOverflow}
-              onComplete={handleCompleteSet}
-              onUncomplete={handleUncomplete}
-              onCommitField={handleCommitField}
-              onDeleteSet={handleDeleteSet}
-              onPressSetType={handlePressSetType}
-              onLongPressSet={handleToggleSetDetail}
-              onAddSet={handleAddSet}
-              expandedSetKey={expandedSetKey}
-              noteEditorOpen={noteEditorEntryId === exercise.id}
-              onCommitExerciseNote={handleCommitExerciseNote}
-              onActivateSet={handleActivateSet}
-              onActivateRpe={handleActivateRpe}
-              onRegisterAccessoryHandle={handleRegisterAccessoryHandle}
-            />
-          );
+        {t('workout.endWorkout', { defaultValue: 'End Workout' })}
+      </Button>
+    </>
+  );
+  // The focused cell stays clear of the keyboard bar riding on top of the
+  // keyboard, and of the rest row it carries while a rest runs.
+  const keyboardBottomOffset =
+    SET_ACCESSORY_BAR_HEIGHT +
+    (barCarriesRest ? COMPACT_REST_ROW_HEIGHT : 0) +
+    16;
 
-          return (
-            <Animated.View
-              key={exercise.id}
-              layout={LinearTransition.duration(300)}
-              onLayout={(e) => {
-                cardOffsetsRef.current[exercise.id] = e.nativeEvent.layout.y;
-              }}
-            >
-              {supersetBorder ? (
-                // Grouped members carry a flat 3px left rail. Interior rails
-                // run the full wrapper height, meeting the next member's rail
-                // at the divider so consecutive members read as one continuous
-                // line; the run's last member stops ~8px short to end at the
-                // card content rather than the divider.
-                <View style={{ paddingLeft: 10 }}>
-                  <View
-                    testID={`superset-rail-${exercise.id}`}
-                    pointerEvents="none"
-                    style={{
-                      position: 'absolute',
-                      left: 0,
-                      top: 0,
-                      bottom: supersetBorder.isLast && isExpanded ? 8 : 0,
-                      width: 3,
-                      backgroundColor: supersetBorder.color,
-                    }}
-                  />
-                  {card}
-                </View>
-              ) : (
-                card
-              )}
-            </Animated.View>
-          );
-        })}
-
-        <Button
-          variant="ghost"
-          onPress={handleAddExercise}
-          className="mt-5 mx-1"
-        >
-          {t('workout.addExercise', { defaultValue: 'Add an Exercise' })}
-        </Button>
-
-        <Button
-          variant="primary"
-          onPress={handleConfirmEnd}
-          className="mt-2 mb-2 mx-1"
-        >
-          {t('workout.endWorkout', { defaultValue: 'End Workout' })}
-        </Button>
-      </KeyboardAwareScrollView>
-
-      {restBarVisible && (
-        <ActiveWorkoutRestBar
-          remainingMs={restRemainingMs}
-          progress={restProgress}
-          state={restState}
-          label={restLabel}
-          nextSetText={restNextSetText}
-          onAdjust={(deltaSec) =>
-            useActiveWorkoutStore.getState().adjustRest(deltaSec)
-          }
-          onSkip={() => useActiveWorkoutStore.getState().dismissRest()}
-          onPause={() => useActiveWorkoutStore.getState().pauseRest()}
-          onResume={() => useActiveWorkoutStore.getState().resumeRest()}
-          onCompleteSet={handleCompleteActiveSet}
-          onPressBar={handlePressRestBar}
+  // `railBeside` (read with the other hooks above): the system's vertical bar
+  // owns one edge, i.e. the iPhone Duo's inner display wide or its closed outer
+  // display. The tall inner pose and every other iPhone, notched ones in
+  // landscape included, keep the rail as a row.
+  // The strip column sits in the safe-area inset, under the clock and Wi-Fi
+  // glyphs (about 100 pt tall on the Duo). Never cache: the side swaps by pose.
+  const stripWidth = Math.max(insets.left, insets.right);
+  // Tiles centre on the status glyphs (measured ~48 pt in from the edge), so
+  // the rail is twice that wide; a ringed tile is 52 pt and fits with room.
+  const RAIL_WIDTH = 96;
+  // The rail reaches past the strip into the log by this much; keep a gap.
+  const railOverlap = Math.max(0, RAIL_WIDTH - stripWidth) + 8;
+  const stripOnRight = insets.right >= insets.left;
+  const railContentStyle = {
+    ...(stripOnRight
+      ? { marginRight: railOverlap }
+      : { marginLeft: railOverlap }),
+  };
+  // The closed outer display (~466 pt wide) parks the clock and Wi-Fi cluster
+  // lower than the inner display does (dots end ~150 pt down vs ~98 pt), so the
+  // strip buttons start lower there to keep the same gap under it.
+  const fallbackStripButtonsTop = windowWidth < 500 ? 98 : 54;
+  // The tall inner pose has a status row across the top (82 pt inset) that is
+  // empty left of the clock and Wi-Fi cluster. Draw the header in that row.
+  const headerInStatusRow = shouldPlaceHeaderInStatusRow({
+    os: Platform.OS,
+    railBeside,
+    topInset: insets.top,
+    windowWidth,
+  });
+  // Beside a bar the buttons start where the strip's status content ends (the
+  // region's frame already carries the ~25 pt gap App Settings uses), measured
+  // from the top of the content below the header. The rail takes the rest, and
+  // it scrolls, so a lengthened cluster just shortens the visible list.
+  const stripBottom = railBeside ? verticalStripBottom(statusRegions) : null;
+  const stripButtonsTop =
+    stripBottom != null
+      ? Math.max(0, stripBottom - (insets.top + headerHeight))
+      : fallbackStripButtonsTop;
+  // A Live Activity widens the tall pose's cluster leftwards. The header stays
+  // in the status row and its title row stops at the cluster's measured edge.
+  const statusCluster = headerInStatusRow
+    ? statusRowCluster(statusRegions, windowWidth)
+    : null;
+  // The header's back and menu buttons move into the strip beside a vertical
+  // bar, so mount them there on their own.
+  // The first measurement replaces the fixed guess used until it arrives; that
+  // is settling in, not movement, so it snaps like a change of window size.
+  const stripList =
+    focusBar.onOpenList != null
+      ? {
+          position: focusBar.position,
+          total: focusBar.total,
+          onPress: focusBar.onOpenList,
+        }
+      : undefined;
+  const stripLayoutKey = `${windowWidth}x${windowHeight}:${stripBottom != null}`;
+  const stripButtonsOnly = (
+    <AnimatedStripBox
+      pointerEvents="box-none"
+      top={stripButtonsTop}
+      layoutKey={stripLayoutKey}
+      style={{
+        position: 'absolute',
+        alignItems: 'center',
+        width: RAIL_WIDTH,
+        ...(stripOnRight ? { right: -stripWidth } : { left: -stripWidth }),
+      }}
+    >
+      <ActiveWorkoutStripButtons
+        onBack={safeGoBack}
+        onMenu={() => openMenuRef.current?.()}
+        list={stripList}
+      />
+    </AnimatedStripBox>
+  );
+  // The back and menu buttons with the exercise strip below them, in one column
+  // hung from the strip's bottom edge. The strip scrolls, so a lengthened
+  // status cluster just shortens the visible list.
+  const renderRailInStrip = (strip: React.ReactNode) => (
+    <AnimatedStripBox
+      pointerEvents="box-none"
+      top={stripButtonsTop}
+      layoutKey={stripLayoutKey}
+      style={{
+        position: 'absolute',
+        bottom: 0,
+        alignItems: 'center',
+        width: RAIL_WIDTH,
+        ...(stripOnRight ? { right: -stripWidth } : { left: -stripWidth }),
+      }}
+    >
+      <ActiveWorkoutStripButtons
+        onBack={safeGoBack}
+        onMenu={() => openMenuRef.current?.()}
+        list={stripList}
+      />
+      <View style={{ flex: 1, minHeight: 0, width: '100%', marginTop: 16 }}>
+        {strip}
+      </View>
+    </AnimatedStripBox>
+  );
+  const focusRail = railBeside
+    ? { render: renderRailInStrip, contentStyle: railContentStyle }
+    : undefined;
+  return (
+    <View
+      className="flex-1 bg-background"
+      style={{ paddingTop: headerInStatusRow ? 0 : insets.top }}
+    >
+      <View onLayout={handleHeaderLayout}>
+        <ActiveWorkoutHeader
+          inStatusRow={headerInStatusRow}
+          statusCluster={statusCluster}
+          name={session.name}
+          location={session.location}
+          startedAt={startedAt}
+          progress={progress}
+          focusBar={focusBar}
+          onBack={safeGoBack}
+          onDiscard={handleDiscard}
+          onEndWorkout={handleConfirmEnd}
+          onRename={handleOpenRename}
+          onEditLocation={handleOpenLocation}
+          onAddExercise={handleAddExercise}
+          onReorder={reorderItemCount >= 2 ? handleOpenReorder : undefined}
+          onOpenSettings={handleOpenWorkoutSettings}
+          onClearAllSets={hasAnyCompletedSets ? handleClearAllSets : undefined}
+          buttonsInStrip={railBeside}
+          openMenuRef={openMenuRef}
         />
-      )}
+      </View>
 
-      {/* Keyboard accessory bar for the focused set cell, on both platforms
-          (per-input InputAccessoryViews are iOS-only and edit-form-only now).
-          It rides the keyboard via KeyboardStickyView and unmounts when the
-          keyboard-hide listener clears the focus state. */}
-      {focusedSetKey != null && (
-        <KeyboardStickyView
-          style={{ position: 'absolute', bottom: 0, left: 0, right: 0 }}
-        >
-          <SetInputAccessoryBar
-            onDone={handleAccessoryDone}
-            actions={accessoryActions}
+      <View className="flex-1">
+        <FocusLogLockContext.Provider value={logLocked}>
+          <ActiveWorkoutFocusView
+            scrollRef={scrollRef}
+            showRequest={focusShowRequest}
+            onDismissKeyboard={handleAccessoryDone}
+            onSelectedIndexChange={setFocusIndex}
+            onOpenPlateCalculator={openPlateCalculator}
+            session={session}
+            prSetIds={prSetIds}
+            activeExerciseId={activeExerciseId}
+            supersetBorders={focusSupersetBorders}
+            hold={hold}
+            nowBanner={focusNowBanner}
+            sessionId={sessionId}
+            verifiedSourcePresetId={effectiveVerifiedSourcePresetId}
+            historyScopeSettled={historyScopeSettled}
+            completedSetIds={completedSetIds}
+            activeSetId={activeSetId}
+            setRenderKeys={setRenderKeys}
+            metricColumn={metricColumn}
+            weightUnit={weightUnit}
+            distanceUnit={distanceUnit}
+            getImageSource={getImageSource}
+            scrollContentStyle={scrollContentStyle}
+            rail={focusRail}
+            keyboardBottomOffset={keyboardBottomOffset}
+            onSwap={handleSwapExercise}
+            onPressOverflow={handlePressOverflow}
+            onAddExercise={handleAddExercise}
+            onSeeAlternatives={handleReplaceExercise}
+            onCompleteSet={handleLogTap}
+            onUncomplete={handleUncomplete}
+            onCommitField={handleCommitField}
+            onDeleteSet={handleDeleteSet}
+            onPressMetricHeader={handlePressMetricHeader}
+            onPressSetType={handlePressSetType}
+            onToggleSetDetail={handleToggleSetDetail}
+            expandedSetKey={expandedSetKey}
+            noteEditorEntryId={noteEditorEntryId}
+            onCommitExerciseNote={handleCommitExerciseNote}
+            onAddSet={handleAddSet}
+            onActivateRpe={handleActivateRpe}
+            focusedSetKey={focusedSetKey}
+            focusedField={focusedField}
+            onActivateSet={handleActivateSet}
+            onRegisterAccessoryHandle={handleRegisterAccessoryHandle}
+            topSlot={
+              <ActiveWorkoutIntervalHud getImageSource={getImageSource} />
+            }
+            guidedCard={
+              guidedWorkoutEnabled && workoutFormat === 'standard' ? (
+                <ActiveWorkoutGuidedCard
+                  getImageSource={getImageSource}
+                  onCompleteSet={handleCompleteSet}
+                />
+              ) : undefined
+            }
+          >
+            {footerButtons}
+          </ActiveWorkoutFocusView>
+        </FocusLogLockContext.Provider>
+        {focusRestOverlay && (
+          <FocusRestCard
+            nextText={focusRestNextText}
+            onHeightChange={setFocusRestHeight}
+            insetStyle={railBeside ? railContentStyle : undefined}
           />
-        </KeyboardStickyView>
-      )}
+        )}
+        {/* With no exercise on show the focus view renders nothing, so the
+            buttons mount here on their own. */}
+        {railBeside && session.exercises.length === 0 && stripButtonsOnly}
+      </View>
+
+      {restBarVisible && <LiveActiveWorkoutRestBar />}
+
+      <StickySetInputAccessoryBar
+        visible={focusedSetKey != null}
+        onDone={handleAccessoryDone}
+        actions={accessoryActions}
+        restSlot={accessoryRestSlot}
+      />
 
       <ExerciseSetRestSheet
         ref={setRestSheetRef}
+        appearance="page"
         onApply={handleApplySetRests}
       />
 
@@ -1582,11 +1580,18 @@ function ActiveWorkoutScreen({ navigation, route }: Props) {
         onSave={handleDurationSave}
       />
 
-      <RenameWorkoutDialog
+      <ActiveWorkoutRenameModal
         visible={renameVisible}
         initialName={session.name}
         onCancel={() => setRenameVisible(false)}
         onSubmit={handleRenameSubmit}
+      />
+
+      <ActiveWorkoutLocationModal
+        visible={locationVisible}
+        initialLocation={session.location}
+        onCancel={() => setLocationVisible(false)}
+        onSubmit={handleLocationSubmit}
       />
 
       <MetricColumnMenu
@@ -1595,49 +1600,184 @@ function ActiveWorkoutScreen({ navigation, route }: Props) {
         includeWeightMetrics={!metricMenu?.clampedToRpe}
       />
 
-      <ActionSheet
-        ref={overflowSheetRef}
-        title={
-          overflowMenu?.mode === 'pick'
-            ? t('workout.supersetWith', { defaultValue: 'Superset with…' })
-            : (session.exercises.find((e) => e.id === overflowMenu?.entryId)
-                ?.exercise_snapshot?.name ??
-              t('workout.exercise', { defaultValue: 'Exercise' }))
-        }
-        items={overflowMenuItems}
-        onBack={
-          overflowMenu?.mode === 'pick'
-            ? () =>
-                setOverflowMenu((prev) =>
-                  prev ? { ...prev, mode: 'main' } : prev
-                )
-            : undefined
-        }
+      <ActiveWorkoutOverflowSheet
+        sheetRef={overflowSheetRef}
+        overflowMenu={overflowMenu}
+        session={session}
+        supersetRuns={supersetRuns}
+        completedSetIds={completedSetIds}
+        activeSetId={activeSetId}
+        onDoExerciseNow={handleDoExerciseNow}
+        onPressThumb={handlePressThumb}
+        onToggleExerciseNote={handleToggleExerciseNote}
+        onReplaceExercise={handleReplaceExercise}
+        onPressRest={(entryId) => handlePressRestChip(entryId, null)}
+        canAddWarmups={canAddWarmups}
+        onAddWarmups={handleAddWarmups}
+        onClearExerciseSets={handleClearExerciseSets}
+        onRemoveExercise={handleRemoveExercise}
+        onSelectSupersetPartner={(entryId, candidateId) => {
+          useActiveWorkoutStore.getState().supersetWith(entryId, candidateId);
+        }}
+        onUngroupExercise={(entryId) => {
+          useActiveWorkoutStore.getState().ungroupExercise(entryId);
+        }}
+        onSwitchToPickMode={() => {
+          setOverflowMenu((prev) => (prev ? { ...prev, mode: 'pick' } : prev));
+        }}
+        onSwitchToSwapMode={() => {
+          setOverflowMenu((prev) => (prev ? { ...prev, mode: 'swap' } : prev));
+        }}
+        onSwitchToMainMode={() => {
+          setOverflowMenu((prev) => (prev ? { ...prev, mode: 'main' } : prev));
+        }}
         onDismiss={() => setOverflowMenu(null)}
       />
 
-      <SetTypeMenu
-        anchor={setTypeCurrent != null ? (setTypeMenu?.anchor ?? null) : null}
+      <FocusSetOptionsPage
+        visible={setTypeCurrent != null && setTypeMenu != null}
+        setId={setTypeMenu?.setId ?? lastSetOptionsId}
+        setNumber={setOptionsSet?.set.set_number ?? 0}
         currentType={setTypeCurrent}
-        onClose={() => setSetTypeMenu(null)}
-        onSelect={(type) => {
+        note={setOptionsSet?.set.notes}
+        metricColumn={metricColumn}
+        clampedToRpe={
+          setOptionsSet != null &&
+          isMetricClampedToRpe(
+            resolveSnapshotModality(setOptionsSet.exercise.exercise_snapshot)
+          )
+        }
+        onSelectType={handleSelectSetType}
+        currentSide={setSideCurrent}
+        onSelectSide={
+          setSideAllowed
+            ? (side) => {
+                const setId = setTypeMenu?.setId;
+                if (setId != null) {
+                  useActiveWorkoutStore
+                    .getState()
+                    .updateSetField(setId, { side });
+                }
+              }
+            : undefined
+        }
+        onAddOtherSide={
+          setSideAllowed
+            ? () => {
+                const setId = setTypeMenu?.setId;
+                if (setId != null) {
+                  useActiveWorkoutStore.getState().addOtherSideSet(setId);
+                }
+                setSetTypeMenu(null);
+              }
+            : undefined
+        }
+        onSelectMetric={(metric) =>
+          useAppPreferencesStore.getState().setActiveWorkoutMetricColumn(metric)
+        }
+        onCommitField={handleCommitField}
+        onGenerateDropSets={generateDropSets}
+        onOpenPlateCalculator={openSetPlateCalculator}
+        onDelete={() => {
           const setId = setTypeMenu?.setId;
-          if (setId != null) {
-            useActiveWorkoutStore
-              .getState()
-              .updateSetField(setId, { set_type: type });
-          }
+          setSetTypeMenu(null);
+          if (setId != null) handleDeleteSet(setId);
         }}
+        onClose={() => setSetTypeMenu(null)}
       />
 
-      <WorkoutReorderList
-        visible={reorderVisible}
+      <FocusWorkoutSettingsPage
+        visible={focusSettingsOpen}
+        onClose={() => setFocusSettingsOpen(false)}
+      />
+
+      {plateCalc != null && (
+        <PlateCalculatorSheet
+          visible
+          onClose={() => setPlateCalc(null)}
+          targetWeight={
+            plateCalc?.weightKg != null
+              ? storedWeightInUnit(
+                  plateCalc.weightKg,
+                  unitFor(plateCalc.entryId)
+                )
+              : null
+          }
+          weightUnit={unitFor(plateCalc.entryId)}
+          preferredWeightUnit={weightUnit}
+          equipment={plateCalc?.equipment}
+          exerciseName={plateCalc?.exerciseName}
+          setNumber={plateCalc?.setNumber}
+          onUseWeight={(weight) => {
+            // The id the calculator opened with can have been swapped by
+            // autosave since.
+            const currentId = resolveCurrentSetId(
+              useActiveWorkoutStore.getState().session,
+              useActiveWorkoutStore.getState().setRenderKeys,
+              plateCalc.setId
+            );
+            if (currentId != null) {
+              handleCommitField(currentId, {
+                weight: quantizeSetWeightKg(
+                  weightToKg(weight, unitFor(plateCalc.entryId))
+                ),
+              });
+            }
+            setPlateCalc(null);
+          }}
+        />
+      )}
+
+      {postSetTarget != null && postSet?.stage === 'effort' && (
+        <FocusEffortSheet
+          key={postSet.setId}
+          visible
+          title={
+            postSetTarget.exercise.exercise_snapshot?.name ??
+            t('workout.exercise', { defaultValue: 'Exercise' })
+          }
+          setLabel={t('workout.setNumber', {
+            defaultValue: 'Set {{number}}',
+            number: postSetTarget.set.set_number,
+          })}
+          summary={postSetSummary}
+          timed={postSetTimed}
+          cardio={postSetModality != null && isCardioModality(postSetModality)}
+          metric={effortMetric}
+          initialValue={effortStartValue(effortMetric)}
+          onSave={(value) => finishEffortPrompt(value)}
+          onSkip={() => finishEffortPrompt(null)}
+        />
+      )}
+      {postSetTarget != null && postSet?.stage === 'pr' && (
+        <FocusPrCard
+          key={postSet.setId}
+          visible
+          exerciseName={
+            postSetTarget.exercise.exercise_snapshot?.name ??
+            t('workout.exercise', { defaultValue: 'Exercise' })
+          }
+          load={prLoad}
+          detail={prDetail}
+          onClose={handleClosePrCard}
+        />
+      )}
+
+      <FocusExercisesSheet
+        visible={exercisesSheetVisible}
         exercises={session.exercises}
-        getImageSource={getImageSource}
-        onMoveItem={(from, to) =>
-          useActiveWorkoutStore.getState().reorderExercises(from, to)
+        completedSetIds={completedSetIds}
+        selectedId={
+          session.exercises[Math.min(focusIndex, session.exercises.length - 1)]
+            ?.id ?? null
         }
-        onDone={() => setReorderVisible(false)}
+        undo={exercisesUndo}
+        supersetBorders={focusSupersetBorders}
+        onSelectExercise={handleShowExercise}
+        onMoveItem={handleReorderMove}
+        onAddExercise={handleAddExercise}
+        onEndWorkout={handleConfirmEnd}
+        onClose={handleCloseExercisesSheet}
       />
     </View>
   );

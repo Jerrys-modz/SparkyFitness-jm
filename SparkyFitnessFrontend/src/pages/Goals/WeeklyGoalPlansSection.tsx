@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { PlusCircle, Edit, Trash2 } from 'lucide-react';
 import { usePreferences } from '@/contexts/PreferencesContext';
 import { useTranslation } from 'react-i18next';
+import { todayInZone, weeklyGoalPlanInForce } from '@workspace/shared';
 import { useWeeklyGoalPlans } from '@/hooks/Goals/useGoals';
 import { WeeklyGoalPlan } from '@/types/goals';
 interface WeeklyGoalPlansSectionProps {
@@ -16,10 +17,11 @@ export const WeeklyGoalPlansSection = ({
   handleDeleteWeeklyPlan,
   handleEditWeeklyPlanClick,
 }: WeeklyGoalPlansSectionProps) => {
-  const { formatDateInUserTimezone } = usePreferences();
+  const { formatDateInUserTimezone, timezone } = usePreferences();
   const { t } = useTranslation();
 
   const { data: weeklyPlans = [] } = useWeeklyGoalPlans();
+  const planInForce = weeklyGoalPlanInForce(weeklyPlans, todayInZone(timezone));
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
@@ -49,17 +51,23 @@ export const WeeklyGoalPlansSection = ({
                 <div>
                   <h4 className="font-semibold">
                     {plan.plan_name}{' '}
-                    {plan.is_active && (
+                    {plan.id === planInForce?.id && (
                       <Badge variant="secondary">
                         {t('goals.goalsSettings.active', 'Active')}
                       </Badge>
                     )}
                   </h4>
                   <p className="text-sm text-gray-600">
-                    {formatDateInUserTimezone(plan.start_date)} to{' '}
-                    {plan.end_date
-                      ? formatDateInUserTimezone(plan.end_date)
-                      : t('common.indefinite', 'Indefinite')}
+                    {t(
+                      'goals.goalsSettings.startDateToEndDate',
+                      '{{start_date}} to {{end_date}}',
+                      {
+                        start_date: formatDateInUserTimezone(plan.start_date),
+                        end_date: plan.end_date
+                          ? formatDateInUserTimezone(plan.end_date)
+                          : t('common.indefinite', 'Indefinite'),
+                      }
+                    )}
                   </p>
                 </div>
                 <div className="flex space-x-2">

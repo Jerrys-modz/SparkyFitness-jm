@@ -1,4 +1,4 @@
-import { vi, describe, expect, it } from 'vitest';
+import { beforeEach, vi, describe, expect, it } from 'vitest';
 // @ts-expect-error TS(7016): Could not find a declaration file for module 'supe... Remove this comment to see the full error message
 import request from 'supertest';
 import express from 'express';
@@ -15,19 +15,35 @@ vi.mock('../models/globalSettingsRepository.js', () => ({
     saveGlobalSettings: vi.fn(),
     isUserAiConfigAllowed: vi.fn(),
   },
+  getMfaMandatorySetting: vi.fn().mockResolvedValue(false),
+  isMfaMandatory: vi.fn().mockResolvedValue(false),
+}));
+vi.mock('../models/userRepository.js', () => ({
+  // The admin below signs in with a password.
+  default: { getCredentialPasswordHash: vi.fn().mockResolvedValue('$2a$h') },
 }));
 vi.mock('../services/openFoodFactsSyncSettingsService.js', () => ({
   getOpenFoodFactsAdminSyncStatus: vi.fn(),
   saveGlobalSettingsWithOpenFoodFactsSync: vi.fn(),
 }));
+let adminHasMfa = false;
 vi.mock('../middleware/authMiddleware', () => ({
-  isAdmin: vi.fn((req, res, next) => next()), // Mock authenticate/admin success
+  // Mock authenticate/admin success, as an admin with or without MFA.
+  isAdmin: vi.fn((req, _res, next) => {
+    req.authenticatedUserId = 'admin-1';
+    req.user = { id: 'admin-1', twoFactorEnabled: adminHasMfa };
+    next();
+  }),
   authenticate: vi.fn((req, res, next) => next()),
 }));
 const app = express();
 app.use(express.json());
 app.use('/admin/global-settings', globalSettingsRoutes);
+
 describe('Global Settings Routes', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
   describe('GET /admin/global-settings', () => {
     it('should return global settings', async () => {
       const mockSettings = { id: 1, allow_user_ai_config: false };
@@ -53,6 +69,39 @@ describe('Global Settings Routes', () => {
     });
   });
   describe('PUT /admin/global-settings', () => {
+    describe('"Enforce MFA for all users"', () => {
+      beforeEach(() => {
+        adminHasMfa = false;
+        vi.mocked(saveGlobalSettingsWithOpenFoodFactsSync).mockResolvedValue({
+          id: 1,
+        } as never);
+      });
+
+      it('refuses turning it on for an admin without MFA', async () => {
+        const res = await request(app)
+          .put('/admin/global-settings')
+          .send({ is_mfa_mandatory: true });
+        expect(res.statusCode).toBe(409);
+        expect(res.body.code).toBe('MFA_REQUIRED_FOR_ADMIN');
+        expect(saveGlobalSettingsWithOpenFoodFactsSync).not.toHaveBeenCalled();
+      });
+
+      it('turns it on for an admin with MFA', async () => {
+        adminHasMfa = true;
+        const res = await request(app)
+          .put('/admin/global-settings')
+          .send({ is_mfa_mandatory: true });
+        expect(res.statusCode).toBe(200);
+      });
+
+      it('saves other settings with the switch off', async () => {
+        const res = await request(app)
+          .put('/admin/global-settings')
+          .send({ is_mfa_mandatory: false, allow_user_ai_config: true });
+        expect(res.statusCode).toBe(200);
+      });
+    });
+
     it('should update and return global settings', async () => {
       const inputSettings = { allow_user_ai_config: true };
       const savedSettings = { id: 1, allow_user_ai_config: true };
@@ -68,6 +117,60 @@ describe('Global Settings Routes', () => {
         inputSettings
       );
     });
+    it.each([
+      'https://client.example/callback:*',
+      'http://localhost:**',
+      'http://client.example/callback',
+      'https://localhost/callback',
+      'not a URI',
+    ])(
+      'rejects an unsupported OAuth redirect allowlist entry: %s',
+      async (entry) => {
+        const res = await request(app)
+          .put('/admin/global-settings')
+          .send({ mcp_oauth_allowed_redirect_uris: [entry] });
+
+        expect(res.statusCode).toBe(400);
+        expect(res.body.message).toBe('Invalid global settings');
+        expect(saveGlobalSettingsWithOpenFoodFactsSync).not.toHaveBeenCalled();
+      }
+    );
+
+    it.each(['https://client.example', [123]])(
+      'rejects an invalid OAuth redirect allowlist shape',
+      async (value) => {
+        const res = await request(app)
+          .put('/admin/global-settings')
+          .send({ mcp_oauth_allowed_redirect_uris: value });
+
+        expect(res.statusCode).toBe(400);
+        expect(saveGlobalSettingsWithOpenFoodFactsSync).not.toHaveBeenCalled();
+      }
+    );
+
+    it('accepts exact redirect URIs and supported loopback patterns', async () => {
+      const inputSettings = {
+        mcp_oauth_allowed_redirect_uris: [
+          'https://client.example/callback',
+          'http://127.0.0.1:49152/callback',
+          'http://127.0.0.1:*',
+        ],
+      };
+      vi.mocked(saveGlobalSettingsWithOpenFoodFactsSync).mockResolvedValue({
+        id: 1,
+        ...inputSettings,
+      });
+
+      const res = await request(app)
+        .put('/admin/global-settings')
+        .send(inputSettings);
+
+      expect(res.statusCode).toBe(200);
+      expect(saveGlobalSettingsWithOpenFoodFactsSync).toHaveBeenCalledWith(
+        inputSettings
+      );
+    });
+
     it('should handle repository errors during save', async () => {
       vi.mocked(saveGlobalSettingsWithOpenFoodFactsSync).mockRejectedValue(
         new Error('Update failed')

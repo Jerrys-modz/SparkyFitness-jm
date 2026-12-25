@@ -132,4 +132,82 @@ describe('workoutPresetRepository superset_group', () => {
       expect(sql).toContain('wpe.superset_group');
     }
   });
+
+  it('serializes additions and enforces the preset exercise limit before inserting', async () => {
+    const idempotentClient = {
+      query: vi.fn(async (sql: string) => {
+        if (/SELECT COUNT\(\*\) FROM workout_preset_exercises/.test(sql)) {
+          return { rows: [{ count: '100' }] };
+        }
+        if (/SELECT id\s+FROM workout_preset_exercises/.test(sql)) {
+          return { rows: [] };
+        }
+        return { rows: [], rowCount: 0 };
+      }),
+      release: vi.fn(),
+    };
+    vi.mocked(getClient).mockResolvedValue(idempotentClient as never);
+
+    await expect(
+      workoutPresetRepository.addExerciseToWorkoutPreset(
+        USER_ID,
+        7,
+        EXERCISE_ID,
+        null,
+        [],
+        0
+      )
+    ).rejects.toThrow('exercises must contain at most 100 items.');
+
+    const sqls = idempotentClient.query.mock.calls.map(([sql]) => String(sql));
+    expect(sqls).toContain('SELECT pg_advisory_xact_lock(hashtext($1))');
+    expect(sqls).toContain('ROLLBACK');
+    expect(
+      sqls.some((sql) => /INSERT INTO workout_preset_exercises/.test(sql))
+    ).toBe(false);
+  });
+
+  it('looks up a preset by name for the owner or a family share, not every public row', async () => {
+    await workoutPresetRepository.getWorkoutPresetByName(USER_ID, 'Push Day');
+
+    const call = client.query.mock.calls.find(
+      ([sql]) =>
+        typeof sql === 'string' &&
+        sql.includes('FROM workout_presets wp') &&
+        sql.includes('wp.name ILIKE')
+    );
+    expect(call).toBeDefined();
+    const [sql, params] = call as [string, unknown[]];
+    expect(sql).toContain('wp.user_id = $1');
+    expect(sql).toContain(
+      "has_family_access(wp.user_id, 'can_view_exercise_library')"
+    );
+    expect(sql).toContain('wp.name ILIKE $2');
+    expect(sql).toContain('ORDER BY (wp.user_id = $1) DESC');
+    expect(params).toEqual([USER_ID, 'Push Day']);
+    expect(getClient).toHaveBeenCalledWith(USER_ID);
+  });
+
+  it('uses one canonical lock key for leading-zero preset IDs', async () => {
+    await workoutPresetRepository.updateWorkoutPreset('07', USER_ID, {
+      name: 'Push Day',
+    });
+    await workoutPresetRepository.addExerciseToWorkoutPreset(
+      USER_ID,
+      '07',
+      EXERCISE_ID,
+      null,
+      [],
+      0
+    );
+    await workoutPresetRepository.deleteWorkoutPreset('07', USER_ID);
+
+    const lockParams = client.query.mock.calls
+      .filter(([sql]) => /pg_advisory_xact_lock/.test(String(sql)))
+      .map(([, params]) => params);
+    expect(lockParams.length).toBeGreaterThanOrEqual(3);
+    for (const params of lockParams) {
+      expect(params).toEqual(['workout_preset:7']);
+    }
+  });
 });

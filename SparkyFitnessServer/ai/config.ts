@@ -1,21 +1,30 @@
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function getDefaultModel(serviceType: any) {
+import pkg from '../package.json' with { type: 'json' };
+
+// OpenCode asks clients to identify themselves rather than send a generic SDK name.
+const OPENCODE_GO_USER_AGENT = `${pkg.name}/${pkg.version} (https://github.com/CodeWithCJ/SparkyFitness)`;
+
+function getDefaultModel(serviceType?: string | null): string {
   switch (serviceType) {
     case 'openai':
+      return 'gpt-6-luna';
     case 'openai_compatible':
       return 'gpt-4o-mini';
+    case 'opencode_go':
+      return 'glm-5.3-flash';
     case 'anthropic':
       return 'claude-sonnet-4-6';
     case 'google':
-      return 'gemini-2.5-flash';
+      return 'gemini-3.5-flash-lite';
     case 'mistral':
       return 'mistral-small-latest';
     case 'groq':
       return 'llama-3.3-70b-versatile';
     case 'openrouter':
-      return 'google/gemini-2.5-flash';
+      return 'google/gemini-3.5-flash-lite';
     case 'xai':
       return 'grok-4.3';
+    case 'perplexity':
+      return 'fast';
     case 'meta':
       return 'muse-spark-1.1';
     case 'ollama':
@@ -24,28 +33,33 @@ function getDefaultModel(serviceType: any) {
       return 'gpt-4o-mini';
   }
 }
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function getDefaultVisionModel(serviceType: any) {
+
+function getDefaultVisionModel(serviceType?: string | null): string {
   switch (serviceType) {
     case 'openai':
+      return 'gpt-6-luna';
     case 'openai_compatible':
       return 'gpt-4.1-mini';
+    case 'opencode_go':
+      return 'glm-5.3-flash';
     case 'anthropic':
       return 'claude-haiku-4-5';
     case 'google':
-      return 'gemini-2.5-flash';
+      return 'gemini-3.5-flash-lite';
     case 'mistral':
       return 'mistral-small-latest';
     case 'groq':
       return 'meta-llama/llama-4-scout-17b-16e-instruct';
     case 'openrouter':
-      return 'google/gemini-2.5-flash';
+      return 'google/gemini-3.5-flash-lite';
     case 'xai':
       return 'grok-4.3';
+    case 'perplexity':
+      return 'fast';
     case 'meta':
       return 'muse-spark-1.1';
     case 'ollama':
-      return 'llava';
+      return 'gemma4';
     default:
       return 'gpt-4o-mini';
   }
@@ -73,18 +87,42 @@ function getOpenAiCompatibleBaseUrl(
       return 'https://openrouter.ai/api/v1';
     case 'xai':
       return 'https://api.x.ai/v1';
+    case 'perplexity':
+      return 'https://api.perplexity.ai/v1';
     case 'meta':
       // Muse Spark's OpenAI-compatible endpoint (auth is Bearer api_key).
       return 'https://api.meta.ai/v1';
+    case 'opencode_go':
+      return 'https://opencode.ai/inference/go/openai/v1';
     default:
       return customUrl ?? undefined;
   }
 }
+const PERPLEXITY_PRESET_MAP = new Map<string, string>([
+  ['sonar', 'fast'],
+  ['sonar-pro', 'low'],
+  ['sonar-reasoning', 'medium'],
+  ['sonar-reasoning-pro', 'high'],
+  ['fast', 'fast'],
+  ['low', 'low'],
+  ['medium', 'medium'],
+  ['high', 'high'],
+  ['xhigh', 'xhigh'],
+]);
+
+function getPerplexityPreset(modelName?: string | null): string | undefined {
+  if (!modelName) return 'fast';
+  return PERPLEXITY_PRESET_MAP.get(modelName.toLowerCase());
+}
+
 export { getDefaultModel };
 export { getDefaultVisionModel };
 export { getOpenAiCompatibleBaseUrl };
+export { getPerplexityPreset };
+export { OPENCODE_GO_USER_AGENT };
 export default {
   getDefaultModel,
   getDefaultVisionModel,
   getOpenAiCompatibleBaseUrl,
+  getPerplexityPreset,
 };

@@ -1,28 +1,33 @@
+import { setMockDataContext } from '../utils/mockDataContext.js';
 import { log } from '../config/logging.js';
 import googleHealthIntegrationService from '../integrations/googlehealth/googleHealthService.js';
 import googleHealthDataProcessor from '../integrations/googlehealth/googleHealthDataProcessor.js';
+import { isPermissionRejection } from './providerFetchResult.js';
+import { attachHeartRateToLoggedWorkouts } from '../integrations/googlehealth/googleHealthWorkoutHeartRate.js';
+import { syncAllDayHeartRate } from '../integrations/googlehealth/googleHealthAllDayHeartRate.js';
 import { getSystemClient } from '../db/poolManager.js';
 import { loadUserTimezone } from '../utils/timezoneLoader.js';
 import { todayInZone, addDays } from '@workspace/shared';
 import { loadRawBundle } from '../utils/diagnosticLogger.js';
 
-const GOOGLE_HEALTH_DATA_SOURCE =
-  process.env.SPARKY_FITNESS_GOOGLE_HEALTH_DATA_SOURCE || 'googlehealth';
-log(
-  'info',
-  `[googleHealthService] Google Health data source: ${GOOGLE_HEALTH_DATA_SOURCE}`
-);
-
 /**
  * Orchestrate a full Google Health data sync for a user.
  * Mirrors the shape of syncFitbitData for consistency.
+ *
+ * `dataSource` and `saveMockData` are the per-sync mock-data options. The route
+ * only forwards them while the admin `mock_data_enabled` setting is on, so they
+ * arrive undefined on a normal instance.
  */
 async function syncGoogleHealthData(
   userId: string,
   syncType = 'manual',
   customStartDate: string | null = null,
-  customEndDate: string | null = null
+  customEndDate: string | null = null,
+  dataSource?: string,
+  saveMockData?: boolean
 ) {
+  const googleHealthDataSource = dataSource || 'googlehealth';
+  setMockDataContext({ dataSource, saveMockData });
   let startDate: string, endDate: string;
   const tz = await loadUserTimezone(userId);
   const today = todayInZone(tz);
@@ -45,7 +50,7 @@ async function syncGoogleHealthData(
     `[googleHealthService] Starting sync (${syncType}) for user ${userId} from ${startDate} to ${endDate}.`
   );
 
-  if (GOOGLE_HEALTH_DATA_SOURCE === 'local') {
+  if (googleHealthDataSource === 'local') {
     log(
       'info',
       `[googleHealthService] Replaying Google Health sync from raw diagnostic bundle for user ${userId}`
@@ -53,8 +58,8 @@ async function syncGoogleHealthData(
     const bundle = loadRawBundle('googlehealth');
     if (!bundle || !bundle.responses) {
       throw new Error(
-        'Raw diagnostic bundle not found. Please run a sync with SPARKY_FITNESS_GOOGLE_HEALTH_DATA_SOURCE unset (or set to "googlehealth") ' +
-          'and SPARKY_FITNESS_SAVE_MOCK_DATA=true to capture raw API responses first.'
+        'Raw diagnostic bundle not found. Run a sync with "Sync and save ' +
+          'this sync\'s raw responses" selected first to capture one.'
       );
     }
     const r = bundle.responses as Record<string, { data: unknown }>;
@@ -144,7 +149,20 @@ async function syncGoogleHealthData(
           userId,
           userId,
           r['raw_sleep'].data as { dataPoints: Record<string, unknown>[] },
-          tz
+          tz,
+          {
+            hrvByDate: googleHealthDataProcessor.dailyHrvByDate(
+              r['raw_daily_heart_rate_variability']?.data as
+                { dataPoints: Record<string, unknown>[] } | undefined,
+              tz
+            ),
+            restingHrByDate:
+              googleHealthDataProcessor.dailyRestingHeartRateByDate(
+                r['raw_daily_resting_heart_rate']?.data as
+                  { dataPoints: Record<string, unknown>[] } | undefined,
+                tz
+              ),
+          }
         );
       if (r['raw_exercise'])
         await googleHealthDataProcessor.processGoogleActivities(
@@ -188,13 +206,21 @@ async function syncGoogleHealthData(
           },
           tz
         );
-      if (r['raw_activity_level'])
+      const activityMinutesRollups = [
+        r['raw_rollup_active_minutes'],
+        r['raw_rollup_sedentary_period'],
+      ].flatMap(
+        (raw) =>
+          (
+            raw?.data as
+              { rollupDataPoints?: Record<string, unknown>[] } | undefined
+          )?.rollupDataPoints ?? []
+      );
+      if (activityMinutesRollups.length > 0)
         await googleHealthDataProcessor.processGoogleActivityMinutes(
           userId,
           userId,
-          r['raw_activity_level'].data as {
-            dataPoints: Record<string, unknown>[];
-          },
+          { rollupDataPoints: activityMinutesRollups },
           tz
         );
       if (r['raw_rollup_distance'])
@@ -224,15 +250,8 @@ async function syncGoogleHealthData(
           },
           tz
         );
-      const client = await getSystemClient();
-      try {
-        await client.query(
-          "UPDATE external_data_providers SET last_sync_at = NOW() WHERE user_id = $1 AND provider_type = 'googlehealth'",
-          [userId]
-        );
-      } finally {
-        client.release();
-      }
+      // A replay fetches nothing new, so it leaves last_sync_at alone: moving it
+      // would make the scheduler skip the next live daily sync.
       log(
         'info',
         `[googleHealthService] Google Health sync from raw bundle completed for user ${userId}.`
@@ -241,6 +260,7 @@ async function syncGoogleHealthData(
         success: true,
         source: 'local_raw_replay',
         bundle_updated: bundle.last_updated,
+        failedRequiredFetches: [],
       };
     } catch (error) {
       log(
@@ -257,15 +277,20 @@ async function syncGoogleHealthData(
         userId
       )) as string;
 
+    const failedRequiredFetches: string[] = [];
     const safeFetch = async <T>(
       fetchFn: () => Promise<T>,
-      name: string
+      name: string,
+      required = false
     ): Promise<T | null> => {
       try {
         // 1.5s between fetches — Google Health has per-minute quotas
         await new Promise((resolve) => setTimeout(resolve, 1500));
         return await fetchFn();
       } catch (error) {
+        if (required && !isPermissionRejection(error)) {
+          failedRequiredFetches.push(name);
+        }
         log(
           'warn',
           `[googleHealthService] Failed to fetch ${name} for user ${userId}: ${(error as Error).message}`
@@ -298,8 +323,13 @@ async function syncGoogleHealthData(
           endDate,
           accessToken
         ),
-      'steps'
+      'steps',
+      true
     );
+    // Steps are fetched day by day and a failed day does not throw.
+    if (stepsData?.failedDays.length) {
+      failedRequiredFetches.push('steps');
+    }
 
     log('debug', `[googleHealthService] Fetching weight for ${userId}...`);
     const weightData = await safeFetch(
@@ -394,7 +424,8 @@ async function syncGoogleHealthData(
           endDate,
           accessToken
         ),
-      'sleep'
+      'sleep',
+      true
     );
 
     log('debug', `[googleHealthService] Fetching activities for ${userId}...`);
@@ -406,7 +437,8 @@ async function syncGoogleHealthData(
           endDate,
           accessToken
         ),
-      'activities'
+      'activities',
+      true
     );
 
     log('debug', `[googleHealthService] Fetching body fat for ${userId}...`);
@@ -589,7 +621,15 @@ async function syncGoogleHealthData(
         userId,
         userId,
         sleepData,
-        tz
+        tz,
+        {
+          hrvByDate: googleHealthDataProcessor.dailyHrvByDate(hrvData, tz),
+          restingHrByDate:
+            googleHealthDataProcessor.dailyRestingHeartRateByDate(
+              heartRateData,
+              tz
+            ),
+        }
       );
     if (activitiesData)
       await googleHealthDataProcessor.processGoogleActivities(
@@ -656,21 +696,56 @@ async function syncGoogleHealthData(
         tz
       );
 
-    const client = await getSystemClient();
+    // All-day heart rate readings, one day at a time. Each day is logged and
+    // skipped on failure inside, so the rest of the sync stands.
     try {
-      await client.query(
-        "UPDATE external_data_providers SET last_sync_at = NOW() WHERE user_id = $1 AND provider_type = 'googlehealth'",
-        [userId]
+      await syncAllDayHeartRate(userId, startDate, endDate, tz, accessToken);
+    } catch (error) {
+      log(
+        'warn',
+        `[googleHealthService] Failed to sync all-day heart rate for user ${userId}: ${(error as Error).message}`
       );
-    } finally {
-      client.release();
+    }
+
+    // Heart rate for workouts logged in SparkyFitness during this range. Like
+    // the fetches above, a failure is logged and the rest of the sync stands.
+    try {
+      await attachHeartRateToLoggedWorkouts(
+        userId,
+        startDate,
+        endDate,
+        tz,
+        accessToken
+      );
+    } catch (error) {
+      log(
+        'warn',
+        `[googleHealthService] Failed to attach heart rate to logged workouts for user ${userId}: ${(error as Error).message}`
+      );
+    }
+
+    if (failedRequiredFetches.length === 0) {
+      const client = await getSystemClient();
+      try {
+        await client.query(
+          "UPDATE external_data_providers SET last_sync_at = NOW() WHERE user_id = $1 AND provider_type = 'googlehealth'",
+          [userId]
+        );
+      } finally {
+        client.release();
+      }
+    } else {
+      log(
+        'warn',
+        `[googleHealthService] Google Health sync for user ${userId} failed required fetches; last_sync_at not updated: ${failedRequiredFetches.join(', ')}`
+      );
     }
 
     log(
       'info',
       `[googleHealthService] Full Google Health sync completed for user ${userId}.`
     );
-    return { success: true };
+    return { success: true, failedRequiredFetches };
   } catch (error) {
     log(
       'error',

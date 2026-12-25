@@ -22,9 +22,11 @@ async function createGoalPreset(presetData: any) {
         protein_percentage, carbs_percentage, fat_percentage,
         breakfast_percentage, lunch_percentage, dinner_percentage, snacks_percentage,
         custom_nutrients, custom_meal_percentages,
-        caffeine_mg, alcohol_g
+        caffeine_mg, alcohol_g, target_steps,
+        protein_g_per_kg, carbs_g_per_kg, fat_g_per_kg, macro_reference_weight_kg,
+        added_sugars
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39)
       RETURNING *`,
       [
         presetData.user_id,
@@ -60,6 +62,12 @@ async function createGoalPreset(presetData: any) {
         presetData.custom_meal_percentages || {},
         presetData.caffeine_mg,
         presetData.alcohol_g,
+        presetData.target_steps,
+        presetData.protein_g_per_kg ?? null,
+        presetData.carbs_g_per_kg ?? null,
+        presetData.fat_g_per_kg ?? null,
+        presetData.macro_reference_weight_kg ?? null,
+        presetData.added_sugars ?? null,
       ]
     );
     return result.rows[0];
@@ -115,9 +123,11 @@ async function updateGoalPreset(presetId: any, presetData: any) {
         protein_percentage = $22, carbs_percentage = $23, fat_percentage = $24,
         breakfast_percentage = $25, lunch_percentage = $26, dinner_percentage = $27, snacks_percentage = $28,
         custom_nutrients = $29, custom_meal_percentages = $30,
-        caffeine_mg = $31, alcohol_g = $32,
+        caffeine_mg = $31, alcohol_g = $32, target_steps = CASE WHEN $33::boolean THEN $34::integer ELSE target_steps END,
+        protein_g_per_kg = $37, carbs_g_per_kg = $38, fat_g_per_kg = $39, macro_reference_weight_kg = $40,
+        added_sugars = CASE WHEN $42::boolean THEN $41 ELSE added_sugars END,
         updated_at = now()
-      WHERE id = $33 AND user_id = $34
+      WHERE id = $35 AND user_id = $36
       RETURNING *`,
       [
         presetData.preset_name,
@@ -152,8 +162,17 @@ async function updateGoalPreset(presetId: any, presetData: any) {
         presetData.custom_meal_percentages || {},
         presetData.caffeine_mg,
         presetData.alcohol_g,
+        // A client that predates the steps goal omits it; keep the stored value.
+        presetData.target_steps !== undefined,
+        presetData.target_steps ?? null,
         presetId,
         presetData.user_id,
+        presetData.protein_g_per_kg ?? null,
+        presetData.carbs_g_per_kg ?? null,
+        presetData.fat_g_per_kg ?? null,
+        presetData.macro_reference_weight_kg ?? null,
+        presetData.added_sugars ?? null,
+        presetData.added_sugars !== undefined,
       ]
     );
     return result.rows[0];

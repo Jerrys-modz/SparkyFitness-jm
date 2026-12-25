@@ -1,6 +1,8 @@
 import {
   initHealthConnect,
+  getGrantedHealthPermissions,
   requestHealthPermissions,
+  requestGrantedHealthPermissions,
   ensureHistoryReadPermission,
   getSyncStartDate,
   readHealthRecords,
@@ -29,14 +31,19 @@ import {
   requestPermission,
   getGrantedPermissions,
   readRecords,
+  requestExerciseRoute,
+  getChanges,
   aggregateRecord,
   aggregateGroupByDuration,
   aggregateGroupByPeriod,
 } from 'react-native-health-connect';
+import { prefetchSessionRoutes } from '../../../src/services/healthconnect/workoutTelemetry';
+import { transformHealthRecords } from '../../../src/services/healthconnect/dataTransformation';
 
 import type {
   PermissionRequest,
   GrantedPermission,
+  TransformedExerciseSession,
 } from '../../../src/types/healthRecords';
 import type { SyncDuration } from '../../../src/services/healthconnect/preferences';
 import {
@@ -89,6 +96,7 @@ const mockInitialize = initialize as jest.Mock;
 const mockRequestPermission = requestPermission as jest.Mock;
 const mockGetGrantedPermissions = getGrantedPermissions as jest.Mock;
 const mockReadRecords = readRecords as jest.Mock;
+const mockGetChanges = getChanges as jest.Mock;
 const mockAggregateRecord = aggregateRecord as jest.Mock;
 const mockAggregateGroupByDuration = aggregateGroupByDuration as jest.Mock;
 const mockAggregateGroupByPeriod = aggregateGroupByPeriod as jest.Mock;
@@ -208,6 +216,48 @@ describe('initHealthConnect', () => {
     const result = await initHealthConnect();
 
     expect(result).toBe(false);
+  });
+});
+
+describe('getGrantedHealthPermissions', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  test('returns granted read and write permissions from Health Connect', async () => {
+    mockGetGrantedPermissions.mockResolvedValue([
+      { recordType: 'Steps', accessType: 'read' },
+      { recordType: 'Weight', accessType: 'write' },
+      { recordType: 'InvalidEntry', accessType: 'unknown' },
+    ]);
+
+    const granted = await getGrantedHealthPermissions();
+
+    expect(granted).toEqual([
+      { recordType: 'Steps', accessType: 'read' },
+      { recordType: 'Weight', accessType: 'write' },
+    ]);
+  });
+});
+
+describe('requestGrantedHealthPermissions', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  test('returns only the requested permissions that came back granted', async () => {
+    mockRequestPermission.mockResolvedValue([
+      { recordType: 'Steps', accessType: 'read' },
+      { recordType: 'Weight', accessType: 'write' },
+    ] as GrantedPermission[]);
+
+    const granted = await requestGrantedHealthPermissions([
+      { recordType: 'Steps', accessType: 'read' },
+      { recordType: 'Steps', accessType: 'read' },
+      { recordType: 'HeartRate', accessType: 'read' },
+    ]);
+
+    expect(granted).toEqual([{ recordType: 'Steps', accessType: 'read' }]);
   });
 });
 
@@ -457,6 +507,43 @@ describe('readHealthRecords', () => {
     );
 
     expect(result).toEqual([]);
+  });
+
+  test('reads Hydration and appends deletions reported by getChanges', async () => {
+    mockReadRecords.mockResolvedValueOnce({
+      records: [
+        {
+          metadata: { id: 'hc-water-1' },
+          volume: { inLiters: 0.5 },
+          startTime: '2024-01-15T10:00:00.000Z',
+        },
+      ],
+    });
+
+    mockGetChanges.mockResolvedValueOnce({
+      upsertionChanges: [],
+      deletionChanges: [{ recordId: 'hc-water-del-1' }],
+      nextChangesToken: 'new-hc-token-789',
+      hasMore: false,
+      changesTokenExpired: false,
+    });
+
+    const result = await readHealthRecordsDetailed(
+      'Hydration',
+      new Date('2024-01-15T00:00:00Z'),
+      new Date('2024-01-15T23:59:59Z')
+    );
+
+    expect(result.error).toBeUndefined();
+    expect(result.records).toHaveLength(2);
+    expect(result.records[0]).toMatchObject({
+      metadata: { id: 'hc-water-1' },
+      volume: { inLiters: 0.5 },
+    });
+    expect(result.records[1]).toEqual({
+      deleted: true,
+      source_id: 'hc-water-del-1',
+    });
   });
 
   test('does not call native readRecords when the requested window is invalid', async () => {
@@ -1576,6 +1663,178 @@ describe('enrichExerciseSessions', () => {
     });
   });
 
+  test.each([
+    'ActiveCaloriesBurned',
+    'TotalCaloriesBurned',
+    'BasalMetabolicRate',
+  ])('rejects an asynchronous %s calorie read failure', async (failedType) => {
+    const failure = new Error('Binder transaction failed');
+    mockAggregateRecord.mockImplementation(
+      ({ recordType }: { recordType: string }) => {
+        if (recordType === failedType) return Promise.reject(failure);
+        if (recordType === 'ActiveCaloriesBurned') {
+          return Promise.resolve({
+            ACTIVE_CALORIES_TOTAL: { inKilocalories: 0 },
+          });
+        }
+        if (recordType === 'TotalCaloriesBurned') {
+          return Promise.resolve({ ENERGY_TOTAL: { inKilocalories: 75 } });
+        }
+        if (recordType === 'BasalMetabolicRate') {
+          return Promise.resolve({
+            BASAL_CALORIES_TOTAL: { inKilocalories: 75 },
+          });
+        }
+        return Promise.resolve({});
+      }
+    );
+
+    await expect(
+      enrichExerciseSessions([makeSession()], createTelemetryRunContext())
+    ).rejects.toBe(failure);
+  });
+
+  test.each([
+    ['ActiveCaloriesBurned', 'API call quota exceeded'],
+    ['TotalCaloriesBurned', 'Health Connect client is not initialized'],
+  ])(
+    'rejects an asynchronous fallback %s failure',
+    async (failedType, message) => {
+      const failure = new Error(message);
+      mockAggregateRecord.mockImplementation(
+        ({
+          recordType,
+          dataOriginFilter,
+        }: {
+          recordType: string;
+          dataOriginFilter?: string[];
+        }) => {
+          if (!dataOriginFilter && recordType === failedType) {
+            return Promise.reject(failure);
+          }
+          if (recordType === 'ActiveCaloriesBurned') {
+            return Promise.resolve({
+              ACTIVE_CALORIES_TOTAL: { inKilocalories: 0 },
+            });
+          }
+          if (recordType === 'TotalCaloriesBurned') {
+            return Promise.resolve({ ENERGY_TOTAL: { inKilocalories: 75 } });
+          }
+          if (recordType === 'BasalMetabolicRate') {
+            return Promise.resolve({
+              BASAL_CALORIES_TOTAL: { inKilocalories: 75 },
+            });
+          }
+          return Promise.resolve({});
+        }
+      );
+
+      await expect(
+        enrichExerciseSessions([makeSession()], createTelemetryRunContext())
+      ).rejects.toBe(failure);
+    }
+  );
+
+  test.each<[string, string, number]>([
+    ['ActiveCaloriesBurned', 'Permission denied', 225],
+    ['TotalCaloriesBurned', 'Record type is not supported', 200],
+    ['BasalMetabolicRate', 'SecurityException: permission denied', 200],
+  ])(
+    'keeps the optional %s fallback when access is unavailable',
+    async (unavailableType, message, expectedCalories) => {
+      mockAggregateRecord.mockImplementation(
+        ({ recordType }: { recordType: string }) => {
+          if (recordType === unavailableType) {
+            return Promise.reject(new Error(message));
+          }
+          if (recordType === 'ActiveCaloriesBurned') {
+            return Promise.resolve({
+              ACTIVE_CALORIES_TOTAL: { inKilocalories: 200 },
+            });
+          }
+          if (recordType === 'TotalCaloriesBurned') {
+            return Promise.resolve({ ENERGY_TOTAL: { inKilocalories: 300 } });
+          }
+          if (recordType === 'BasalMetabolicRate') {
+            return Promise.resolve({
+              BASAL_CALORIES_TOTAL: { inKilocalories: 75 },
+            });
+          }
+          return Promise.resolve({});
+        }
+      );
+
+      const result = await enrichExerciseSessions(
+        [makeSession()],
+        createTelemetryRunContext()
+      );
+      expect(result[0]).toMatchObject({
+        energy: { inKilocalories: expectedCalories },
+      });
+    }
+  );
+
+  test.each([
+    'PERMISSION_ERROR',
+    'AGGREGATION_NOT_SUPPORTED',
+    'SDK_VERSION_ERROR',
+  ])(
+    'keeps active calories when optional basal access fails with code %s',
+    async (code) => {
+      mockAggregateRecord.mockImplementation(
+        ({ recordType }: { recordType: string }) => {
+          if (recordType === 'BasalMetabolicRate') {
+            return Promise.reject(
+              Object.assign(new Error('Native read failed'), { code })
+            );
+          }
+          if (recordType === 'ActiveCaloriesBurned') {
+            return Promise.resolve({
+              ACTIVE_CALORIES_TOTAL: { inKilocalories: 200 },
+            });
+          }
+          if (recordType === 'TotalCaloriesBurned') {
+            return Promise.resolve({ ENERGY_TOTAL: { inKilocalories: 300 } });
+          }
+          return Promise.resolve({});
+        }
+      );
+
+      const result = await enrichExerciseSessions(
+        [makeSession()],
+        createTelemetryRunContext()
+      );
+      expect(result[0]).toMatchObject({ energy: { inKilocalories: 200 } });
+    }
+  );
+
+  test('keeps valid calories when optional distance and step reads fail', async () => {
+    mockAggregateRecord.mockImplementation(
+      ({ recordType }: { recordType: string }) => {
+        if (recordType === 'Distance' || recordType === 'Steps') {
+          return Promise.reject(new Error('Binder transaction failed'));
+        }
+        if (recordType === 'ActiveCaloriesBurned') {
+          return Promise.resolve({
+            ACTIVE_CALORIES_TOTAL: { inKilocalories: 200 },
+          });
+        }
+        if (recordType === 'TotalCaloriesBurned') {
+          return Promise.resolve({ ENERGY_TOTAL: { inKilocalories: 300 } });
+        }
+        return Promise.resolve({
+          BASAL_CALORIES_TOTAL: { inKilocalories: 75 },
+        });
+      }
+    );
+
+    const result = await enrichExerciseSessions(
+      [makeSession()],
+      createTelemetryRunContext()
+    );
+    expect(result[0]).toMatchObject({ energy: { inKilocalories: 225 } });
+  });
+
   test('leaves record untouched when both calorie aggregates return 0', async () => {
     mockAggregateRecord.mockImplementation(
       ({ recordType }: { recordType: string }) => {
@@ -1681,7 +1940,7 @@ describe('enrichExerciseSessions', () => {
           dataOriginFilter?: string[];
         }
     );
-    expect(requests).toHaveLength(5);
+    expect(requests).toHaveLength(7);
     expect(
       requests.find((request) => request.recordType === 'BasalMetabolicRate')
     ).not.toHaveProperty('dataOriginFilter');
@@ -1690,6 +1949,9 @@ describe('enrichExerciseSessions', () => {
         .filter((request) => request.recordType !== 'BasalMetabolicRate')
         .every((request) => request.dataOriginFilter?.[0] === 'com.ohealth')
     ).toBe(true);
+    expect(requests.map((request) => request.recordType)).toEqual(
+      expect.arrayContaining(['ElevationGained', 'FloorsClimbed'])
+    );
     expect(result[0]).toMatchObject({
       energy: { inKilocalories: 300 },
       distance: { inMeters: 5000 },
@@ -1737,6 +1999,40 @@ describe('enrichExerciseSessions', () => {
     ).toEqual({ inKilocalories: 120 });
   });
 
+  test('ignores an implausible synthesized basal aggregate (issue #2382: 66-min Samsung table tennis)', async () => {
+    mockAggregateRecord.mockImplementation(
+      ({ recordType }: { recordType: string }) => {
+        if (recordType === 'TotalCaloriesBurned') {
+          return Promise.resolve({
+            ENERGY_TOTAL: { inKilocalories: 606 },
+            dataOrigins: ['com.sec.android.app.shealth'],
+          });
+        }
+        if (recordType === 'BasalMetabolicRate') {
+          return Promise.resolve({
+            BASAL_CALORIES_TOTAL: { inKilocalories: 512.2 },
+          });
+        }
+        return Promise.resolve({ dataOrigins: [] });
+      }
+    );
+
+    const result = await enrichExerciseSessions(
+      [
+        makeSession({
+          startTime: '2026-09-19T10:04:00Z',
+          endTime: '2026-09-19T11:10:27Z',
+          metadata: { dataOrigin: 'com.sec.android.app.shealth' },
+        }),
+      ],
+      createTelemetryRunContext()
+    );
+
+    expect(
+      (result[0] as { energy: { inKilocalories: number } }).energy
+    ).toEqual({ inKilocalories: 606 });
+  });
+
   test('uses total calories as active energy when the basal aggregate is zero', async () => {
     mockAggregateRecord.mockImplementation(
       ({ recordType }: { recordType: string }) => {
@@ -1782,7 +2078,38 @@ describe('enrichExerciseSessions', () => {
     );
   });
 
-  test('keeps the legacy total fallback when basal consumes the total', async () => {
+  test.each([75, 80])(
+    'preserves zero active energy for 75 kcal total and basal %s within the resting-rate cap',
+    async (basal) => {
+      mockAggregateRecord.mockImplementation(
+        ({ recordType }: { recordType: string }) => {
+          if (recordType === 'ActiveCaloriesBurned') {
+            return Promise.resolve({
+              ACTIVE_CALORIES_TOTAL: { inKilocalories: 0 },
+            });
+          }
+          if (recordType === 'TotalCaloriesBurned') {
+            return Promise.resolve({ ENERGY_TOTAL: { inKilocalories: 75 } });
+          }
+          if (recordType === 'BasalMetabolicRate') {
+            return Promise.resolve({
+              BASAL_CALORIES_TOTAL: { inKilocalories: basal },
+            });
+          }
+          return Promise.resolve({});
+        }
+      );
+
+      const result = await enrichExerciseSessions(
+        [makeSession({ exerciseType: 70 })],
+        createTelemetryRunContext()
+      );
+
+      expect(result[0]).toMatchObject({ energy: { inKilocalories: 0 } });
+    }
+  );
+
+  test('keeps the legacy total fallback when basal exceeds the resting-rate cap', async () => {
     mockAggregateRecord.mockImplementation(
       ({ recordType }: { recordType: string }) => {
         if (recordType === 'ActiveCaloriesBurned') {
@@ -2241,6 +2568,256 @@ describe('enrichExerciseSessions', () => {
     });
   });
 
+  describe('GPS Haversine distance fallback (1A)', () => {
+    beforeEach(() => {
+      mockReadRecords.mockResolvedValue({ records: [] });
+      mockAggregateRecord.mockResolvedValue({});
+    });
+
+    // ~1.11 km north along longitude -122.4 (0.01 deg latitude)
+    const routeApprox1110m = () => [
+      { time: '2024-01-15T10:00:00Z', latitude: 37.7, longitude: -122.4 },
+      { time: '2024-01-15T10:01:00Z', latitude: 37.705, longitude: -122.4 },
+      { time: '2024-01-15T10:02:00Z', latitude: 37.71, longitude: -122.4 },
+    ];
+
+    test('falls back to routeDistanceMeters when HC Distance is absent', async () => {
+      const result = await enrichExerciseSessions(
+        [
+          makeSession({
+            exerciseRoute: { type: 'DATA', route: routeApprox1110m() },
+          }),
+        ],
+        createTelemetryRunContext()
+      );
+
+      const distance = (result[0] as { distance?: { inMeters: number } })
+        .distance;
+      expect(distance?.inMeters).toBeGreaterThan(1000);
+      expect(distance?.inMeters).toBeLessThan(1200);
+    });
+
+    test('falls back to routeDistanceMeters when HC Distance returns 0 on a short session (bridge sentinel)', async () => {
+      mockAggregateRecord.mockImplementation(
+        ({ recordType }: { recordType: string }) =>
+          recordType === 'Distance'
+            ? Promise.resolve({ DISTANCE: { inMeters: 0 } })
+            : Promise.resolve({})
+      );
+
+      const result = await enrichExerciseSessions(
+        [
+          makeSession({
+            startTime: '2024-01-15T10:00:00Z',
+            endTime: '2024-01-15T10:05:00Z',
+            exerciseRoute: { type: 'DATA', route: routeApprox1110m() },
+          }),
+        ],
+        createTelemetryRunContext()
+      );
+
+      const distance = (result[0] as { distance?: { inMeters: number } })
+        .distance;
+      expect(distance?.inMeters).toBeGreaterThan(1000);
+      expect(distance?.inMeters).toBeLessThan(1200);
+    });
+
+    test('falls back to routeDistanceMeters when HC Distance is rejected by isPlausibleSessionDistance', async () => {
+      mockAggregateRecord.mockImplementation(
+        ({ recordType }: { recordType: string }) =>
+          recordType === 'Distance'
+            ? Promise.resolve({ DISTANCE: { inMeters: 51 } })
+            : Promise.resolve({})
+      );
+
+      const result = await enrichExerciseSessions(
+        [
+          makeSession({
+            startTime: '2024-01-15T10:00:00Z',
+            endTime: '2024-01-15T10:35:00Z',
+            exerciseRoute: { type: 'DATA', route: routeApprox1110m() },
+          }),
+        ],
+        createTelemetryRunContext()
+      );
+
+      const distance = (result[0] as { distance?: { inMeters: number } })
+        .distance;
+      expect(distance?.inMeters).toBeGreaterThan(1000);
+      expect(distance?.inMeters).toBeLessThan(1200);
+    });
+
+    test('NEVER overrides a plausible HC Distance aggregate with routeDistanceMeters', async () => {
+      mockAggregateRecord.mockImplementation(
+        ({ recordType }: { recordType: string }) =>
+          recordType === 'Distance'
+            ? Promise.resolve({ DISTANCE: { inMeters: 5000 } })
+            : Promise.resolve({})
+      );
+
+      const result = await enrichExerciseSessions(
+        [
+          makeSession({
+            exerciseRoute: { type: 'DATA', route: routeApprox1110m() },
+          }),
+        ],
+        createTelemetryRunContext()
+      );
+
+      expect(
+        (result[0] as { distance?: { inMeters: number } }).distance
+      ).toEqual({ inMeters: 5000 });
+    });
+
+    test('does not attach routeDistanceMeters when it fails isPlausibleSessionDistance', async () => {
+      // Two fixes ~11 m apart on a 35-minute session -> below 100 m floor.
+      const tinyRoute = [
+        { time: '2024-01-15T10:00:00Z', latitude: 37.7, longitude: -122.4 },
+        { time: '2024-01-15T10:00:30Z', latitude: 37.7001, longitude: -122.4 },
+      ];
+
+      const result = await enrichExerciseSessions(
+        [
+          makeSession({
+            startTime: '2024-01-15T10:00:00Z',
+            endTime: '2024-01-15T10:35:00Z',
+            exerciseRoute: { type: 'DATA', route: tinyRoute },
+          }),
+        ],
+        createTelemetryRunContext()
+      );
+
+      expect('distance' in (result[0] as Record<string, unknown>)).toBe(false);
+    });
+  });
+
+  describe('HealthKit parity aggregates (ElevationGained, FloorsClimbed, resting_calories)', () => {
+    beforeEach(() => {
+      mockReadRecords.mockResolvedValue({ records: [] });
+      mockAggregateRecord.mockResolvedValue({});
+    });
+
+    test('attaches elevation_gain_meters, floors_climbed, resting_calories, and active_calories even without sample series', async () => {
+      mockAggregateRecord.mockImplementation(
+        ({ recordType }: { recordType: string }) => {
+          if (recordType === 'ActiveCaloriesBurned') {
+            return Promise.resolve({
+              ACTIVE_CALORIES_TOTAL: { inKilocalories: 340 },
+            });
+          }
+          if (recordType === 'TotalCaloriesBurned') {
+            return Promise.resolve({ ENERGY_TOTAL: { inKilocalories: 410 } });
+          }
+          if (recordType === 'BasalMetabolicRate') {
+            return Promise.resolve({
+              BASAL_CALORIES_TOTAL: { inKilocalories: 70 },
+            });
+          }
+          if (recordType === 'ElevationGained') {
+            return Promise.resolve({
+              ELEVATION_GAINED_TOTAL: { inMeters: 245.5 },
+            });
+          }
+          if (recordType === 'FloorsClimbed') {
+            return Promise.resolve({ FLOORS_CLIMBED_TOTAL: 18.6 });
+          }
+          return Promise.resolve({});
+        }
+      );
+
+      const result = await enrichExerciseSessions(
+        [makeSession()],
+        createTelemetryRunContext({ budget: 0 })
+      );
+
+      expect(result[0]).toMatchObject({
+        energy: { inKilocalories: 340 },
+        telemetry: {
+          elevation_gain_meters: 245.5,
+          floors_climbed: 19,
+          resting_calories: 70,
+          active_calories: 340,
+        },
+      });
+    });
+
+    test('ignores zero bridge sentinels and over-cap synthesized basal calories while keeping empty sessions untouched', async () => {
+      mockAggregateRecord.mockImplementation(
+        ({ recordType }: { recordType: string }) => {
+          if (recordType === 'BasalMetabolicRate') {
+            // Over the 2 kcal/min BMR cap for a 60-minute session (cap = 120)
+            return Promise.resolve({
+              BASAL_CALORIES_TOTAL: { inKilocalories: 500 },
+            });
+          }
+          if (recordType === 'ElevationGained') {
+            return Promise.resolve({
+              ELEVATION_GAINED_TOTAL: { inMeters: 0 },
+            });
+          }
+          if (recordType === 'FloorsClimbed') {
+            return Promise.resolve({ FLOORS_CLIMBED_TOTAL: 0 });
+          }
+          return Promise.resolve({});
+        }
+      );
+
+      const session = makeSession();
+      const result = await enrichExerciseSessions(
+        [session],
+        createTelemetryRunContext()
+      );
+
+      expect(result[0]).toEqual(session);
+    });
+
+    test('keeps calories and HR when optional ElevationGained and FloorsClimbed reads reject', async () => {
+      mockAggregateRecord.mockImplementation(
+        ({ recordType }: { recordType: string }) => {
+          if (
+            recordType === 'ElevationGained' ||
+            recordType === 'FloorsClimbed'
+          ) {
+            return Promise.reject(new Error('Permission denied'));
+          }
+          if (recordType === 'ActiveCaloriesBurned') {
+            return Promise.resolve({
+              ACTIVE_CALORIES_TOTAL: { inKilocalories: 250 },
+            });
+          }
+          return Promise.resolve({});
+        }
+      );
+      mockReadRecords.mockImplementation((recordType: string) =>
+        recordType === 'HeartRate'
+          ? Promise.resolve({
+              records: [
+                {
+                  samples: [
+                    { time: '2024-01-15T10:15:00Z', beatsPerMinute: 135 },
+                  ],
+                },
+              ],
+            })
+          : Promise.resolve({ records: [] })
+      );
+
+      const result = await enrichExerciseSessions(
+        [makeSession()],
+        createTelemetryRunContext()
+      );
+
+      expect(result[0]).toMatchObject({
+        energy: { inKilocalories: 250 },
+        telemetry: {
+          avg_heart_rate: 135,
+          max_heart_rate: 135,
+          active_calories: 250,
+        },
+      });
+    });
+  });
+
   describe('telemetry (gps_points/hr_samples/laps/telemetry)', () => {
     beforeEach(() => {
       // jest.clearAllMocks() (outer beforeEach) clears call history but NOT
@@ -2660,11 +3237,185 @@ describe('enrichExerciseSessions bounded fan-out and reuse (#2191)', () => {
     expect(await hasEnrichedSession(sessionCacheKey(s1))).toBe(false);
   });
 
-  test('a session that genuinely had nothing beyond its summary IS cached', async () => {
+  test('an old session (>24h) that had nothing beyond its summary IS cached', async () => {
     // The reads that established there is nothing are exactly what must not
-    // repeat every sync — this is the case the cache exists for.
+    // repeat every sync after the grace period expires.
     mockReadRecords.mockResolvedValue({ records: [] });
     const s1 = session('s1', '2024-01-10T10:00:00.000Z');
+
+    await enrichAndUpload([s1], createTelemetryRunContext());
+
+    expect(await hasEnrichedSession(sessionCacheKey(s1))).toBe(true);
+  });
+
+  test('a session cached without its route is read again once Health Connect hands the route over (#3616)', async () => {
+    // Cached while its route still needed consent (or after a remembered
+    // refusal), with heart rate, so it was marked collected. Granting route
+    // access later does not change the record, so it must not stay cached.
+    const waiting = {
+      ...session('s1', '2024-01-10T10:00:00.000Z'),
+      exerciseRoute: { type: 'CONSENT_REQUIRED', route: [] },
+    };
+    mockReadRecords.mockImplementation((type: string) =>
+      Promise.resolve(
+        type === 'HeartRate'
+          ? {
+              records: [
+                {
+                  samples: [
+                    { time: '2024-01-10T10:05:00.000Z', beatsPerMinute: 100 },
+                    { time: '2024-01-10T10:50:00.000Z', beatsPerMinute: 134 },
+                  ],
+                },
+              ],
+            }
+          : { records: [] }
+      )
+    );
+    await enrichAndUpload(
+      [waiting],
+      createTelemetryRunContext({ interactive: false })
+    );
+    // A background run never caches; a foreground one with a remembered
+    // refusal does, which is the state this test needs.
+    await markEnrichedSessions([sessionCacheKey(waiting)]);
+    expect(await hasEnrichedSession(sessionCacheKey(waiting))).toBe(true);
+
+    const granted = {
+      ...waiting,
+      exerciseRoute: {
+        type: 'DATA',
+        route: [
+          {
+            time: '2024-01-10T10:05:00.000Z',
+            latitude: 51.5,
+            longitude: -0.12,
+          },
+          {
+            time: '2024-01-10T10:06:00.000Z',
+            latitude: 51.51,
+            longitude: -0.12,
+          },
+        ],
+      },
+    };
+    expect(await hasEnrichedSession(sessionCacheKey(granted))).toBe(false);
+
+    const [enriched] = (await enrichAndUpload(
+      [granted],
+      createTelemetryRunContext()
+    )) as { gps_points?: unknown[] }[];
+    expect(enriched.gps_points).toHaveLength(2);
+    expect(await hasEnrichedSession(sessionCacheKey(granted))).toBe(true);
+  });
+
+  test('a session without route data keeps the key it was cached under', () => {
+    const plain = session('s1', '2024-01-10T10:00:00.000Z');
+    const noData = { ...plain, exerciseRoute: { type: 'NO_DATA', route: [] } };
+    const consent = {
+      ...plain,
+      exerciseRoute: { type: 'CONSENT_REQUIRED', route: [] },
+    };
+    expect(sessionCacheKey(noData)).toBe(sessionCacheKey(plain));
+    expect(sessionCacheKey(consent)).toBe(sessionCacheKey(plain));
+  });
+
+  test('a recent session (<24h) that had nothing beyond its summary is NOT cached yet (#2300)', async () => {
+    // Recent empty sessions must not be cached permanently so late-arriving
+    // wearable HR data (e.g. via Gadgetbridge) can be picked up on subsequent syncs.
+    mockReadRecords.mockResolvedValue({ records: [] });
+    const recentStartTime = new Date(
+      Date.now() - 2 * 60 * 60 * 1000
+    ).toISOString();
+    const s1 = session('s1', recentStartTime);
+
+    await enrichAndUpload([s1], createTelemetryRunContext());
+
+    expect(await hasEnrichedSession(sessionCacheKey(s1))).toBe(false);
+  });
+
+  test('a recent session (<24h) that found telemetry IS cached (#2300)', async () => {
+    const recentStartTime = new Date(
+      Date.now() - 2 * 60 * 60 * 1000
+    ).toISOString();
+    mockReadRecords.mockImplementation(async (type) => {
+      if (type === 'HeartRate') {
+        return {
+          records: [
+            {
+              samples: [
+                {
+                  time: recentStartTime,
+                  beatsPerMinute: 140,
+                },
+              ],
+            },
+          ],
+        };
+      }
+      return { records: [] };
+    });
+    const s1 = session('s1', recentStartTime);
+
+    await enrichAndUpload([s1], createTelemetryRunContext());
+
+    expect(await hasEnrichedSession(sessionCacheKey(s1))).toBe(true);
+  });
+
+  test('a recent session with speed but no heart rate is NOT cached (#2300)', async () => {
+    // The reported case: Google Fit writes the walk with its own speed and
+    // cadence, and the ring's heart rate lands in Health Connect hours later.
+    // Caching on "any telemetry" locked that session out for good, so the
+    // gate has to be heart rate specifically.
+    const recentStartTime = new Date(
+      Date.now() - 2 * 60 * 60 * 1000
+    ).toISOString();
+    mockReadRecords.mockImplementation(async (type) => {
+      if (type === 'Speed') {
+        return {
+          records: [
+            {
+              samples: [
+                {
+                  time: recentStartTime,
+                  speed: { inMetersPerSecond: 1.4 },
+                },
+              ],
+            },
+          ],
+        };
+      }
+      return { records: [] };
+    });
+    const s1 = session('s1', recentStartTime);
+
+    await enrichAndUpload([s1], createTelemetryRunContext());
+
+    expect(await hasEnrichedSession(sessionCacheKey(s1))).toBe(false);
+  });
+
+  test('an old session with speed but no heart rate IS cached (#2300)', async () => {
+    // Past the grace window the answer is final: a phone-only walk genuinely
+    // has no heart rate, and re-reading it every sync is what #2191 fixed.
+    const oldStartTime = '2024-01-10T10:00:00.000Z';
+    mockReadRecords.mockImplementation(async (type) => {
+      if (type === 'Speed') {
+        return {
+          records: [
+            {
+              samples: [
+                {
+                  time: oldStartTime,
+                  speed: { inMetersPerSecond: 1.4 },
+                },
+              ],
+            },
+          ],
+        };
+      }
+      return { records: [] };
+    });
+    const s1 = session('s1', oldStartTime);
 
     await enrichAndUpload([s1], createTelemetryRunContext());
 
@@ -2696,15 +3447,271 @@ describe('enrichExerciseSessions bounded fan-out and reuse (#2191)', () => {
     expect(await hasEnrichedSession(sessionCacheKey(s1))).toBe(true);
   });
 
-  test('the cheap calorie, distance, and step aggregates run at the wider limit', async () => {
+  test('the cheap calorie, distance, step, elevation, and floor aggregates run at the wider limit', async () => {
     const aggregates = trackPeak(mockAggregateRecord, {});
     trackPeak(mockReadRecords, { records: [] });
 
     await enrichExerciseSessions(tenSessions(), createTelemetryRunContext());
 
-    // AGGREGATE_CONCURRENCY (4) sessions × 5 scalar aggregates each. The point
-    // is that ten sessions do not become fifty concurrent calls.
-    expect(aggregates.peak).toBeLessThanOrEqual(20);
+    // AGGREGATE_CONCURRENCY (4) sessions × 7 scalar aggregates each. The point
+    // is that ten sessions do not become seventy concurrent calls.
+    expect(aggregates.peak).toBeLessThanOrEqual(28);
+  });
+
+  test('a session whose route consent threw stays uncached across 24h cooldown without re-prompting, then re-prompts and caches after DENIAL_EXPIRY_MS', async () => {
+    const mockRequestRoute = requestExerciseRoute as unknown as jest.Mock;
+    const nowSpy = jest.spyOn(Date, 'now');
+    const t0 = Date.parse('2024-01-12T12:00:00.000Z');
+    nowSpy.mockReturnValue(t0);
+    const s1 = {
+      ...session('prefetch-denial-s1', '2024-01-10T10:00:00.000Z'),
+      exerciseRoute: { type: 'CONSENT_REQUIRED', route: [] },
+    };
+    mockReadRecords.mockImplementation((recordType: string) =>
+      Promise.resolve(
+        recordType === 'ExerciseSession'
+          ? { records: [s1] }
+          : recordType === 'HeartRate'
+            ? {
+                records: [
+                  {
+                    samples: [
+                      {
+                        time: '2024-01-10T10:15:00.000Z',
+                        beatsPerMinute: 132,
+                      },
+                    ],
+                  },
+                ],
+              }
+            : { records: [] }
+      )
+    );
+    try {
+      mockRequestRoute.mockRejectedValueOnce(new Error('transient refusal'));
+
+      // Sync 1: prefetch throws -> session carries HR, stays uncached.
+      await prefetchSessionRoutes(
+        new Date('2024-01-10T00:00:00.000Z'),
+        new Date('2024-01-11T00:00:00.000Z'),
+        5
+      );
+      const [first] = (await enrichAndUpload(
+        [s1],
+        createTelemetryRunContext()
+      )) as { hr_samples?: unknown[] }[];
+      expect(first.hr_samples).toHaveLength(1);
+      expect(mockRequestRoute).toHaveBeenCalledTimes(1);
+      expect(await hasEnrichedSession(sessionCacheKey(s1))).toBe(false);
+
+      // Sync 2 within 24h: denial cooldown skips re-prompting AND keeps the
+      // session uncached so DENIAL_EXPIRY_MS can actually expire.
+      nowSpy.mockReturnValue(t0 + 6 * 60 * 60 * 1000);
+      await prefetchSessionRoutes(
+        new Date('2024-01-10T00:00:00.000Z'),
+        new Date('2024-01-11T00:00:00.000Z'),
+        5
+      );
+      await enrichAndUpload([s1], createTelemetryRunContext());
+      expect(mockRequestRoute).toHaveBeenCalledTimes(1);
+      expect(await hasEnrichedSession(sessionCacheKey(s1))).toBe(false);
+
+      // Sync 3 past DENIAL_EXPIRY_MS (24h): prompts again, succeeds with route,
+      // and caches the session on success.
+      nowSpy.mockReturnValue(t0 + 25 * 60 * 60 * 1000);
+      mockRequestRoute.mockResolvedValueOnce([
+        {
+          time: '2024-01-10T10:10:00.000Z',
+          latitude: 37.7,
+          longitude: -122.4,
+        },
+        {
+          time: '2024-01-10T10:15:00.000Z',
+          latitude: 37.705,
+          longitude: -122.4,
+        },
+      ]);
+      await prefetchSessionRoutes(
+        new Date('2024-01-10T00:00:00.000Z'),
+        new Date('2024-01-11T00:00:00.000Z'),
+        5
+      );
+      const [third] = (await enrichAndUpload(
+        [s1],
+        createTelemetryRunContext()
+      )) as { gps_points?: unknown[]; hr_samples?: unknown[] }[];
+      expect(mockRequestRoute).toHaveBeenCalledTimes(2);
+      expect(third.gps_points).toHaveLength(2);
+      expect(third.hr_samples).toHaveLength(1);
+      expect(await hasEnrichedSession(sessionCacheKey(s1))).toBe(true);
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+
+  test('forwards incomplete_series on partial series failure while preserving route, heart rate, and laps on the wire payload', async () => {
+    const route = [
+      { time: '2024-01-10T10:00:00.000Z', latitude: 37.7, longitude: -122.4 },
+      { time: '2024-01-10T10:05:00.000Z', latitude: 37.705, longitude: -122.4 },
+    ];
+    const s1 = {
+      ...session('partial-series-s1', '2024-01-10T10:00:00.000Z'),
+      exerciseType: 8,
+      laps: [
+        {
+          startTime: '2024-01-10T10:00:00.000Z',
+          endTime: '2024-01-10T10:30:00.000Z',
+        },
+      ],
+      exerciseRoute: { type: 'DATA', route },
+    };
+    const metricConfig = {
+      recordType: 'ExerciseSession',
+      unit: 'min',
+      type: 'exercise_session',
+    };
+
+    mockReadRecords.mockImplementation((recordType: string) => {
+      if (recordType === 'Power') {
+        return Promise.reject(new Error('API call quota exceeded'));
+      }
+      if (recordType === 'HeartRate') {
+        return Promise.resolve({
+          records: [
+            {
+              samples: [
+                { time: '2024-01-10T10:00:00.000Z', beatsPerMinute: 140 },
+              ],
+            },
+          ],
+        });
+      }
+      return Promise.resolve({ records: [] });
+    });
+
+    const enriched = await enrichAndUpload([s1], createTelemetryRunContext());
+    expect(await hasEnrichedSession(sessionCacheKey(s1))).toBe(false);
+
+    const [transformed] = transformHealthRecords(
+      enriched,
+      metricConfig
+    ) as TransformedExerciseSession[];
+    expect(transformed.incomplete_series).toEqual(['power']);
+    expect(transformed.gps_points).toHaveLength(2);
+    expect(transformed.hr_samples).toHaveLength(1);
+    expect(transformed.laps).toHaveLength(1);
+    expect(transformed.raw_data).not.toHaveProperty('incomplete_series');
+
+    // Verify Speed failures are forwarded as ['speed'] as well.
+    mockReadRecords.mockImplementation((recordType: string) => {
+      if (recordType === 'Speed') {
+        return Promise.reject(new Error('Binder transaction failed'));
+      }
+      return Promise.resolve({ records: [] });
+    });
+
+    const speedEnriched = await enrichAndUpload(
+      [s1],
+      createTelemetryRunContext()
+    );
+    const [speedTransformed] = transformHealthRecords(
+      speedEnriched,
+      metricConfig
+    ) as TransformedExerciseSession[];
+    expect(speedTransformed.incomplete_series).toEqual(['speed']);
+    expect(speedTransformed.gps_points).toHaveLength(2);
+    expect(speedTransformed.laps).toHaveLength(1);
+  });
+
+  test('re-syncing a cached session with an embedded route preserves GPS-derived distance at zero native telemetry cost', async () => {
+    const route = [
+      { time: '2024-01-10T10:00:00.000Z', latitude: 37.7, longitude: -122.4 },
+      { time: '2024-01-10T10:01:00.000Z', latitude: 37.705, longitude: -122.4 },
+      { time: '2024-01-10T10:02:00.000Z', latitude: 37.71, longitude: -122.4 },
+    ];
+    const s1 = {
+      ...session('cached-embedded-dist-s1', '2024-01-10T10:00:00.000Z'),
+      exerciseType: 8,
+      exerciseRoute: { type: 'DATA', route },
+    };
+    const metricConfig = {
+      recordType: 'ExerciseSession',
+      unit: 'min',
+      type: 'exercise_session',
+    };
+
+    // Sync 1: derives ~1.11 km from GPS route and caches the session.
+    const firstEnriched = await enrichAndUpload(
+      [s1],
+      createTelemetryRunContext()
+    );
+    const [firstTransformed] = transformHealthRecords(
+      firstEnriched,
+      metricConfig
+    ) as TransformedExerciseSession[];
+    expect(firstTransformed.distance).toBeGreaterThan(1);
+    expect(await hasEnrichedSession(sessionCacheKey(s1))).toBe(true);
+
+    // Sync 2: cached -> skips collectSessionTelemetry (no readRecords calls),
+    // yet derives the same distance from the embedded route in memory.
+    mockReadRecords.mockClear();
+    const secondEnriched = await enrichAndUpload(
+      [s1],
+      createTelemetryRunContext()
+    );
+    expect(mockReadRecords).not.toHaveBeenCalled();
+    const [secondTransformed] = transformHealthRecords(
+      secondEnriched,
+      metricConfig
+    ) as TransformedExerciseSession[];
+    expect(secondTransformed.distance).toBe(firstTransformed.distance);
+  });
+
+  test('re-syncing a cached CONSENT_REQUIRED session omits distance instead of overwriting server distance with 0', async () => {
+    const mockRequestRoute = requestExerciseRoute as unknown as jest.Mock;
+    const route = [
+      { time: '2024-01-10T10:00:00.000Z', latitude: 37.7, longitude: -122.4 },
+      { time: '2024-01-10T10:01:00.000Z', latitude: 37.705, longitude: -122.4 },
+      { time: '2024-01-10T10:02:00.000Z', latitude: 37.71, longitude: -122.4 },
+    ];
+    const s1 = {
+      ...session('cached-consent-dist-s1', '2024-01-10T10:00:00.000Z'),
+      exerciseType: 8,
+      exerciseRoute: { type: 'CONSENT_REQUIRED', route: [] },
+    };
+    const metricConfig = {
+      recordType: 'ExerciseSession',
+      unit: 'min',
+      type: 'exercise_session',
+    };
+    mockRequestRoute.mockResolvedValueOnce(route);
+
+    // Sync 1 (interactive): route consent granted -> derives ~1.11 km and caches.
+    const firstEnriched = await enrichAndUpload(
+      [s1],
+      createTelemetryRunContext({ interactive: true })
+    );
+    const [firstTransformed] = transformHealthRecords(
+      firstEnriched,
+      metricConfig
+    ) as TransformedExerciseSession[];
+    expect(firstTransformed.distance).toBeGreaterThan(1);
+    expect(await hasEnrichedSession(sessionCacheKey(s1))).toBe(true);
+
+    // Sync 2 (cached foreground or background): telemetry skipped and route is
+    // not embedded -> distance is omitted (undefined), never 0.
+    mockReadRecords.mockClear();
+    const secondEnriched = await enrichAndUpload(
+      [s1],
+      createTelemetryRunContext({ interactive: false })
+    );
+    expect(mockReadRecords).not.toHaveBeenCalled();
+    const [secondTransformed] = transformHealthRecords(
+      secondEnriched,
+      metricConfig
+    ) as TransformedExerciseSession[];
+    expect(secondTransformed.distance).toBeUndefined();
+    expect('distance' in secondTransformed).toBe(false);
   });
 
   test('telemetry stays capped at two sessions however wide the outer batch runs', async () => {
@@ -2986,6 +3993,183 @@ describe('dead Health Connect client is reconnected, not abandoned (#2191)', () 
     expect(mockInitialize).not.toHaveBeenCalled();
     expect(getClientUnavailableCount()).toBe(0);
   });
+
+  test('reconnects and retries when aggregateGroupByPeriod hits a dead client', async () => {
+    mockReadRecords.mockResolvedValue(offsetlessProbeResult());
+    mockAggregateGroupByPeriod
+      .mockRejectedValueOnce(deadClient())
+      .mockResolvedValueOnce([
+        periodBucket(2024, 1, 15, { COUNT_TOTAL: 5000 }),
+      ]);
+
+    const result = await getAggregatedStepsByDateDetailed(
+      localMidnight(2024, 1, 15),
+      localEndOfDay(2024, 1, 15)
+    );
+
+    expect(mockInitialize).toHaveBeenCalledTimes(1);
+    expect(result.records).toHaveLength(1);
+    expect(result.records[0].value).toBe(5000);
+    expect(result.error).toBeUndefined();
+  });
+
+  test('surfaces aggregateGroupByPeriod error and tracks count when client remains dead after reconnect', async () => {
+    mockReadRecords.mockResolvedValue(offsetlessProbeResult());
+    mockAggregateGroupByPeriod.mockRejectedValue(deadClient());
+
+    const result = await getAggregatedStepsByDateDetailed(
+      localMidnight(2024, 1, 15),
+      localEndOfDay(2024, 1, 15)
+    );
+
+    expect(mockInitialize).toHaveBeenCalledTimes(1);
+    expect(getClientUnavailableCount()).toBe(1);
+    expect(result.records).toHaveLength(0);
+    expect(result.error).toContain('client is not initialized');
+  });
+
+  describe('record-offset aggregation recovery', () => {
+    const start = localMidnight(2024, 1, 15);
+    const end = localEndOfDay(2024, 1, 15);
+    const probeInstant = new Date(2024, 0, 15, 12);
+    const offset = deviceOffsetMinutesAt(probeInstant) + 120;
+    const anchor = midnightAtOffset(2024, 1, 15, offset);
+
+    beforeEach(() => {
+      mockProbeTimeline([{ start: probeInstant, offsetMinutes: offset }]);
+      mockAggregateGroupByDuration.mockReset();
+    });
+
+    test('retries the same segment and preserves the record day and offset', async () => {
+      mockAggregateGroupByDuration
+        .mockRejectedValueOnce(deadClient())
+        .mockResolvedValueOnce([durationBucket(anchor, { COUNT_TOTAL: 5000 })]);
+
+      const result = await getAggregatedStepsByDateDetailed(start, end);
+
+      expect(result).toEqual({
+        records: [
+          {
+            date: '2024-01-15',
+            value: 5000,
+            type: 'step',
+            record_utc_offset_minutes: offset,
+          },
+        ],
+      });
+      expect(mockInitialize).toHaveBeenCalledTimes(1);
+      expect(getClientUnavailableCount()).toBe(1);
+      expect(mockAggregateGroupByDuration).toHaveBeenCalledTimes(2);
+      const expectedQuery = {
+        recordType: 'Steps',
+        timeRangeFilter: {
+          operator: 'between',
+          startTime: new Date(anchor).toISOString(),
+          endTime: localMidnight(2024, 1, 16).toISOString(),
+        },
+        timeRangeSlicer: { duration: 'DAYS', length: 1 },
+      };
+      expect(mockAggregateGroupByDuration).toHaveBeenNthCalledWith(
+        1,
+        expectedQuery
+      );
+      expect(mockAggregateGroupByDuration).toHaveBeenNthCalledWith(
+        2,
+        expectedQuery
+      );
+      expect(mockAggregateGroupByPeriod).not.toHaveBeenCalled();
+    });
+
+    test('returns the retry error without further attempts', async () => {
+      mockAggregateGroupByDuration
+        .mockRejectedValueOnce(deadClient())
+        .mockRejectedValueOnce(new Error('permission revoked'));
+
+      const result = await getAggregatedStepsByDateDetailed(start, end);
+
+      expect(result).toEqual({ records: [], error: 'permission revoked' });
+      expect(mockInitialize).toHaveBeenCalledTimes(1);
+      expect(mockAggregateGroupByDuration).toHaveBeenCalledTimes(2);
+    });
+
+    test('preserves the original error when reconnection fails', async () => {
+      mockInitialize.mockResolvedValue(false);
+      mockAggregateGroupByDuration.mockRejectedValue(deadClient());
+
+      const result = await getAggregatedStepsByDateDetailed(start, end);
+
+      expect(result).toEqual({
+        records: [],
+        error: 'Health Connect client is not initialized',
+      });
+      expect(mockInitialize).toHaveBeenCalledTimes(1);
+      expect(mockAggregateGroupByDuration).toHaveBeenCalledTimes(1);
+    });
+
+    test('does not reconnect for an unrelated aggregation error', async () => {
+      mockAggregateGroupByDuration.mockRejectedValue(
+        new Error('quota exceeded')
+      );
+
+      const result = await getAggregatedStepsByDateDetailed(start, end);
+
+      expect(result).toEqual({ records: [], error: 'quota exceeded' });
+      expect(mockInitialize).not.toHaveBeenCalled();
+      expect(getClientUnavailableCount()).toBe(0);
+      expect(mockAggregateGroupByDuration).toHaveBeenCalledTimes(1);
+    });
+
+    test('shares the reconnect budget with device-zone aggregation', async () => {
+      mockReadRecords.mockResolvedValue(offsetlessProbeResult());
+      mockAggregateGroupByPeriod
+        .mockRejectedValueOnce(deadClient())
+        .mockResolvedValueOnce([]);
+      await getAggregatedStepsByDateDetailed(start, end);
+      mockProbeTimeline([{ start: probeInstant, offsetMinutes: offset }]);
+      mockAggregateGroupByDuration.mockRejectedValue(deadClient());
+
+      const result = await getAggregatedStepsByDateDetailed(start, end);
+
+      expect(result.error).toBe('Health Connect client is not initialized');
+      expect(mockInitialize).toHaveBeenCalledTimes(1);
+      expect(getClientUnavailableCount()).toBe(2);
+      expect(mockAggregateGroupByDuration).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  test('concurrent aggregate reads share the in-flight reconnect attempt', async () => {
+    mockReadRecords.mockResolvedValue(offsetlessProbeResult());
+    let resolveInit!: (val: boolean) => void;
+    const initPromise = new Promise<boolean>((resolve) => {
+      resolveInit = resolve;
+    });
+    mockInitialize.mockImplementation(() => initPromise);
+    mockAggregateGroupByPeriod
+      .mockRejectedValueOnce(deadClient())
+      .mockRejectedValueOnce(deadClient())
+      .mockResolvedValueOnce([periodBucket(2024, 1, 15, { COUNT_TOTAL: 5000 })])
+      .mockResolvedValueOnce([
+        periodBucket(2024, 1, 16, { COUNT_TOTAL: 7000 }),
+      ]);
+
+    const stepsPromise = getAggregatedStepsByDateDetailed(
+      localMidnight(2024, 1, 15),
+      localEndOfDay(2024, 1, 15)
+    );
+    const stepsPromise2 = getAggregatedStepsByDateDetailed(
+      localMidnight(2024, 1, 16),
+      localEndOfDay(2024, 1, 16)
+    );
+
+    await new Promise((r) => setTimeout(r, 10));
+    resolveInit(true);
+
+    const [steps1, steps2] = await Promise.all([stepsPromise, stepsPromise2]);
+
+    expect(mockInitialize).toHaveBeenCalledTimes(1);
+    expect(steps1.records[0].value).toBe(5000);
+    expect(steps2.records[0].value).toBe(7000);
+  });
 });
 
 describe('telemetry cache commits only after a successful upload (PR #2218 review)', () => {
@@ -3038,5 +4222,197 @@ describe('telemetry cache commits only after a successful upload (PR #2218 revie
     await enrichExerciseSessions(sessions, createTelemetryRunContext());
 
     expect(mockReadRecords).not.toHaveBeenCalled();
+  });
+});
+
+describe('daily totals leave out exercise write-back records (#1750)', () => {
+  const {
+    setOwnPackageName,
+  } = require('../../../src/services/healthconnect/dataTransformation');
+  const {
+    saveHealthPreference,
+  } = require('../../../src/services/healthconnect/preferences');
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    await AsyncStorage.clear();
+    mockReadRecords.mockResolvedValue(offsetlessProbeResult());
+    setOwnPackageName('com.sparky.app');
+  });
+
+  afterEach(() => {
+    setOwnPackageName(null);
+  });
+
+  // Answers per record type and filter, since the active-calorie read also
+  // asks for other calorie types.
+  const answer = (withOwn: number, withoutOwn: number, origins: string[]) =>
+    mockAggregateGroupByPeriod.mockImplementation(
+      async (request: { recordType: string; dataOriginFilter?: string[] }) => {
+        if (request.recordType !== 'ActiveCaloriesBurned') return [];
+        return request.dataOriginFilter
+          ? [
+              periodBucket(2024, 1, 15, {
+                ACTIVE_CALORIES_TOTAL: { inKilocalories: withoutOwn },
+                dataOrigins: request.dataOriginFilter,
+              }),
+            ]
+          : [
+              periodBucket(2024, 1, 15, {
+                ACTIVE_CALORIES_TOTAL: { inKilocalories: withOwn },
+                dataOrigins: origins,
+              }),
+            ];
+      }
+    );
+
+  const activeCalls = () =>
+    mockAggregateGroupByPeriod.mock.calls
+      .map(([request]) => request)
+      .filter(
+        (request: { recordType: string }) =>
+          request.recordType === 'ActiveCaloriesBurned'
+      );
+
+  test('re-aggregates without this app once it has written a workout', async () => {
+    await saveHealthPreference('writebackExerciseFilterOwn', true);
+    answer(700, 500, ['com.sparky.app', 'com.watch.app']);
+
+    const result = await getAggregatedActiveCaloriesByDate(
+      localMidnight(2024, 1, 15),
+      localEndOfDay(2024, 1, 15)
+    );
+
+    expect(result[0].value).toBe(500);
+    expect(activeCalls()[1]).toMatchObject({
+      dataOriginFilter: ['com.watch.app'],
+    });
+  });
+
+  test('leaves the query alone until something was written', async () => {
+    answer(700, 500, ['com.sparky.app', 'com.watch.app']);
+
+    const result = await getAggregatedActiveCaloriesByDate(
+      localMidnight(2024, 1, 15),
+      localEndOfDay(2024, 1, 15)
+    );
+
+    expect(result[0].value).toBe(700);
+    expect(activeCalls()).toHaveLength(1);
+  });
+
+  test('reads nothing when this app was the only contributor', async () => {
+    await saveHealthPreference('writebackExerciseFilterOwn', true);
+    answer(300, 0, ['com.sparky.app']);
+
+    const result = await getAggregatedActiveCaloriesByDate(
+      localMidnight(2024, 1, 15),
+      localEndOfDay(2024, 1, 15)
+    );
+
+    expect(result).toEqual([]);
+  });
+
+  test('finds an app hidden behind this app by priority deduplication', async () => {
+    await saveHealthPreference('writebackExerciseFilterOwn', true);
+    answer(300, 200, ['com.sparky.app']);
+    const ownStart = '2024-01-15T08:00:00.000Z';
+    mockReadRecords.mockImplementation(
+      async (
+        _recordType: string,
+        options: {
+          dataOriginFilter?: string[];
+          timeRangeFilter?: { startTime?: string };
+        }
+      ) => {
+        if (options.dataOriginFilter?.includes('com.sparky.app')) {
+          return {
+            records: [
+              {
+                startTime: ownStart,
+                endTime: '2024-01-15T08:30:00.000Z',
+                metadata: { dataOrigin: 'com.sparky.app' },
+              },
+            ],
+          };
+        }
+        if (options.timeRangeFilter?.startTime === ownStart) {
+          return {
+            records: [
+              { metadata: { dataOrigin: 'com.sparky.app' } },
+              { metadata: { dataOrigin: 'com.watch.app' } },
+            ],
+          };
+        }
+        return offsetlessProbeResult();
+      }
+    );
+
+    const result = await getAggregatedActiveCaloriesByDate(
+      localMidnight(2024, 1, 15),
+      localEndOfDay(2024, 1, 15)
+    );
+
+    expect(result[0].value).toBe(200);
+    expect(activeCalls()[1]).toMatchObject({
+      dataOriginFilter: ['com.watch.app'],
+    });
+  });
+
+  test('fails the day when origin discovery cannot be read', async () => {
+    await saveHealthPreference('writebackExerciseFilterOwn', true);
+    answer(300, 200, ['com.sparky.app']);
+    mockReadRecords.mockImplementation(
+      async (_recordType: string, options: { dataOriginFilter?: string[] }) => {
+        if (options.dataOriginFilter?.includes('com.sparky.app')) {
+          throw new Error('quota');
+        }
+        return offsetlessProbeResult();
+      }
+    );
+
+    const result = await getAggregatedActiveCaloriesByDateDetailed(
+      localMidnight(2024, 1, 15),
+      localEndOfDay(2024, 1, 15)
+    );
+
+    expect(result.error).toContain('quota');
+    expect(result.records).toEqual([]);
+  });
+
+  test('fails the day when origin discovery runs past its page limit', async () => {
+    await saveHealthPreference('writebackExerciseFilterOwn', true);
+    answer(300, 200, ['com.sparky.app']);
+    mockReadRecords.mockImplementation(
+      async (_recordType: string, options: { dataOriginFilter?: string[] }) => {
+        if (options.dataOriginFilter?.includes('com.sparky.app')) {
+          return { records: [], pageToken: 'more' };
+        }
+        return offsetlessProbeResult();
+      }
+    );
+
+    const result = await getAggregatedActiveCaloriesByDateDetailed(
+      localMidnight(2024, 1, 15),
+      localEndOfDay(2024, 1, 15)
+    );
+
+    expect(result.error).toContain('origin discovery exceeded');
+  });
+
+  test('drops written sessions before enrichment', async () => {
+    const result = await enrichExerciseSessions(
+      [
+        {
+          startTime: '2024-01-15T08:00:00Z',
+          endTime: '2024-01-15T08:30:00Z',
+          metadata: {
+            clientRecordId: 'sparky-exercise-individual-e1-session-1',
+          },
+        },
+      ],
+      createTelemetryRunContext()
+    );
+    expect(result).toEqual([]);
   });
 });

@@ -7,28 +7,42 @@ import {
   type ChatToolCategorySlug,
 } from '@workspace/shared';
 import { ASK_USER_TOOL_NAME } from '@workspace/shared';
+import { withFixedActor } from '../../db/poolManager.js';
+import { normalizeToolArguments } from './normalizeToolArguments.js';
+import { OWN_ACCOUNT_ONLY_TOOLS } from './ownAccountOnlyTools.js';
+import { ERRORS, isPermissionDenied } from './errors.js';
+import {
+  checkNamedAccount,
+  offerFamilyMembers,
+  type FamilyMember,
+} from './familyMembers.js';
 import { buildAllergenTools } from './allergenTools.js';
 import { buildAskTools } from './askTools.js';
 import { buildCheckinTools } from './checkinTools.js';
 import { buildCustomNutrientTools } from './customNutrientTools.js';
 import { buildWaterContainerTools } from './waterContainerTools.js';
 import { buildCaffeineKineticsTools } from './caffeineKineticsTools.js';
+import { buildBloodAlcoholTools } from './bloodAlcoholTools.js';
 import { buildCoachTools } from './coachTools.js';
+import { buildCompareTools } from './compareTools.js';
 import { buildEngagementTools } from './engagementTools.js';
 import { buildExerciseStatsTools } from './exerciseStatsTools.js';
 import { buildExerciseTools } from './exerciseTools.js';
 import { buildSleepScienceTools } from './sleepScienceTools.js';
 import { buildIntegrationsTools } from './integrationsTools.js';
 import { buildSyncedDataTools } from './syncedDataTools.js';
+import { buildProviderSyncTools } from './providerSyncTools.js';
 import { buildProgressPhotoTools } from './progressPhotoTools.js';
 import { buildBarcodeTools } from './barcodeTools.js';
-import { buildDashboardTools } from './dashboardTools.js';
+import { buildDayStatusTools } from './dayStatusTools.js';
 import { buildFavoritesTools } from './favoritesTools.js';
 import { buildFoodTools } from './foodTools.js';
+import { buildFoodAssistantTools } from './foodAssistantTools.js';
 import { buildGoalTools } from './goalTools.js';
 import { buildHabitTools } from './habitTools.js';
 import { buildMealPlanTools } from './mealPlansTools.js';
 import { buildMedicationTools } from './medicationTools.js';
+import { buildSymptomTools } from './symptomTools.js';
 import { ENABLE_TOOLS_TOOL_NAME, buildMetaTools } from './metaTools.js';
 import { buildProfileTools } from './profileTools.js';
 import { buildReportTools } from './reportTools.js';
@@ -36,6 +50,8 @@ import { buildVisionTools } from './visionTools.js';
 import type { FoodPhotoEstimateSink } from './foodPhotoEstimateSink.js';
 import { buildWizardTools } from './wizardTools.js';
 import { buildWorkoutPlanTools } from './workoutPlanTools.js';
+import { buildRunProgramTools } from './runProgramTools.js';
+import { buildWorkoutSplitTools } from './workoutSplitTools.js';
 
 /**
  * Tool surfaces the chatbot can expose:
@@ -57,11 +73,18 @@ type ToolMap = Record<string, Tool>;
 // lands on whatever ends up last (see applyChatProviderTuning), and
 // tests/chatbotToolsIndex.test.ts pins the full/core surfaces against it.
 /**
- * Per-turn context a builder may use. Only the vision category needs it today
- * (it hands the structured photo estimate to the turn so it can be persisted
- * and logged verbatim); every other builder ignores the argument.
+ * Per-turn context for one chat turn. Chat passes one on every turn, MCP only
+ * the actor, for a family member's account. Built without it, the tools act for
+ * the person they were built for. Each builder reads only the fields it needs.
  */
 export interface ToolBuildContext {
+  /**
+   * The signed-in person. Every chat tool acts as them in the database, even
+   * in a family member's account.
+   */
+  actorUserId: string;
+  /** Trusted text from the current user turn, used to authorize lasting memory. */
+  latestUserText?: string;
   foodPhotoEstimateSink?: FoodPhotoEstimateSink;
   /**
    * The image attached to this turn, as a data URL.
@@ -75,6 +98,21 @@ export interface ToolBuildContext {
   latestImageDataUrl?: string | null;
   /** The active AI service config ID from the current chat session, if known. */
   serviceConfigId?: string | null;
+  /**
+   * The signed-in person is an admin, so their own AI service may be on a
+   * private network. The estimate tools pass it on, as the chat call does.
+   */
+  actorIsAdmin?: boolean;
+  /** Provider-executed web research, offered within the food category only. */
+  foodResearchTool?: Tool;
+  /**
+   * This turn's tools from the outside MCP servers an admin added (see
+   * mcpServerTools.ts). Only buildChatToolSurface reads them: they belong to
+   * no category, so a hand-picked selection leaves them out.
+   */
+  outsideTools?: ToolMap;
+  /** Who else the signed-in person may work for, from their own account. */
+  familyMembers?: readonly FamilyMember[];
 }
 
 const CATEGORY_BUILDERS: Record<
@@ -85,14 +123,21 @@ const CATEGORY_BUILDERS: Record<
     (u, tz) => buildExerciseTools(u, tz),
     (u, tz) => buildExerciseStatsTools(u, tz),
     (u, tz) => buildWorkoutPlanTools(u, tz),
+    (u, tz) => buildRunProgramTools(u, tz),
+    (u, tz) => buildWorkoutSplitTools(u, tz),
   ],
   food: [
+    (_u, _tz, ctx): ToolMap =>
+      ctx?.foodResearchTool ? { web_search: ctx.foodResearchTool } : {},
     (u, tz) => buildFoodTools(u, tz),
+    (u, tz) => buildDayStatusTools(u, tz),
+    (u, _tz, ctx) => buildFoodAssistantTools(u, ctx),
     (u, tz) => buildFavoritesTools(u, tz),
     (u, tz) => buildMealPlanTools(u, tz),
     (u, tz) => buildCustomNutrientTools(u, tz),
     (u, tz) => buildWaterContainerTools(u, tz),
     (u, tz) => buildCaffeineKineticsTools(u, tz),
+    (u, tz) => buildBloodAlcoholTools(u, tz),
     (u, tz) => buildAllergenTools(u, tz),
     (u, tz) => buildBarcodeTools(u, tz),
   ],
@@ -100,6 +145,7 @@ const CATEGORY_BUILDERS: Record<
     (u, tz) => buildCheckinTools(u, tz),
     (u, tz) => buildProgressPhotoTools(u, tz),
     (u, tz) => buildSleepScienceTools(u, tz),
+    (u, tz) => buildSymptomTools(u, tz),
   ],
   goals: [(u, tz) => buildGoalTools(u, tz)],
   coaching: [
@@ -114,11 +160,13 @@ const CATEGORY_BUILDERS: Record<
     (u) => buildProfileTools(u),
     (u, tz) => buildHabitTools(u, tz),
     (u, tz) => buildIntegrationsTools(u, tz),
+    (u, tz) => buildProviderSyncTools(u, tz),
     (u, tz) => buildSyncedDataTools(u, tz),
   ],
   reports: [
     (u, tz) => buildReportTools(u, tz),
-    (u, tz) => buildDashboardTools(u, tz),
+    (u, tz) => buildDayStatusTools(u, tz),
+    (u, tz) => buildCompareTools(u, tz),
   ],
   medications: [(u, tz) => buildMedicationTools(u, tz)],
 };
@@ -202,40 +250,79 @@ function composeAllToolsWithIndex(
   return { tools, toolNamesByCategory };
 }
 
-// Recursively drops null-valued keys so a model that emits an optional field
-// as `null` (small local models do this constantly) doesn't trip the AI SDK's
-// pre-execute input validation, which rejects null against `.optional()` and
-// surfaces a raw "Type validation failed" the model rarely recovers from. The
-// MCP surface does the same via stripNulls() in routes/mcpRoutes.ts before it
-// reaches the tool, so this is the chat-path equivalent.
-function stripNullValues(value: unknown): unknown {
-  if (Array.isArray(value)) {
-    return value.map(stripNullValues);
+// Chat and MCP can work in a family member's account, so every tool runs with
+// the signed-in person fixed as the actor. Each tool is replaced rather than
+// edited so a tool object shared between builds never keeps another person's
+// actor.
+function fixToolActor(
+  tools: ToolMap,
+  actorUserId: string,
+  accountUserId: string
+): void {
+  const inFamilyAccount = actorUserId !== accountUserId;
+  for (const [name, t] of Object.entries(tools)) {
+    const { execute } = t;
+    if (!execute) continue;
+    tools[name] = {
+      ...t,
+      execute:
+        inFamilyAccount && OWN_ACCOUNT_ONLY_TOOLS.has(name)
+          ? async () => ERRORS.OWN_ACCOUNT_ONLY()
+          : async (...args: Parameters<typeof execute>) => {
+              try {
+                return await withFixedActor(actorUserId, () =>
+                  execute(...args)
+                );
+              } catch (error) {
+                if (isPermissionDenied(error)) return ERRORS.NOT_ALLOWED();
+                throw error;
+              }
+            },
+    };
   }
-  if (value && typeof value === 'object') {
-    const out: Record<string, unknown> = {};
-    for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
-      if (val !== null) out[key] = stripNullValues(val);
-    }
-    return out;
-  }
-  return value;
+}
+
+// Only from the signed-in person's own account: after a Profile Switcher switch
+// the whole chat already works in the other one.
+function addFamilyMembers(
+  tools: ToolMap,
+  userId: string,
+  ctx?: ToolBuildContext
+): Set<string> {
+  if (!ctx || ctx.actorUserId !== userId) return new Set();
+  return offerFamilyMembers(
+    tools,
+    ctx.actorUserId,
+    ctx.familyMembers,
+    (accountUserId, tz) =>
+      buildChatbotTools(accountUserId, tz, 'full', true, undefined, false, {
+        actorUserId: ctx.actorUserId,
+      })
+  );
 }
 
 // Applies chat-provider tuning that only matters when the tools are sent to an
 // LLM provider through the AI SDK. The MCP surface skips this — MCP publishes
 // the schemas over JSON-RPC where strict-mode flags and Anthropic cache
 // markers are meaningless.
-function applyChatProviderTuning(tools: ToolMap): void {
+function applyChatProviderTuning(
+  tools: ToolMap,
+  forFamily: ReadonlySet<string>
+): void {
   // Null-tolerant input: wrap each published schema so null-valued optional
   // fields are stripped before validation. z.preprocess preserves the emitted
   // JSON schema (object type, properties, enums) the model sees — only the
   // runtime parse changes. Chat-only: MCP strips nulls upstream itself.
   for (const name of Object.keys(tools)) {
     const t = tools[name] as Tool & { inputSchema?: unknown };
-    if (t.inputSchema) {
+    if (t.inputSchema instanceof z.ZodType) {
       t.inputSchema = z.preprocess(
-        stripNullValues,
+        (input, ctx) =>
+          checkNamedAccount(
+            normalizeToolArguments(name, input),
+            ctx,
+            forFamily.has(name)
+          ),
         t.inputSchema as z.ZodType
       ) as unknown as typeof t.inputSchema;
     }
@@ -286,9 +373,11 @@ const toolCache = new Map<string, { tools: ToolMap; expiresAt: number }>();
 
 /**
  * Composes the in-process chatbot tool set for generateText/streamText.
- * Handlers close over the authenticated userId — chat tools always act as the
- * session user, so two-actor services receive (userId, userId, …) — and the
- * user's IANA timezone, used for "today" defaults and day bucketing.
+ * Handlers close over `userId`, the account being worked in, and its IANA
+ * timezone, used for "today" defaults and day bucketing. The tools act as
+ * `ctx.actorUserId` in the database (see fixToolActor), so in a family
+ * member's account their Family Access grant applies; services that record who
+ * made an entry get that person via actorUserIdFor.
  *
  * `providerTuning` (default true) applies the chat/AI-SDK provider settings
  * (strict off, Anthropic cache breakpoint). The MCP adapter passes false to
@@ -337,7 +426,11 @@ export function buildChatbotTools(
     Object.assign(tools, buildAskTools());
   }
   if (providerTuning) {
-    applyChatProviderTuning(tools);
+    applyChatProviderTuning(tools, addFamilyMembers(tools, userId, ctx));
+  }
+  // MCP passes a context only when it acts in a family member's account.
+  if (providerTuning || ctx) {
+    fixToolActor(tools, ctx?.actorUserId ?? userId, userId);
   }
 
   if (!cacheable) return tools;
@@ -391,6 +484,10 @@ export function buildChatToolSurface(
     tz,
     ctx
   );
+  // After Sparky's own tools and before the two below, which keeps the cache
+  // breakpoint on the escalation tool. Their names all start with mcp_, which
+  // no built-in tool uses, so none can replace one.
+  Object.assign(tools, ctx?.outsideTools);
   // The quick-reply tool is composed for every surface but only made active for
   // the 'full' profile (see activeToolNames in chatService.ts); it belongs to no
   // category, so it is not in toolNamesByCategory.
@@ -399,7 +496,8 @@ export function buildChatToolSurface(
   // Anthropic cache breakpoint lands on it — it is always present and always
   // active, so the marker is always sent regardless of per-request narrowing.
   Object.assign(tools, buildMetaTools());
-  applyChatProviderTuning(tools);
+  applyChatProviderTuning(tools, addFamilyMembers(tools, userId, ctx));
+  fixToolActor(tools, ctx?.actorUserId ?? userId, userId);
 
   const surface: ChatToolSurface = { tools, toolNamesByCategory };
   if (!cacheable) return surface;

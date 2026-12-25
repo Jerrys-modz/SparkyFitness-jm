@@ -1,5 +1,8 @@
 import express from 'express';
-import { importFitResponseSchema } from '@workspace/shared';
+import {
+  importFitResponseSchema,
+  attachExerciseEntryWatchTelemetryRequestSchema,
+} from '@workspace/shared';
 import { authenticate } from '../middleware/authMiddleware.js';
 import checkPermissionMiddleware from '../middleware/checkPermissionMiddleware.js';
 import exerciseService from '../services/exerciseService.js';
@@ -12,17 +15,112 @@ import fs from 'fs';
 import { v4 as uuidv4 } from 'uuid';
 import { createUploadMiddleware } from '../middleware/uploadMiddleware.js';
 import {
+  entryImageUrlFor,
+  removeUnusedEntryImage,
+} from '../services/exerciseEntryImageService.js';
+import {
   demoGuard,
   demoUploadGuard,
 } from '../middleware/demoGuardMiddleware.js';
 import { canAccessUserData } from '../utils/permissionUtils.js';
+import { createUserRateLimiter } from '../utils/userRateLimiter.js';
 import { isValidUuid } from '../utils/uuidUtils.js';
 import { fileURLToPath } from 'url';
-import { isEntryTimeString } from '@workspace/shared';
+import {
+  attachExerciseEntryGpsTrackRequestSchema,
+  attachExerciseEntryLapsRequestSchema,
+  attachExerciseEntryDistanceSeriesRequestSchema,
+  setExerciseEntryDistanceRequestSchema,
+  setExerciseEntryEffortRequestSchema,
+  setExerciseEntryVo2EstimateRequestSchema,
+  setCalorieLinkRequestSchema,
+  EXERCISE_IMPORT_MAX_ROWS,
+  EXERCISE_ENTRY_MAX_SETS,
+  EXERCISE_ENTRY_MAX_ACTIVITY_DETAILS,
+  EXERCISE_SESSION_MAX_EXERCISES,
+  WORKOUT_SESSION_MAX_TOTAL_SETS,
+  isEntryTimeString,
+  isValidTimeZone,
+} from '@workspace/shared';
+import exerciseCalorieLinkService, {
+  CalorieLinkError,
+} from '../services/exerciseCalorieLinkService.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const router = express.Router();
+const exerciseImportRateLimiter = createUserRateLimiter(5, 10 * 60_000);
+const enforceExerciseImportRateLimit: express.RequestHandler = (
+  req,
+  res,
+  next
+) => {
+  const retryAfter = exerciseImportRateLimiter.hit(
+    req.authenticatedUserId ?? req.userId
+  );
+  if (retryAfter > 0) {
+    res.set('Retry-After', String(retryAfter));
+    res.status(429).json({
+      error: 'Too many exercise import requests. Please try again shortly.',
+    });
+    return;
+  }
+  next();
+};
+// Each correction rewrites an entry's laps and track, so it is bounded per user.
+const exerciseDistanceRateLimiter = createUserRateLimiter(30, 60_000);
+const enforceExerciseDistanceRateLimit: express.RequestHandler = (
+  req,
+  res,
+  next
+) => {
+  const retryAfter = exerciseDistanceRateLimiter.hit(
+    req.authenticatedUserId ?? req.userId
+  );
+  if (retryAfter > 0) {
+    res.set('Retry-After', String(retryAfter));
+    res.status(429).json({
+      error: 'Too many distance corrections. Please try again shortly.',
+    });
+    return;
+  }
+  next();
+};
+const fromPlanRateLimiter = createUserRateLimiter(30, 60_000);
+const enforceFromPlanRateLimit: express.RequestHandler = (req, res, next) => {
+  const retryAfter = fromPlanRateLimiter.hit(
+    req.authenticatedUserId ?? req.userId
+  );
+  if (retryAfter > 0) {
+    res.set('Retry-After', String(retryAfter));
+    res.status(429).json({
+      error:
+        'Too many workout plan logging requests. Please try again shortly.',
+    });
+    return;
+  }
+  next();
+};
+function validateExerciseNestedArrays(
+  value: { sets?: unknown; activity_details?: unknown },
+  label: string
+): string | null {
+  if (
+    value.sets !== undefined &&
+    (!Array.isArray(value.sets) || value.sets.length > EXERCISE_ENTRY_MAX_SETS)
+  ) {
+    return `${label} sets must be an array of at most ${EXERCISE_ENTRY_MAX_SETS} items.`;
+  }
+  if (
+    value.activity_details !== undefined &&
+    (!Array.isArray(value.activity_details) ||
+      value.activity_details.length > EXERCISE_ENTRY_MAX_ACTIVITY_DETAILS)
+  ) {
+    return `${label} activity_details must be an array of at most ${EXERCISE_ENTRY_MAX_ACTIVITY_DETAILS} items.`;
+  }
+  return null;
+}
+
 const baseUploadsDir = process.env.SPARKY_FITNESS_CUSTOM_UPLOADS_DIRECTORY
   ? path.resolve(process.env.SPARKY_FITNESS_CUSTOM_UPLOADS_DIRECTORY)
   : path.join(__dirname, '../uploads');
@@ -52,6 +150,29 @@ const exerciseEntryStorage = multer.diskStorage({
   },
 });
 const upload = createUploadMiddleware(exerciseEntryStorage);
+/**
+ * multer has stored the image before the handler runs, so a request that is
+ * refused or fails would otherwise leave a file no entry points at.
+ */
+const discardUploadOnFailure = (
+  req: express.Request,
+  res: express.Response,
+  next: express.NextFunction
+) => {
+  const uploadedPath = (req as express.Request & { file?: { path?: string } })
+    .file?.path;
+  if (uploadedPath) {
+    res.once('finish', () => {
+      if (res.statusCode < 400) return;
+      // An entry saved before a later step failed still points at the file,
+      // and removeUnusedEntryImage keeps it.
+      const imageUrl = entryImageUrlFor(uploadedPath);
+      if (imageUrl) void removeUnusedEntryImage(imageUrl);
+      else fs.promises.unlink(uploadedPath).catch(() => {});
+    });
+  }
+  next();
+};
 // Apply diary permission check to all exercise entry routes
 router.use(checkPermissionMiddleware('diary'));
 /**
@@ -233,6 +354,9 @@ router.get('/by-date', authenticate, async (req, res, next) => {
  *               exercise_id:
  *                 type: string
  *                 format: uuid
+ *               exercise_name:
+ *                 type: string
+ *                 description: Optional name stored on this entry. When omitted, the library exercise name is used.
  *               duration_minutes:
  *                 type: number
  *               calories_burned:
@@ -249,6 +373,13 @@ router.get('/by-date', authenticate, async (req, res, next) => {
  *                 type: number
  *               weight:
  *                 type: number
+ *               id:
+ *                 type: string
+ *                 format: uuid
+ *                 description: >-
+ *                   Entry id minted by the client (a run saved offline). A
+ *                   repeated create with the same id returns the stored entry
+ *                   (200) instead of making another.
  *               workout_plan_assignment_id:
  *                 type: string
  *                 format: uuid
@@ -263,6 +394,14 @@ router.get('/by-date', authenticate, async (req, res, next) => {
  *                 type: string
  *                 description: JSON string of activity details.
  *     responses:
+ *       200:
+ *         description: >-
+ *           The request carried an `id` this user already created; the stored
+ *           entry is returned unchanged and nothing is created.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ExerciseEntry'
  *       201:
  *         description: The exercise entry was created successfully.
  *         content:
@@ -270,9 +409,13 @@ router.get('/by-date', authenticate, async (req, res, next) => {
  *             schema:
  *               $ref: '#/components/schemas/ExerciseEntry'
  *       400:
- *         description: Invalid request body or exercise ID.
+ *         description: Invalid request body, exercise ID or entry id.
  *       403:
  *         description: User does not have permission to create an exercise entry.
+ *       404:
+ *         description: Exercise not found.
+ *       409:
+ *         description: The id cannot be used for a new entry.
  *       500:
  *         description: Failed to create exercise entry.
  */
@@ -281,6 +424,7 @@ router.post(
   authenticate,
   demoUploadGuard,
   upload.single('image'),
+  discardUploadOnFailure,
   async (req, res, next) => {
     try {
       let entryData;
@@ -301,7 +445,9 @@ router.post(
         entryData = req.body;
       }
       const {
+        id: clientEntryId,
         exercise_id,
+        exercise_name,
         duration_minutes,
         calories_burned,
         entry_date,
@@ -326,6 +472,19 @@ router.post(
           error: 'entry_time must be in HH:MM (24h) format.',
         });
       }
+      // The zone `entry_time` was read in, when it is not the profile's.
+      const record_timezone =
+        entryData.record_timezone === '' ? null : entryData.record_timezone;
+      if (
+        record_timezone !== null &&
+        record_timezone !== undefined &&
+        (typeof record_timezone !== 'string' ||
+          !isValidTimeZone(record_timezone))
+      ) {
+        return res.status(400).json({
+          error: 'record_timezone must be an IANA time zone.',
+        });
+      }
       if (activity_details && typeof activity_details === 'string') {
         try {
           entryData.activity_details = JSON.parse(activity_details);
@@ -336,6 +495,11 @@ router.post(
             .json({ error: 'Invalid format for activity_details.' });
         }
       }
+      const nestedError = validateExerciseNestedArrays(
+        entryData,
+        'Exercise entry'
+      );
+      if (nestedError) return res.status(400).json({ error: nestedError });
       const uuidRegex =
         /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
       if (exercise_id && !uuidRegex.test(exercise_id)) {
@@ -343,13 +507,23 @@ router.post(
           .status(400)
           .json({ error: 'Exercise ID must be a valid UUID.' });
       }
-      let imageUrl = entryData.image_url || null;
+      // An id minted by the client (a run saved offline) makes the create safe
+      // to repeat; an invalid one is refused rather than ignored.
+      if (
+        clientEntryId !== undefined &&
+        clientEntryId !== null &&
+        clientEntryId !== '' &&
+        !uuidRegex.test(clientEntryId)
+      ) {
+        return res.status(400).json({ error: 'id must be a valid UUID.' });
+      }
+      // Only the server's own upload sets the image: the stored path is later
+      // deleted from disk, so it must never come from the request body.
+      let imageUrl = null;
       // @ts-expect-error TS(2339): Property 'file' does not exist on type 'Request<{}... Remove this comment to see the full error message
       if (req.file) {
-        // Construct the URL path for the image
-        const today = new Date().toISOString().slice(0, 10).replace(/-/g, '');
         // @ts-expect-error TS(2339): Property 'file' does not exist on type 'Request<{}... Remove this comment to see the full error message
-        imageUrl = `/uploads/exercise_entries/${today}/${req.file.filename}`;
+        imageUrl = entryImageUrlFor(req.file.path);
       }
 
       const targetUserId = req.body.user_id || req.userId;
@@ -364,34 +538,58 @@ router.post(
         ); // Permission check
         if (!hasPermission) return res.status(403).json({ error: 'Forbidden' });
       }
-      const newEntry = await exerciseService.createExerciseEntry(
-        targetUserId,
+      let caloriesApplied = entryData.calories_applied;
+      if (caloriesApplied === '') {
+        caloriesApplied = null;
+      } else if (caloriesApplied !== null && caloriesApplied !== undefined) {
+        const applied = Number(caloriesApplied);
+        if (!Number.isFinite(applied) || applied < 0) {
+          return res
+            .status(400)
+            .json({ error: 'calories_applied must be a number of 0 or more.' });
+        }
+        caloriesApplied = applied;
+      }
+      const { entry: newEntry, replayed } =
+        await exerciseService.createOrReplayExerciseEntry(
+          targetUserId,
 
-        req.originalUserId || req.userId,
-        {
-          exercise_id,
-          duration_minutes,
-          calories_burned,
-          entry_date,
-          entry_time,
-          notes,
-          sets,
-          reps,
-          weight,
-          workout_plan_assignment_id,
-          image_url: imageUrl,
-          distance,
-          avg_heart_rate,
-          activity_details,
-        },
-        // Manual diary adds should always create a new entry, even when the
-        // same exercise/date already has one (e.g. two workouts in a day).
-        // Skip the "same exercise + date" merge-into-existing check unless
-        // this entry is tied to a workout plan assignment, which has its own
-        // assignment+date dedup that must still apply.
-        { skipDuplicateCheck: !workout_plan_assignment_id }
-      );
-      res.status(201).json(newEntry);
+          req.originalUserId || req.userId,
+          {
+            ...(clientEntryId ? { id: clientEntryId } : {}),
+            exercise_id,
+            exercise_name,
+            duration_minutes,
+            calories_burned,
+            calories_applied: caloriesApplied,
+            entry_date,
+            entry_time,
+            // Omitted stays undefined: an assigned-workout retry updates the
+            // stored row, and null there would erase its zone. The insert path
+            // defaults to null itself.
+            record_timezone,
+            notes,
+            sets,
+            reps,
+            weight,
+            workout_plan_assignment_id,
+            image_url: imageUrl,
+            distance,
+            avg_heart_rate,
+            activity_details,
+          },
+          // Manual diary adds should always create a new entry, even when the
+          // same exercise/date already has one (e.g. two workouts in a day).
+          // Skip the "same exercise + date" merge-into-existing check unless
+          // this entry is tied to a workout plan assignment, which has its own
+          // assignment+date dedup that must still apply.
+          { skipDuplicateCheck: !workout_plan_assignment_id }
+        );
+      // A repeat keeps the stored entry as it was, so the image this request
+      // uploaded is referenced by nothing; removeUnusedEntryImage leaves any
+      // file an entry still points at.
+      if (replayed && imageUrl) await removeUnusedEntryImage(imageUrl);
+      res.status(replayed ? 200 : 201).json(newEntry);
     } catch (error) {
       // @ts-expect-error TS(2571): Object is of type 'unknown'.
       if (error.message.startsWith('Forbidden')) {
@@ -481,38 +679,78 @@ router.post(
  *                 $ref: '#/components/schemas/ExerciseEntry'
  *       403:
  *         description: User does not have permission to log this workout.
+ *       404:
+ *         description: Exercise not found.
  *       500:
  *         description: Failed to log workout from plan.
  */
-router.post('/from-plan', authenticate, async (req, res, next) => {
-  try {
-    const { workout_plan_assignment_id, entry_date, exercises } = req.body;
-    const loggedEntries = [];
-    for (const exerciseData of exercises) {
-      const newEntry = await exerciseService.createExerciseEntry(
-        req.userId,
-
-        req.originalUserId || req.userId,
-        {
-          exercise_id: exerciseData.exercise_id,
-          duration_minutes: exerciseData.duration_minutes,
-          calories_burned: exerciseData.calories_burned,
-          entry_date,
-          notes: exerciseData.notes,
-          sets: exerciseData.sets,
-          reps: exerciseData.reps,
-          weight: exerciseData.weight,
-          workout_plan_assignment_id,
-          image_url: exerciseData.image_url,
+router.post(
+  '/from-plan',
+  authenticate,
+  enforceFromPlanRateLimit,
+  async (req, res, next) => {
+    try {
+      const { workout_plan_assignment_id, entry_date, exercises } = req.body;
+      if (
+        !Array.isArray(exercises) ||
+        exercises.length === 0 ||
+        exercises.length > EXERCISE_SESSION_MAX_EXERCISES
+      ) {
+        return res.status(400).json({
+          error: `exercises must be an array of 1 to ${EXERCISE_SESSION_MAX_EXERCISES} items.`,
+        });
+      }
+      let totalSets = 0;
+      for (const exerciseData of exercises) {
+        if (
+          !exerciseData ||
+          typeof exerciseData !== 'object' ||
+          Array.isArray(exerciseData)
+        ) {
+          return res
+            .status(400)
+            .json({ error: 'Each plan exercise must be an object.' });
         }
-      );
-      loggedEntries.push(newEntry);
+        const nestedError = validateExerciseNestedArrays(
+          exerciseData,
+          'Plan exercise'
+        );
+        if (nestedError) return res.status(400).json({ error: nestedError });
+        if (Array.isArray(exerciseData.sets)) {
+          totalSets += exerciseData.sets.length;
+        }
+      }
+      if (totalSets > WORKOUT_SESSION_MAX_TOTAL_SETS) {
+        return res.status(400).json({
+          error: `A workout session may contain at most ${WORKOUT_SESSION_MAX_TOTAL_SETS} sets in total.`,
+        });
+      }
+      const loggedEntries = [];
+      for (const exerciseData of exercises) {
+        const newEntry = await exerciseService.createExerciseEntry(
+          req.userId,
+
+          req.originalUserId || req.userId,
+          {
+            exercise_id: exerciseData.exercise_id,
+            duration_minutes: exerciseData.duration_minutes,
+            calories_burned: exerciseData.calories_burned,
+            entry_date,
+            notes: exerciseData.notes,
+            sets: exerciseData.sets,
+            reps: exerciseData.reps,
+            weight: exerciseData.weight,
+            workout_plan_assignment_id,
+          }
+        );
+        loggedEntries.push(newEntry);
+      }
+      res.status(201).json(loggedEntries);
+    } catch (error) {
+      next(error);
     }
-    res.status(201).json(loggedEntries);
-  } catch (error) {
-    next(error);
   }
-});
+);
 /**
  * @swagger
  * /exercise-entries/history/{exerciseId}:
@@ -703,7 +941,7 @@ router.get('/:id', authenticate, async (req, res, next) => {
  *       403:
  *         description: User does not have permission to update this exercise entry.
  *       404:
- *         description: Exercise entry not found.
+ *         description: Exercise entry or exercise not found.
  *       500:
  *         description: Failed to update exercise entry.
  */
@@ -712,6 +950,7 @@ router.put(
   authenticate,
   demoUploadGuard,
   upload.single('image'),
+  discardUploadOnFailure,
   async (req, res, next) => {
     const { id } = req.params;
     let updateData;
@@ -741,11 +980,33 @@ router.put(
           .json({ error: 'Invalid format for activity_details.' });
       }
     }
+    const nestedError = validateExerciseNestedArrays(
+      updateData,
+      'Exercise entry'
+    );
+    if (nestedError) return res.status(400).json({ error: nestedError });
     if (updateData.distance === '') {
       // FormData cannot carry null; an empty string is the client's explicit
       // "clear distance" — without it the omitted field would fall back to
       // derive-from-sets/preserve instead of clearing.
       updateData.distance = null;
+    }
+    if (updateData.calories_applied === '') {
+      // Same contract as distance: an empty string clears the override, so the
+      // entry's own estimate counts again.
+      updateData.calories_applied = null;
+    }
+    if (
+      updateData.calories_applied !== null &&
+      updateData.calories_applied !== undefined
+    ) {
+      const applied = Number(updateData.calories_applied);
+      if (!Number.isFinite(applied) || applied < 0) {
+        return res
+          .status(400)
+          .json({ error: 'calories_applied must be a number of 0 or more.' });
+      }
+      updateData.calories_applied = applied;
     }
     // Extract new fields from updateData
     const { distance, avg_heart_rate } = updateData;
@@ -769,11 +1030,25 @@ router.put(
         error: 'Exercise Entry ID is required and must be a valid UUID.',
       });
     }
+    // Checked here because the database would reject it as a server error.
+    if (
+      updateData.exercise_id !== undefined &&
+      updateData.exercise_id !== null &&
+      (typeof updateData.exercise_id !== 'string' ||
+        !uuidRegex.test(updateData.exercise_id))
+    ) {
+      return res
+        .status(400)
+        .json({ error: 'Exercise ID must be a valid UUID.' });
+    }
+    // A client may clear the image with null, but only the server's own
+    // upload sets one, since the replaced path is deleted from disk. A string
+    // sent back unchanged is ignored like any other.
+    if (updateData.image_url !== null) delete updateData.image_url;
     // @ts-expect-error TS(2339): Property 'file' does not exist on type 'Request<{ ... Remove this comment to see the full error message
     if (req.file) {
-      const today = new Date().toISOString().slice(0, 10).replace(/-/g, '');
       // @ts-expect-error TS(2339): Property 'file' does not exist on type 'Request<{ ... Remove this comment to see the full error message
-      updateData.image_url = `/uploads/exercise_entries/${today}/${req.file.filename}`;
+      updateData.image_url = entryImageUrlFor(req.file.path);
     }
     // Add new fields to updateData
     updateData.distance = distance;
@@ -802,6 +1077,785 @@ router.put(
         return res.status(404).json({ error: error.message });
       }
       next(error);
+    }
+  }
+);
+/**
+ * @swagger
+ * /exercise-entries/{id}/watch-telemetry:
+ *   post:
+ *     summary: Attach watch-measured telemetry to an exercise entry
+ *     tags: [Fitness & Workouts]
+ *     description: >
+ *       Fills in avg/max heart rate, the HR-zone breakdown and measured
+ *       active energy for an exercise entry that already exists (e.g. one
+ *       created by a live workout started from a preset), from what a paired
+ *       watch recorded. Active energy replaces the server's duration-based
+ *       calorie estimate for that entry.
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: The exercise entry ID.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               hrSamples:
+ *                 type: array
+ *                 items:
+ *                   type: object
+ *                   properties:
+ *                     t:
+ *                       type: string
+ *                       format: date-time
+ *                     bpm:
+ *                       type: number
+ *               activeEnergyKcal:
+ *                 type: number
+ *                 description: Measured active energy for this entry, in kcal.
+ *               strideLengthCm:
+ *                 type: number
+ *                 nullable: true
+ *                 description: Stride length in cm; null clears it. Changes nothing else on the entry.
+ *               avgCadence:
+ *                 type: number
+ *                 nullable: true
+ *                 description: Average cadence in steps per minute; null clears it. Changes nothing else on the entry.
+ *     responses:
+ *       204:
+ *         description: Telemetry attached.
+ *       400:
+ *         description: Invalid request body or exercise entry ID.
+ *       404:
+ *         description: Exercise entry not found.
+ *       500:
+ *         description: Failed to attach telemetry.
+ */
+router.post('/:id/watch-telemetry', authenticate, async (req, res, next) => {
+  const { id } = req.params;
+  const uuidRegex =
+    /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+  if (!id || typeof id !== 'string' || !uuidRegex.test(id)) {
+    return res.status(400).json({
+      error: 'Exercise Entry ID is required and must be a valid UUID.',
+    });
+  }
+  const parsed = attachExerciseEntryWatchTelemetryRequestSchema.safeParse(
+    req.body
+  );
+  if (!parsed.success) {
+    return res.status(400).json({ error: parsed.error.message });
+  }
+  try {
+    await exerciseEntryService.attachWatchTelemetryToExerciseEntry(
+      req.userId,
+      req.originalUserId || req.userId,
+      id,
+      parsed.data.hrSamples,
+      parsed.data.activeEnergyKcal,
+      parsed.data.durationMinutes,
+      parsed.data.appleZones,
+      parsed.data.strideLengthCm,
+      parsed.data.avgCadence,
+      undefined,
+      parsed.data.hrSource
+    );
+    res.status(204).send();
+  } catch (error) {
+    // Narrowed rather than suppressed with @ts-expect-error: the service
+    // throws a plain Error with a `status` bolted on, and spelling that out
+    // keeps the check honest if the shape ever changes.
+    const status = (error as { status?: number }).status;
+    const message = error instanceof Error ? error.message : '';
+    if (status === 404 || message.startsWith('Exercise entry not found')) {
+      return res.status(404).json({ error: message });
+    }
+    next(error);
+  }
+});
+/**
+ * @swagger
+ * /exercise-entries/{id}/gps-track:
+ *   post:
+ *     summary: Attach a recorded GPS track to an exercise entry
+ *     tags: [Fitness & Workouts]
+ *     description: >
+ *       Stores the route and per-lap splits of an activity recorded on the
+ *       phone against an entry created beforehand, and fills in the speed,
+ *       elevation and moving-time summary the track implies. Re-posting the
+ *       same track replaces it.
+ *     security:
+ *       - cookieAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [points]
+ *             properties:
+ *               points:
+ *                 type: array
+ *                 minItems: 2
+ *                 items:
+ *                   type: object
+ *                   required: [t, lat, lon]
+ *                   properties:
+ *                     t:
+ *                       type: string
+ *                       format: date-time
+ *                     lat:
+ *                       type: number
+ *                     lon:
+ *                       type: number
+ *                     alt:
+ *                       type: number
+ *                     speed:
+ *                       type: number
+ *                     dist:
+ *                       type: number
+ *                     hacc:
+ *                       type: number
+ *               laps:
+ *                 type: array
+ *                 items:
+ *                   type: object
+ *                   properties:
+ *                     lap_index:
+ *                       type: integer
+ *                     start_time:
+ *                       type: string
+ *                       format: date-time
+ *                     end_time:
+ *                       type: string
+ *                       format: date-time
+ *     responses:
+ *       204:
+ *         description: Track attached.
+ *       400:
+ *         description: Invalid request body or exercise entry ID.
+ *       404:
+ *         description: Exercise entry not found.
+ *       500:
+ *         description: Failed to attach the track.
+ */
+router.post(
+  '/:id/gps-track',
+  authenticate,
+  demoGuard,
+  async (req, res, next) => {
+    const { id } = req.params;
+    if (!id || typeof id !== 'string' || !isValidUuid(id)) {
+      return res.status(400).json({
+        error: 'Exercise Entry ID is required and must be a valid UUID.',
+      });
+    }
+    const parsed = attachExerciseEntryGpsTrackRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: parsed.error.message });
+    }
+    try {
+      await exerciseEntryService.attachGpsTrackToExerciseEntry(
+        req.userId,
+        req.originalUserId || req.userId,
+        id,
+        parsed.data
+      );
+      res.status(204).send();
+    } catch (error) {
+      const status = (error as { status?: number }).status;
+      const message = error instanceof Error ? error.message : '';
+      if (status === 404 || message.startsWith('Exercise entry not found')) {
+        return res.status(404).json({ error: message });
+      }
+      if (status === 400) {
+        return res.status(400).json({ error: message });
+      }
+      next(error);
+    }
+  }
+);
+/**
+ * @swagger
+ * /exercise-entries/{id}/laps:
+ *   post:
+ *     summary: Attach laps to an exercise entry that has no GPS track
+ *     tags: [Fitness & Workouts]
+ *     description: >
+ *       Stores the lap windows of an activity recorded without a route, such
+ *       as a treadmill run from the watch, with the distance estimated for
+ *       each. The posted laps are the whole list: re-posting replaces any earlier
+ *       ones. Entries with a GPS track get their laps from /gps-track instead
+ *       and are refused with 409.
+ *     security:
+ *       - cookieAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [laps]
+ *             properties:
+ *               laps:
+ *                 type: array
+ *                 minItems: 1
+ *                 items:
+ *                   type: object
+ *                   required: [lap_index, start_time, end_time]
+ *                   properties:
+ *                     lap_index:
+ *                       type: integer
+ *                     start_time:
+ *                       type: string
+ *                       format: date-time
+ *                     end_time:
+ *                       type: string
+ *                       format: date-time
+ *                     distance_meters:
+ *                       type: number
+ *                     avg_heart_rate:
+ *                       type: number
+ *     responses:
+ *       204:
+ *         description: Laps attached.
+ *       400:
+ *         description: Invalid request body or exercise entry ID.
+ *       404:
+ *         description: Exercise entry not found.
+ *       409:
+ *         description: The entry has a GPS track, which provides its own laps.
+ */
+router.post('/:id/laps', authenticate, demoGuard, async (req, res, next) => {
+  const { id } = req.params;
+  if (!id || typeof id !== 'string' || !isValidUuid(id)) {
+    return res.status(400).json({
+      error: 'Exercise Entry ID is required and must be a valid UUID.',
+    });
+  }
+  const parsed = attachExerciseEntryLapsRequestSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: parsed.error.message });
+  }
+  try {
+    await exerciseEntryService.attachLapsToExerciseEntry(
+      req.userId,
+      req.originalUserId || req.userId,
+      id,
+      parsed.data
+    );
+    res.status(204).send();
+  } catch (error) {
+    const status = (error as { status?: number }).status;
+    const message = error instanceof Error ? error.message : '';
+    if (status === 404 || message.startsWith('Exercise entry not found')) {
+      return res.status(404).json({ error: message });
+    }
+    if (status === 400 || status === 409) {
+      return res.status(status).json({ error: message });
+    }
+    next(error);
+  }
+});
+/**
+ * @swagger
+ * /exercise-entries/{id}/distance-series:
+ *   post:
+ *     summary: Attach a distance-against-time series to an entry with no route
+ *     tags: [Fitness & Workouts]
+ *     description: >
+ *       Stores `[active seconds, cumulative metres]` rows of a session
+ *       recorded without a route (a treadmill run from the watch) so its pace
+ *       can be charted. Re-posting replaces the series.
+ *     security:
+ *       - cookieAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [points]
+ *             properties:
+ *               points:
+ *                 type: array
+ *                 minItems: 2
+ *                 items:
+ *                   type: array
+ *                   minItems: 2
+ *                   maxItems: 2
+ *                   items:
+ *                     type: number
+ *     responses:
+ *       204:
+ *         description: Series stored.
+ *       400:
+ *         description: Invalid request.
+ *       404:
+ *         description: Exercise entry not found.
+ *   get:
+ *     summary: The distance series stored for an entry
+ *     tags: [Fitness & Workouts]
+ *     security:
+ *       - cookieAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *     responses:
+ *       200:
+ *         description: "`{ points }`, null when the entry has no series."
+ */
+router.post(
+  '/:id/distance-series',
+  authenticate,
+  demoGuard,
+  async (req, res, next) => {
+    const { id } = req.params;
+    if (!id || typeof id !== 'string' || !isValidUuid(id)) {
+      return res.status(400).json({
+        error: 'Exercise Entry ID is required and must be a valid UUID.',
+      });
+    }
+    const parsed = attachExerciseEntryDistanceSeriesRequestSchema.safeParse(
+      req.body
+    );
+    if (!parsed.success) {
+      return res.status(400).json({ error: parsed.error.message });
+    }
+    try {
+      await exerciseEntryService.attachDistanceSeriesToExerciseEntry(
+        req.userId,
+        req.originalUserId || req.userId,
+        id,
+        parsed.data
+      );
+      res.status(204).send();
+    } catch (error) {
+      const status = (error as { status?: number }).status;
+      const message = error instanceof Error ? error.message : '';
+      if (status === 404 || message.startsWith('Exercise entry not found')) {
+        return res.status(404).json({ error: message });
+      }
+      next(error);
+    }
+  }
+);
+router.get('/:id/distance-series', authenticate, async (req, res, next) => {
+  const { id } = req.params;
+  if (!id || typeof id !== 'string' || !isValidUuid(id)) {
+    return res.status(400).json({
+      error: 'Exercise Entry ID is required and must be a valid UUID.',
+    });
+  }
+  try {
+    const points = await exerciseEntryService.getExerciseEntryDistanceSeries(
+      req.originalUserId || req.userId,
+      id
+    );
+    res.status(200).json({ points });
+  } catch (error) {
+    next(error);
+  }
+});
+/**
+ * @swagger
+ * /exercise-entries/{id}/distance:
+ *   post:
+ *     summary: Set the distance of an entry that has no GPS track
+ *     tags: [Fitness & Workouts]
+ *     description: >
+ *       Corrects the distance of a treadmill run to what the machine showed.
+ *       Only the distance changes (the entry, its set and any laps, which are
+ *       scaled to match); heart rate and measured energy are kept. An entry
+ *       with a GPS track gets its distance from the route and is refused.
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string, format: uuid }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [distance_km]
+ *             properties:
+ *               distance_km: { type: number, exclusiveMinimum: 0, maximum: 1000 }
+ *     responses:
+ *       204:
+ *         description: Distance updated.
+ *       400:
+ *         description: Invalid request body or exercise entry ID.
+ *       404:
+ *         description: Exercise entry not found.
+ *       409:
+ *         description: The entry has a GPS track, which provides its distance.
+ *       413:
+ *         description: The entry has too many readings to rewrite at once.
+ *       429:
+ *         description: Too many requests. Try again shortly.
+ */
+router.post(
+  '/:id/distance',
+  authenticate,
+  demoGuard,
+  enforceExerciseDistanceRateLimit,
+  async (req, res, next) => {
+    const { id } = req.params;
+    if (!id || typeof id !== 'string' || !isValidUuid(id)) {
+      return res.status(400).json({
+        error: 'Exercise Entry ID is required and must be a valid UUID.',
+      });
+    }
+    const parsed = setExerciseEntryDistanceRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: parsed.error.message });
+    }
+    try {
+      await exerciseEntryService.setExerciseEntryDistance(
+        req.userId,
+        req.originalUserId || req.userId,
+        id,
+        parsed.data
+      );
+      res.status(204).send();
+    } catch (error) {
+      const status = (error as { status?: number }).status;
+      const message = error instanceof Error ? error.message : '';
+      if (status === 404 || message.startsWith('Exercise entry not found')) {
+        return res.status(404).json({ error: message });
+      }
+      if (status === 400 || status === 409 || status === 413) {
+        return res.status(status).json({ error: message });
+      }
+      next(error);
+    }
+  }
+);
+/**
+ * @swagger
+ * /exercise-entries/{id}/effort:
+ *   post:
+ *     summary: Set how hard a workout felt
+ *     tags: [Fitness & Workouts]
+ *     description: >
+ *       Stores the person's 1 (easy) to 10 (maximal) rating of a workout. For
+ *       an entry that belongs to a strength session the rating is stored on
+ *       every entry of that session. Sending it again replaces it.
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string, format: uuid }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [rating]
+ *             properties:
+ *               rating: { type: integer, minimum: 1, maximum: 10 }
+ *     responses:
+ *       204:
+ *         description: Effort saved.
+ *       400:
+ *         description: Invalid request body or exercise entry ID.
+ *       404:
+ *         description: Exercise entry not found.
+ */
+router.post('/:id/effort', authenticate, demoGuard, async (req, res, next) => {
+  const { id } = req.params;
+  if (!id || typeof id !== 'string' || !isValidUuid(id)) {
+    return res.status(400).json({
+      error: 'Exercise Entry ID is required and must be a valid UUID.',
+    });
+  }
+  const parsed = setExerciseEntryEffortRequestSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: parsed.error.message });
+  }
+  try {
+    await exerciseEntryService.setExerciseEntryEffort(
+      req.userId,
+      req.originalUserId || req.userId,
+      id,
+      parsed.data
+    );
+    res.status(204).send();
+  } catch (error) {
+    const status = (error as { status?: number }).status;
+    const message = error instanceof Error ? error.message : '';
+    if (status === 404 || message.startsWith('Exercise entry not found')) {
+      return res.status(404).json({ error: message });
+    }
+    next(error);
+  }
+});
+/**
+ * @swagger
+ * /exercise-entries/{id}/vo2-estimate:
+ *   post:
+ *     summary: Leave a run out of the estimated VO2 max, or put it back
+ *     tags: [Fitness & Workouts]
+ *     description: >
+ *       Every qualifying run in the last six weeks counts toward the estimated
+ *       VO2 max. `excluded: true` leaves this run out (a race, a trail run or a
+ *       run with a bad heart rate strap); `false` puts it back. Only this entry
+ *       changes, running power and distance totals still count it, and later
+ *       syncs or edits of the entry keep the choice.
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string, format: uuid }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [excluded]
+ *             properties:
+ *               excluded: { type: boolean }
+ *     responses:
+ *       204:
+ *         description: Saved.
+ *       400:
+ *         description: Invalid request body or exercise entry ID.
+ *       404:
+ *         description: Exercise entry not found.
+ */
+router.post(
+  '/:id/vo2-estimate',
+  authenticate,
+  demoGuard,
+  async (req, res, next) => {
+    const { id } = req.params;
+    if (!id || typeof id !== 'string' || !isValidUuid(id)) {
+      return res.status(400).json({
+        error: 'Exercise Entry ID is required and must be a valid UUID.',
+      });
+    }
+    const parsed = setExerciseEntryVo2EstimateRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: parsed.error.message });
+    }
+    try {
+      await exerciseEntryService.setExerciseEntryVo2Estimate(
+        req.userId,
+        req.originalUserId || req.userId,
+        id,
+        parsed.data
+      );
+      res.status(204).send();
+    } catch (error) {
+      const status = (error as { status?: number }).status;
+      const message = error instanceof Error ? error.message : '';
+      if (status === 404 || message.startsWith('Exercise entry not found')) {
+        return res.status(404).json({ error: message });
+      }
+      next(error);
+    }
+  }
+);
+/**
+ * @swagger
+ * /exercise-entries/{id}/calorie-link/suggestions:
+ *   get:
+ *     summary: Synced workouts that may be the same session
+ *     tags: [Fitness & Workouts]
+ *     description: >
+ *       For a workout logged in SparkyFitness (the entry, or any entry of its
+ *       strength session), lists that day's synced workouts that could be the
+ *       same session. `match` is `sets_within` when every set with a completion
+ *       time falls inside the synced workout's window (plus 10 minutes),
+ *       `overlap` when only the workout's own times overlap, and null when the
+ *       person has to decide. Also returns the current link, if any.
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string, format: uuid }
+ *     responses:
+ *       200:
+ *         description: Candidates and the current link.
+ *       400:
+ *         description: Invalid entry ID, or the entry was not logged in SparkyFitness.
+ *       404:
+ *         description: Exercise entry not found.
+ * /exercise-entries/{id}/calorie-link:
+ *   put:
+ *     summary: Link a workout to a synced workout so its calories count once
+ *     tags: [Fitness & Workouts]
+ *     description: >
+ *       Links the workout to a synced one and sets what each counts in the
+ *       daily balance (`calories_applied`); both keep their own
+ *       `calories_burned`. `resolution` is `sparkyfitness`, `synced`, `higher`,
+ *       `lower`, `average` or `custom` (then `custom_calories` is the session's
+ *       total). Replaces an earlier link of the same workout.
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string, format: uuid }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [synced_entry_id, resolution]
+ *             properties:
+ *               synced_entry_id: { type: string, format: uuid }
+ *               resolution:
+ *                 type: string
+ *                 enum: [sparkyfitness, synced, higher, lower, average, custom]
+ *               custom_calories: { type: number, minimum: 0 }
+ *     responses:
+ *       200:
+ *         description: >
+ *           Linked. `applied` lists what each entry of the workout now counts
+ *           (`calories_applied`, null for its own estimate).
+ *       400:
+ *         description: Invalid body, or an entry that cannot be linked.
+ *       404:
+ *         description: Entry not found.
+ *       409:
+ *         description: The synced workout is linked to another workout.
+ *   delete:
+ *     summary: Remove a calorie link
+ *     tags: [Fitness & Workouts]
+ *     description: >
+ *       Clears the link and the counted calories on both sides, so each counts
+ *       its own estimate again.
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string, format: uuid }
+ *     responses:
+ *       204:
+ *         description: Unlinked.
+ *       404:
+ *         description: Entry not found, or it is not linked.
+ */
+const sendCalorieLinkError = (
+  error: unknown,
+  res: express.Response,
+  next: express.NextFunction
+) => {
+  if (error instanceof CalorieLinkError) {
+    return res.status(error.status).json({ error: error.message });
+  }
+  next(error);
+};
+
+router.get(
+  '/:id/calorie-link/suggestions',
+  authenticate,
+  async (req, res, next) => {
+    const { id } = req.params;
+    if (!id || typeof id !== 'string' || !isValidUuid(id)) {
+      return res.status(400).json({
+        error: 'Exercise Entry ID is required and must be a valid UUID.',
+      });
+    }
+    try {
+      const suggestions =
+        await exerciseCalorieLinkService.getCalorieLinkSuggestions(
+          req.userId,
+          req.originalUserId || req.userId,
+          id
+        );
+      res.status(200).json(suggestions);
+    } catch (error) {
+      sendCalorieLinkError(error, res, next);
+    }
+  }
+);
+
+router.put(
+  '/:id/calorie-link',
+  authenticate,
+  demoGuard,
+  async (req, res, next) => {
+    const { id } = req.params;
+    if (!id || typeof id !== 'string' || !isValidUuid(id)) {
+      return res.status(400).json({
+        error: 'Exercise Entry ID is required and must be a valid UUID.',
+      });
+    }
+    const parsed = setCalorieLinkRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: parsed.error.message });
+    }
+    try {
+      const result = await exerciseCalorieLinkService.setCalorieLink(
+        req.userId,
+        req.originalUserId || req.userId,
+        id,
+        parsed.data
+      );
+      res.status(200).json(result);
+    } catch (error) {
+      sendCalorieLinkError(error, res, next);
+    }
+  }
+);
+
+router.delete(
+  '/:id/calorie-link',
+  authenticate,
+  demoGuard,
+  async (req, res, next) => {
+    const { id } = req.params;
+    if (!id || typeof id !== 'string' || !isValidUuid(id)) {
+      return res.status(400).json({
+        error: 'Exercise Entry ID is required and must be a valid UUID.',
+      });
+    }
+    try {
+      await exerciseCalorieLinkService.clearCalorieLink(
+        req.userId,
+        req.originalUserId || req.userId,
+        id
+      );
+      res.status(204).send();
+    } catch (error) {
+      sendCalorieLinkError(error, res, next);
     }
   }
 );
@@ -1036,34 +2090,61 @@ router.delete('/:id', authenticate, async (req, res, next) => {
  *       500:
  *         description: Failed to import exercise entries.
  */
-router.post('/import-history-csv', authenticate, async (req, res, next) => {
-  try {
-    const { entries } = req.body;
-    if (!entries || !Array.isArray(entries)) {
-      return res
-        .status(400)
-        .json({ error: 'Invalid data format. Expected an array of entries.' });
-    }
-    const result = await exerciseEntryService.importExerciseEntriesFromCsv(
-      req.userId,
+// Per-user limiter below bounds imports; CodeQL only models express-rate-limit.
+router.post(
+  '/import-history-csv',
+  authenticate,
+  enforceExerciseImportRateLimit,
+  async (req, res, next) => {
+    try {
+      const { entries } = req.body;
+      if (!entries || !Array.isArray(entries)) {
+        return res.status(400).json({
+          error: 'Invalid data format. Expected an array of entries.',
+        });
+      }
+      if (entries.length > EXERCISE_IMPORT_MAX_ROWS) {
+        return res.status(400).json({
+          error: `Too many entries in one request (maximum ${EXERCISE_IMPORT_MAX_ROWS}).`,
+        });
+      }
+      const result = await exerciseEntryService.importExerciseEntriesFromCsv(
+        req.userId,
 
-      req.originalUserId || req.userId,
-      entries
-    );
-    res.status(201).json(result);
-  } catch (error) {
-    // @ts-expect-error TS(2571): Object is of type 'unknown'.
-    if (error.status === 409) {
-      return (
-        res
-          .status(409)
-          // @ts-expect-error TS(2571): Object is of type 'unknown'.
-          .json({ error: error.message, details: error.details })
+        req.originalUserId || req.userId,
+        entries
       );
+      res.status(201).json(result);
+    } catch (error) {
+      // @ts-expect-error TS(2571): Object is of type 'unknown'.
+      if (error.status === 429) {
+        return res.status(429).json({
+          error:
+            error instanceof Error
+              ? error.message
+              : 'Too many exercise import requests. Please try again shortly.',
+        });
+      }
+      // @ts-expect-error TS(2571): Object is of type 'unknown'.
+      if (error.status === 400) {
+        return res.status(400).json({
+          error:
+            error instanceof Error ? error.message : 'Invalid import request.',
+        });
+      }
+      // @ts-expect-error TS(2571): Object is of type 'unknown'.
+      if (error.status === 409) {
+        return (
+          res
+            .status(409)
+            // @ts-expect-error TS(2571): Object is of type 'unknown'.
+            .json({ error: error.message, details: error.details })
+        );
+      }
+      next(error);
     }
-    next(error);
   }
-});
+);
 // Memory storage: FIT files are decoded from the buffer and never hit disk.
 // Real activity files are ~0.1-5MB; the limits bound worst-case buffering.
 // No fileFilter — a filter error aborts the whole batch, so non-FIT files are

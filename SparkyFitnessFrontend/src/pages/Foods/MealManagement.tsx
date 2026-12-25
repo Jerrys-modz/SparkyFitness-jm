@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { formatQuantityUnit } from '@/utils/formatQuantityUnit';
+import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import {
@@ -24,6 +26,9 @@ import {
   X,
   MoreHorizontal,
   Star,
+  ChefHat,
+  Download,
+  ShoppingCart,
 } from 'lucide-react';
 import {
   DropdownMenu,
@@ -34,6 +39,7 @@ import {
   DropdownMenuLabel,
 } from '@/components/ui/dropdown-menu';
 import { usePreferences } from '@/contexts/PreferencesContext';
+import { toDisplayCarbs } from '@workspace/shared';
 import { error } from '@/utils/logging';
 import type { Meal, MealFilter, MealFood, MealPayload } from '@/types/meal';
 import type { MealDeletionImpact } from '@/types/meal';
@@ -61,7 +67,19 @@ import {
 } from '@/utils/nutrientUtils';
 import { useMealInvalidation } from '@/hooks/useInvalidateKeys';
 import { useCustomNutrients } from '@/hooks/Foods/useCustomNutrients';
-import { filterAndSortByTerms } from '@workspace/shared';
+import {
+  filterAndSortByTerms,
+  filterRecipeLibrary,
+  hasRecipeDetails,
+  recipeTagChips,
+  type RecipeLibraryFilter,
+  type ImportedRecipe,
+  recipeImportPreviewRequestSchema,
+} from '@workspace/shared';
+import { RecipeSourceImportDialog } from '@/components/recipes/RecipeSourceImportDialog';
+import { RecipeDetailsView } from '@/components/recipes/RecipeDetailsView';
+import { ShoppingListDialog } from '@/components/recipes/ShoppingListDialog';
+import { AddMealToShoppingListButton } from '@/components/recipes/AddMealToShoppingListButton';
 
 import { useBulkSelection } from '@/hooks/useBulkSelection';
 import BulkActionToolbar from '@/components/BulkActionToolbar';
@@ -79,18 +97,76 @@ import {
   CellContext,
 } from '@tanstack/react-table';
 import { type DataTableFeatures } from '@/components/ui/dataTableFeatures';
+import { useActiveUser } from '@/contexts/ActiveUserContext';
+import RecipeImportSourcePanel from './RecipeImportSourcePanel';
+
+const RecipeImportDialog = React.lazy(() => import('./RecipeImportDialog'));
 
 // This component is now a standalone library for managing meal templates.
 // Interactions with the meal plan calendar are handled by the calendar itself.
+/** Whole-recipe energy and protein; their ratio is the same per serving,
+ * which is all the high-protein chip needs. */
+function mealTotals(meal: Meal) {
+  let calories = 0;
+  let protein = 0;
+  for (const food of meal.foods ?? []) {
+    const scale = food.quantity / (food.serving_size || 1);
+    calories += (food.calories ?? 0) * scale;
+    protein += (food.protein ?? 0) * scale;
+  }
+  return { calories, protein };
+}
+
+function chipKey(filter: RecipeLibraryFilter): string {
+  return filter.kind === 'tag' ? `tag:${filter.tag}` : filter.kind;
+}
+
 const MealManagement: React.FC = () => {
   const { t } = useTranslation();
+  const { isActingOnBehalf, activeUserId } = useActiveUser();
+  const [showRecipeImport, setShowRecipeImport] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const parsedRecipe = recipeImportPreviewRequestSchema.safeParse({
+    providerId:
+      searchParams.get('recipeProvider') ?? searchParams.get('mealieProvider'),
+    recipeSlug:
+      searchParams.get('recipeSlug') ?? searchParams.get('mealieRecipe'),
+  });
+  const initialRecipe = parsedRecipe.success ? parsedRecipe.data : undefined;
+  function closeRecipeImport() {
+    setShowRecipeImport(false);
+    if (
+      searchParams.has('recipeProvider') ||
+      searchParams.has('recipeSlug') ||
+      searchParams.has('mealieProvider') ||
+      searchParams.has('mealieRecipe')
+    ) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('recipeProvider');
+      next.delete('recipeSlug');
+      next.delete('mealieProvider');
+      next.delete('mealieRecipe');
+      setSearchParams(next, { replace: true });
+    }
+  }
   const { loggingLevel } = usePreferences();
   const [searchTerm, setSearchTerm] = useState('');
   const [filter, setFilter] = useState<MealFilter>('all');
+  const [libraryFilter, setLibraryFilter] = useState<RecipeLibraryFilter>({
+    kind: 'all',
+  });
   const [editingMealId, setEditingMealId] = useState<string | undefined>(
     undefined
   );
+  const [ingredientsDirty, setIngredientsDirty] = useState(false);
+  const [ingredientsLoaded, setIngredientsLoaded] = useState(true);
   const [showMealBuilderDialog, setShowMealBuilderDialog] = useState(false);
+  const [showSourceImport, setShowSourceImport] = useState(false);
+  const [showShoppingList, setShowShoppingList] = useState(false);
+  const [importedRecipe, setImportedRecipe] = useState<ImportedRecipe | null>(
+    null
+  );
+  const [importKey, setImportKey] = useState(0);
   const [showDuplicateDialog, setShowDuplicateDialog] = useState(false);
   const [duplicatingMealId, setDuplicatingMealId] = useState<string | null>(
     null
@@ -103,8 +179,12 @@ const MealManagement: React.FC = () => {
   const [mealToDelete, setMealToDelete] = useState<string | null>(null);
   const isMobile = useIsMobile();
   const platform = isMobile ? 'mobile' : 'desktop';
-  const { nutrientDisplayPreferences, energyUnit, convertEnergy } =
-    usePreferences();
+  const {
+    nutrientDisplayPreferences,
+    energyUnit,
+    convertEnergy,
+    showNetCarbs,
+  } = usePreferences();
   const { data: customNutrients = [] } = useCustomNutrients();
 
   // Favorites: a star INDICATOR on favorited rows (a dedicated column on desktop,
@@ -120,11 +200,41 @@ const MealManagement: React.FC = () => {
 
   const { data: meals } = useMeals(filter);
 
-  const filteredMeals = React.useMemo(
-    () =>
-      meals ? filterAndSortByTerms(meals, (meal) => meal.name, searchTerm) : [],
-    [meals, searchTerm]
-  );
+  // Every tag on the listed meals, once each (case-insensitive), for the tag
+  // filter and as suggestions in the recipe editor.
+  const allTags = React.useMemo(() => {
+    const byKey = new Map<string, string>();
+    for (const meal of meals ?? []) {
+      for (const tag of meal.tags ?? []) {
+        const key = tag.toLocaleLowerCase();
+        if (!byKey.has(key)) byKey.set(key, tag);
+      }
+    }
+    return [...byKey.values()].sort((a, b) => a.localeCompare(b));
+  }, [meals]);
+
+  const tagChips = React.useMemo(() => recipeTagChips(meals ?? []), [meals]);
+  const libraryChips: { filter: RecipeLibraryFilter; label: string }[] = [
+    { filter: { kind: 'all' }, label: t('recipes.filterAll', 'All') },
+    {
+      filter: { kind: 'quick' },
+      label: t('recipes.filterQuick', 'Quick (20 min or less)'),
+    },
+    {
+      filter: { kind: 'highProtein' },
+      label: t('recipes.filterHighProtein', 'High protein'),
+    },
+    ...tagChips.map((tag) => ({
+      filter: { kind: 'tag', tag } as RecipeLibraryFilter,
+      label: tag,
+    })),
+  ];
+
+  const filteredMeals = React.useMemo(() => {
+    if (!meals) return [];
+    const chosen = filterRecipeLibrary(meals, libraryFilter, mealTotals);
+    return filterAndSortByTerms(chosen, (meal) => meal.name, searchTerm);
+  }, [meals, searchTerm, libraryFilter]);
 
   const selectedIdsFromTable = React.useMemo(() => {
     const selected = new Set<string>();
@@ -198,11 +308,28 @@ const MealManagement: React.FC = () => {
   };
 
   const handleCreateNewMeal = () => {
+    setIngredientsDirty(false);
+    setIngredientsLoaded(true);
     setEditingMealId(undefined);
+    setImportedRecipe(null);
+    setShowMealBuilderDialog(true);
+  };
+
+  // A recipe read from a link, text or photo opens a new meal pre-filled
+  // with it; its ingredients are matched to foods in the editor.
+  const handleRecipeImported = (recipe: ImportedRecipe) => {
+    setIngredientsDirty(false);
+    setIngredientsLoaded(true);
+    setEditingMealId(undefined);
+    setImportedRecipe(recipe);
+    setImportKey((key) => key + 1);
     setShowMealBuilderDialog(true);
   };
 
   const handleEditMeal = React.useCallback((mealId: string) => {
+    setIngredientsDirty(false);
+    setIngredientsLoaded(false);
+    setImportedRecipe(null);
     setEditingMealId(mealId);
     setShowMealBuilderDialog(true);
   }, []);
@@ -242,11 +369,15 @@ const MealManagement: React.FC = () => {
   );
 
   const handleMealSave = () => {
+    setIngredientsDirty(false);
+    setIngredientsLoaded(true);
     setShowMealBuilderDialog(false);
     invalidateMeals();
   };
 
   const handleMealCancel = () => {
+    setIngredientsDirty(false);
+    setIngredientsLoaded(true);
     setShowMealBuilderDialog(false);
   };
 
@@ -359,14 +490,14 @@ const MealManagement: React.FC = () => {
             onCheckedChange={(value) =>
               table.toggleAllPageRowsSelected(!!value)
             }
-            aria-label="Select all"
+            aria-label={t('common.selectAll', 'Select all')}
           />
         ),
         cell: ({ row }) => (
           <Checkbox
             checked={row.getIsSelected()}
             onCheckedChange={(value) => row.toggleSelected(!!value)}
-            aria-label="Select row"
+            aria-label={t('common.selectRow', 'Select row')}
           />
         ),
         enableSorting: false,
@@ -395,6 +526,12 @@ const MealManagement: React.FC = () => {
               <div className="flex flex-col gap-1">
                 <div className="flex items-center gap-2">
                   <span className="font-semibold">{meal.name}</span>
+                  {hasRecipeDetails(meal) && (
+                    <Badge variant="outline" className="h-4 px-1 text-[10px]">
+                      <ChefHat className="h-2.5 w-2.5 mr-1" />
+                      {t('recipes.badge', 'Recipe')}
+                    </Badge>
+                  )}
                   {meal.is_public && (
                     <Badge variant="secondary" className="h-4 px-1 text-[10px]">
                       <Share2 className="h-2.5 w-2.5 mr-1" />
@@ -432,9 +569,13 @@ const MealManagement: React.FC = () => {
         id: nutrient,
         header: () => {
           const meta = getNutrientMetadata(nutrient, customNutrients);
+          const label =
+            nutrient === 'carbs' && showNetCarbs
+              ? t('nutrition.netCarbs', 'Net Carbs')
+              : t(meta.label, meta.defaultLabel);
           return (
             <div className="flex flex-col">
-              <span>{t(meta.label, meta.defaultLabel)}</span>
+              <span>{label}</span>
               <span className="text-[10px] font-normal text-muted-foreground">
                 (
                 {nutrient === 'calories'
@@ -447,6 +588,7 @@ const MealManagement: React.FC = () => {
         },
         accessorFn: (meal: Meal) => {
           let total = 0;
+          let totalFiber = 0;
           meal.foods?.forEach((f) => {
             const scale = f.quantity / (f.serving_size || 1);
             let val = 0;
@@ -459,10 +601,17 @@ const MealManagement: React.FC = () => {
               val = Number(f.custom_nutrients[nutrient]) || 0;
             }
             total += val * scale;
+            if (nutrient === 'carbs' && showNetCarbs) {
+              totalFiber += (Number(f.dietary_fiber) || 0) * scale;
+            }
           });
-          return nutrient === 'calories'
-            ? Math.round(convertEnergy(total, 'kcal', energyUnit))
-            : total;
+          if (nutrient === 'calories') {
+            return Math.round(convertEnergy(total, 'kcal', energyUnit));
+          }
+          if (nutrient === 'carbs' && showNetCarbs) {
+            return toDisplayCarbs(total, totalFiber, 'excluding_fiber');
+          }
+          return total;
         },
         cell: (info: CellContext<DataTableFeatures, Meal, unknown>) => {
           const meta = getNutrientMetadata(nutrient, customNutrients);
@@ -492,7 +641,9 @@ const MealManagement: React.FC = () => {
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" className="h-8 w-8 p-0">
-                  <span className="sr-only">Open menu</span>
+                  <span className="sr-only">
+                    {t('foods.mealManagement.openMenu', 'Open menu')}
+                  </span>
                   <MoreHorizontal className="h-4 w-4" />
                 </Button>
               </DropdownMenuTrigger>
@@ -575,6 +726,7 @@ const MealManagement: React.FC = () => {
       visibleNutrients,
       energyUnit,
       convertEnergy,
+      showNetCarbs,
       handleEditMeal,
       handleDuplicateMeal,
       openDeleteConfirmation,
@@ -595,7 +747,33 @@ const MealManagement: React.FC = () => {
           <CardTitle className="text-xl sm:text-2xl font-bold tracking-tight">
             {t('mealManagement.manageMeals', 'Meal Management')}
           </CardTitle>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
+            {!isActingOnBehalf && activeUserId && (
+              <Button
+                variant="outline"
+                onClick={() => setShowShoppingList(true)}
+              >
+                <ShoppingCart className="mr-2 h-4 w-4" />
+                {t('shoppingList.title', 'Shopping list')}
+              </Button>
+            )}
+            {!isActingOnBehalf && activeUserId && (
+              <Button
+                variant="outline"
+                onClick={() => setShowSourceImport(true)}
+              >
+                <Download className="mr-2 h-4 w-4" />
+                {t('recipes.import.button', 'Import a recipe')}
+              </Button>
+            )}
+            {!isActingOnBehalf && activeUserId && (
+              <Button
+                variant="outline"
+                onClick={() => setShowRecipeImport(true)}
+              >
+                {t('recipeImport.title', 'Import Mealie ingredients')}
+              </Button>
+            )}
             <Button
               variant="outline"
               size={isMobile ? 'icon' : 'default'}
@@ -685,6 +863,35 @@ const MealManagement: React.FC = () => {
                 </SelectContent>
               </Select>
             </div>
+            {meals && meals.length > 0 ? (
+              <div
+                className="flex w-full flex-wrap gap-2"
+                role="group"
+                aria-label={t('recipes.filterLabel', 'Filter recipes')}
+              >
+                {libraryChips.map((chip) => {
+                  const key = chipKey(chip.filter);
+                  const selected = key === chipKey(libraryFilter);
+                  return (
+                    <Button
+                      key={key}
+                      type="button"
+                      size="sm"
+                      variant={selected ? 'default' : 'outline'}
+                      className="rounded-full"
+                      aria-pressed={selected}
+                      onClick={() => {
+                        setLibraryFilter(chip.filter);
+                        clearSelection();
+                        setRowSelection({});
+                      }}
+                    >
+                      {chip.label}
+                    </Button>
+                  );
+                })}
+              </div>
+            ) : null}
           </div>
 
           {filteredMeals.length === 0 ? (
@@ -705,6 +912,25 @@ const MealManagement: React.FC = () => {
           )}
         </CardContent>
       </Card>
+
+      {(showRecipeImport || initialRecipe) &&
+        !isActingOnBehalf &&
+        activeUserId && (
+          <React.Suspense fallback={null}>
+            <RecipeImportDialog
+              key={activeUserId}
+              open
+              initialRecipe={initialRecipe}
+              onOpenChange={(open) => {
+                if (!open) closeRecipeImport();
+              }}
+              onOpenMeal={(mealId) => {
+                closeRecipeImport();
+                handleEditMeal(mealId);
+              }}
+            />
+          </React.Suspense>
+        )}
 
       <BulkActionToolbar
         selectedCount={selectedCount}
@@ -766,13 +992,36 @@ const MealManagement: React.FC = () => {
                   )}
             </DialogDescription>
           </DialogHeader>
+          {editingMealId && !isActingOnBehalf && (
+            <RecipeImportSourcePanel
+              mealId={editingMealId}
+              ingredientsDirty={ingredientsDirty}
+              ingredientsLoaded={ingredientsLoaded}
+            />
+          )}
           <MealBuilder
+            key={importedRecipe ? `import-${importKey}` : 'builder'}
             mealId={editingMealId}
+            importedRecipe={importedRecipe ?? undefined}
+            onIngredientsDirtyChange={setIngredientsDirty}
+            onIngredientsLoadedChange={setIngredientsLoaded}
             onSave={handleMealSave}
             onCancel={handleMealCancel}
+            recipeTagSuggestions={allTags}
           />
         </DialogContent>
       </Dialog>
+
+      <ShoppingListDialog
+        open={showShoppingList}
+        onOpenChange={setShowShoppingList}
+      />
+
+      <RecipeSourceImportDialog
+        open={showSourceImport}
+        onOpenChange={setShowSourceImport}
+        onImported={handleRecipeImported}
+      />
 
       {/* Duplicate Meal Dialog */}
       <Dialog
@@ -802,6 +1051,7 @@ const MealManagement: React.FC = () => {
               duplicateFromMealId={duplicatingMealId}
               onSave={handleDuplicateSave}
               onCancel={handleDuplicateClose}
+              recipeTagSuggestions={allTags}
             />
           )}
         </DialogContent>
@@ -812,7 +1062,7 @@ const MealManagement: React.FC = () => {
         open={!!viewingMeal}
         onOpenChange={(isOpen) => !isOpen && setViewingMeal(null)}
       >
-        <DialogContent>
+        <DialogContent className="max-h-[85vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{viewingMeal?.name}</DialogTitle>
             <DialogDescription>
@@ -831,7 +1081,8 @@ const MealManagement: React.FC = () => {
               <ul className="list-disc pl-5 space-y-1">
                 {viewingMeal.foods.map((food, index) => (
                   <li key={index}>
-                    {food.quantity} {food.unit} - {food.food_name}
+                    {formatQuantityUnit(t, food.quantity, food.unit)} -{' '}
+                    <span>{food.food_name}</span>
                   </li>
                 ))}
               </ul>
@@ -844,6 +1095,23 @@ const MealManagement: React.FC = () => {
               </p>
             )}
           </div>
+
+          {viewingMeal ? (
+            <RecipeDetailsView
+              meal={viewingMeal}
+              images={usableFoodImages(viewingMeal.images)}
+            />
+          ) : null}
+
+          {viewingMeal?.id &&
+          !isActingOnBehalf &&
+          (viewingMeal.foods?.length ?? 0) > 0 ? (
+            <AddMealToShoppingListButton mealId={viewingMeal.id} />
+          ) : null}
+
+          {viewingMeal?.id && !isActingOnBehalf && (
+            <RecipeImportSourcePanel mealId={viewingMeal.id} />
+          )}
 
           {/* After the ingredient list: the foods are what this dialog is
               opened to check, and a full recipe above them pushes them down. */}

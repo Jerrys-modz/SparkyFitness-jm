@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import specs from '../config/swagger.js';
 import fs from 'fs';
 import path from 'path';
@@ -9,6 +9,99 @@ const __dirname = path.dirname(__filename);
 const routesDir = path.resolve(__dirname, '../routes');
 
 const serverFilePath = path.resolve(__dirname, '../SparkyFitnessServer.ts');
+
+it('requires a library food on create and allows detached ingredients on edit and read', () => {
+  const create = specs.paths['/food-entry-meals'].post;
+  const { put, get } = specs.paths['/food-entry-meals/{id}'];
+  expect(create.requestBody.content['application/json'].schema.$ref).toBe(
+    '#/components/schemas/FoodEntryMealCreate'
+  );
+  expect(put.requestBody.content['application/json'].schema.$ref).toBe(
+    '#/components/schemas/FoodEntryMealUpdate'
+  );
+  for (const response of [
+    create.responses[201],
+    put.responses[200],
+    get.responses[200],
+  ]) {
+    expect(response.content['application/json'].schema.$ref).toBe(
+      '#/components/schemas/FoodEntryMeal'
+    );
+  }
+
+  const { FoodEntryMealCreate, FoodEntryMealUpdate, FoodEntryMeal } =
+    specs.components.schemas;
+  const [food, childMeal] = FoodEntryMealCreate.properties.foods.items.oneOf;
+  expect(food.required).toContain('food_id');
+  expect(food.properties.food_id.nullable).not.toBe(true);
+  expect(food.properties.food_entry_id).toBeUndefined();
+  // Only explicitly nested meals bypass the create path's food lookup.
+  expect(childMeal.required).toContain('item_type');
+  expect(childMeal.properties.item_type.enum).toEqual(['meal']);
+  for (const schema of [FoodEntryMealUpdate, FoodEntryMeal]) {
+    const item = schema.properties.foods.items;
+    expect(item.required).not.toContain('food_id');
+    expect(item.properties.food_id.nullable).toBe(true);
+    expect(item.properties.food_entry_id).toMatchObject({
+      format: 'uuid',
+      nullable: true,
+    });
+  }
+});
+
+it('publishes strict ingredient save and suggestion request bodies in the generated paths', () => {
+  for (const [operation, name] of [
+    ['save', 'RecipeImportSaveRequest'],
+    ['suggest', 'RecipeImportSuggestionRequest'],
+  ] as const) {
+    expect(
+      specs.paths['/v2/recipe-imports/mealie/' + operation].post.requestBody
+    ).toEqual({
+      required: true,
+      content: {
+        'application/json': {
+          schema: { $ref: '#/components/schemas/' + name },
+        },
+      },
+    });
+    expect(specs.components.schemas[name].additionalProperties).toBe(false);
+    expect(specs.components.schemas[name].required).toEqual(
+      expect.arrayContaining(['providerId', 'recipeSlug', 'sourceFingerprint'])
+    );
+  }
+  const save = specs.components.schemas.RecipeImportSaveRequest;
+  expect(save.required).toContain('mappings');
+  expect(save.required).not.toContain('servings');
+  expect(save.properties.finishedWeightGrams.maximum).toBe(1e9);
+  expect(save.properties.mappings).toMatchObject({
+    minItems: 1,
+    maxItems: 100,
+    items: { additionalProperties: false },
+  });
+  const suggest = specs.components.schemas.RecipeImportSuggestionRequest;
+  expect(suggest.properties.ingredientIds.maxItems).toBe(20);
+  expect(suggest.properties.confirmedIngredientIds.maxItems).toBe(100);
+  expect(suggest.required).not.toContain('useAi');
+  expect(suggest.properties.useAi.default).toBe(false);
+  expect(suggest.properties.serviceConfigId.format).toBe('uuid');
+});
+
+it('declares the id path parameter on every challenge path that has one', () => {
+  const paths = Object.keys(specs.paths).filter((p) =>
+    p.startsWith('/v2/challenges/{id}')
+  );
+  expect(paths.length).toBeGreaterThanOrEqual(6);
+  for (const p of paths) {
+    expect(specs.paths[p].parameters, p).toEqual([
+      {
+        in: 'path',
+        name: 'id',
+        required: true,
+        schema: { type: 'string', format: 'uuid' },
+      },
+    ]);
+  }
+});
 
 // Dynamically construct mount mappings by parsing SparkyFitnessServer.ts and sub-routers
 function buildMountMap(
@@ -143,6 +236,25 @@ describe('Swagger Documentation Validation', () => {
     expect(specs.openapi).toBe('3.0.0');
     expect(specs.info).toBeTypeOf('object');
     expect(specs.paths).toBeTypeOf('object');
+  });
+
+  // swagger-jsdoc only logs a JSDoc block that is not valid YAML and leaves
+  // its paths out of the spec, so the build has to be watched for that report.
+  it('should parse every @swagger block without YAML errors', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {});
+    try {
+      vi.resetModules();
+      const { default: freshSpecs } = await import('../config/swagger.js');
+      const reports = errorSpy.mock.calls
+        .map((args) => args.join(' '))
+        .filter((message) => message.includes('Error in '));
+      expect(reports).toEqual([]);
+      expect(freshSpecs.paths['/v2/run-program/custom']).toHaveProperty('get');
+    } finally {
+      errorSpy.mockRestore();
+      infoSpy.mockRestore();
+    }
   });
 
   it('should contain only valid properties inside components', () => {

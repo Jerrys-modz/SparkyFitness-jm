@@ -1,9 +1,27 @@
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo, useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { LayoutDashboard, Dumbbell, Activity } from 'lucide-react';
+import {
+  LayoutDashboard,
+  Dumbbell,
+  Activity,
+  ChevronDown,
+  Expand,
+} from 'lucide-react';
 import WorkoutHeatmap from './WorkoutHeatmap';
+import { workoutHeatmapWindow } from '@/utils/workoutHeatmap';
+import {
+  useTrainingConsistency,
+  useStrengthVolume,
+  useFitnessFatigue,
+  useRunEstimates,
+  useWorkoutDays,
+} from '@/hooks/Reports/useReports';
+import TrainingConsistencyCard from './TrainingConsistencyCard';
+import StrengthVolumeCard from './StrengthVolumeCard';
+import FitnessFatigueCard from './FitnessFatigueCard';
+import RunEstimatesCard from './RunEstimatesCard';
+import Vo2MaxTrendCard from './Vo2MaxTrendCard';
 import MuscleGroupRecoveryTracker from './MuscleGroupRecoveryTracker';
 import { PrProgressionChart } from './PrProgressionChart';
 import ExerciseVarietyScore from './ExerciseVarietyScore';
@@ -17,7 +35,6 @@ import {
   useAvailableExercises,
   useAvailableMuscleGroups,
 } from '@/hooks/Exercises/useExerciseSearch';
-import { calculateTotalTonnage } from '@/utils/reportUtil';
 import { ExerciseDashboardData } from '@/types/reports';
 import {
   calculateEstimated1RMTrendData,
@@ -36,9 +53,11 @@ import { RepsVsWeightChart } from '@/components/ExerciseCharts/RepsVsWeightChart
 import { TimeUnderTensionChart } from '@/components/ExerciseCharts/TimeUnderTensionChart';
 import { BestSetRepRangeChart } from '@/components/ExerciseCharts/BestSetRepRangeChart';
 import { TrainingVolumeByMuscleGroupChart } from '@/components/ExerciseCharts/TrainingVolumeByMuscleGroupChart';
+import { MuscleHeatmap } from '@/components/ExerciseCharts/MuscleHeatmap';
 import { PrVisualizationWidget } from '@/components/ExerciseCharts/PrVisualizationWidget';
 import { ActivityTelemetryList } from '@/components/ExerciseCharts/ActivityTelemetryList';
 import { CardioVolumeIntervalChart } from '@/components/ExerciseCharts/CardioVolumeIntervalChart';
+import { ExerciseReportSessionList } from '@/components/ExerciseCharts/ExerciseReportSessionList';
 import { ActivityInterrogationFinder } from '@/components/ExerciseCharts/ActivityInterrogationFinder';
 import { CardioPRBadgesWidget } from '@/components/ExerciseCharts/CardioPRBadgesWidget';
 import { MatchedCoursesList } from '@/components/ExerciseCharts/MatchedCoursesList';
@@ -46,9 +65,24 @@ import {
   useExerciseStatsSummary,
   useExercisePRs,
   useMatchedCourses,
+  useBestEfforts,
   queryExerciseActivities,
 } from '@/hooks/Reports/useExerciseStats';
-import type { ExerciseProgressResponse } from '@workspace/shared';
+import {
+  addDays,
+  predictRaceTimes,
+  runningEfforts,
+  todayInZone,
+  toWeekStart,
+  type ExerciseProgressResponse,
+} from '@workspace/shared';
+import { useRunningTrends } from '@/hooks/Reports/useRunningTrends';
+import { useVo2MaxReadings } from '@/hooks/Reports/useVo2MaxReadings';
+import { useProfileQuery } from '@/hooks/Settings/useProfile';
+import { RunningTrendsCard } from '@/components/ExerciseCharts/RunningTrendsCard';
+import { BestEffortsCard } from '@/components/ExerciseCharts/BestEffortsCard';
+import { FitnessTestsCard } from '@/components/ExerciseCharts/FitnessTestsCard';
+import { useFitnessTests } from '@/hooks/Exercises/useFitnessTests';
 
 interface ExerciseReportsDashboardProps {
   exerciseDashboardData: ExerciseDashboardData | undefined;
@@ -56,41 +90,35 @@ interface ExerciseReportsDashboardProps {
   endDate: string | null;
 }
 
-// Default layout for widgets
-const DEFAULT_LAYOUT = [
-  'keyStats',
-  'heatmap',
-  'filtersAggregation',
+const SNAPSHOT_WIDGETS = [
+  'muscleHeatmap',
   'muscleGroupRecovery',
-  'prProgression',
   'exerciseVariety',
+  'trainingVolumeByMuscleGroup',
+];
+
+const ANALYSIS_WIDGETS = [
+  'filtersAggregation',
   'volumeTrend',
   'maxWeightTrend',
   'estimated1RMTrend',
   'bestSetRepRange',
-  'trainingVolumeByMuscleGroup',
   'repsVsWeightScatter',
   'setPerformance',
   'timeUnderTension',
+  'prProgression',
   'prVisualization',
 ];
 
-const STRENGTH_LAYOUT = [
-  'filtersAggregation',
-  'volumeTrend',
-  'maxWeightTrend',
-  'estimated1RMTrend',
-  'heatmap',
-  'muscleGroupRecovery',
-  'prProgression',
-  'exerciseVariety',
-  'bestSetRepRange',
-  'trainingVolumeByMuscleGroup',
-  'repsVsWeightScatter',
-  'setPerformance',
-  'timeUnderTension',
-  'prVisualization',
-];
+const ANALYSIS_CHARTS = ANALYSIS_WIDGETS.filter(
+  (widgetId) => widgetId !== 'filtersAggregation'
+);
+
+function chartHasContent(node: unknown): boolean {
+  if (node == null || node === false) return false;
+  if (Array.isArray(node)) return node.some(chartHasContent);
+  return true;
+}
 
 const STRENGTH_CATEGORIES = [
   'Strength',
@@ -106,16 +134,21 @@ const ExerciseReportsDashboard = ({
   startDate,
   endDate,
 }: ExerciseReportsDashboardProps) => {
-  const { t } = useTranslation();
-  const { formatDateInUserTimezone, weightUnit, distanceUnit } =
-    usePreferences();
+  const { t, i18n } = useTranslation();
+  const {
+    formatDateInUserTimezone,
+    weightUnit,
+    distanceUnit,
+    timezone,
+    firstDayOfWeek,
+    convertDistance,
+  } = usePreferences();
   const unitSystem: 'metric' | 'imperial' =
     distanceUnit === 'miles' ? 'imperial' : 'metric';
 
-  // Domain view selector: 'all' | 'strength' | 'cardio'
-  const [viewMode, setViewMode] = useState<'all' | 'strength' | 'cardio'>(
-    'all'
-  );
+  const [viewMode, setViewMode] = useState<
+    'all' | 'strength' | 'cardio' | 'mobility'
+  >('all');
 
   const [selectedEquipment, setSelectedEquipment] = useState<string | null>(
     null
@@ -128,19 +161,86 @@ const ExerciseReportsDashboard = ({
   const [statsInterval, setStatsInterval] = useState<
     'day' | 'week' | 'month' | 'year'
   >('day');
+  const [showMoreAnalysis, setShowMoreAnalysis] = useState(false);
+  const [openChart, setOpenChart] = useState<string | null>(null);
+  const [isDesktop, setIsDesktop] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      window.matchMedia('(min-width: 1024px)').matches
+  );
 
-  const { activeUserId } = useActiveUser();
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 1024px)');
+    const update = () => setIsDesktop(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
 
+  const { activeUserId, isActingOnBehalf } = useActiveUser();
+
+  // The heatmap always covers the last 12 months on its own lightweight
+  // query; the report's date filter only outlines days inside it (#2461).
+  const heatmapToday = todayInZone(timezone);
+  // Fitness tests are personal training data: not shown while acting on
+  // behalf of someone else, and not asked for.
+  const { data: fitnessTests } = useFitnessTests(!isActingOnBehalf);
+  const heatmapWindow = workoutHeatmapWindow(heatmapToday);
+  const { data: workoutDaysData } = useWorkoutDays(
+    heatmapWindow.start,
+    heatmapWindow.end,
+    activeUserId
+  );
+  const workoutDays = workoutDaysData?.days ?? [];
+  // The Strength view counts only lifting days (#3516).
+  const { data: trainingConsistency } = useTrainingConsistency(
+    activeUserId,
+    viewMode === 'strength' ? 'strength' : 'all'
+  );
+  const { data: strengthVolume } = useStrengthVolume(activeUserId);
+  const { data: fitnessFatigue } = useFitnessFatigue(activeUserId);
+  const { data: runEstimates } = useRunEstimates(activeUserId);
+  const { data: profile } = useProfileQuery(activeUserId ?? undefined);
+  // The report's dates, or the last year when it has none.
+  const vo2MaxReadings = useVo2MaxReadings(
+    startDate ?? addDays(heatmapToday, -364),
+    endDate ?? heatmapToday,
+    activeUserId ?? undefined
+  );
+
+  const activityGroup =
+    viewMode === 'cardio' || viewMode === 'mobility' ? viewMode : undefined;
+  const statsStart =
+    viewMode === 'mobility'
+      ? (startDate ?? addDays(heatmapToday, -29))
+      : startDate;
+  const statsEnd =
+    viewMode === 'mobility' ? (endDate ?? heatmapToday) : endDate;
   const { data: statsSummary } = useExerciseStatsSummary(
     statsInterval,
-    startDate,
-    endDate,
+    statsStart,
+    statsEnd,
     activeUserId ?? undefined,
-    unitSystem
+    unitSystem,
+    activityGroup
   );
   const { data: prMatrix } = useExercisePRs(
     activeUserId ?? undefined,
     unitSystem
+  );
+  const { trends: runningTrends } = useRunningTrends(
+    heatmapToday,
+    toWeekStart(firstDayOfWeek),
+    activeUserId ?? undefined
+  );
+  const raceTimes = useMemo(
+    () =>
+      prMatrix ? predictRaceTimes(runningEfforts(prMatrix.cardioPRs)) : [],
+    [prMatrix]
+  );
+  const { data: bestEfforts } = useBestEfforts(
+    activeUserId ?? undefined,
+    viewMode === 'cardio'
   );
   const { data: matchedCourses } = useMatchedCourses(
     activeUserId ?? undefined,
@@ -161,11 +261,23 @@ const ExerciseReportsDashboard = ({
       category?: string;
       distanceStandard?: string;
       searchKeyword?: string;
-    }) => queryExerciseActivities({ ...params, unitSystem }),
-    [unitSystem]
+    }) =>
+      queryExerciseActivities({
+        ...params,
+        unitSystem,
+        userId: activeUserId ?? undefined,
+        activityGroup: 'cardio',
+      }),
+    [activeUserId, unitSystem]
   );
 
   const selectedExercisesForChart = useMemo(() => {
+    // All and Strength feed the activity list from these progress queries,
+    // so they stay selected with the extra charts closed. Cardio has its
+    // own session list and must not query, even if that flag is still set
+    // from the view the user just left.
+    if (viewMode === 'cardio' || viewMode === 'mobility') return [];
+
     if (selectedExercise && selectedExercise !== 'All') {
       return [selectedExercise];
     }
@@ -190,7 +302,7 @@ const ExerciseReportsDashboard = ({
       );
     }
     return [];
-  }, [selectedExercise, availableExercises]);
+  }, [selectedExercise, availableExercises, viewMode]);
 
   const { mainQueries, comparisonQueries } = useExerciseProgressQueries({
     selectedExercisesForChart,
@@ -250,7 +362,7 @@ const ExerciseReportsDashboard = ({
     mainQueries.some((q) => q.isFetching) ||
     comparisonQueries.some((q) => q.isFetching);
 
-  if (!exerciseDashboardData || loading || isFetchingCharts) {
+  if (!exerciseDashboardData || loading) {
     return (
       <div>
         {t(
@@ -261,10 +373,6 @@ const ExerciseReportsDashboard = ({
     );
   }
 
-  const totalTonnage = calculateTotalTonnage(
-    exerciseDashboardData.exerciseEntries
-  );
-
   const renderWidget = (widgetId: string) => {
     switch (widgetId) {
       case 'keyStats':
@@ -272,43 +380,8 @@ const ExerciseReportsDashboard = ({
           <KeyStatsWidget
             key="keyStats"
             data={exerciseDashboardData}
-            totalTonnage={totalTonnage}
             weightUnit={weightUnit}
           />
-        );
-      case 'heatmap':
-        return (
-          <Card key="heatmap">
-            <CardHeader>
-              <CardTitle>
-                {t(
-                  'exerciseReportsDashboard.workoutHeatmap',
-                  'Workout Heatmap'
-                )}
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {exerciseDashboardData?.exerciseEntries &&
-              exerciseDashboardData.exerciseEntries.length > 0 ? (
-                <WorkoutHeatmap
-                  workoutDates={Array.from(
-                    new Set(
-                      exerciseDashboardData.exerciseEntries.map(
-                        (entry) => entry.entry_date
-                      )
-                    )
-                  )}
-                />
-              ) : (
-                <p className="text-center text-muted-foreground">
-                  {t(
-                    'exerciseReportsDashboard.noWorkoutDataAvailableForHeatmap',
-                    'No workout data available for heatmap.'
-                  )}
-                </p>
-              )}
-            </CardContent>
-          </Card>
         );
       case 'filtersAggregation':
         return (
@@ -327,6 +400,12 @@ const ExerciseReportsDashboard = ({
             availableExercises={availableExercises}
           />
         );
+      case 'muscleHeatmap': {
+        const setsByMuscle = exerciseDashboardData.muscleGroupSets || {};
+        return Object.values(setsByMuscle).some((count) => count > 0) ? (
+          <MuscleHeatmap key="muscleHeatmap" setsByMuscle={setsByMuscle} />
+        ) : null;
+      }
       case 'muscleGroupRecovery': {
         const recoveryData = exerciseDashboardData?.recoveryData;
         return recoveryData && Object.keys(recoveryData).length > 0 ? (
@@ -473,7 +552,7 @@ const ExerciseReportsDashboard = ({
           exerciseDashboardData.muscleGroupVolume &&
           Object.keys(exerciseDashboardData.muscleGroupVolume).length > 0
             ? Object.entries(exerciseDashboardData.muscleGroupVolume).map(
-                ([muscle, volume]) => ({ muscle, volume })
+                ([muscle, volume]) => ({ muscle, volume: Math.round(volume) })
               )
             : [];
         return trainingVolumeByMuscleGroupData.length > 0 &&
@@ -618,112 +697,278 @@ const ExerciseReportsDashboard = ({
     return allTelemetryActivityEntries;
   })();
 
+  const chartTitle = (widgetId: string) => {
+    switch (widgetId) {
+      case 'volumeTrend':
+        return t('exerciseReportsDashboard.volumeTrend', 'Volume Trend');
+      case 'maxWeightTrend':
+        return t('exerciseReportsDashboard.maxWeightTrend', 'Max Weight Trend');
+      case 'estimated1RMTrend':
+        return t(
+          'exerciseReportsDashboard.estimated1RMTrend',
+          'Estimated 1RM Trend'
+        );
+      case 'bestSetRepRange':
+        return t(
+          'exerciseReportsDashboard.bestSetByRepRangeTitle',
+          'Best Set by Rep Range'
+        );
+      case 'repsVsWeightScatter':
+        return t(
+          'exerciseReportsDashboard.repsVsWeightTitle',
+          'Reps vs Weight'
+        );
+      case 'setPerformance':
+        return t(
+          'exerciseReportsDashboard.setPerformanceAnalysis.title',
+          'Set Performance Analysis'
+        );
+      case 'timeUnderTension':
+        return t(
+          'exerciseReportsDashboard.timeUnderTensionTrendTitle',
+          'Time Under Tension Trend'
+        );
+      case 'prProgression':
+        return t(
+          'exerciseReportsDashboard.prProgressionTitle',
+          'PR Progression'
+        );
+      case 'prVisualization':
+        return t(
+          'exerciseReportsDashboard.personalRecordsTitle',
+          'Personal Records'
+        );
+      default:
+        return widgetId;
+    }
+  };
+
+  const analysisSection = (
+    <>
+      <button
+        type="button"
+        className="w-full inline-flex items-center justify-center gap-1.5 rounded-md border bg-card px-3 py-2 text-xs font-medium text-muted-foreground hover:text-foreground"
+        onClick={() => setShowMoreAnalysis((open) => !open)}
+      >
+        {showMoreAnalysis
+          ? t('exerciseAnalytics.hideAnalysis', 'Hide extra charts')
+          : t('exerciseAnalytics.moreAnalysis', 'More analysis')}
+        <ChevronDown
+          className={`w-3.5 h-3.5 transition-transform ${
+            showMoreAnalysis ? 'rotate-180' : ''
+          }`}
+        />
+      </button>
+
+      {showMoreAnalysis && (
+        <div className="space-y-3">
+          {isFetchingCharts ? (
+            <p className="text-sm text-muted-foreground">
+              {t(
+                'exerciseReportsDashboard.loadingExerciseData',
+                'Loading exercise data...'
+              )}
+            </p>
+          ) : null}
+          {renderWidget('filtersAggregation')}
+          <div className="space-y-2 lg:grid lg:grid-cols-2 lg:gap-6 lg:space-y-0">
+            {ANALYSIS_CHARTS.map((widgetId) => {
+              const node = renderWidget(widgetId);
+              if (!chartHasContent(node)) return null;
+              const open = openChart === widgetId;
+              return (
+                <div key={widgetId} className="min-w-0">
+                  <button
+                    type="button"
+                    className="lg:hidden flex w-full items-center justify-between rounded-lg border bg-card px-4 py-3 text-left text-sm font-medium"
+                    aria-expanded={open}
+                    onClick={() => setOpenChart(open ? null : widgetId)}
+                  >
+                    {chartTitle(widgetId)}
+                    <ChevronDown
+                      className={`w-4 h-4 shrink-0 text-muted-foreground transition-transform ${
+                        open ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+                  <div
+                    className={
+                      open
+                        ? 'mt-2 lg:mt-0 max-lg:[&_h3]:sr-only'
+                        : 'hidden lg:block'
+                    }
+                  >
+                    {(open || isDesktop) && node}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </>
+  );
+
   return (
     <div className="space-y-6">
       {/* Tier 1: View Mode Tabs & Global Interval Selector */}
-      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 p-3 rounded-xl border bg-card shadow-sm">
+      <div className="sticky top-0 z-20 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 p-3 rounded-xl border bg-card shadow-sm">
         {/* Domain View Selector */}
-        <div className="flex items-center gap-1 bg-muted p-1 rounded-lg">
-          <Button
-            variant={viewMode === 'all' ? 'default' : 'ghost'}
-            size="sm"
-            className="text-xs font-semibold h-8"
+        <div className="self-start inline-flex max-w-full flex-wrap items-center gap-1 bg-muted p-1 rounded-md">
+          <button
+            type="button"
+            title={t('exerciseAnalytics.views.all', 'All Workouts')}
+            className={`inline-flex items-center px-2.5 py-1 rounded font-medium text-xs whitespace-nowrap transition-all ${
+              viewMode === 'all'
+                ? 'bg-primary text-primary-foreground shadow-sm'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
+            aria-pressed={viewMode === 'all'}
             onClick={() => setViewMode('all')}
           >
             <LayoutDashboard className="w-3.5 h-3.5 mr-1.5" />
-            {t('exerciseAnalytics.views.all', 'All Workouts')}
-          </Button>
-          <Button
-            variant={viewMode === 'strength' ? 'default' : 'ghost'}
-            size="sm"
-            className="text-xs font-semibold h-8"
+            <span className="md:hidden">
+              {t('exerciseAnalytics.views.allShort', 'All')}
+            </span>
+            <span className="hidden md:inline">
+              {t('exerciseAnalytics.views.all', 'All Workouts')}
+            </span>
+          </button>
+          <button
+            type="button"
+            title={t(
+              'exerciseAnalytics.views.strength',
+              'Strength & Resistance'
+            )}
+            className={`inline-flex items-center px-2.5 py-1 rounded font-medium text-xs whitespace-nowrap transition-all ${
+              viewMode === 'strength'
+                ? 'bg-primary text-primary-foreground shadow-sm'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
+            aria-pressed={viewMode === 'strength'}
             onClick={() => setViewMode('strength')}
           >
             <Dumbbell className="w-3.5 h-3.5 mr-1.5" />
-            {t('exerciseAnalytics.views.strength', 'Strength & Resistance')}
-          </Button>
-          <Button
-            variant={viewMode === 'cardio' ? 'default' : 'ghost'}
-            size="sm"
-            className="text-xs font-semibold h-8"
+            <span className="md:hidden">
+              {t('exerciseAnalytics.views.strengthShort', 'Strength')}
+            </span>
+            <span className="hidden md:inline">
+              {t('exerciseAnalytics.views.strength', 'Strength & Resistance')}
+            </span>
+          </button>
+          <button
+            type="button"
+            title={t('exerciseAnalytics.views.cardio', 'Cardio & GPS')}
+            className={`inline-flex items-center px-2.5 py-1 rounded font-medium text-xs whitespace-nowrap transition-all ${
+              viewMode === 'cardio'
+                ? 'bg-primary text-primary-foreground shadow-sm'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
+            aria-pressed={viewMode === 'cardio'}
             onClick={() => setViewMode('cardio')}
           >
             <Activity className="w-3.5 h-3.5 mr-1.5" />
-            {t('exerciseAnalytics.views.cardio', 'Cardio & GPS')}
-          </Button>
+            <span className="md:hidden">
+              {t('exerciseAnalytics.views.cardioShort', 'Cardio')}
+            </span>
+            <span className="hidden md:inline">
+              {t('exerciseAnalytics.views.cardio', 'Cardio & GPS')}
+            </span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={viewMode === 'mobility'}
+            className={`inline-flex items-center px-2.5 py-1 rounded font-medium text-xs whitespace-nowrap transition-all ${
+              viewMode === 'mobility'
+                ? 'bg-primary text-primary-foreground shadow-sm'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
+            onClick={() => setViewMode('mobility')}
+          >
+            <Expand aria-hidden="true" className="w-3.5 h-3.5 mr-1.5" />
+            {t('exerciseAnalytics.views.mobility', 'Mobility')}
+          </button>
         </div>
 
         {/* Global Interval Selector */}
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-medium text-muted-foreground">
-            {t('exerciseAnalytics.interval', 'Interval:')}
-          </span>
-          <div className="flex items-center bg-muted p-1 rounded-md text-xs">
-            {(['day', 'week', 'month', 'year'] as const).map((int) => (
-              <button
-                key={int}
-                onClick={() => {
-                  setStatsInterval(int);
-                  setAggregationLevel(
-                    int === 'day'
-                      ? 'daily'
-                      : int === 'week'
-                        ? 'weekly'
-                        : int === 'month'
-                          ? 'monthly'
-                          : 'yearly'
-                  );
-                }}
-                className={`px-2.5 py-1 rounded font-medium capitalize text-xs transition-all ${
-                  statsInterval === int
-                    ? 'bg-background text-foreground shadow-sm'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                {t(`exerciseAnalytics.intervals.${int}`, int)}
-              </button>
-            ))}
+        {viewMode !== 'mobility' && (
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-medium text-muted-foreground">
+              {t('exerciseAnalytics.interval', 'Group by:')}
+            </span>
+            <div className="flex items-center bg-muted p-1 rounded-md text-xs">
+              {(['day', 'week', 'month', 'year'] as const).map((int) => (
+                <button
+                  key={int}
+                  onClick={() => {
+                    setStatsInterval(int);
+                    setAggregationLevel(
+                      int === 'day'
+                        ? 'daily'
+                        : int === 'week'
+                          ? 'weekly'
+                          : int === 'month'
+                            ? 'monthly'
+                            : 'yearly'
+                    );
+                  }}
+                  className={`px-2.5 py-1 rounded font-medium capitalize text-xs transition-all ${
+                    statsInterval === int
+                      ? 'bg-primary text-primary-foreground shadow-sm'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {t(`exerciseAnalytics.intervals.${int}`, int)}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       {/* Tier 2: Executive Performance Overview Banner & Heatmap */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left Side: KPIs & PR Badges Matrix */}
-        <div className="lg:col-span-7 space-y-6">
-          <KeyStatsWidget
-            data={exerciseDashboardData}
-            totalTonnage={totalTonnage}
-            weightUnit={weightUnit}
-          />
-          <CardioPRBadgesWidget prData={prMatrix} viewMode={viewMode} />
-        </div>
-
-        {/* Right Side: Workout Heatmap Calendar */}
-        <div className="lg:col-span-5">
-          {exerciseDashboardData?.exerciseEntries &&
-          exerciseDashboardData.exerciseEntries.length > 0 ? (
-            <WorkoutHeatmap
-              workoutDates={Array.from(
-                new Set(
-                  exerciseDashboardData.exerciseEntries.map(
-                    (entry) => entry.entry_date
-                  )
-                )
-              )}
+      {viewMode !== 'mobility' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          {/* Left Side: KPIs & PR Badges Matrix */}
+          <div className="lg:col-span-7 space-y-6">
+            <KeyStatsWidget
+              data={exerciseDashboardData}
+              weightUnit={weightUnit}
             />
-          ) : (
-            <Card className="h-full border shadow-sm flex items-center justify-center p-6">
-              <p className="text-center text-muted-foreground text-xs py-8">
-                {t(
-                  'exerciseAnalytics.noHeatmapData',
-                  'No workout data available for heatmap.'
-                )}
-              </p>
-            </Card>
-          )}
+            <CardioPRBadgesWidget prData={prMatrix} viewMode={viewMode} />
+            <FitnessFatigueCard data={fitnessFatigue} />
+            <RunEstimatesCard data={runEstimates} />
+            <Vo2MaxTrendCard
+              readings={vo2MaxReadings}
+              profile={profile}
+              today={heatmapToday}
+            />
+            <TrainingConsistencyCard data={trainingConsistency} />
+            <StrengthVolumeCard data={strengthVolume} />
+          </div>
+
+          {/* Right Side: Workout Heatmap Calendar */}
+          <div className="lg:col-span-5">
+            {workoutDays.length > 0 ? (
+              <WorkoutHeatmap
+                workoutDays={workoutDays}
+                today={heatmapToday}
+                rangeStart={startDate ?? undefined}
+                rangeEnd={endDate ?? undefined}
+              />
+            ) : (
+              <Card className="h-full border shadow-sm flex items-center justify-center p-6">
+                <p className="text-center text-muted-foreground text-xs py-8">
+                  {t(
+                    'exerciseAnalytics.noHeatmapData',
+                    'No workout data available for heatmap.'
+                  )}
+                </p>
+              </Card>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Tier 3: Domain Analytics Sections */}
 
@@ -732,16 +977,11 @@ const ExerciseReportsDashboard = ({
         <div className="space-y-6">
           <CardioVolumeIntervalChart summaryData={statsSummary} />
 
-          <MatchedCoursesList matchedData={matchedCourses} />
-
-          <ActivityInterrogationFinder onQueryFetch={handleQueryFetch} />
-
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {!loading &&
-              DEFAULT_LAYOUT.filter(
-                (id) => id !== 'keyStats' && id !== 'heatmap'
-              ).map((widgetId) => renderWidget(widgetId))}
+            {SNAPSHOT_WIDGETS.map((widgetId) => renderWidget(widgetId))}
           </div>
+
+          {analysisSection}
         </div>
       )}
 
@@ -749,17 +989,51 @@ const ExerciseReportsDashboard = ({
       {viewMode === 'strength' && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {!loading &&
-              STRENGTH_LAYOUT.filter((id) => id !== 'heatmap').map((widgetId) =>
-                renderWidget(widgetId)
-              )}
+            {SNAPSHOT_WIDGETS.map((widgetId) => renderWidget(widgetId))}
           </div>
+          {analysisSection}
         </div>
       )}
 
       {/* 3C: CARDIO & GPS VIEW */}
       {viewMode === 'cardio' && (
         <div className="space-y-6">
+          {fitnessTests && fitnessTests.length > 0 && (
+            <FitnessTestsCard
+              tests={fitnessTests}
+              distanceUnit={distanceUnit === 'miles' ? 'miles' : 'km'}
+              today={heatmapToday}
+              formatDay={(day) => formatDateInUserTimezone(day, 'MMM d')}
+            />
+          )}
+          {runningTrends && runningTrends.totalRuns > 0 && (
+            <RunningTrendsCard
+              trends={runningTrends}
+              raceTimes={raceTimes}
+              distanceUnit={distanceUnit === 'miles' ? 'miles' : 'km'}
+              convertDistance={convertDistance}
+              formatWeekLabel={(weekStart) =>
+                formatDateInUserTimezone(weekStart, 'MMM d')
+              }
+            />
+          )}
+          {bestEfforts && bestEfforts.efforts.length > 0 && (
+            <BestEffortsCard
+              efforts={bestEfforts.efforts}
+              distanceUnit={distanceUnit === 'miles' ? 'miles' : 'km'}
+              runsAnalyzed={bestEfforts.runsAnalyzed}
+              truncated={bestEfforts.truncated}
+              formatDay={(day) => formatDateInUserTimezone(day, 'MMM d, yyyy')}
+            />
+          )}
+          <ExerciseReportSessionList
+            key={`${startDate ?? ''}-${endDate ?? ''}-${unitSystem}-${activeUserId ?? ''}`}
+            startDate={startDate}
+            endDate={endDate}
+            unitSystem={unitSystem}
+            formatDate={formatDateInUserTimezone}
+          />
+
           <CardioVolumeIntervalChart summaryData={statsSummary} />
 
           <MatchedCoursesList matchedData={matchedCourses} />
@@ -768,28 +1042,65 @@ const ExerciseReportsDashboard = ({
         </div>
       )}
 
+      {viewMode === 'mobility' && (
+        <div className="space-y-6">
+          {statsSummary && (
+            <Card className="grid grid-cols-2 gap-4 p-4">
+              <div>
+                <p className="text-sm text-muted-foreground">
+                  {t('exerciseAnalytics.cardio.sessionsTitle', 'Sessions')}
+                </p>
+                <p className="text-xl font-semibold">
+                  {statsSummary.totals.workoutCount}
+                </p>
+              </div>
+              <div>
+                <p className="text-sm text-muted-foreground">
+                  {t(
+                    'exerciseAnalytics.mobility.totalDuration',
+                    'Total duration'
+                  )}
+                </p>
+                <p className="text-xl font-semibold">
+                  {t('exerciseAnalytics.mobility.duration', {
+                    defaultValue: '{{value}} min',
+                    value: new Intl.NumberFormat(i18n.language, {
+                      maximumFractionDigits: 2,
+                    }).format(statsSummary.totals.totalDurationMinutes),
+                  })}
+                </p>
+              </div>
+            </Card>
+          )}
+          <ExerciseReportSessionList
+            view="mobility"
+            startDate={statsStart}
+            endDate={statsEnd}
+            unitSystem={unitSystem}
+            formatDate={formatDateInUserTimezone}
+          />
+        </div>
+      )}
+
       {/* Tier 4: Synced Activity Logs (Filtered by domain) */}
-      <ActivityTelemetryList
-        entries={filteredGarminActivityEntries}
-        formatDate={formatDateInUserTimezone}
-        parseISO={parseISO}
-        title={
-          viewMode === 'strength'
-            ? t(
-                'exerciseAnalytics.activityLogs.strength',
-                'Strength Workout Activity Logs'
-              )
-            : viewMode === 'cardio'
+      {(viewMode === 'all' || viewMode === 'strength') && (
+        <ActivityTelemetryList
+          entries={filteredGarminActivityEntries}
+          formatDate={formatDateInUserTimezone}
+          parseISO={parseISO}
+          title={
+            viewMode === 'strength'
               ? t(
-                  'exerciseAnalytics.activityLogs.cardio',
-                  'Cardio & GPS Activity Maps'
+                  'exerciseAnalytics.activityLogs.strength',
+                  'Strength Workout Activity Logs'
                 )
               : t(
                   'exerciseAnalytics.activityLogs.all',
                   'Workout Activity History & Maps'
                 )
-        }
-      />
+          }
+        />
+      )}
     </div>
   );
 };

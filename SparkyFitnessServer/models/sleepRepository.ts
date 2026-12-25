@@ -1,14 +1,187 @@
 import { getClient } from '../db/poolManager.js';
 import { log } from '../config/logging.js';
+import { rescoreSleepEntry } from './sleepScoreRepository.js';
+import {
+  SLEEP_STAGE_CLUSTER_GAP_MS,
+  sleepStageMergeWindow,
+  scoredStageRemaindersOutsideWindow,
+} from '../utils/sleepStageAggregates.js';
 
-async function upsertSleepEntry(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  userId: any,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  _actingUserId: any,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  sleepEntryData: any
-) {
+/** The day's main sleep order (#4126); see `utils/mainSleepOrderSql.ts`. */
+export { MAIN_SLEEP_ORDER_SQL } from '../utils/mainSleepOrderSql.js';
+
+export interface SleepEntryUpsertInput {
+  id?: string;
+  entry_date: string;
+  bedtime: Date | string | null;
+  wake_time: Date | string | null;
+  duration_in_seconds: number;
+  time_asleep_in_seconds?: number | null;
+  sleep_score?: number | null;
+  source: string;
+  deep_sleep_seconds?: number | null;
+  light_sleep_seconds?: number | null;
+  rem_sleep_seconds?: number | null;
+  awake_sleep_seconds?: number | null;
+  average_spo2_value?: number | null;
+  lowest_spo2_value?: number | null;
+  highest_spo2_value?: number | null;
+  average_respiration_value?: number | null;
+  lowest_respiration_value?: number | null;
+  highest_respiration_value?: number | null;
+  awake_count?: number | null;
+  avg_sleep_stress?: number | null;
+  restless_moments_count?: number | null;
+  avg_overnight_hrv?: number | null;
+  body_battery_change?: number | null;
+  resting_heart_rate?: number | null;
+  record_timezone?: string | null;
+  record_utc_offset_minutes?: number | null;
+  [key: string]: unknown;
+}
+
+export interface SleepStageEventInput {
+  stage_type: string;
+  start_time: Date | string;
+  end_time: Date | string;
+  duration_in_seconds: number;
+  [key: string]: unknown;
+}
+
+/** An entry handed to processSleepEntry: the upsert fields plus its stage events. */
+export interface SleepEntryInput extends SleepEntryUpsertInput {
+  bedtime: Date | string;
+  wake_time: Date | string;
+  stage_events?: SleepStageEventInput[] | null;
+}
+
+export interface SleepEntryUpsertOptions {
+  // When true, an incoming null HRV / resting heart rate keeps the stored value
+  // instead of overwriting it. Only syncs that fetch these separately from the
+  // sleep record (and can fail to) should opt in.
+  keepExistingBiometrics?: boolean;
+  // Sparky's own sleep score is worked out after the write; a caller that
+  // rescores once itself afterwards (processSleepEntry, through its aggregate
+  // update) turns this off to avoid scoring the same night twice.
+  rescore?: boolean;
+  // When true, the write is always a new session of its night and source,
+  // never matched to a stored one. For a source that clears a night before
+  // storing it again and knows a record is separate, such as a Garmin nap,
+  // which can end less than the 4-hour match window from the night.
+  newSession?: boolean;
+}
+
+/** The totals `updateSleepEntryAggregates` stores, worked out from a night's stages. */
+export interface SleepAggregatesInput {
+  bedtime: Date | string | null;
+  wake_time: Date | string | null;
+  duration_in_seconds: number;
+  time_asleep_in_seconds: number;
+  deep_sleep_seconds: number;
+  light_sleep_seconds: number;
+  rem_sleep_seconds: number;
+  awake_sleep_seconds: number;
+}
+
+/** Which stored entry a sleep write updates, best match first. */
+const SAME_SESSION_SQL = `SELECT id, duration_in_seconds
+     FROM sleep_entries
+     WHERE user_id = $1
+       AND entry_date = $2
+       AND source = $3
+       AND (
+         $4::timestamptz IS NULL OR $5::timestamptz IS NULL
+         OR bedtime IS NULL OR wake_time IS NULL
+         OR (bedtime <= $5::timestamptz + make_interval(secs => $6)
+             AND wake_time >= $4::timestamptz - make_interval(secs => $6))
+       )
+     ORDER BY
+       COALESCE(EXTRACT(EPOCH FROM LEAST(wake_time, $5::timestamptz) - GREATEST(bedtime, $4::timestamptz)), 0) DESC,
+       updated_at DESC NULLS LAST,
+       id
+     LIMIT 1`;
+
+/**
+ * Finds the stored entry a write for this session belongs to: same night and
+ * source, and no more than the stage cluster gap (4 hours) apart, so a re-sync
+ * or a partial fragment of a night updates it while a nap gets its own entry
+ * (#3240). The closest one wins when several qualify. Without times on either
+ * side the night and source alone decide, as before.
+ *
+ * Takes a transaction-scoped lock on the night and source first, so two
+ * overlapping writes of one session cannot both insert. Call inside a
+ * transaction.
+ */
+/** The transaction-scoped lock on one night and source that every session write takes. */
+async function lockSleepNight(
+  client: Awaited<ReturnType<typeof getClient>>,
+  userId: string,
+  entryDate: string,
+  source: string
+): Promise<void> {
+  await client.query(
+    "SELECT pg_advisory_xact_lock(hashtext('sleep-entry:' || $1 || ':' || $2::date::text || ':' || $3))",
+    [userId, entryDate, source]
+  );
+}
+
+async function findSameSessionEntryId(
+  client: Awaited<ReturnType<typeof getClient>>,
+  userId: string,
+  entryDate: string,
+  source: string,
+  bedtime: Date | string | null | undefined,
+  wakeTime: Date | string | null | undefined
+): Promise<string | undefined> {
+  await lockSleepNight(client, userId, entryDate, source);
+  const result = await client.query(
+    `${SAME_SESSION_SQL}
+     FOR UPDATE`,
+    [
+      userId,
+      entryDate,
+      source,
+      bedtime ?? null,
+      wakeTime ?? null,
+      SLEEP_STAGE_CLUSTER_GAP_MS / 1000,
+    ]
+  );
+  return result.rows[0]?.id;
+}
+
+/** The entry a write for this session would update, without locking it. */
+async function findSameSessionEntry(
+  userId: string,
+  entryDate: string,
+  source: string,
+  bedtime: string,
+  wakeTime: string
+): Promise<
+  { id: string; duration_in_seconds: number | string | null } | undefined
+> {
+  const client = await getClient(userId);
+  try {
+    const result = await client.query(SAME_SESSION_SQL, [
+      userId,
+      entryDate,
+      source,
+      bedtime,
+      wakeTime,
+      SLEEP_STAGE_CLUSTER_GAP_MS / 1000,
+    ]);
+    return result.rows[0];
+  } finally {
+    client.release();
+  }
+}
+
+async function upsertSleepEntryUnscored(
+  userId: string,
+  _actingUserId: string,
+  sleepEntryData: SleepEntryUpsertInput,
+  options: SleepEntryUpsertOptions = {}
+): Promise<{ id: string; created: boolean } & Record<string, unknown>> {
+  const keepBiometrics = options.keepExistingBiometrics === true;
   const client = await getClient(userId);
   try {
     await client.query('BEGIN');
@@ -40,27 +213,37 @@ async function upsertSleepEntry(
       record_timezone,
       record_utc_offset_minutes,
     } = sleepEntryData;
-    let sleepEntryId = id;
-    // If no ID is provided, check for an existing entry for this user, date, and source to prevent duplicates
-    if (!sleepEntryId) {
-      const existingCheck = await client.query(
-        'SELECT id FROM sleep_entries WHERE user_id = $1 AND entry_date = $2 AND source = $3',
-        [userId, entry_date, source]
+    let sleepEntryId: string | undefined = id;
+    if (!sleepEntryId && options.newSession) {
+      await lockSleepNight(client, userId, entry_date, source);
+    } else if (!sleepEntryId) {
+      sleepEntryId = await findSameSessionEntryId(
+        client,
+        userId,
+        entry_date,
+        source,
+        bedtime,
+        wake_time
       );
-      if (existingCheck.rows.length > 0) {
-        sleepEntryId = existingCheck.rows[0].id;
-        log(
-          'info',
-          `Found existing sleep entry ${sleepEntryId} for user ${userId} on ${entry_date} from source ${source}. Switching to update.`
-        );
-      }
     }
+    const created = !sleepEntryId;
     if (sleepEntryId) {
       // Attempt to update existing entry. The recording-zone columns use
       // COALESCE so a payload without zone metadata (older mobile client,
       // provider fallback branch) preserves a previously captured zone
       // instead of erasing it; clearing to NULL is only possible through
       // updateSleepEntry's explicit-null path.
+      //
+      // The measurements below are optional per source (one sends SpO2,
+      // another only HRV). A field the payload leaves out keeps its stored
+      // value, so a re-sync with less detail does not erase it; an explicit
+      // null still clears it.
+      const sentFields = Object.keys(sleepEntryData).filter(
+        (key) =>
+          sleepEntryData[key as keyof SleepEntryUpsertInput] !== undefined
+      );
+      const ifSent = (column: string, value: string) =>
+        `CASE WHEN '${column}' = ANY($28::text[]) THEN ${value} ELSE sleep_entries.${column} END`;
       const updateQuery = `
                 UPDATE sleep_entries
                 SET
@@ -69,24 +252,24 @@ async function upsertSleepEntry(
                     wake_time = $5,
                     duration_in_seconds = $6,
                     time_asleep_in_seconds = $7,
-                    sleep_score = $8,
+                    sleep_score = COALESCE($8, sleep_entries.sleep_score),
                     source = $9,
                     deep_sleep_seconds = $10,
                     light_sleep_seconds = $11,
                     rem_sleep_seconds = $12,
                     awake_sleep_seconds = $13,
-                    average_spo2_value = $14,
-                    lowest_spo2_value = $15,
-                    highest_spo2_value = $16,
-                    average_respiration_value = $17,
-                    lowest_respiration_value = $18,
-                    highest_respiration_value = $19,
-                    awake_count = $20,
-                    avg_sleep_stress = $21,
-                    restless_moments_count = $22,
-                    avg_overnight_hrv = $23,
-                    body_battery_change = $24,
-                    resting_heart_rate = $25,
+                    average_spo2_value = ${ifSent('average_spo2_value', '$14')},
+                    lowest_spo2_value = ${ifSent('lowest_spo2_value', '$15')},
+                    highest_spo2_value = ${ifSent('highest_spo2_value', '$16')},
+                    average_respiration_value = ${ifSent('average_respiration_value', '$17')},
+                    lowest_respiration_value = ${ifSent('lowest_respiration_value', '$18')},
+                    highest_respiration_value = ${ifSent('highest_respiration_value', '$19')},
+                    awake_count = ${ifSent('awake_count', '$20')},
+                    avg_sleep_stress = ${ifSent('avg_sleep_stress', '$21')},
+                    restless_moments_count = ${ifSent('restless_moments_count', '$22')},
+                    avg_overnight_hrv = ${ifSent('avg_overnight_hrv', keepBiometrics ? 'COALESCE($23, sleep_entries.avg_overnight_hrv)' : '$23')},
+                    body_battery_change = ${ifSent('body_battery_change', '$24')},
+                    resting_heart_rate = ${ifSent('resting_heart_rate', keepBiometrics ? 'COALESCE($25, sleep_entries.resting_heart_rate)' : '$25')},
                     record_timezone = COALESCE($26, record_timezone),
                     record_utc_offset_minutes = COALESCE($27, record_utc_offset_minutes),
                     updated_at = CURRENT_TIMESTAMP
@@ -121,18 +304,20 @@ async function upsertSleepEntry(
         resting_heart_rate,
         record_timezone,
         record_utc_offset_minutes,
+        sentFields,
       ]);
       if (updateResult.rows.length > 0) {
         sleepEntryId = updateResult.rows[0].id;
         log('info', `Updated sleep entry ${sleepEntryId} for user ${userId}.`);
       } else {
-        // If it was supposed to update but the ID (from param) didn't exist for this user,
-        // we fall back to insert if id was explicitly provided but not found.
-        // But in our case of sync, if we found it via existingCheck, it WILL update.
+        // An explicit id that doesn't belong to this user, or a matched
+        // session that vanished under the lock: nothing to update.
         throw new Error(`Failed to update sleep entry ${sleepEntryId}.`);
       }
     } else {
-      // Insert new entry
+      // A new session for this night and source: a nap, or a second manual
+      // session. findSameSessionEntryId holds the lock, so a concurrent write
+      // of the same session waits and then updates this row instead.
       const insertQuery = `
                 INSERT INTO sleep_entries (user_id, entry_date, bedtime, wake_time, duration_in_seconds, time_asleep_in_seconds, sleep_score, source, deep_sleep_seconds, light_sleep_seconds, rem_sleep_seconds, awake_sleep_seconds, average_spo2_value, lowest_spo2_value, highest_spo2_value, average_respiration_value, lowest_respiration_value, highest_respiration_value, awake_count, avg_sleep_stress, restless_moments_count, avg_overnight_hrv, body_battery_change, resting_heart_rate, record_timezone, record_utc_offset_minutes)
                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26)
@@ -167,13 +352,10 @@ async function upsertSleepEntry(
         record_utc_offset_minutes,
       ]);
       sleepEntryId = insertResult.rows[0].id;
-      log(
-        'info',
-        `Inserted new sleep entry ${sleepEntryId} for user ${userId}.`
-      );
+      log('info', `Saved sleep entry ${sleepEntryId} for user ${userId}.`);
     }
     await client.query('COMMIT');
-    return { id: sleepEntryId, ...sleepEntryData };
+    return { ...sleepEntryData, id: sleepEntryId as string, created };
   } catch (error) {
     await client.query('ROLLBACK');
     log('error', `Error upserting sleep entry for user ${userId}: `, error);
@@ -364,6 +546,60 @@ async function deleteSupersededSleepStagesWithClient(
       ? s.end_time.toISOString()
       : new Date(s.end_time).toISOString()
   );
+  const keptKeys = new Set(
+    keptStarts.map((start, index) => `${start}|${keptEnds[index]}`)
+  );
+  const crossing = await client.query(
+    `SELECT id, stage_type, start_time, end_time
+     FROM sleep_entry_stages
+     WHERE entry_id = $1
+       AND user_id = $2
+       AND start_time < $4
+       AND end_time > $3`,
+    [entryId, userId, windowStart, windowEnd]
+  );
+  for (const row of crossing.rows) {
+    const rowStart =
+      row.start_time instanceof Date
+        ? row.start_time.toISOString()
+        : new Date(row.start_time).toISOString();
+    const rowEnd =
+      row.end_time instanceof Date
+        ? row.end_time.toISOString()
+        : new Date(row.end_time).toISOString();
+    if (keptKeys.has(`${rowStart}|${rowEnd}`)) continue;
+    const remainders = scoredStageRemaindersOutsideWindow(
+      row,
+      new Date(windowStart),
+      new Date(windowEnd)
+    );
+    if (!remainders || remainders.length === 0) continue;
+    // Delete first. Updating the crossing row onto a remainder can land on a
+    // stage that already has that (entry_id, start_time, end_time). Leave that
+    // existing row alone: it sits outside the window and the incoming upsert
+    // is what replaces an exact interval.
+    await client.query(
+      `DELETE FROM sleep_entry_stages
+       WHERE id = $1 AND entry_id = $2 AND user_id = $3`,
+      [row.id, entryId, userId]
+    );
+    for (const remainder of remainders) {
+      await client.query(
+        `INSERT INTO sleep_entry_stages
+           (entry_id, user_id, stage_type, start_time, end_time, duration_in_seconds)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT (entry_id, start_time, end_time) DO NOTHING`,
+        [
+          entryId,
+          userId,
+          row.stage_type,
+          remainder.start_time,
+          remainder.end_time,
+          remainder.duration_in_seconds,
+        ]
+      );
+    }
+  }
   const result = await client.query(
     `DELETE FROM sleep_entry_stages s
      WHERE s.entry_id = $1
@@ -407,20 +643,17 @@ async function mergeSleepStageEvents(
     const normalizedEvents = sleepStageEvents.map((event) =>
       normalizeSleepStageEventData(event, userId)
     );
-    const startMs = normalizedEvents.map((s) =>
-      new Date(s.start_time).getTime()
-    );
-    const endMs = normalizedEvents.map((s) => new Date(s.end_time).getTime());
-    const payloadStart = new Date(Math.min(...startMs));
-    const payloadEnd = new Date(Math.max(...endMs));
-    await deleteSupersededSleepStagesWithClient(
-      client,
-      userId,
-      entryId,
-      payloadStart,
-      payloadEnd,
-      normalizedEvents
-    );
+    const mergeWindow = sleepStageMergeWindow(normalizedEvents);
+    if (mergeWindow) {
+      await deleteSupersededSleepStagesWithClient(
+        client,
+        userId,
+        entryId,
+        mergeWindow.start,
+        mergeWindow.end,
+        normalizedEvents
+      );
+    }
     const results = [];
     for (const stageEvent of normalizedEvents) {
       results.push(
@@ -440,6 +673,53 @@ async function mergeSleepStageEvents(
     log(
       'error',
       `Error merging sleep stage events for entry ${entryId}: `,
+      error
+    );
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * Deletes the stages a new session's entry now holds from the other entries of
+ * that night and source. Before #3240 a nap was merged into the night's entry,
+ * so its stages sit there too; the next sync of that night gives the nap its own
+ * entry and this takes them out of the night. Returns the entries that lost
+ * stages so their aggregates can be recomputed.
+ */
+async function removeSessionStagesFromSiblingEntries(
+  userId: string,
+  entryId: string,
+  entryDate: string,
+  source: string,
+  windowStart: Date | string,
+  windowEnd: Date | string
+): Promise<string[]> {
+  const client = await getClient(userId);
+  try {
+    const result = await client.query(
+      `DELETE FROM sleep_entry_stages stage
+       USING sleep_entries sibling
+       WHERE stage.entry_id = sibling.id
+         AND sibling.user_id = $1
+         AND sibling.entry_date = $2
+         AND sibling.source = $3
+         AND sibling.id <> $4
+         AND stage.start_time >= $5::timestamptz
+         AND stage.end_time <= $6::timestamptz
+       RETURNING stage.entry_id`,
+      [userId, entryDate, source, entryId, windowStart, windowEnd]
+    );
+    return [
+      ...new Set<string>(
+        result.rows.map((row: { entry_id: string }) => row.entry_id)
+      ),
+    ];
+  } catch (error) {
+    log(
+      'error',
+      `Error removing session stages from sibling sleep entries of ${entryId} for user ${userId}: `,
       error
     );
     throw error;
@@ -472,15 +752,11 @@ async function getSleepStageEventsByEntryId(userId: any, entryId: any) {
   }
 }
 
-async function updateSleepEntryAggregates(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  userId: any,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  entryId: any,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  actingUserId: any,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  aggregates: any
+async function updateSleepEntryAggregatesUnscored(
+  userId: string,
+  entryId: string,
+  actingUserId: string,
+  aggregates: SleepAggregatesInput
 ) {
   const client = await getClient(userId);
   try {
@@ -490,12 +766,11 @@ async function updateSleepEntryAggregates(
            wake_time = $4,
            duration_in_seconds = $5,
            time_asleep_in_seconds = $6,
-           sleep_score = $7,
-           deep_sleep_seconds = $8,
-           light_sleep_seconds = $9,
-           rem_sleep_seconds = $10,
-           awake_sleep_seconds = $11,
-           updated_by_user_id = $12,
+           deep_sleep_seconds = $7,
+           light_sleep_seconds = $8,
+           rem_sleep_seconds = $9,
+           awake_sleep_seconds = $10,
+           updated_by_user_id = $11,
            updated_at = CURRENT_TIMESTAMP
        WHERE id = $1 AND user_id = $2
        RETURNING id`,
@@ -506,7 +781,6 @@ async function updateSleepEntryAggregates(
         aggregates.wake_time,
         aggregates.duration_in_seconds,
         aggregates.time_asleep_in_seconds,
-        aggregates.sleep_score,
         aggregates.deep_sleep_seconds,
         aggregates.light_sleep_seconds,
         aggregates.rem_sleep_seconds,
@@ -552,6 +826,7 @@ async function getSleepEntriesByUserIdAndDateRange(
             se.duration_in_seconds,
             se.time_asleep_in_seconds,
             se.sleep_score,
+            se.sparky_sleep_score,
             se.source,
             se.deep_sleep_seconds,
             se.light_sleep_seconds,
@@ -597,15 +872,18 @@ async function getSleepEntriesByUserIdAndDateRange(
   }
 }
 
-async function updateSleepEntry(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  userId: any,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  entryId: any,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  actingUserId: any,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  updateData: any
+async function updateSleepEntryUnscored(
+  userId: string,
+  entryId: string,
+  actingUserId: string,
+  updateData: Record<string, unknown> & {
+    stage_events?: Array<{
+      stage_type: unknown;
+      start_time: unknown;
+      end_time: unknown;
+      duration_in_seconds?: unknown;
+    }>;
+  }
 ) {
   const client = await getClient(userId);
   try {
@@ -902,12 +1180,9 @@ async function deleteSleepEntriesByEntrySourceAndDate(
   }
 }
 async function getSleepEntriesWithAllDetailsByUserIdAndDateRange(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  userId: any,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  startDate: any,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  endDate: any
+  userId: string,
+  startDate: string,
+  endDate: string
 ) {
   const client = await getClient(userId);
   try {
@@ -921,6 +1196,7 @@ async function getSleepEntriesWithAllDetailsByUserIdAndDateRange(
             se.duration_in_seconds,
             se.time_asleep_in_seconds,
             se.sleep_score,
+            se.sparky_sleep_score,
             se.source,
             se.deep_sleep_seconds,
             se.light_sleep_seconds,
@@ -1010,6 +1286,120 @@ async function deleteSleepEntry(userId: any, entryId: any) {
     client.release();
   }
 }
+/**
+ * Deletes a sleep entry only if it still holds no stages, atomically. Used by
+ * the nap heal path: an entry whose every stage moved to a new session would
+ * otherwise be left without a bedtime, which the session lookup treats as
+ * matching any later write of that night.
+ *
+ * Locks the entry row with FOR UPDATE before checking. A stage insert takes
+ * FOR KEY SHARE on the parent through the ON DELETE CASCADE foreign key, which
+ * conflicts with FOR UPDATE, so a concurrent stage write for this entry waits
+ * behind this check instead of landing after it and being lost to the cascade.
+ * Returns true when the entry was deleted.
+ */
+async function deleteSleepEntryIfEmpty(
+  userId: string,
+  entryId: string
+): Promise<boolean> {
+  const client = await getClient(userId);
+  try {
+    await client.query('BEGIN');
+    const locked = await client.query(
+      'SELECT id FROM sleep_entries WHERE id = $1 AND user_id = $2 FOR UPDATE',
+      [entryId, userId]
+    );
+    if (locked.rows.length === 0) {
+      await client.query('COMMIT');
+      return false;
+    }
+    const stages = await client.query(
+      'SELECT 1 FROM sleep_entry_stages WHERE entry_id = $1 AND user_id = $2 LIMIT 1',
+      [entryId, userId]
+    );
+    if (stages.rows.length > 0) {
+      await client.query('COMMIT');
+      return false;
+    }
+    await client.query(
+      'DELETE FROM sleep_entries WHERE id = $1 AND user_id = $2',
+      [entryId, userId]
+    );
+    await client.query('COMMIT');
+    log('info', `Deleted emptied sleep entry ${entryId} for user ${userId}.`);
+    return true;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    log(
+      'error',
+      `Error deleting emptied sleep entry ${entryId} for user ${userId}: `,
+      error
+    );
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+// Sparky's own sleep score is derived data: every write that can change a
+// night's score columns rescores it afterwards (never throws, see
+// sleepScoreRepository). Stage events are not an input, so merging them does
+// not rescore.
+async function upsertSleepEntry(
+  userId: string,
+  actingUserId: string,
+  sleepEntryData: SleepEntryUpsertInput,
+  options: SleepEntryUpsertOptions = {}
+) {
+  const result = await upsertSleepEntryUnscored(
+    userId,
+    actingUserId,
+    sleepEntryData,
+    options
+  );
+  if (options.rescore !== false) await rescoreSleepEntry(userId, result.id);
+  return result;
+}
+
+async function updateSleepEntryAggregates(
+  userId: string,
+  entryId: string,
+  actingUserId: string,
+  aggregates: SleepAggregatesInput
+) {
+  const result = await updateSleepEntryAggregatesUnscored(
+    userId,
+    entryId,
+    actingUserId,
+    aggregates
+  );
+  await rescoreSleepEntry(userId, entryId);
+  return result;
+}
+
+async function updateSleepEntry(
+  userId: string,
+  entryId: string,
+  actingUserId: string,
+  updateData: Record<string, unknown> & {
+    stage_events?: Array<{
+      stage_type: unknown;
+      start_time: unknown;
+      end_time: unknown;
+      duration_in_seconds?: unknown;
+    }>;
+  }
+) {
+  const result = await updateSleepEntryUnscored(
+    userId,
+    entryId,
+    actingUserId,
+    updateData
+  );
+  await rescoreSleepEntry(userId, entryId);
+  return result;
+}
+
 export { upsertSleepEntry };
 export { upsertSleepStageEvent };
 export { mergeSleepStageEvents };
@@ -1019,18 +1409,22 @@ export { getSleepEntriesByUserIdAndDateRange };
 export { updateSleepEntry };
 export { deleteSleepStageEventsByEntryId };
 export { deleteSleepEntry };
+export { deleteSleepEntryIfEmpty };
 export { getSleepEntriesWithAllDetailsByUserIdAndDateRange };
 export { deleteSleepEntriesByEntrySourceAndDate };
 export default {
+  findSameSessionEntry,
   upsertSleepEntry,
   upsertSleepStageEvent,
   mergeSleepStageEvents,
+  removeSessionStagesFromSiblingEntries,
   getSleepStageEventsByEntryId,
   updateSleepEntryAggregates,
   getSleepEntriesByUserIdAndDateRange,
   updateSleepEntry,
   deleteSleepStageEventsByEntryId,
   deleteSleepEntry,
+  deleteSleepEntryIfEmpty,
   getSleepEntriesWithAllDetailsByUserIdAndDateRange,
   deleteSleepEntriesByEntrySourceAndDate,
 };

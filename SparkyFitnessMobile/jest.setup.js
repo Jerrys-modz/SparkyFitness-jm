@@ -6,6 +6,19 @@ if (typeof globalThis.TextEncoder === 'undefined')
 if (typeof globalThis.TextDecoder === 'undefined')
   globalThis.TextDecoder = TextDecoder;
 
+// Node 26 has a global `ErrorEvent`, so react-test-renderer reports an
+// uncaught render error through `window.dispatchEvent`, which the native Jest
+// environment's `window` (an alias of the global object) does not have.
+// Returning true makes React fall back to console.error, as it did under jsdom.
+if (typeof window === 'object' && typeof window.dispatchEvent !== 'function') {
+  window.dispatchEvent = () => true;
+}
+
+// The native Jest environment flushes some async React updates later than
+// jsdom did, so `waitFor`/`findBy*` can need a little over RNTL's default one
+// second after a rejected request. This only raises the failure deadline.
+require('@testing-library/react-native').configure({ asyncUtilTimeout: 3000 });
+
 // Deterministic expo-localization: tests read the device language through
 // getLocales(). The localization suite overrides the return value per test;
 // the default here keeps every other test environment-agnostic (en-US).
@@ -18,11 +31,48 @@ jest.mock('expo-localization', () => ({
       textDirection: 'ltr',
     },
   ]),
+  getCalendars: jest.fn(() => [
+    {
+      calendar: 'gregory',
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      uses24hourClock: false,
+      firstWeekday: 1,
+    },
+  ]),
+  useCalendars: jest.fn(() => [
+    {
+      calendar: 'gregory',
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      uses24hourClock: false,
+      firstWeekday: 1,
+    },
+  ]),
 }));
 
 // Mock radon-ide (ESM module that Jest can't transform)
 jest.mock('radon-ide', () => ({
   preview: jest.fn(),
+}));
+
+// `expo-location/next` loads a native module Jest does not have. The app only
+// uses it on Android phones without Play Services; tests that cover that path
+// override this mock.
+jest.mock('expo-location/next', () => ({
+  LocationProfile: {
+    DEFAULT: 'default',
+    AUTOMOTIVE_NAVIGATION: 'automotiveNavigation',
+    OTHER_NAVIGATION: 'otherNavigation',
+    FITNESS: 'fitness',
+    AIRBORNE: 'airborne',
+    LOW_POWER: 'lowPower',
+  },
+  Location: {
+    getPosition: jest.fn(),
+    watchPosition: jest.fn(),
+    ensureBackgroundSessionStarted: jest.fn(),
+    stopBackgroundSession: jest.fn(),
+    getBackgroundSessionStatus: jest.fn(),
+  },
 }));
 
 // Mock expo-asset
@@ -45,6 +95,7 @@ jest.mock('@expo/vector-icons', () => {
   return {
     Ionicons: View,
     MaterialIcons: View,
+    MaterialCommunityIcons: View,
     FontAwesome: View,
     AntDesign: View,
   };
@@ -60,12 +111,20 @@ jest.mock('react-native-nitro-modules', () => ({
 // Mock @kingstinct/react-native-healthkit
 jest.mock('@kingstinct/react-native-healthkit', () => ({
   requestAuthorization: jest.fn().mockResolvedValue(true),
+  requestPerObjectReadAuthorization: jest.fn().mockResolvedValue(undefined),
   queryQuantitySamples: jest.fn(),
+  queryQuantitySamplesWithAnchor: jest.fn().mockResolvedValue({
+    samples: [],
+    deletedSamples: [],
+    newAnchor: 'mock-anchor',
+  }),
   queryCategorySamples: jest.fn(),
   queryStatisticsForQuantity: jest.fn(),
   queryStatisticsCollectionForQuantity: jest.fn().mockResolvedValue([]),
   queryWorkoutSamples: jest.fn(),
   queryCorrelationSamples: jest.fn(),
+  queryActivitySummary: jest.fn().mockResolvedValue([]),
+  ActivitySummaryTypeIdentifier: 'HKActivitySummaryTypeIdentifier',
   // Writeback saves return the persisted sample (orchestrator reads .uuid off it);
   // a bare `true` would make UUID-tracking assertions silently test nothing.
   saveQuantitySample: jest.fn().mockResolvedValue({ uuid: 'hk-quantity-uuid' }),
@@ -117,6 +176,13 @@ jest.mock('react-native-health-connect', () => ({
   requestPermission: jest.fn().mockResolvedValue([]),
   getGrantedPermissions: jest.fn().mockResolvedValue([]),
   readRecords: jest.fn().mockResolvedValue({ records: [] }),
+  getChanges: jest.fn().mockResolvedValue({
+    upsertionChanges: [],
+    deletionChanges: [],
+    nextChangesToken: 'mock-token',
+    hasMore: false,
+    changesTokenExpired: false,
+  }),
   requestExerciseRoute: jest.fn().mockResolvedValue([]),
   aggregateRecord: jest.fn().mockResolvedValue({}),
   aggregateGroupByDuration: jest.fn().mockResolvedValue([]),
@@ -165,6 +231,11 @@ jest.mock('expo-notifications', () => {
     addNotificationResponseReceivedListener: jest.fn(() => ({
       remove: jest.fn(),
     })),
+    registerTaskAsync: jest.fn().mockResolvedValue(null),
+    BackgroundNotificationTaskResult: { NewData: 0, NoData: 1, Failed: 2 },
+    DEFAULT_ACTION_IDENTIFIER: 'expo.modules.notifications.actions.DEFAULT',
+    getLastNotificationResponse: jest.fn(() => null),
+    clearLastNotificationResponse: jest.fn(),
     AndroidImportance: { HIGH: 4, DEFAULT: 3, LOW: 2, MIN: 1, NONE: 0 },
     SchedulableTriggerInputTypes: {
       CALENDAR: 'calendar',
@@ -198,14 +269,43 @@ jest.mock('expo-haptics', () => ({
 }));
 
 // Mock expo-audio
-jest.mock('expo-audio', () => ({
-  createAudioPlayer: jest.fn(() => ({
-    play: jest.fn(),
-    pause: jest.fn(),
-    seekTo: jest.fn().mockResolvedValue(undefined),
-    remove: jest.fn(),
-  })),
-  setAudioModeAsync: jest.fn().mockResolvedValue(undefined),
+jest.mock('expo-audio', () => {
+  const recorder = {
+    isRecording: false,
+    uri: 'file:///voice.m4a',
+    prepareToRecordAsync: jest.fn().mockResolvedValue(undefined),
+    record: jest.fn(),
+    stop: jest.fn().mockResolvedValue(undefined),
+  };
+  return {
+    createAudioPlayer: jest.fn(() => ({
+      play: jest.fn(),
+      pause: jest.fn(),
+      seekTo: jest.fn().mockResolvedValue(undefined),
+      remove: jest.fn(),
+    })),
+    RecordingPresets: { HIGH_QUALITY: {} },
+    getRecordingPermissionsAsync: jest
+      .fn()
+      .mockResolvedValue({ granted: false }),
+    requestRecordingPermissionsAsync: jest
+      .fn()
+      .mockResolvedValue({ granted: true }),
+    setAudioModeAsync: jest.fn().mockResolvedValue(undefined),
+    setIsAudioActiveAsync: jest.fn().mockResolvedValue(undefined),
+    useAudioRecorder: jest.fn(() => recorder),
+    useAudioRecorderState: jest.fn(() => ({
+      isRecording: false,
+      metering: -160,
+    })),
+  };
+});
+
+// Mock expo-speech (guided workout narration)
+jest.mock('expo-speech', () => ({
+  speak: jest.fn(),
+  stop: jest.fn().mockResolvedValue(undefined),
+  getAvailableVoicesAsync: jest.fn().mockResolvedValue([]),
 }));
 
 // Mock expo-camera
@@ -238,6 +338,7 @@ jest.mock('expo-secure-store', () => {
   const store = {};
   return {
     AFTER_FIRST_UNLOCK: 'AFTER_FIRST_UNLOCK',
+    AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: 'AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY',
     setItemAsync: jest.fn(async (key, value) => {
       store[key] = value;
     }),
@@ -281,6 +382,7 @@ jest.mock('react-native-gesture-handler', () => {
       Simultaneous: makeChainableGesture,
       Exclusive: makeChainableGesture,
       Native: makeChainableGesture,
+      Manual: makeChainableGesture,
     },
     Swipeable: View,
     TouchableOpacity: View,
@@ -366,9 +468,26 @@ jest.mock('react-native-reanimated', () => {
       ScrollView,
       createAnimatedComponent: (Component) => Component,
     },
-    useSharedValue: (init) => React.useRef({ value: init }).current,
+    useSharedValue: (init) =>
+      React.useRef({
+        value: init,
+        get() {
+          return this.value;
+        },
+        set(next) {
+          this.value = typeof next === 'function' ? next(this.value) : next;
+        },
+      }).current,
     useAnimatedStyle: (fn) => fn(),
-    useDerivedValue: (fn) => ({ value: fn() }),
+    useDerivedValue: (fn) => {
+      const value = fn();
+      return {
+        value,
+        get() {
+          return value;
+        },
+      };
+    },
     // Linear map between the first and last stops, clamped — enough for the
     // synchronous worklet the useAnimatedStyle mock runs.
     interpolate: (value, input, output) => {
@@ -433,14 +552,31 @@ jest.mock('react-native-keyboard-controller', () => {
     KeyboardAwareScrollView: React.forwardRef(({ children, ...props }, ref) =>
       React.createElement(ScrollView, { ...props, ref }, children)
     ),
+    // `offset` stays on the host View so tests can assert where a sticky view
+    // parks while the keyboard is closed.
     KeyboardStickyView: React.forwardRef(
-      ({ children, offset: _offset, enabled: _enabled, ...props }, ref) =>
+      ({ children, enabled: _enabled, ...props }, ref) =>
         React.createElement(View, { ...props, ref }, children)
     ),
-    // Keyboard-closed shared values; tests render with the rail expanded.
+    // Keyboard-closed shared values.
     useReanimatedKeyboardAnimation: () => ({
       height: { value: 0 },
       progress: { value: 0 },
+    }),
+    // Reports the keyboard up, like KeyboardController.isVisible below, so a
+    // focused set's sticky bar is reachable; a test that needs the keyboard
+    // down swaps the implementation and restores it afterwards.
+    useKeyboardState: jest.fn((selector) => {
+      const state = {
+        isVisible: true,
+        height: 300,
+        duration: 250,
+        timestamp: 0,
+        target: -1,
+        type: 'default',
+        appearance: 'light',
+      };
+      return selector ? selector(state) : state;
     }),
     // isVisible defaults to true so the Android IME-retry path in
     // focusSetCellInput stays quiet unless a test opts in.
@@ -537,6 +673,8 @@ jest.mock('@shopify/react-native-skia', () => {
     Rect: () => null,
     RoundedRect: () => null,
     Path: () => null,
+    Line: () => null,
+    DashPathEffect: () => null,
     Group: ({ children }) => children,
     Skia: {
       Path: {
@@ -672,11 +810,43 @@ jest.mock('react-native-pager-view', () => {
   return { __esModule: true, default: MockPagerView };
 });
 
+// Mock react-native-maps. Its package ships untranspiled native specs, and the
+// map is native-only anyway. Each piece renders a View carrying its props so
+// suites can assert what was drawn (`map-view`, `map-polyline`, `map-marker`).
+jest.mock('react-native-maps', () => {
+  const React = require('react');
+  const { View } = require('react-native');
+  const piece = (testID) => {
+    const Piece = ({ children, ...props }) =>
+      React.createElement(View, { testID, ...props }, children);
+    Piece.displayName = testID;
+    return Piece;
+  };
+  return {
+    __esModule: true,
+    default: React.forwardRef(({ children, ...props }, ref) => {
+      // The camera methods screens call through a ref.
+      React.useImperativeHandle(ref, () => ({
+        animateToRegion: jest.fn(),
+        fitToCoordinates: jest.fn(),
+      }));
+      return React.createElement(
+        View,
+        { testID: 'map-view', ...props },
+        children
+      );
+    }),
+    Polyline: piece('map-polyline'),
+    Marker: piece('map-marker'),
+  };
+});
+
 // Mock @gorhom/bottom-sheet
 jest.mock('@gorhom/bottom-sheet', () => {
   const React = require('react');
-  const { View, ScrollView } = require('react-native');
+  const { View, ScrollView, TextInput } = require('react-native');
   return {
+    BottomSheetTextInput: TextInput,
     BottomSheetModal: React.forwardRef(({ children }, ref) => {
       React.useImperativeHandle(ref, () => ({
         present: jest.fn(),
@@ -709,3 +879,198 @@ if (!testI18n.isInitialized) {
     interpolation: { escapeValue: false },
   });
 }
+
+// Jest's expo-crypto stand-in has no AES implementation. Mock the module
+// instead of loading the native AES build, which pulls in ExpoModulesCore
+// and breaks other suites.
+jest.mock('expo-crypto', () => {
+  const { webcrypto } = require('crypto');
+  const { Buffer } = require('node:buffer');
+
+  class WatchTelemetryTestKey {
+    constructor(bytes) {
+      this.bytesValue = bytes;
+    }
+
+    static async generate() {
+      const bytes = new Uint8Array(32);
+      webcrypto.getRandomValues(bytes);
+      return new WatchTelemetryTestKey(bytes);
+    }
+
+    static async import(input, encoding) {
+      const bytes =
+        encoding === 'base64'
+          ? new Uint8Array(Buffer.from(input, 'base64'))
+          : input;
+      return new WatchTelemetryTestKey(bytes);
+    }
+
+    async encoded() {
+      return Buffer.from(this.bytesValue).toString('base64');
+    }
+  }
+
+  class WatchTelemetryTestSealed {
+    constructor(iv, ciphertext) {
+      this.ivBytes = iv;
+      this.ciphertextBytes = ciphertext;
+    }
+
+    static fromCombined(combined) {
+      const bytes = Buffer.from(combined, 'base64');
+      return new WatchTelemetryTestSealed(
+        new Uint8Array(bytes.subarray(0, 12)),
+        new Uint8Array(bytes.subarray(12))
+      );
+    }
+
+    async combined() {
+      return Buffer.concat([
+        Buffer.from(this.ivBytes),
+        Buffer.from(this.ciphertextBytes),
+      ]).toString('base64');
+    }
+  }
+
+  async function importKey(raw, usages) {
+    return webcrypto.subtle.importKey('raw', raw, 'AES-GCM', false, usages);
+  }
+
+  return {
+    __esModule: true,
+    CryptoDigestAlgorithm: { SHA256: 'SHA-256' },
+    digestStringAsync: async (_algorithm, data) =>
+      require('crypto').createHash('sha256').update(data).digest('hex'),
+    randomUUID: () => webcrypto.randomUUID(),
+    getRandomBytes: (count) => webcrypto.getRandomValues(new Uint8Array(count)),
+    AESEncryptionKey: WatchTelemetryTestKey,
+    AESSealedData: WatchTelemetryTestSealed,
+    aesEncryptAsync: async (plaintext, key) => {
+      const iv = webcrypto.getRandomValues(new Uint8Array(12));
+      const cryptoKey = await importKey(key.bytesValue, ['encrypt']);
+      const ciphertext = new Uint8Array(
+        await webcrypto.subtle.encrypt(
+          { name: 'AES-GCM', iv },
+          cryptoKey,
+          plaintext
+        )
+      );
+      return new WatchTelemetryTestSealed(iv, ciphertext);
+    },
+    aesDecryptAsync: async (sealed, key) => {
+      const cryptoKey = await importKey(key.bytesValue, ['decrypt']);
+      return new Uint8Array(
+        await webcrypto.subtle.decrypt(
+          { name: 'AES-GCM', iv: sealed.ivBytes },
+          cryptoKey,
+          sealed.ciphertextBytes
+        )
+      );
+    },
+  };
+});
+
+// Rows render AllergenBadges, which reads the user's tracked allergens through
+// React Query. Most suites render rows without a QueryClientProvider, so default
+// to "no tracked allergens"; allergen suites mock this module themselves.
+jest.mock('./src/hooks/useAllergenPreferences', () => ({
+  useAllergenPreferences: () => ({
+    preferences: [],
+    isLoading: false,
+    isError: false,
+    refetch: jest.fn(),
+  }),
+  useAllergenPreferenceMutations: jest.fn(),
+}));
+
+jest.mock('expo-image-manipulator', () => ({
+  manipulateAsync: jest.fn(async (uri, _actions = [], options = {}) => ({
+    uri: uri + '-manipulated.jpg',
+    width: 1600,
+    height: 1200,
+    base64: options.base64 ? 'AAAA-manipulated-base64' : undefined,
+  })),
+  SaveFormat: {
+    JPEG: 'jpeg',
+    PNG: 'png',
+    WEBP: 'webp',
+  },
+}));
+
+// Mock react-native-nfc-manager (native module; tests drive its results).
+jest.mock('react-native-nfc-manager', () => ({
+  __esModule: true,
+  default: {
+    isSupported: jest.fn(() => Promise.resolve(true)),
+    isEnabled: jest.fn(() => Promise.resolve(true)),
+    start: jest.fn(() => Promise.resolve()),
+    requestTechnology: jest.fn(() => Promise.resolve()),
+    cancelTechnologyRequest: jest.fn(() => Promise.resolve()),
+    getTag: jest.fn(() => Promise.resolve({ ndefMessage: [] })),
+    setAlertMessageIOS: jest.fn(() => Promise.resolve()),
+    ndefHandler: { writeNdefMessage: jest.fn(() => Promise.resolve()) },
+  },
+  NfcTech: { Ndef: 'Ndef' },
+  Ndef: {
+    TNF_EMPTY: 0,
+    TNF_WELL_KNOWN: 1,
+    RTD_URI: 'U',
+    uriRecord: jest.fn((uri) => ({
+      tnf: 1,
+      type: 'U',
+      payload: [...Buffer.from(uri)],
+    })),
+    encodeMessage: jest.fn((records) => records.flatMap((r) => r.payload)),
+    isType: jest.fn(
+      (record, tnf, type) => record.tnf === tnf && record.type === type
+    ),
+    // The test payloads are plain UTF-8 URLs, so decoding is the identity.
+    uri: {
+      decodePayload: jest.fn((bytes) => Buffer.from(bytes).toString('utf8')),
+    },
+  },
+}));
+
+// Energy unit: components read the account's kcal/kJ setting through
+// `useEnergyUnit`, which needs a QueryClient. Most component tests render
+// without one, so the unit defaults to kcal here. A test that needs kJ sets
+// `jest.mocked(useEnergyUnit).mockReturnValue('kJ')`; the hook's own test uses
+// `jest.requireActual`.
+jest.mock('./src/hooks/useEnergyUnit', () => ({
+  useEnergyUnit: jest.fn(() => 'kcal'),
+}));
+
+// Components read safe-area insets (Duo vertical bars). Fall back to zero insets
+// when a test renders without a provider; a real provider still wins.
+jest.mock('react-native-safe-area-context', () => {
+  const actual = jest.requireActual('react-native-safe-area-context');
+  const zero = { top: 0, bottom: 0, left: 0, right: 0 };
+  return {
+    ...actual,
+    useSafeAreaInsets: () => {
+      try {
+        return actual.useSafeAreaInsets();
+      } catch {
+        return zero;
+      }
+    },
+  };
+});
+
+// The offline file (src/offline/) opens expo-sqlite, a native module. Tests of
+// the offline code supply their own database through `__setOfflineDbForTests`;
+// everywhere else an open simply fails, which the offline code treats as
+// "nothing stored" and logs.
+jest.mock('expo-sqlite', () => ({
+  openDatabaseAsync: jest.fn(() =>
+    Promise.reject(new Error('expo-sqlite is not available in tests'))
+  ),
+}));
+
+// Native module; a test that cares about the lock asserts on these mocks.
+jest.mock('expo-screen-orientation', () => ({
+  lockAsync: jest.fn(() => Promise.resolve()),
+  unlockAsync: jest.fn(() => Promise.resolve()),
+  OrientationLock: { PORTRAIT_UP: 3, LANDSCAPE: 5 },
+}));

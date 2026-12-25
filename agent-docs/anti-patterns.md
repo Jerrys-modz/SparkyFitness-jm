@@ -2,27 +2,31 @@
 
 Mistakes that burn tokens in code review. Avoid these and you'll ship faster.
 
+## Testing middleware order
+
+A source search for `app.use(...)` also matches a commented-out mount. Copying the production guards into a test app lets the two implementations drift. Use [application tests](testing-patterns.md#application-tests) to exercise the registered stack. Verify both the expected response and whether the downstream handler ran. Keep startup side effects out of `createApp()` so the same stack works in Supertest.
+
 ## Server Data Access
 
 ### ❌ WRONG: Using getSystemClient() for user queries
 
 ```typescript
-const client = getSystemClient(); // BYPASSES RLS!
+const client = await getSystemClient(); // BYPASSES RLS!
 const meals = await client.query('SELECT * FROM foods WHERE user_id = $1', [userId]);
 ```
 
 **Why it's wrong:** RLS is completely bypassed. If userId is forged, the query succeeds anyway. Family-access delegation is ignored.
 
-### ✅ RIGHT: Use getClient() to enforce RLS
+### ✅ RIGHT: Scope the checkout and preserve RLS
 
 ```typescript
-const client = getClient(userId, authenticatedUserId); // Sets RLS context
-try {
-  const meals = await client.query('SELECT * FROM foods WHERE user_id = $1', [userId]);
-} finally {
-  client.release();
-}
+const meals = await withClient(
+  { targetUserId: userId, actorUserId: authenticatedUserId },
+  (client) => client.query('SELECT * FROM foods WHERE user_id = $1', [userId])
+);
 ```
+
+The scope uses `getClient` and releases before independent work. Inside a transaction, pass the borrowed client to helpers. See [Database connections](database-connections.md).
 
 **Exception:** `getSystemClient()` is only for startup, migrations, admin, and RLS policy management. All user data queries use `getClient()`.
 
@@ -246,6 +250,86 @@ Commit: "Add foodEntry.newField: shared schema + server route + frontend + mobil
 ```
 
 **Pattern:** Check the shared schema change checklist: does it need server, frontend, mobile validation? If yes, they're all in one PR.
+
+---
+
+## TypeScript Typing & Legacy `any`
+
+### ❌ WRONG: Leaving or propagating legacy `any` declarations in modified files
+
+```typescript
+// When editing a service or repository method:
+export async function getFoodUsage(foodId: string, userId: string): Promise<any> {
+  const result: any = await client.query(...);
+  return result.rows.map((row: any) => ({ ... }));
+}
+```
+
+**Result:** Type safety degrades, IDE autocompletion fails, runtime shape mismatches slip through CI unspotted.
+
+### ✅ RIGHT: Replace legacy `any` with explicit types or schemas from shared
+
+```typescript
+import { FoodUsageSummary } from '@workspace/shared';
+
+export async function getFoodUsage(foodId: string, userId: string): Promise<FoodUsageSummary[]> {
+  const result = await client.query<FoodUsageRow>(...);
+  return result.rows.map(mapToFoodUsageSummary);
+}
+```
+
+**Pattern:** When modifying an existing file, proactively replace legacy `any` types and `// eslint-disable-next-line @typescript-eslint/no-explicit-any` in the touched code with proper TypeScript interfaces, types, or shared Zod schemas.
+
+---
+
+## Server State Across Restarts and Instances
+
+### ❌ WRONG: Keeping a limit, quota or job status in a module-level variable
+
+```typescript
+const downloadsToday = new Map<string, number>();
+// starts over on every restart; each server instance counts on its own
+```
+
+**Result:** A restart resets the count, and two server instances each allow the full limit. A job status kept this way is gone after a restart and unknown to a request that reaches another instance.
+
+### ✅ RIGHT: Keep it in the database and check and change it in one statement
+
+```typescript
+const { rows } = await client.query(
+  `UPDATE usage_counters SET used = used + 1
+    WHERE id = $1 AND used < $2
+    RETURNING used`,
+  [counterId, limit]
+);
+if (rows.length === 0) {
+  // limit reached
+}
+```
+
+Never read the value in one query and write it in another; two requests can both pass the check. Use one statement or `SELECT ... FOR UPDATE` in a transaction.
+
+**Fine in memory:** caches and sharing of in-flight requests, where a miss only costs a repeat lookup (`splitCache` in `SparkyFitnessServer/services/exerciseStatsService.ts`, `SparkyFitnessServer/utils/apiKeySessionCache.ts`). Provider tokens are the exception when issuing a new one revokes the old one: then every instance must see the same token.
+
+---
+
+## Running Tests & Validation
+
+### ❌ WRONG: Running Server, Frontend, and Mobile test suites in parallel
+
+```bash
+pnpm --filter sparkyfitnessserver test & pnpm --filter sparkyfitnessfrontend test & pnpm --filter sparkyfitnessmobile test
+```
+
+**Result:** Spawns dozens of Jest and Vitest workers simultaneously, exhausting CPU and memory, hanging the developer machine, and causing spurious worker `SIGSEGV` crashes and `waitFor`/DB pool timeouts.
+
+### ✅ RIGHT: Run one package's validation and tests at a time (sequentially)
+
+```bash
+(cd SparkyFitnessServer && pnpm run test:ci && pnpm run validate) &&
+  (cd SparkyFitnessFrontend && pnpm run test:ci && pnpm run validate) &&
+  (cd SparkyFitnessMobile && pnpm run test:ci && pnpm run validate)
+```
 
 ---
 

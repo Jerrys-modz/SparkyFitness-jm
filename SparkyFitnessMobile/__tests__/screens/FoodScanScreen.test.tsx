@@ -1,11 +1,14 @@
 import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import Toast from 'react-native-toast-message';
 import * as ImagePicker from 'expo-image-picker';
 import FoodScanScreen from '../../src/screens/FoodScanScreen';
 import {
   lookupBarcodeV2,
   scanNutritionLabel,
+  type BarcodeLookupResult,
+  type LabelScanResult,
 } from '../../src/services/api/externalFoodSearchApi';
 import { ApiError } from '../../src/services/api/errors';
 import { TimeoutError } from '../../src/utils/concurrency';
@@ -15,6 +18,14 @@ import {
   hasSeenFoodPhotoIntro,
   markFoodPhotoIntroSeen,
 } from '../../src/services/foodPhotoIntro';
+
+jest.mock('../../src/hooks/usePreferences', () => ({
+  usePreferences: () => ({ preferences: undefined }),
+}));
+jest.mock('@react-navigation/native', () => ({
+  ...jest.requireActual('@react-navigation/native'),
+  useIsFocused: () => true,
+}));
 
 jest.mock('../../src/services/api/externalFoodSearchApi', () => ({
   lookupBarcodeV2: jest.fn(),
@@ -55,6 +66,10 @@ describe('FoodScanScreen', () => {
     replace: jest.fn(),
     goBack: jest.fn(),
     navigate: jest.fn(),
+    dispatch: jest.fn(),
+    isFocused: jest.fn(() => true),
+    addListener: jest.fn(() => jest.fn()),
+    setOptions: jest.fn(),
   } as any;
 
   const mockRoute = {
@@ -146,9 +161,66 @@ describe('FoodScanScreen', () => {
           id: 'food-1',
           barcode: '012345678905',
         }),
+        barcodeLookup: expect.objectContaining({
+          barcode: '012345678905',
+          providerId: 'local',
+        }),
       })
     );
   });
+
+  it.each([
+    ['11111111-1111-4111-8111-111111111111', 'Resolved configured source'],
+    ['openfoodfacts-fallback', 'Open Food Facts fallback'],
+  ])(
+    'uses resolved source metadata for %s rather than the requested provider',
+    async (providerId, providerName) => {
+      const result: BarcodeLookupResult = {
+        source: 'openfoodfacts',
+        providerId,
+        providerName,
+        food: {
+          name: 'Provider milk',
+          brand: 'Example',
+          barcode: '1234567890123',
+          provider_type: 'openfoodfacts',
+          provider_external_id: '1234567890123',
+          is_custom: false,
+          default_variant: {
+            serving_size: 100,
+            serving_unit: 'ml',
+            calories: 50,
+            protein: 3,
+            carbs: 5,
+            fat: 2,
+            is_default: true,
+          },
+        },
+      };
+      mockLookupBarcodeV2.mockResolvedValue(result);
+      const requestedProvider = '22222222-2222-4222-8222-222222222222';
+      const screen = renderScreenWithRoute({ providerId: requestedProvider });
+      fireEvent(screen.getByTestId('camera-view'), 'onBarcodeScanned', {
+        data: '1234567890123',
+      });
+      await waitFor(() =>
+        expect(mockNavigation.replace).toHaveBeenCalledWith(
+          'FoodEntryAdd',
+          expect.objectContaining({
+            barcodeLookup: expect.objectContaining({
+              providerId,
+              providerName,
+            }),
+          })
+        )
+      );
+      expect(mockLookupBarcodeV2).toHaveBeenCalledWith(
+        '1234567890123',
+        requestedProvider,
+        expect.any(AbortSignal)
+      );
+    }
+  );
 
   it('preserves meal-plan selection context after a barcode lookup', async () => {
     mockLookupBarcodeV2.mockResolvedValue(existingFoodResult);
@@ -177,6 +249,168 @@ describe('FoodScanScreen', () => {
         })
       )
     );
+  });
+
+  describe('scanning for a recipe import ingredient', () => {
+    const recipeImportTarget = {
+      draftKey: 'recipe-draft',
+      ingredientId: 'yogurt',
+      quantity: 250,
+      unit: 'g',
+    };
+    const importParams = {
+      pickerMode: 'meal-builder',
+      returnDepth: 2,
+      recipeImportTarget,
+    };
+
+    it('keeps the ingredient after a barcode lookup', async () => {
+      mockLookupBarcodeV2.mockResolvedValue(existingFoodResult);
+      const screen = renderScreenWithRoute(importParams);
+
+      fireEvent(screen.getByTestId('camera-view'), 'onBarcodeScanned', {
+        data: '012345678905',
+      });
+
+      await waitFor(() =>
+        expect(mockNavigation.replace).toHaveBeenCalledWith(
+          'FoodEntryAdd',
+          expect.objectContaining(importParams)
+        )
+      );
+    });
+
+    it('keeps the ingredient when an unknown barcode is added manually', async () => {
+      mockLookupBarcodeV2.mockResolvedValue({
+        source: 'remote',
+        food: null,
+      } as any);
+      const screen = renderScreenWithRoute(importParams);
+
+      fireEvent(screen.getByTestId('camera-view'), 'onBarcodeScanned', {
+        data: '012345678905',
+      });
+      fireEvent.press(await screen.findByText('Add Food Manually'));
+
+      expect(mockNavigation.replace).toHaveBeenCalledWith(
+        'FoodForm',
+        expect.objectContaining({
+          ...importParams,
+          mode: 'create-food',
+          barcode: '012345678905',
+        })
+      );
+    });
+  });
+
+  it.each(['action-tag', 'container-link'] as const)(
+    'keeps %s picking after a barcode lookup instead of logging',
+    async (pickerMode) => {
+      mockLookupBarcodeV2.mockResolvedValue(existingFoodResult);
+      const screen = renderScreenWithRoute({ pickerMode, returnDepth: 2 });
+
+      fireEvent(screen.getByTestId('camera-view'), 'onBarcodeScanned', {
+        data: '012345678905',
+      });
+
+      await waitFor(() =>
+        expect(mockNavigation.replace).toHaveBeenCalledWith(
+          'FoodEntryAdd',
+          expect.objectContaining({ pickerMode, returnDepth: 2 })
+        )
+      );
+    }
+  );
+
+  describe('store label codes (Code 128 / Code 39)', () => {
+    const scanCode = (screen: ReturnType<typeof renderScreen>, data: string) =>
+      fireEvent(screen.getByTestId('camera-view'), 'onBarcodeScanned', {
+        data,
+        type: 'code128',
+      });
+
+    it('ignores a noisy read that is neither a product nor a label code', () => {
+      const screen = renderScreen();
+      scanCode(screen, 'ab');
+      scanCode(screen, 'ab');
+      expect(mockLookupBarcodeV2).not.toHaveBeenCalled();
+    });
+
+    it('needs the same label code twice in a row before looking it up', async () => {
+      mockLookupBarcodeV2.mockResolvedValue({
+        source: 'not_found',
+        food: null,
+      });
+      const screen = renderScreen();
+
+      scanCode(screen, 'X00157JH7R');
+      expect(mockLookupBarcodeV2).not.toHaveBeenCalled();
+      // A different partial read resets the confirmation.
+      scanCode(screen, 'X00157JH');
+      expect(mockLookupBarcodeV2).not.toHaveBeenCalled();
+      scanCode(screen, 'X00157JH');
+
+      await waitFor(() => {
+        expect(mockLookupBarcodeV2).toHaveBeenCalledWith(
+          'X00157JH',
+          undefined,
+          expect.anything()
+        );
+      });
+    });
+
+    it('explains an unlinked label code instead of suggesting a rescan', async () => {
+      mockLookupBarcodeV2.mockResolvedValue({
+        source: 'not_found',
+        food: null,
+      });
+      const screen = renderScreen();
+      scanCode(screen, 'X00157JH7R');
+      scanCode(screen, 'X00157JH7R');
+
+      await waitFor(() => {
+        expect(
+          screen.getByText(/This code isn't linked to a food yet/)
+        ).toBeTruthy();
+      });
+      expect(screen.getByText('X00157JH7R')).toBeTruthy();
+    });
+
+    it('looks a typed label code up uppercased', async () => {
+      mockLookupBarcodeV2.mockResolvedValue({
+        source: 'not_found',
+        food: null,
+      });
+      const screen = renderScreen();
+
+      fireEvent.press(screen.getByText('Type Barcode Instead'));
+      fireEvent.changeText(
+        screen.getByPlaceholderText('Barcode or label code'),
+        'x00157jh7r'
+      );
+      fireEvent.press(screen.getByText('Look Up'));
+
+      await waitFor(() => {
+        expect(mockLookupBarcodeV2).toHaveBeenCalledWith(
+          'X00157JH7R',
+          undefined,
+          expect.anything()
+        );
+      });
+    });
+
+    it('rejects a typed code with spaces without a lookup', () => {
+      const screen = renderScreen();
+
+      fireEvent.press(screen.getByText('Type Barcode Instead'));
+      fireEvent.changeText(
+        screen.getByPlaceholderText('Barcode or label code'),
+        'X 1'
+      );
+      fireEvent.press(screen.getByText('Look Up'));
+
+      expect(mockLookupBarcodeV2).not.toHaveBeenCalled();
+    });
   });
 
   it('does not fire a success haptic when barcode lookup finds no match', async () => {
@@ -340,8 +574,29 @@ describe('FoodScanScreen', () => {
     ).toBeTruthy();
   });
 
+  it('says what is possible when an unknown barcode is scanned with no connection', async () => {
+    mockLookupBarcodeV2.mockRejectedValue(
+      new TypeError('Network request failed')
+    );
+    const screen = renderScreen();
+
+    fireEvent(screen.getByTestId('camera-view'), 'onBarcodeScanned', {
+      data: '012345678905',
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          "No connection. This barcode isn't in the foods saved on your phone."
+        )
+      ).toBeTruthy();
+    });
+    // The flow stays recoverable.
+    expect(screen.getByText('Add Food Manually')).toBeTruthy();
+  });
+
   it('does not retrigger haptics while a scan lookup is locked', async () => {
-    let resolveLookup: ((value: any) => void) | undefined;
+    let resolveLookup: ((value: BarcodeLookupResult) => void) | undefined;
     mockLookupBarcodeV2.mockImplementation(
       () =>
         new Promise((resolve) => {
@@ -350,12 +605,11 @@ describe('FoodScanScreen', () => {
     );
 
     const screen = renderScreen();
-
-    fireEvent(screen.getByTestId('camera-view'), 'onBarcodeScanned', {
-      data: '012345678905',
-    });
-    fireEvent(screen.getByTestId('camera-view'), 'onBarcodeScanned', {
-      data: '012345678905',
+    const queuedScan = screen.getByTestId('camera-view').props
+      .onBarcodeScanned as (event: { data: string }) => Promise<void>;
+    await act(async () => {
+      void queuedScan({ data: '012345678905' });
+      void queuedScan({ data: '012345678905' });
     });
 
     expect(mockLookupBarcodeV2).toHaveBeenCalledTimes(1);
@@ -375,7 +629,7 @@ describe('FoodScanScreen', () => {
 
     fireEvent.press(screen.getByText('Type Barcode Instead'));
     fireEvent.changeText(
-      screen.getByPlaceholderText('Barcode number'),
+      screen.getByPlaceholderText('Barcode or label code'),
       '012345678905'
     );
     fireEvent.press(screen.getByText('Look Up'));
@@ -488,6 +742,13 @@ describe('FoodScanScreen', () => {
       expect(screen.queryByText('Photo')).toBeNull();
     });
 
+    it('hides the diary-only Photo segment when picking for an NFC tag', () => {
+      const screen = renderScreenWithRoute({ pickerMode: 'action-tag' });
+
+      expect(screen.getByText('Barcode')).toBeTruthy();
+      expect(screen.queryByText('Photo')).toBeNull();
+    });
+
     it('coerces initialMode=photo to barcode in meal-builder mode', () => {
       const screen = renderScreenWithRoute({
         pickerMode: 'meal-builder',
@@ -496,6 +757,125 @@ describe('FoodScanScreen', () => {
       // No Photo segment, no AI gate — the scan opens on barcode instead.
       expect(screen.queryByText('Photo')).toBeNull();
       expect(screen.queryByText(/AI photo estimates aren.t set up/)).toBeNull();
+    });
+  });
+
+  describe('capture-label mode', () => {
+    const params = { mode: 'capture-label', returnKey: 'FoodForm-edit-key' };
+
+    it('returns unchanged when the photo picker is cancelled', async () => {
+      jest
+        .mocked(ImagePicker.launchImageLibraryAsync)
+        .mockResolvedValueOnce({ canceled: true, assets: null });
+      const screen = renderScreenWithRoute(params);
+      await act(async () =>
+        fireEvent.press(
+          screen.getByLabelText('Choose label photo from library')
+        )
+      );
+      expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
+      expect(mockNavigation.dispatch).not.toHaveBeenCalled();
+      expect(mockScanNutritionLabel).not.toHaveBeenCalled();
+    });
+
+    it('returns unchanged when choosing a photo fails', async () => {
+      jest
+        .mocked(ImagePicker.launchImageLibraryAsync)
+        .mockRejectedValueOnce(new Error('Photo unavailable'));
+      const screen = renderScreenWithRoute(params);
+      await act(async () =>
+        fireEvent.press(
+          screen.getByLabelText('Choose label photo from library')
+        )
+      );
+      expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
+      expect(mockNavigation.dispatch).not.toHaveBeenCalled();
+    });
+
+    const takeLabelPhoto = async () => {
+      jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValueOnce({
+        canceled: false,
+        assets: [
+          {
+            uri: 'file:///label.jpg',
+            width: 800,
+            height: 400,
+            base64: 'label-base64',
+          },
+        ],
+      });
+      const screen = renderScreenWithRoute(params);
+      expect(screen.queryByText('Barcode')).toBeNull();
+      expect(screen.queryByText('Photo')).toBeNull();
+      await act(async () => {
+        fireEvent.press(
+          screen.getByLabelText('Choose label photo from library')
+        );
+      });
+      return screen;
+    };
+
+    it('returns a partial result to the same form without creating a food', async () => {
+      const result = { calories: 0, protein: 12, fiber: null };
+      mockScanNutritionLabel.mockResolvedValueOnce(result as LabelScanResult);
+      const screen = await takeLabelPhoto();
+      await act(async () => fireEvent.press(screen.getByText('Use Photo')));
+      expect(mockNavigation.dispatch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          source: 'FoodForm-edit-key',
+          payload: {
+            params: {
+              pendingNutritionLabelScan: { result, nonce: expect.any(Number) },
+            },
+          },
+        })
+      );
+      expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
+      expect(mockNavigation.replace).not.toHaveBeenCalled();
+      expect(mockLookupBarcodeV2).not.toHaveBeenCalled();
+    });
+
+    it('leaves the form unchanged on cancel', () => {
+      const screen = renderScreenWithRoute(params);
+      fireEvent.press(screen.getByLabelText('Go back'));
+      expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
+      expect(mockNavigation.dispatch).not.toHaveBeenCalled();
+      expect(mockScanNutritionLabel).not.toHaveBeenCalled();
+    });
+
+    it('returns without changing the form when analysis fails', async () => {
+      mockScanNutritionLabel.mockRejectedValueOnce(new Error('Scan failed'));
+      const screen = await takeLabelPhoto();
+      await act(async () => fireEvent.press(screen.getByText('Use Photo')));
+      expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
+      expect(mockNavigation.dispatch).not.toHaveBeenCalled();
+      expect(mockNavigation.replace).not.toHaveBeenCalled();
+    });
+
+    it('treats a malformed successful response as a scan error', async () => {
+      mockScanNutritionLabel.mockResolvedValueOnce(
+        null as unknown as Awaited<ReturnType<typeof scanNutritionLabel>>
+      );
+      const screen = await takeLabelPhoto();
+      await act(async () => fireEvent.press(screen.getByText('Use Photo')));
+      expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
+      expect(mockNavigation.dispatch).not.toHaveBeenCalled();
+    });
+
+    it('discards a result when the scanner was closed during analysis', async () => {
+      let resolveScan: (result: LabelScanResult) => void = () => {};
+      mockScanNutritionLabel.mockImplementationOnce(
+        () =>
+          new Promise<LabelScanResult>((resolve) => {
+            resolveScan = resolve;
+          })
+      );
+      const screen = await takeLabelPhoto();
+      await act(async () => fireEvent.press(screen.getByText('Use Photo')));
+      fireEvent.press(screen.getByLabelText('Go back'));
+      await act(async () => resolveScan({ calories: 500 } as LabelScanResult));
+      expect(mockNavigation.dispatch).not.toHaveBeenCalled();
+      expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -561,7 +941,7 @@ describe('FoodScanScreen', () => {
 
       fireEvent.press(screen.getByText('Type Barcode Instead'));
       fireEvent.changeText(
-        screen.getByPlaceholderText('Barcode number'),
+        screen.getByPlaceholderText('Barcode or label code'),
         '012345678905'
       );
       fireEvent.press(screen.getByText('Use Barcode'));
@@ -657,7 +1037,20 @@ describe('FoodScanScreen', () => {
       expect(mockMarkSeen).toHaveBeenCalled();
       expect(mockNavigation.replace).toHaveBeenCalledWith('FoodPhotoFlow', {
         screen: 'Improve',
-        params: { date: undefined, photo: { uri: 'file:///picked.jpg' } },
+        params: {
+          date: undefined,
+          photo: {
+            uri: 'file:///picked.jpg-manipulated.jpg',
+            mimeType: 'image/jpeg',
+          },
+          photos: [
+            {
+              uri: 'file:///picked.jpg-manipulated.jpg',
+              mimeType: 'image/jpeg',
+            },
+          ],
+          mealTypeId: undefined,
+        },
       });
     });
 
@@ -704,6 +1097,30 @@ describe('FoodScanScreen', () => {
       await act(async () => {
         resolveLaunch?.({ canceled: true });
       });
+    });
+
+    it('logs error and shows restart toast when picker fails with unregistered ActivityResultLauncher', async () => {
+      mockLaunchLibrary.mockRejectedValue(
+        new Error(
+          "Call to function 'ExponentImagePicker.launchImageLibraryAsync' has been rejected. → Caused by: java.lang.IllegalStateException: Attempting to launch an unregistered ActivityResultLauncher with contract expo.modules.imagepicker.contracts.ImageLibraryContract"
+        )
+      );
+
+      const screen = renderScreenWithRoute({ initialMode: 'photo' });
+      await waitFor(() => {
+        expect(screen.getByLabelText('Choose photo from library')).toBeTruthy();
+      });
+
+      await act(async () => {
+        fireEvent.press(screen.getByLabelText('Choose photo from library'));
+      });
+
+      expect(Toast.show).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'error',
+          text2: 'Unable to open gallery. Please restart the app.',
+        })
+      );
     });
   });
   it('localizes timeout lookup failures and keeps recovery actions visible', async () => {

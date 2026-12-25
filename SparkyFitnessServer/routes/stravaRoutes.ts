@@ -1,3 +1,4 @@
+import { resolveMockDataOptions } from '../utils/mockDataOptions.js';
 import express from 'express';
 import authMiddleware from '../middleware/authMiddleware.js';
 import checkPermissionMiddleware from '../middleware/checkPermissionMiddleware.js';
@@ -5,6 +6,13 @@ import stravaIntegrationService from '../integrations/strava/stravaService.js';
 import stravaService from '../services/stravaService.js';
 import { log } from '../config/logging.js';
 import requireSelfActor from '../middleware/requireSelfMiddleware.js';
+import {
+  SYNC_ALREADY_RUNNING_RESPONSE,
+  startProviderSync,
+} from '../services/providerSyncClaim.js';
+import { publicErrorMessage } from '../utils/errors.js';
+import { OAuthStateError } from '../utils/oauthState.js';
+import { validateSyncDateRange } from '../utils/syncDateRange.js';
 const router = express.Router();
 // All Strava routes require authentication, and — when acting in a switched
 // family context — diary access to the active user.
@@ -20,8 +28,9 @@ router.get('/authorize', requireSelfActor, async (req, res) => {
   try {
     const userId = req.userId;
     const redirectUri =
-      req.query.redirect_uri ||
-      `${process.env.SPARKY_FITNESS_FRONTEND_URL}/strava/callback`;
+      typeof req.query.redirect_uri === 'string' && req.query.redirect_uri
+        ? req.query.redirect_uri
+        : `${process.env.SPARKY_FITNESS_FRONTEND_URL}/strava/callback`;
     const authUrl = await stravaIntegrationService.getAuthorizationUrl(
       userId,
       redirectUri
@@ -33,31 +42,41 @@ router.get('/authorize', requireSelfActor, async (req, res) => {
       // @ts-expect-error TS(2571): Object is of type 'unknown'.
       `[stravaRoutes] Error getting authorization URL: ${error.message}`
     );
-    // @ts-expect-error TS(2571): Object is of type 'unknown'.
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: publicErrorMessage(error) });
   }
 });
 /**
  * POST /callback
  * Exchange authorization code for tokens
  */
-router.post('/callback', async (req, res) => {
+// Self-only: linking from a switched/delegated context would let a delegate
+// attach their own Strava account to the owner's row. requireSelfActor rejects a
+// switched context (the router-level diary guard above does not).
+router.post('/callback', requireSelfActor, async (req, res) => {
   try {
-    const userId = req.userId;
-    const { code } = req.body;
+    const { code, state } = req.body;
     if (!code) {
       return res.status(400).json({ error: 'Authorization code is required.' });
     }
+    const actorUserId =
+      req.originalUserId || req.authenticatedUserId || req.userId;
     const result = await stravaIntegrationService.exchangeCodeForTokens(
-      userId,
-      code
+      state,
+      code,
+      actorUserId
     );
     res.json(result);
   } catch (error) {
+    // One opaque 400 for every state failure; the reason stays server-side.
+    if (error instanceof OAuthStateError) {
+      log('warn', `[stravaRoutes] OAuth state rejected (${error.reason}).`);
+      return res
+        .status(400)
+        .json({ error: 'Invalid or expired authorization state.' });
+    }
     // @ts-expect-error TS(2571): Object is of type 'unknown'.
     log('error', `[stravaRoutes] Error exchanging code: ${error.message}`);
-    // @ts-expect-error TS(2571): Object is of type 'unknown'.
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: publicErrorMessage(error) });
   }
 });
 /**
@@ -68,22 +87,43 @@ router.post('/sync', async (req, res) => {
   try {
     const userId = req.userId;
     const { startDate, endDate } = req.body;
+
+    const rangeCheck = validateSyncDateRange(startDate, endDate, {
+      required: false,
+    });
+    if (!rangeCheck.valid) {
+      return res.status(400).json({ error: rangeCheck.error });
+    }
+    const { dataSource, saveMockData } = await resolveMockDataOptions(
+      req.body,
+      req.authenticatedUserId
+    );
     log(
       'info',
-      `[stravaRoutes] Manual sync triggered for user ${userId}${startDate ? ` from ${startDate}` : ''}${endDate ? ` to ${endDate}` : ''}`
+      `[stravaRoutes] Manual sync triggered for user ${userId}${startDate ? ` from ${startDate}` : ''}${endDate ? ` to ${endDate}` : ''}${dataSource ? ` (Source: ${dataSource})` : ''}`
     );
-    const result = await stravaService.syncStravaData(
-      userId,
-      'manual',
-      startDate,
-      endDate
+    const started = await startProviderSync(
+      { userId, providerType: 'strava' },
+      () =>
+        stravaService.syncStravaData(
+          userId,
+          'manual',
+          startDate,
+          endDate,
+          dataSource,
+          saveMockData
+        )
     );
+    if (!started) {
+      res.status(409).json(SYNC_ALREADY_RUNNING_RESPONSE);
+      return;
+    }
+    const result = await started.running;
     res.json(result);
   } catch (error) {
     // @ts-expect-error TS(2571): Object is of type 'unknown'.
     log('error', `[stravaRoutes] Error syncing data: ${error.message}`);
-    // @ts-expect-error TS(2571): Object is of type 'unknown'.
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: publicErrorMessage(error) });
   }
 });
 /**
@@ -98,8 +138,7 @@ router.post('/disconnect', async (req, res) => {
   } catch (error) {
     // @ts-expect-error TS(2571): Object is of type 'unknown'.
     log('error', `[stravaRoutes] Error disconnecting: ${error.message}`);
-    // @ts-expect-error TS(2571): Object is of type 'unknown'.
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: publicErrorMessage(error) });
   }
 });
 /**
@@ -114,8 +153,7 @@ router.get('/status', async (req, res) => {
   } catch (error) {
     // @ts-expect-error TS(2571): Object is of type 'unknown'.
     log('error', `[stravaRoutes] Error getting status: ${error.message}`);
-    // @ts-expect-error TS(2571): Object is of type 'unknown'.
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: publicErrorMessage(error) });
   }
 });
 export default router;

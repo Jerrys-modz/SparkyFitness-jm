@@ -31,7 +31,7 @@ import { useSettings, useUpdateSettings } from '@/hooks/Admin/useSettings';
 import { useTranslation } from 'react-i18next';
 import { ServiceForm } from '@/components/ai/ServiceForm';
 import { ServiceList } from '@/components/ai/ServiceList';
-import { getModelOptions, requiresApiKey } from '@/utils/aiServiceUtils';
+import { isCustomModelName, requiresApiKey } from '@/utils/aiServiceUtils';
 import {
   useGlobalAIServices,
   useCreateGlobalAIService,
@@ -91,6 +91,7 @@ const GlobalAISettings = () => {
       showCustomModelInput: false,
       custom_model_name: '',
       chat_tool_profile: 'full',
+      supports_audio_input: false,
     });
 
   const [editingService, setEditingService] = useState<string | null>(null);
@@ -200,6 +201,7 @@ const GlobalAISettings = () => {
         showCustomModelInput: false,
         custom_model_name: '',
         chat_tool_profile: 'full',
+        supports_audio_input: false,
       });
       setShowAddForm(false);
       // Success toast is handled by the mutation meta
@@ -261,11 +263,10 @@ const GlobalAISettings = () => {
     // Clear any prior service's test result so it never lingers on this form.
     resetTestStatus();
     setEditingService(service.id);
-    const isCustomModel = service.model_name
-      ? !getModelOptions(service.service_type ?? '').includes(
-          service.model_name
-        )
-      : false;
+    const isCustomModel = isCustomModelName(
+      service.service_type ?? '',
+      service.model_name
+    );
     setEditData({
       service_name: service.service_name,
       service_type: service.service_type,
@@ -277,6 +278,9 @@ const GlobalAISettings = () => {
       showCustomModelInput: isCustomModel,
       custom_model_name: service.model_name ?? '',
       chat_tool_profile: service.chat_tool_profile ?? 'full',
+      reasoning_effort: service.reasoning_effort ?? 'medium',
+      supports_audio_input: service.supports_audio_input,
+      request_timeout_seconds: service.request_timeout_seconds ?? null,
     });
   };
 
@@ -319,6 +323,40 @@ const GlobalAISettings = () => {
                 id="allow_user_ai_config"
                 checked={globalSettings.allow_user_ai_config !== false}
                 onCheckedChange={handleAllowUserConfigChange}
+                disabled={settingsLoading}
+              />
+            </div>
+          )}
+
+          {/* Allow Non-Admin Private Network AI Toggle */}
+          {globalSettings && (
+            <div className="flex items-center justify-between p-4 border rounded-md mb-4">
+              <div className="flex-1">
+                <Label
+                  htmlFor="allow_private_network_ai"
+                  className="font-medium"
+                >
+                  {t(
+                    'settings.aiService.globalSettings.allowPrivateNetworkAi',
+                    'Allow Private / LAN AI Endpoints'
+                  )}
+                </Label>
+                <p className="text-sm text-muted-foreground mt-1">
+                  {t(
+                    'settings.aiService.globalSettings.allowPrivateNetworkAiDescription',
+                    'Allow non-admin users to connect custom AI services (e.g. Ollama) to private LAN IP addresses.'
+                  )}
+                </p>
+              </div>
+              <Switch
+                id="allow_private_network_ai"
+                checked={globalSettings.allow_private_network_ai === true}
+                onCheckedChange={(checked) => {
+                  updateSettings({
+                    ...globalSettings,
+                    allow_private_network_ai: checked,
+                  });
+                }}
                 disabled={settingsLoading}
               />
             </div>

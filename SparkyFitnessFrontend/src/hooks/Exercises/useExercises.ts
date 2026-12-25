@@ -24,7 +24,10 @@ import {
   importFitFiles,
   getExerciseById,
   getBodyMapSvg,
+  BODY_MAP_SVG_VERSION,
 } from '@/api/Exercises/exerciseService';
+import type { BodyFigure } from '@workspace/shared';
+import type { HistoryImportEntry } from '@/types/exercises';
 import i18n from '@/i18n';
 import {
   getActivityDetails,
@@ -87,7 +90,10 @@ export const exerciseDeletionImpactOptions = (exerciseId: string | null) => ({
   enabled: !!exerciseId,
   staleTime: 0,
   meta: {
-    errorMessage: 'Could not fetch deletion impact. Please try again.',
+    errorMessage: i18n.t(
+      'hooks.useExercises.couldNotFetchDeletionImpact',
+      'Could not fetch deletion impact. Please try again.'
+    ),
   },
 });
 // --- Mutations ---
@@ -239,7 +245,9 @@ export const useImportExercisesJsonMutation = () => {
 
   return useMutation({
     mutationFn: importExercisesFromJson,
-    onSuccess: () => {
+    // Settled, not success: a large file goes in several requests, and rows
+    // from earlier ones are saved even when a later one fails.
+    onSettled: () => {
       return queryClient.invalidateQueries({ queryKey: exerciseKeys.lists() });
     },
     meta: {
@@ -256,12 +264,18 @@ export const useImportExerciseHistoryMutation = () => {
   const { t } = useTranslation();
 
   return useMutation({
-    mutationFn: importExerciseHistory,
+    mutationFn: (vars: {
+      entries: HistoryImportEntry[];
+      ownerUserId?: string | null;
+    }) => importExerciseHistory(vars.entries, vars.ownerUserId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: exerciseKeys.all });
       queryClient.invalidateQueries({ queryKey: exerciseEntryKeys.all });
     },
     meta: {
+      // Batch retries are handled by the import loop; only its outer catch
+      // raising a terminal failure should toast.
+      silentError: true,
       successMessage: t(
         'exercise.importHistoryCSV.importSuccess',
         'Historical exercise entries imported successfully.'
@@ -326,7 +340,11 @@ export const activityDetailsOptions = (
   queryFn: () => getActivityDetails(exerciseEntryId, providerName),
   enabled: Boolean(exerciseEntryId && providerName),
   meta: {
-    errorMessage: `Failed to fetch ${providerName} activity details.`,
+    errorMessage: i18n.t(
+      'hooks.useExercises.failedToFetchActivityDetails',
+      'Failed to fetch {{providerName}} activity details.',
+      { providerName }
+    ),
   },
 });
 
@@ -337,13 +355,16 @@ export const useActivityDetailsQuery = (
   return useQuery(activityDetailsOptions(exerciseEntryId, providerName));
 };
 
-export const useBodyMapSvgQuery = () => {
+export const useBodyMapSvgQuery = (figure: BodyFigure = 'male') => {
   return useQuery({
-    queryKey: assetKeys.svg('muscle-male'),
-    queryFn: getBodyMapSvg,
+    queryKey: assetKeys.svg(`muscle-${figure}-${BODY_MAP_SVG_VERSION[figure]}`),
+    queryFn: () => getBodyMapSvg(figure),
     staleTime: Infinity,
     meta: {
-      errorMessage: 'Error fetching body map SVG',
+      errorMessage: i18n.t(
+        'hooks.useExercises.errorFetchingBodyMapSVG',
+        'Error fetching body map SVG'
+      ),
     },
   });
 };

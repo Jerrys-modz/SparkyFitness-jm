@@ -2,6 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { View, Text, TouchableOpacity } from 'react-native';
 import Icon from '../Icon';
+import AllergenBadges from '../AllergenBadges';
 import ShareStatusBadge from '../ShareStatusBadge';
 import VerifiedBadge from '../VerifiedBadge';
 import { deriveShareStatus } from '../../utils/shareStatus';
@@ -13,6 +14,23 @@ import { primaryImageOf, usableFoodImages } from '../../utils/foodImages';
 import { useOpenLightbox } from '../LightboxProvider';
 import type { FoodInfoItem } from '../../types/foodInfo';
 import type { FoodItem, TopFoodItem } from '../../types/foods';
+import { energyUnitLabel, roundedEnergy } from '../../utils/energyUnit';
+import { useEnergyUnit } from '../../hooks/useEnergyUnit';
+import { useFoodRowUnits } from '../../hooks/useFoodRowUnits';
+import FoodUnitsLine from '../FoodUnitsLine';
+
+/**
+ * Multi-select affordance for the food-search landing lists (#1980). When
+ * present, the row toggles basket selection instead of navigating, and shows
+ * a leading checkbox glyph. Colors come from the caller (which owns the
+ * theme's CSS variables) because this row keeps to className styling.
+ */
+export interface FoodRowSelection {
+  isSelected: boolean;
+  onToggle: () => void;
+  accentColor: string;
+  inactiveColor: string;
+}
 
 interface FoodResultRowProps {
   item: FoodItem | TopFoodItem;
@@ -20,6 +38,7 @@ interface FoodResultRowProps {
   isFavorite: boolean;
   favoriteGold: string;
   onSelect: (item: FoodInfoItem) => void;
+  selection?: FoodRowSelection;
 }
 
 const FoodResultRow: React.FC<FoodResultRowProps> = ({
@@ -28,8 +47,10 @@ const FoodResultRow: React.FC<FoodResultRowProps> = ({
   isFavorite,
   favoriteGold,
   onSelect,
+  selection,
 }) => {
   const { t } = useTranslation();
+  const energyUnit = useEnergyUnit();
   const status = deriveShareStatus(
     item.user_id,
     item.shared_with_public,
@@ -37,6 +58,8 @@ const FoodResultRow: React.FC<FoodResultRowProps> = ({
   );
   const getImageSource = useFoodImageSourceContext();
   const openLightbox = useOpenLightbox();
+  // The other units the food offers, loaded once the row has settled.
+  const units = useFoodRowUnits({ foodId: item.id });
   const images = usableFoodImages(item.images);
   // The thumbnail is a SIBLING of the row's pressable, never nested inside it —
   // nesting leaves the inner one live while the parent is disabled. Matches
@@ -58,8 +81,39 @@ const FoodResultRow: React.FC<FoodResultRowProps> = ({
       <TouchableOpacity
         className="flex-1 flex-row justify-between items-center pr-4 py-2"
         activeOpacity={0.7}
-        onPress={() => onSelect(foodItemToFoodInfo(item))}
+        accessibilityRole={selection ? 'checkbox' : undefined}
+        accessibilityState={
+          selection ? { checked: selection.isSelected } : undefined
+        }
+        accessibilityLabel={
+          selection
+            ? t('foodSearch.multiSelect.foodCheckbox', {
+                defaultValue: 'Select {{name}}',
+                name: item.name,
+              })
+            : undefined
+        }
+        onPress={() =>
+          selection ? selection.onToggle() : onSelect(foodItemToFoodInfo(item))
+        }
       >
+        {selection ? (
+          <View className="ml-3">
+            <Icon
+              name={
+                selection.isSelected
+                  ? 'checkmark-circle-filled'
+                  : 'checkmark-circle'
+              }
+              size={22}
+              color={
+                selection.isSelected
+                  ? selection.accentColor
+                  : selection.inactiveColor
+              }
+            />
+          </View>
+        ) : null}
         <View className="flex-1 mx-3">
           <View className="flex-row items-start gap-1">
             <Text className="text-text-primary text-base font-medium flex-shrink">
@@ -86,11 +140,18 @@ const FoodResultRow: React.FC<FoodResultRowProps> = ({
               {item.brand}
             </Text>
           ) : null}
+          <AllergenBadges
+            allergens={item.default_variant.allergens}
+            traces={item.default_variant.traces}
+          />
+          {/* In this column, not the nutrient one: only here can a long
+              units line wrap instead of running off the screen edge. */}
+          <FoodUnitsLine units={units} defaultVariant={item.default_variant} />
         </View>
         <View className="items-end">
           <Text className="text-text-primary text-base font-semibold">
-            {Math.round(item.default_variant.calories)}{' '}
-            {t('foodSearch.labels.caloriesUnit', { defaultValue: 'cal' })}
+            {roundedEnergy(item.default_variant.calories, energyUnit)}{' '}
+            {energyUnitLabel(energyUnit, t)}
           </Text>
           <Text className="text-text-secondary text-xs">
             {/* i18n-audit-ignore-next-line hardcoded-ui-text -- quantity and unit are literal data values. */}

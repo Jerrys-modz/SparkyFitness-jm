@@ -16,12 +16,23 @@ import { CSS } from '@dnd-kit/utilities';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
 import { excerciseWorkoutSetTypes } from '@/constants/excerciseWorkoutSetTypes';
+import {
+  RIR_MAX,
+  RIR_MIN,
+  carryDistanceFromKm,
+  carryDistanceToKm,
+} from '@workspace/shared';
+import { usePreferences } from '@/contexts/PreferencesContext';
 import { SetFieldKey, SortableSetData } from '@/types/workout';
 import {
   SET_TABLE_LAYOUT,
   SET_TYPE_STYLES,
+  setTypeStyle,
   type SetTableModality,
 } from '@/constants/exercises';
+
+const nextSetSide = (side: string | null | undefined) =>
+  side === 'left' ? 'right' : side === 'right' ? null : 'left';
 
 interface SortableSetItemProps {
   id: string;
@@ -38,6 +49,10 @@ interface SortableSetItemProps {
   onRemoveSet: (exerciseIndex: number, setIndex: number) => void;
   weightUnit: string;
   modality: SetTableModality;
+  /** Diary entries record RIR; presets don't, so they leave this off. */
+  showRir?: boolean;
+  /** Diary entries record which side a single-arm / single-leg set was on. */
+  showSide?: boolean;
 }
 
 export const SortableSetItem = React.memo(
@@ -51,8 +66,11 @@ export const SortableSetItem = React.memo(
     onRemoveSet,
     weightUnit,
     modality,
+    showRir = false,
+    showSide = false,
   }: SortableSetItemProps) => {
     const { t } = useTranslation();
+    const { distanceUnit } = usePreferences();
     const [showNotes, setShowNotes] = useState(!!set.notes);
     const { attributes, listeners, setNodeRef, transform, transition } =
       useSortable({
@@ -65,9 +83,10 @@ export const SortableSetItem = React.memo(
     };
 
     const hasNotes = !!set.notes;
-    const typeBadgeClass =
-      SET_TYPE_STYLES[set.set_type ?? ''] ?? 'bg-muted text-muted-foreground';
-    const { gridClass, showReps, showWeight } = SET_TABLE_LAYOUT[modality];
+    const typeBadgeClass = setTypeStyle(set.set_type);
+    const layout = SET_TABLE_LAYOUT[modality];
+    const { showReps, showWeight, showDistance, signedWeight } = layout;
+    const gridClass = showRir ? layout.gridClassWithRir : layout.gridClass;
     // Isometric sets predating the duration column stored their hold in `reps`.
     const durationValue =
       set.duration ?? (modality === 'duration' ? (set.reps ?? null) : null);
@@ -143,6 +162,29 @@ export const SortableSetItem = React.memo(
               />
             )}
 
+            {/* Carry distance (stored in km, edited in metres/yards) */}
+            {showDistance && (
+              <NumericInput
+                className="h-8 text-sm"
+                placeholder="—"
+                decimals={1}
+                step={1}
+                value={
+                  set.distance != null
+                    ? carryDistanceFromKm(set.distance, distanceUnit)
+                    : null
+                }
+                onValueChange={(v) =>
+                  onSetChange(
+                    exerciseIndex,
+                    setIndex,
+                    'distance',
+                    v == null ? undefined : carryDistanceToKm(v, distanceUnit)
+                  )
+                }
+              />
+            )}
+
             {/* Weight */}
             {showWeight && (
               <UnitInput
@@ -150,7 +192,8 @@ export const SortableSetItem = React.memo(
                 inputClassName="h-8"
                 unit={weightUnit}
                 type="weight"
-                placeholder="—"
+                // Bodyweight: blank is body weight alone; + adds, − assists.
+                placeholder={signedWeight ? '±0' : '—'}
                 onChange={(v) =>
                   onSetChange(exerciseIndex, setIndex, 'weight', v)
                 }
@@ -175,6 +218,32 @@ export const SortableSetItem = React.memo(
                 )
               }
             />
+
+            {showRir && (
+              <Input
+                className="h-8 text-sm"
+                type="number"
+                min={RIR_MIN}
+                max={RIR_MAX}
+                step="0.5"
+                placeholder="—"
+                aria-label={t('workout.rir', 'RIR')}
+                value={set.rir ?? ''}
+                onChange={(e) =>
+                  onSetChange(
+                    exerciseIndex,
+                    setIndex,
+                    'rir',
+                    e.target.value === ''
+                      ? null
+                      : Math.min(
+                          RIR_MAX,
+                          Math.max(RIR_MIN, Number(e.target.value))
+                        )
+                  )
+                }
+              />
+            )}
 
             {/* Duration */}
             <NumericInput
@@ -206,6 +275,32 @@ export const SortableSetItem = React.memo(
 
             {/* Actions — hidden until row hover */}
             <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+              {showSide && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className={cn(
+                    'h-7 w-7 text-[11px] font-semibold',
+                    set.side && 'text-blue-500 opacity-100'
+                  )}
+                  aria-label={t('workout.side.label', 'Side')}
+                  title={t('workout.side.label', 'Side')}
+                  onClick={() =>
+                    onSetChange(
+                      exerciseIndex,
+                      setIndex,
+                      'side',
+                      nextSetSide(set.side)
+                    )
+                  }
+                >
+                  {set.side === 'left'
+                    ? t('workout.side.leftShort', 'L')
+                    : set.side === 'right'
+                      ? t('workout.side.rightShort', 'R')
+                      : t('workout.side.bothShort', 'LR')}
+                </Button>
+              )}
               <Button
                 variant="ghost"
                 size="icon"

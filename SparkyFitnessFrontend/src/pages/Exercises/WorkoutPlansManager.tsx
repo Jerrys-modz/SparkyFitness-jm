@@ -11,6 +11,10 @@ import {
   CheckSquare,
   X,
   MoreHorizontal,
+  Repeat,
+  Watch,
+  Share2,
+  Upload,
 } from 'lucide-react';
 import {
   DropdownMenu,
@@ -22,15 +26,24 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { toast } from '@/hooks/use-toast';
 import { useAuth } from '@/hooks/useAuth';
+import {
+  useGarminLinked,
+  usePushStrengthPlanToGarminMutation,
+} from '@/hooks/Integrations/useGarminWorkoutPush';
+import { useExportWorkoutProgramMutation } from '@/hooks/Exercises/useWorkoutPrograms';
+import { useActiveUser } from '@/contexts/ActiveUserContext';
+import ImportWorkoutProgramDialog from './ImportWorkoutProgramDialog';
 import { usePreferences } from '@/contexts/PreferencesContext';
 import { error } from '@/utils/logging';
 import type { WorkoutPlanTemplate } from '@/types/workout';
 import AddWorkoutPlanDialog from './AddWorkoutPlanDialog';
+import { formatDateToYYYYMMDD } from '@/lib/utils';
 import {
   useCreateWorkoutPlanTemplateMutation,
   useDeleteWorkoutPlanTemplateMutation,
   useUpdateWorkoutPlanTemplateMutation,
   useWorkoutPlanTemplates,
+  useActiveWorkoutPlan,
 } from '@/hooks/Exercises/useWorkoutPlans';
 
 import { useBulkSelection } from '@/hooks/useBulkSelection';
@@ -45,7 +58,16 @@ import { Badge } from '@/components/ui/badge';
 
 const WorkoutPlansManager = () => {
   const { t } = useTranslation();
+  const { mutate: exportProgram, isPending: isExporting } =
+    useExportWorkoutProgramMutation();
+  // Importing adds to the person's own library, so it is off while acting
+  // on behalf of someone (the server route is owner-only).
+  const { isActingOnBehalf } = useActiveUser();
+  const [isImportDialogOpen, setIsImportDialogOpen] = useState(false);
   const { user } = useAuth();
+  const garminLinked = useGarminLinked(!isActingOnBehalf);
+  const { mutate: pushPlanToGarmin, isPending: isPushingToGarmin } =
+    usePushStrengthPlanToGarminMutation();
   const { loggingLevel } = usePreferences();
   const isMobile = useIsMobile();
 
@@ -56,6 +78,10 @@ const WorkoutPlansManager = () => {
   );
 
   const { data: plans } = useWorkoutPlanTemplates(user?.id);
+  const { data: activePlan } = useActiveWorkoutPlan(
+    formatDateToYYYYMMDD(new Date()),
+    user?.id
+  );
   const { mutateAsync: createWorkoutPlanTemplate } =
     useCreateWorkoutPlanTemplateMutation();
   const { mutateAsync: updateWorkoutPlanTemplate } =
@@ -119,13 +145,32 @@ const WorkoutPlansManager = () => {
     }
   };
 
+  // The plan save commits even when the diary refresh after it fails;
+  // surface that state instead of showing a plain success.
+  const showRegenerationFailedToast = React.useCallback(() => {
+    toast({
+      title: t('common.error'),
+      description: t(
+        'workoutPlansManager.regenerationFailed',
+        'Saved, but refreshing the diary failed. Please try again.'
+      ),
+      variant: 'destructive',
+    });
+  }, [t]);
+
   const handleUpdatePlan = async (
     planId: string,
     updatedPlanData: Partial<WorkoutPlanTemplate>
   ) => {
     if (!user?.id) return;
     try {
-      await updateWorkoutPlanTemplate({ id: planId, data: updatedPlanData });
+      const result = await updateWorkoutPlanTemplate({
+        id: planId,
+        data: updatedPlanData,
+      });
+      if (result?.regeneration_failed) {
+        showRegenerationFailedToast();
+      }
       setIsEditDialogOpen(false);
       setSelectedPlan(null);
     } catch (err) {
@@ -161,15 +206,25 @@ const WorkoutPlansManager = () => {
           });
           return;
         }
-        await updateWorkoutPlanTemplate({
+        const result = await updateWorkoutPlanTemplate({
           id: planId,
           data: { ...planToUpdate, is_active: isActive },
         });
+        if (result?.regeneration_failed) {
+          showRegenerationFailedToast();
+        }
       } catch (err) {
         error(loggingLevel, 'Error toggling workout plan active status:', err);
       }
     },
-    [user?.id, plans, t, updateWorkoutPlanTemplate, loggingLevel]
+    [
+      user?.id,
+      plans,
+      t,
+      updateWorkoutPlanTemplate,
+      showRegenerationFailedToast,
+      loggingLevel,
+    ]
   );
 
   const columns = React.useMemo<
@@ -184,14 +239,14 @@ const WorkoutPlansManager = () => {
             onCheckedChange={(value) =>
               table.toggleAllPageRowsSelected(!!value)
             }
-            aria-label="Select all"
+            aria-label={t('common.selectAll', 'Select all')}
           />
         ),
         cell: ({ row }) => (
           <Checkbox
             checked={row.getIsSelected()}
             onCheckedChange={(value) => row.toggleSelected(!!value)}
-            aria-label="Select row"
+            aria-label={t('common.selectRow', 'Select row')}
           />
         ),
         enableSorting: false,
@@ -211,6 +266,40 @@ const WorkoutPlansManager = () => {
                 </span>
               )}
             </div>
+          );
+        },
+      },
+      {
+        accessorKey: 'schedule_type',
+        header: t('workoutPlansManager.scheduleType', 'Mode'),
+        cell: ({ row }) => {
+          const plan = row.original;
+          const isSequential = plan.schedule_type === 'sequential';
+          return (
+            <Badge
+              variant="outline"
+              className="font-normal text-[10px] gap-1 py-0.5"
+            >
+              {isSequential ? (
+                <>
+                  <Repeat className="h-2.5 w-2.5 text-primary" />
+                  {t('workoutPlansManager.sequentialMode', 'Sequential')}
+                </>
+              ) : (
+                <>
+                  <CalendarDays className="h-2.5 w-2.5 text-muted-foreground" />
+                  {plan.entry_mode === 'prompt'
+                    ? t(
+                        'workoutPlansManager.weeklyPromptMode',
+                        'Weekly (Prompt)'
+                      )
+                    : t(
+                        'workoutPlansManager.weeklyPrefillMode',
+                        'Weekly (Pre-fill)'
+                      )}
+                </>
+              )}
+            </Badge>
           );
         },
       },
@@ -264,7 +353,9 @@ const WorkoutPlansManager = () => {
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" className="h-8 w-8 p-0">
-                  <span className="sr-only">Open menu</span>
+                  <span className="sr-only">
+                    {t('exercises.workoutPlansManager.openMenu', 'Open menu')}
+                  </span>
                   <MoreHorizontal className="h-4 w-4" />
                 </Button>
               </DropdownMenuTrigger>
@@ -298,6 +389,33 @@ const WorkoutPlansManager = () => {
                     </>
                   )}
                 </DropdownMenuItem>
+                {garminLinked &&
+                  !isActingOnBehalf &&
+                  plan.schedule_type === 'weekly' && (
+                    <DropdownMenuItem
+                      disabled={isPushingToGarmin}
+                      onClick={() => pushPlanToGarmin({ planId: plan.id })}
+                    >
+                      <Watch className="mr-2 h-4 w-4" />
+                      {t(
+                        'workoutPlansManager.sendToGarmin',
+                        'Send next 4 weeks to Garmin'
+                      )}
+                    </DropdownMenuItem>
+                  )}
+                <DropdownMenuItem
+                  disabled={isExporting}
+                  onClick={() =>
+                    exportProgram({
+                      kind: 'plan',
+                      id: plan.id,
+                      name: plan.plan_name,
+                    })
+                  }
+                >
+                  <Share2 className="mr-2 h-4 w-4" />
+                  {t('workoutPrograms.export.action', 'Share as file')}
+                </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   className="text-destructive focus:text-destructive"
@@ -312,13 +430,77 @@ const WorkoutPlansManager = () => {
         },
       },
     ],
-    [t, handleTogglePlanActive, handleDeletePlan]
+    [
+      t,
+      handleTogglePlanActive,
+      handleDeletePlan,
+      exportProgram,
+      isExporting,
+      garminLinked,
+      isActingOnBehalf,
+      isPushingToGarmin,
+      pushPlanToGarmin,
+    ]
   );
 
   if (!plans) return null;
 
   return (
     <div className="space-y-6">
+      {activePlan && activePlan.next_assignment && (
+        <div className="p-4 rounded-xl border border-primary/30 bg-primary/5 flex items-center justify-between shadow-xs">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <Badge variant="default" className="text-xs font-semibold gap-1">
+                {activePlan.schedule_type === 'sequential' ? (
+                  <>
+                    <Repeat className="h-3 w-3" />
+                    {t(
+                      'workoutPlansManager.upNextBadge',
+                      'Up Next in Sequence'
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <CalendarDays className="h-3 w-3" />
+                    {t(
+                      'workoutPlansManager.scheduledTodayBadge',
+                      'Scheduled Today'
+                    )}
+                  </>
+                )}
+              </Badge>
+              <span className="font-semibold text-sm">
+                {activePlan.sequence_position?.session_name ||
+                  activePlan.next_assignment.session_name ||
+                  activePlan.next_assignment.workout_preset_name ||
+                  activePlan.next_assignment.exercise_name ||
+                  t('workoutPlansManager.scheduledWorkout', 'Workout Session')}
+              </span>
+              {activePlan.sequence_position && (
+                <span className="text-xs text-muted-foreground font-medium">
+                  {t(
+                    'workoutPlansManager.currentOfTotal',
+                    '({{current}} of {{total}})',
+                    {
+                      current: activePlan.sequence_position.current,
+                      total: activePlan.sequence_position.total,
+                    }
+                  )}
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'workoutPlansManager.activePlanLabel',
+                'Active plan: {{name}}',
+                { name: activePlan.plan_name }
+              )}
+            </p>
+          </div>
+        </div>
+      )}
+
       <Card>
         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
           <CardTitle className="text-xl sm:text-2xl font-bold tracking-tight">
@@ -355,6 +537,22 @@ const WorkoutPlansManager = () => {
                 t('common.select', 'Select')
               )}
             </Button>
+            {!isActingOnBehalf && (
+              <Button
+                variant="outline"
+                size={isMobile ? 'icon' : 'default'}
+                onClick={() => setIsImportDialogOpen(true)}
+                className="shrink-0"
+                title={t('workoutPrograms.import.fromFile', 'Import from file')}
+              >
+                <Upload className={isMobile ? 'w-5 h-5' : 'h-4 w-4 mr-2'} />
+                {!isMobile && (
+                  <span>
+                    {t('workoutPrograms.import.fromFile', 'Import from file')}
+                  </span>
+                )}
+              </Button>
+            )}
             <Button
               onClick={() => setIsAddPlanDialogOpen(true)}
               size={isMobile ? 'icon' : 'default'}
@@ -394,6 +592,11 @@ const WorkoutPlansManager = () => {
             />
           )}
         </CardContent>
+        <ImportWorkoutProgramDialog
+          open={isImportDialogOpen}
+          onClose={() => setIsImportDialogOpen(false)}
+          onImported={() => setIsImportDialogOpen(false)}
+        />
       </Card>
 
       <BulkActionToolbar

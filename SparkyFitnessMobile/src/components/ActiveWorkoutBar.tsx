@@ -5,7 +5,8 @@ import React, {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { exerciseWeightUnit } from '../utils/exerciseUnits';
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { View, Text, Pressable, Alert } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import {
@@ -23,10 +24,21 @@ import { useCSSVariable } from 'uniwind';
 
 import Icon from './Icon';
 import { TAB_BAR_HEIGHT } from './CustomTabBar';
-import { useActiveWorkoutStore } from '../stores/activeWorkoutStore';
+import {
+  activeWorkoutRunKey,
+  useActiveWorkoutStore,
+  type ActiveWorkoutRunKey,
+} from '../stores/activeWorkoutStore';
 import { flushActiveWorkoutBeforeClear } from '../hooks/useActiveWorkoutAutosave';
 import { usePreferences } from '../hooks/usePreferences';
 import { useRestCountdown } from '../hooks/useRestCountdown';
+import { useRecordingBarContent } from '../hooks/useRecordingBarContent';
+import { useWatchRunBarContent } from '../hooks/useWatchRunBarContent';
+import { useHasWatchRunLive } from '../stores/watchRunLiveStore';
+import {
+  useGpsRecording,
+  useHasGpsRecording,
+} from '../services/gpsRecordingService';
 import {
   describeActiveSetAssumed,
   formatRestCountdown,
@@ -34,12 +46,17 @@ import {
   normalizeWeightUnit,
 } from '../utils/workoutSession';
 import { useNativeIOSTabsActive } from '../services/nativeTabBarPreference';
+import { useVerticalBar } from '../hooks/useVerticalBar';
 import type { RootStackParamList } from '../types/navigation';
 import LiquidGlassSurface, {
   LIQUID_GLASS_VERTICAL_GAP,
   createLiquidGlassPillStyle,
 } from './LiquidGlassSurface';
 import { withAlpha } from '../utils/colors';
+import { deleteWorkout } from '../services/api/exerciseApi';
+import { invalidateExerciseCache } from '../hooks/invalidateExerciseCache';
+import { normalizeDate } from '../utils/dateUtils';
+import { addLog } from '../services/LogService';
 
 /**
  * Shared navigation ref — must be passed to the app's `<NavigationContainer ref={...} />`.
@@ -48,6 +65,75 @@ import { withAlpha } from '../utils/colors';
  * we subscribe to the container's state through this ref.
  */
 export const navigationRef = createNavigationContainerRef<RootStackParamList>();
+
+type InitiatingWorkoutRun = {
+  sessionId: string;
+  runKey: ActiveWorkoutRunKey;
+};
+
+function isSameActiveWorkoutRun(initiating: InitiatingWorkoutRun): boolean {
+  const current = useActiveWorkoutStore.getState();
+  return (
+    current.sessionId === initiating.sessionId &&
+    activeWorkoutRunKey(current) === initiating.runKey
+  );
+}
+
+/**
+ * Flush-then-clear helper for the ActiveWorkoutBar dismiss action. Bound to
+ * the initiating workout run so a replacement workout started while the flush
+ * or discard-confirmation alert is open can never be prompted or cleared.
+ */
+export async function flushAndClearActiveWorkout(
+  queryClient: QueryClient,
+  t: (key: string, opts: { defaultValue: string }) => string,
+  initiatingRun?: InitiatingWorkoutRun
+): Promise<void> {
+  const startState = useActiveWorkoutStore.getState();
+  const targetRun: InitiatingWorkoutRun | null =
+    initiatingRun ??
+    (startState.sessionId != null
+      ? {
+          sessionId: startState.sessionId,
+          runKey: activeWorkoutRunKey(startState),
+        }
+      : null);
+  if (targetRun == null || !isSameActiveWorkoutRun(targetRun)) {
+    return;
+  }
+  const ok = await flushActiveWorkoutBeforeClear(queryClient);
+  if (!isSameActiveWorkoutRun(targetRun)) {
+    return;
+  }
+  if (!ok) {
+    Alert.alert(
+      t('activeWorkout.bar.saveFailed', {
+        defaultValue: 'Could not save your workout',
+      }),
+      t('activeWorkout.bar.unsavedChanges', {
+        defaultValue: 'Some changes have not reached the server.',
+      }),
+      [
+        {
+          text: t('common.cancel', { defaultValue: 'Cancel' }),
+          style: 'cancel',
+        },
+        {
+          text: t('activeWorkout.bar.discardAnyway', {
+            defaultValue: 'Discard anyway',
+          }),
+          style: 'destructive',
+          onPress: () => {
+            if (!isSameActiveWorkoutRun(targetRun)) return;
+            useActiveWorkoutStore.getState().clearWorkout({ discarded: true });
+          },
+        },
+      ]
+    );
+    return;
+  }
+  useActiveWorkoutStore.getState().clearWorkout();
+}
 
 const BAR_CONTENT_HEIGHT = 60;
 const PROGRESS_BAR_BOTTOM_OFFSET = 1;
@@ -136,8 +222,10 @@ export const ACTIVE_WORKOUT_BAR_HEIGHT =
 export function useActiveWorkoutBarPadding(
   context: 'tabs' | 'stack' = 'tabs'
 ): number {
-  const active = useActiveWorkoutStore((s) => s.sessionId !== null);
-  if (!active) return 0;
+  const workoutActive = useActiveWorkoutStore((s) => s.sessionId !== null);
+  const recordingActive = useHasGpsRecording();
+  const watchRunActive = useHasWatchRunLive();
+  if (!workoutActive && !recordingActive && !watchRunActive) return 0;
   return context === 'tabs'
     ? ACTIVE_WORKOUT_BAR_HEIGHT
     : BAR_CONTENT_HEIGHT + LIQUID_GLASS_VERTICAL_GAP;
@@ -145,25 +233,41 @@ export function useActiveWorkoutBarPadding(
 
 /**
  * Routes where the HUD should be hidden — either modal entry flows (food /
- * exercise search), full-screen editors and planning flows with sticky bottom
- * controls (WorkoutAdd, ActivityAdd, MealPlans, MealPlanForm), the chat screen
- * whose composer is pinned to the bottom — all of which would collide with the
- * bar — or the active-workout screen itself, which is the surface the HUD opens.
+ * exercise search), full-screen editors and planning flows with a sticky
+ * FooterSaveBar/FooterActionBar bottom action (WorkoutAdd, ActivityAdd,
+ * MealPlans, MealPlanForm, MealAdd, CycleLogModal, WaterContainerEdit,
+ * WaterContainers), the chat screen whose composer is pinned to the bottom —
+ * all of which would collide with the bar — or the active-workout screen
+ * itself, which is the surface the HUD opens.
  */
 const HIDDEN_ROUTES = new Set<string>([
   'FoodSearch',
   'FoodEntryAdd',
+  'FoodEntryMultiAdd',
   'FoodForm',
   'FoodScan',
   'FoodPhotoIntro',
   'FoodPhotoFlow',
   'EditBarcode',
   'ExerciseSearch',
+  'WorkoutReorder',
   'WorkoutAdd',
   'ActivityAdd',
+  'RecordActivity',
+  'WatchRunLive',
   'MealPlans',
   'MealPlanForm',
+  'MealAdd',
+  'CycleLogModal',
+  'WaterContainerEdit',
+  'WaterContainers',
   'MeasurementsAdd',
+  'MindfulnessLog',
+  'OralCareLog',
+  'LabResultAdd',
+  'ImmunizationForm',
+  'ImmunizationImport',
+  'LabReportImport',
   'Chat',
   'ActiveWorkout',
 ]);
@@ -330,8 +434,16 @@ const ActiveWorkoutBar: React.FC<ActiveWorkoutBarProps> = ({
   const previousSessionSets = useActiveWorkoutStore(
     (s) => s.previousSessionSets
   );
+  const earlierSessionSets = useActiveWorkoutStore((s) => s.earlierSessionSets);
   const plannedSetValues = useActiveWorkoutStore((s) => s.plannedSetValues);
-  const { state: restState, remainingMs, progress } = useRestCountdown();
+  const exerciseConfigs = useActiveWorkoutStore((s) => s.exerciseConfigs);
+  const exerciseUnits = useActiveWorkoutStore((s) => s.exerciseUnits);
+  const workoutFormat = useActiveWorkoutStore((s) => s.workoutFormat);
+  const {
+    state: restState,
+    remainingMs,
+    progress: restProgress,
+  } = useRestCountdown();
   const queryClient = useQueryClient();
   const { preferences } = usePreferences();
   const weightUnit = normalizeWeightUnit(preferences?.default_weight_unit);
@@ -371,9 +483,26 @@ const ActiveWorkoutBar: React.FC<ActiveWorkoutBarProps> = ({
     getTabBarHeightSnapshot,
     getTabBarHeightSnapshot
   );
-  const tabBarBottomOffset =
-    nativeTabBarHeight ?? TAB_BAR_HEIGHT + Math.max(insets.bottom, 4);
-  const stackBottomOffset = insets.bottom;
+  // With a vertical tab bar (iPhone Duo's side poses) the measured "tab bar
+  // height" is the bar's length along the screen edge, not a bottom strip, so
+  // the bar must not sit above it. It floats above the bottom edge instead and
+  // stays clear of the side bar horizontally.
+  const verticalBar = useVerticalBar();
+  const hasSideBar = usesNativeTabs && verticalBar;
+  const tabBarBottomOffset = hasSideBar
+    ? insets.bottom + LIQUID_GLASS_VERTICAL_GAP
+    : (nativeTabBarHeight ?? TAB_BAR_HEIGHT + Math.max(insets.bottom, 4));
+  // With a side bar both kinds of page use the same lift, so the bar does not
+  // change height when navigating between a tab page and a pushed page.
+  const stackBottomOffset = hasSideBar
+    ? insets.bottom + LIQUID_GLASS_VERTICAL_GAP
+    : insets.bottom;
+  // Leaving native tabs re-syncs the held transition to the current snapshot.
+  const [wasUsingNativeTabs, setWasUsingNativeTabs] = useState(usesNativeTabs);
+  if (wasUsingNativeTabs !== usesNativeTabs) {
+    setWasUsingNativeTabs(usesNativeTabs);
+    if (!usesNativeTabs) setStackTransition(stackTransitionSnapshot);
+  }
   const isClosingToTabs = isClosingToTabsTransition(navInfo, stackTransition);
   const shouldSitAboveTabs =
     usesNativeTabs && (isClosingToTabs || navInfo.isOnTabs);
@@ -402,10 +531,7 @@ const ActiveWorkoutBar: React.FC<ActiveWorkoutBarProps> = ({
   ]);
 
   useEffect(() => {
-    if (!usesNativeTabs) {
-      setStackTransition(stackTransitionSnapshot);
-      return;
-    }
+    if (!usesNativeTabs) return;
 
     const listener = (snapshot: StackTransitionSnapshot) => {
       setStackTransition((prev) => {
@@ -460,6 +586,37 @@ const ActiveWorkoutBar: React.FC<ActiveWorkoutBarProps> = ({
       '--color-progress-track',
     ]) as [string, string, string, string];
 
+  // A GPS recording takes the bar when no strength workout does, so leaving
+  // the Record Activity screen keeps it one tap away above the dock.
+  const recording = useGpsRecording();
+  const gpsContent = useRecordingBarContent({
+    session: sessionId == null ? recording.session : null,
+    points: recording.points,
+    distanceUnit:
+      preferences?.default_distance_unit === 'miles' ? 'miles' : 'km',
+    accentColor: accentPrimary,
+    mutedColor: textMuted,
+    onOpen: () => {
+      if (!navigationRef.isReady()) return;
+      navigationRef.navigate('RecordActivity');
+    },
+  });
+
+  // A walk or run the watch is recording on its own comes next, so the phone
+  // shows how it is going. It never replaces a strength workout or a phone
+  // recording, which are the ones the phone itself controls.
+  const watchRunContent = useWatchRunBarContent({
+    distanceUnit:
+      preferences?.default_distance_unit === 'miles' ? 'miles' : 'km',
+    accentColor: accentPrimary,
+    onOpen: () => {
+      if (!navigationRef.isReady()) return;
+      navigationRef.navigate('WatchRunLive');
+    },
+  });
+  const recordingContent =
+    gpsContent ?? (sessionId == null ? watchRunContent : null);
+
   const isWorkoutComplete = sessionId != null && activeSetId == null;
 
   // Active-set details (exercise name, set number, weight × reps) looked up
@@ -471,8 +628,15 @@ const ActiveWorkoutBar: React.FC<ActiveWorkoutBarProps> = ({
   const activeSetDescription = describeActiveSetAssumed(
     activeSession,
     activeSetId,
-    previousSessionSets,
-    plannedSetValues
+    {
+      previousSessionSets,
+      earlierSessionSets,
+      plannedSetValues,
+      exerciseConfigs,
+      weightUnit,
+      exerciseUnits,
+      workoutFormat,
+    }
   );
   const activeSetLabel =
     activeSetDescription == null
@@ -486,7 +650,16 @@ const ActiveWorkoutBar: React.FC<ActiveWorkoutBarProps> = ({
             number: activeSetDescription.setNumber,
             count: activeSetDescription.setCount,
           }),
-          loadText: formatSetLoad(activeSetDescription, weightUnit, t) ?? '',
+          loadText:
+            formatSetLoad(
+              activeSetDescription,
+              exerciseWeightUnit(
+                exerciseUnits,
+                activeSetDescription.entryId,
+                weightUnit
+              ),
+              t
+            ) ?? '',
         };
 
   useEffect(() => {
@@ -527,7 +700,7 @@ const ActiveWorkoutBar: React.FC<ActiveWorkoutBarProps> = ({
 
   // The bar is a persistent workout HUD — visible for the entire active
   // workout, not just while a rest timer is running.
-  if (sessionId == null) return null;
+  if (sessionId == null && recordingContent == null) return null;
   if (navInfo.suppressed && !(usesNativeTabs && isClosingToTabs)) return null;
   if (variant === 'floating' && navInfo.isOnTabs && !usesNativeTabs)
     return null;
@@ -554,15 +727,27 @@ const ActiveWorkoutBar: React.FC<ActiveWorkoutBarProps> = ({
   // Clear only via flush: a cold start can leave unsaved session edits with
   // the active-workout screen (and its autosave hook) unmounted, so dirty
   // state is saved before the workout is dismissed.
-  const flushAndClear = async () => {
-    const ok = await flushActiveWorkoutBeforeClear(queryClient);
-    if (!ok) {
+  const flushAndClear = (initiatingRun?: InitiatingWorkoutRun) =>
+    flushAndClearActiveWorkout(queryClient, t, initiatingRun);
+
+  const handleClear = () => {
+    const state = useActiveWorkoutStore.getState();
+    const createdByLiveStart = state.createdByLiveStart;
+    const sessionId = state.sessionId;
+    const initiatingRun: InitiatingWorkoutRun | undefined =
+      sessionId != null
+        ? { sessionId, runKey: activeWorkoutRunKey(state) }
+        : undefined;
+    const entryDate = state.session?.entry_date
+      ? normalizeDate(state.session.entry_date)
+      : null;
+    const completedSetCount = Object.keys(state.completedSetIds).length;
+
+    if (createdByLiveStart && sessionId != null && completedSetCount === 0) {
       Alert.alert(
-        t('activeWorkout.bar.saveFailed', {
-          defaultValue: 'Could not save your workout',
-        }),
-        t('activeWorkout.bar.unsavedChanges', {
-          defaultValue: 'Some changes have not reached the server.',
+        t('workout.discardWorkoutTitle', { defaultValue: 'Discard workout?' }),
+        t('workout.discardWorkoutMessage', {
+          defaultValue: 'This deletes the workout from your diary.',
         }),
         [
           {
@@ -570,22 +755,44 @@ const ActiveWorkoutBar: React.FC<ActiveWorkoutBarProps> = ({
             style: 'cancel',
           },
           {
-            text: t('activeWorkout.bar.discardAnyway', {
-              defaultValue: 'Discard anyway',
-            }),
+            text: t('workout.discard', { defaultValue: 'Discard' }),
             style: 'destructive',
-            onPress: () => useActiveWorkoutStore.getState().clearWorkout(),
+            onPress: () => {
+              if (initiatingRun && !isSameActiveWorkoutRun(initiatingRun)) {
+                return;
+              }
+              useActiveWorkoutStore
+                .getState()
+                .clearWorkout({ discarded: true });
+              deleteWorkout(sessionId)
+                .then(() => {
+                  if (entryDate != null)
+                    invalidateExerciseCache(queryClient, entryDate);
+                })
+                .catch((error: unknown) => {
+                  addLog(
+                    `Failed to delete discarded live-start workout: ${error}`,
+                    'ERROR'
+                  );
+                  if (entryDate != null)
+                    invalidateExerciseCache(queryClient, entryDate);
+                  Alert.alert(
+                    t('common.error', { defaultValue: 'Error' }),
+                    t('activeWorkout.failedToDeleteWorkout', {
+                      defaultValue:
+                        'Failed to delete discarded workout session from diary.',
+                    })
+                  );
+                });
+            },
           },
         ]
       );
       return;
     }
-    useActiveWorkoutStore.getState().clearWorkout();
-  };
 
-  const handleClear = () => {
     if (isWorkoutComplete) {
-      void flushAndClear();
+      void flushAndClear(initiatingRun);
       return;
     }
     Alert.alert(
@@ -605,7 +812,7 @@ const ActiveWorkoutBar: React.FC<ActiveWorkoutBarProps> = ({
           text: t('activeWorkout.bar.clear', { defaultValue: 'Clear' }),
           style: 'destructive',
           onPress: () => {
-            void flushAndClear();
+            void flushAndClear(initiatingRun);
           },
         },
       ]
@@ -622,13 +829,13 @@ const ActiveWorkoutBar: React.FC<ActiveWorkoutBarProps> = ({
   // states collapse to two rows — "Next Up: ..." or "Workout complete" on
   // top, load (or empty) underneath.
   const isResting = restState === 'resting' || restState === 'paused';
-  const topStatusLine =
+  const workoutTopStatusLine =
     restState === 'resting'
       ? t('activeWorkout.bar.resting', { defaultValue: 'Resting' })
       : restState === 'paused'
         ? t('activeWorkout.bar.paused', { defaultValue: 'Paused' })
         : null;
-  const primaryLine = (() => {
+  const workoutPrimaryLine = (() => {
     if (isWorkoutComplete)
       return t('activeWorkout.bar.workoutComplete', {
         defaultValue: 'Workout complete',
@@ -647,18 +854,18 @@ const ActiveWorkoutBar: React.FC<ActiveWorkoutBarProps> = ({
       set: activeSetLabel.setNumber,
     });
   })();
-  const secondaryLine = isWorkoutComplete
+  const workoutSecondaryLine = isWorkoutComplete
     ? ''
     : (activeSetLabel?.loadText ?? '');
   // Right-aligned countdown — only rendered while a rest timer is running.
-  const countdownLabel =
+  const workoutCountdownLabel =
     restState === 'resting' ? formatRestCountdown(remainingMs) : null;
 
   // Left button:
   //  - resting → Pause (pauses the rest timer)
   //  - ready / paused → X (clear workout)
   //  - complete → hidden (checkmark on the right handles dismiss)
-  const leftButton =
+  const workoutLeftButton =
     restState === 'resting' ? (
       <Pressable
         onPress={handlePausePlay}
@@ -690,7 +897,7 @@ const ActiveWorkoutBar: React.FC<ActiveWorkoutBarProps> = ({
   //  - resting → Check (skip rest / mark next ready)
   //  - paused → Play (resume the rest timer)
   //  - complete → checkmark to finish and dismiss the bar
-  const rightButton = (() => {
+  const workoutRightButton = (() => {
     if (isWorkoutComplete) {
       return (
         <Pressable
@@ -763,6 +970,21 @@ const ActiveWorkoutBar: React.FC<ActiveWorkoutBarProps> = ({
     );
   })();
 
+  // A recording, when there is one, replaces the workout's text and controls;
+  // the surface, position and animation around them are shared.
+  const topStatusLine = recordingContent?.topStatusLine ?? workoutTopStatusLine;
+  const primaryLine = recordingContent?.primaryLine ?? workoutPrimaryLine;
+  const secondaryLine = recordingContent?.secondaryLine ?? workoutSecondaryLine;
+  const countdownLabel =
+    recordingContent?.countdownLabel ?? workoutCountdownLabel;
+  const leftButton = recordingContent?.leftButton ?? workoutLeftButton;
+  const rightButton = recordingContent?.rightButton ?? workoutRightButton;
+  const progress = recordingContent ? 0 : restProgress;
+  const openLabel =
+    recordingContent?.openLabel ??
+    t('activeWorkout.bar.open', { defaultValue: 'Open active workout' });
+  const onCenterPress = recordingContent?.onCenterPress ?? handleCenterTap;
+
   // Embedded mode adds bottom padding so the floating Add button (which rises
   // ~20pt above the tab bar top edge) overlaps an empty strip at the bottom
   // of the bar instead of covering content. Floating mode is on stack screens
@@ -784,14 +1006,12 @@ const ActiveWorkoutBar: React.FC<ActiveWorkoutBarProps> = ({
           progress={progress}
           leftButton={leftButton}
           rightButton={rightButton}
-          onCenterPress={handleCenterTap}
+          onCenterPress={onCenterPress}
           topStatusLine={topStatusLine}
           primaryLine={primaryLine}
           secondaryLine={secondaryLine}
           countdownLabel={countdownLabel}
-          openLabel={t('activeWorkout.bar.open', {
-            defaultValue: 'Open active workout',
-          })}
+          openLabel={openLabel}
         />
       </View>
     );
@@ -812,14 +1032,12 @@ const ActiveWorkoutBar: React.FC<ActiveWorkoutBarProps> = ({
             progress={progress}
             leftButton={leftButton}
             rightButton={rightButton}
-            onCenterPress={handleCenterTap}
+            onCenterPress={onCenterPress}
             topStatusLine={topStatusLine}
             primaryLine={primaryLine}
             secondaryLine={secondaryLine}
             countdownLabel={countdownLabel}
-            openLabel={t('activeWorkout.bar.open', {
-              defaultValue: 'Open active workout',
-            })}
+            openLabel={openLabel}
           />
         </View>
       </View>
@@ -847,7 +1065,7 @@ const ActiveWorkoutBar: React.FC<ActiveWorkoutBarProps> = ({
         <View className="w-10 items-center">{leftButton}</View>
 
         <Pressable
-          onPress={handleCenterTap}
+          onPress={onCenterPress}
           className="px-1"
           style={{
             alignItems: 'center',
@@ -856,9 +1074,7 @@ const ActiveWorkoutBar: React.FC<ActiveWorkoutBarProps> = ({
             justifyContent: 'center',
           }}
           accessibilityRole="button"
-          accessibilityLabel={t('activeWorkout.bar.open', {
-            defaultValue: 'Open active workout',
-          })}
+          accessibilityLabel={openLabel}
         >
           {topStatusLine != null && (
             <Text
@@ -927,8 +1143,18 @@ const ActiveWorkoutBar: React.FC<ActiveWorkoutBarProps> = ({
   return (
     <Animated.View
       pointerEvents="box-none"
-      className="absolute inset-x-0 z-50"
-      style={positionStyle}
+      className="absolute z-50"
+      style={[
+        positionStyle,
+        {
+          // Always clear the side insets. Height follows the native vertical
+          // bar (`hasSideBar`), but the custom tab bar path pads the app
+          // content while this bar is mounted outside that padding, and a
+          // notched iPhone in landscape has insets with no vertical bar.
+          left: insets.left,
+          right: insets.right,
+        },
+      ]}
     >
       {barBody}
     </Animated.View>

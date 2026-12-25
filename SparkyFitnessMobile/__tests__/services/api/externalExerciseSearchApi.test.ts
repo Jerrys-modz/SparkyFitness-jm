@@ -2,10 +2,16 @@ import {
   searchExternalExercises,
   importExercise,
 } from '../../../src/services/api/externalExerciseSearchApi';
+import { resolveExerciseSearchLanguageCode } from '../../../src/utils/exerciseSearchLanguage';
+import {
+  useAppPreferencesStore,
+  type ExerciseSearchLanguage,
+} from '../../../src/stores/appPreferencesStore';
 import {
   getActiveServerConfig,
   type ServerConfig,
 } from '../../../src/services/storage';
+import { getAppLanguageCode } from '../../../src/localization/i18n';
 
 jest.mock('../../../src/services/storage', () => ({
   getActiveServerConfig: jest.fn(),
@@ -16,6 +22,14 @@ jest.mock('../../../src/services/storage', () => ({
 jest.mock('../../../src/services/LogService', () => ({
   addLog: jest.fn(),
 }));
+
+jest.mock('../../../src/localization/i18n', () => ({
+  getAppLanguageCode: jest.fn(() => 'en'),
+}));
+
+const mockGetAppLanguageCode = getAppLanguageCode as jest.MockedFunction<
+  typeof getAppLanguageCode
+>;
 
 const mockGetActiveServerConfig = getActiveServerConfig as jest.MockedFunction<
   typeof getActiveServerConfig
@@ -35,10 +49,54 @@ describe('externalExerciseSearchApi', () => {
     (globalThis as any).fetch = mockFetch;
     jest.spyOn(console, 'log').mockImplementation(() => {});
     jest.spyOn(console, 'error').mockImplementation(() => {});
+    mockGetAppLanguageCode.mockReturnValue('en');
   });
 
   afterEach(() => {
     jest.restoreAllMocks();
+    useAppPreferencesStore.setState({ exerciseSearchLanguage: 'app' });
+  });
+
+  describe('exercise search language (#2002)', () => {
+    it('follows the app language until another is chosen', () => {
+      expect(resolveExerciseSearchLanguageCode('app', 'en')).toBe('en');
+      expect(resolveExerciseSearchLanguageCode('it', 'en')).toBe('it');
+    });
+
+    it('falls back to the app language for a locale this build lacks', () => {
+      expect(
+        resolveExerciseSearchLanguageCode('xx' as ExerciseSearchLanguage, 'de')
+      ).toBe('de');
+    });
+
+    it('searches and imports in the chosen language, not the app one', async () => {
+      useAppPreferencesStore.setState({ exerciseSearchLanguage: 'it' });
+      mockGetActiveServerConfig.mockResolvedValue(testConfig);
+      mockFetch.mockResolvedValue({
+        ok: true,
+        json: () =>
+          Promise.resolve({
+            items: [],
+            pagination: {
+              page: 1,
+              pageSize: 20,
+              totalCount: 0,
+              hasMore: false,
+            },
+          }),
+      });
+
+      await searchExternalExercises('panca', 'wger', 'provider-1');
+      expect(mockFetch.mock.calls[0][0] as string).toContain('language=it');
+
+      mockFetch.mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ id: 'ex-1', name: 'Panca piana' }),
+      });
+      await importExercise('wger', '42').catch(() => undefined);
+      const body = JSON.parse(mockFetch.mock.calls[1][1].body as string);
+      expect(body.language).toBe('it');
+    });
   });
 
   describe('searchExternalExercises', () => {
@@ -65,6 +123,30 @@ describe('externalExerciseSearchApi', () => {
       expect(url).toContain('providerId=provider-1');
       expect(url).toContain('page=2');
       expect(url).toContain('pageSize=10');
+      expect(url).toContain('language=en');
+    });
+
+    it('sends the active app language so localized queries match', async () => {
+      mockGetAppLanguageCode.mockReturnValue('de');
+      mockGetActiveServerConfig.mockResolvedValue(testConfig);
+      mockFetch.mockResolvedValue({
+        ok: true,
+        json: () =>
+          Promise.resolve({
+            items: [],
+            pagination: {
+              page: 1,
+              pageSize: 20,
+              totalCount: 0,
+              hasMore: false,
+            },
+          }),
+      });
+
+      await searchExternalExercises('Beinpresse', 'wger', 'p-1');
+
+      const url = mockFetch.mock.calls[0][0] as string;
+      expect(url).toContain('language=de');
     });
 
     it('uses default page and pageSize', async () => {
@@ -121,7 +203,25 @@ describe('externalExerciseSearchApi', () => {
         'https://example.com/api/exercises/add-external',
         expect.objectContaining({
           method: 'POST',
-          body: JSON.stringify({ wgerExerciseId: 42 }),
+          body: JSON.stringify({ wgerExerciseId: 42, language: 'en' }),
+        })
+      );
+    });
+
+    it('imports the wger exercise in the active app language', async () => {
+      mockGetAppLanguageCode.mockReturnValue('de');
+      mockGetActiveServerConfig.mockResolvedValue(testConfig);
+      mockFetch.mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ id: 'new-ex-1', name: 'Beinpresse' }),
+      });
+
+      await importExercise('wger', '371');
+
+      expect(mockFetch).toHaveBeenCalledWith(
+        'https://example.com/api/exercises/add-external',
+        expect.objectContaining({
+          body: JSON.stringify({ wgerExerciseId: 371, language: 'de' }),
         })
       );
     });
@@ -176,10 +276,10 @@ describe('externalExerciseSearchApi', () => {
     it('parses JSON-stringified images returned by free-exercise-db import', async () => {
       const responseData = {
         id: 'ex-1',
-        name: 'One-Arm Kettlebell Clean',
+        name: 'One-Arm Kettlebell Clean', // i18n-literal-ok
         source: 'free-exercise-db',
         images:
-          '["One-Arm_Kettlebell_Clean/0.jpg","One-Arm_Kettlebell_Clean/1.jpg"]',
+          '["One-Arm_Kettlebell_Clean/0.jpg","One-Arm_Kettlebell_Clean/1.jpg"]', // i18n-literal-ok
       };
       mockGetActiveServerConfig.mockResolvedValue(testConfig);
       mockFetch.mockResolvedValue({
@@ -189,14 +289,14 @@ describe('externalExerciseSearchApi', () => {
 
       const result = await importExercise(
         'free-exercise-db',
-        'One-Arm_Kettlebell_Clean'
+        'One-Arm_Kettlebell_Clean' // i18n-literal-ok
       );
 
       expect(result.images).toEqual([
-        'One-Arm_Kettlebell_Clean/0.jpg',
-        'One-Arm_Kettlebell_Clean/1.jpg',
+        'One-Arm_Kettlebell_Clean/0.jpg', // i18n-literal-ok
+        'One-Arm_Kettlebell_Clean/1.jpg', // i18n-literal-ok
       ]);
-      expect(result.images[0]).toBe('One-Arm_Kettlebell_Clean/0.jpg');
+      expect(result.images[0]).toBe('One-Arm_Kettlebell_Clean/0.jpg'); // i18n-literal-ok
     });
 
     it('parses JSON-stringified images returned by wger import', async () => {

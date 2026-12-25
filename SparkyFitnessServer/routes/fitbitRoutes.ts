@@ -1,3 +1,4 @@
+import { resolveMockDataOptions } from '../utils/mockDataOptions.js';
 import express from 'express';
 import fitbitIntegrationService from '../integrations/fitbit/fitbitService.js';
 import fitbitService from '../services/fitbitService.js';
@@ -5,6 +6,13 @@ import { log } from '../config/logging.js';
 import requireSelfActor from '../middleware/requireSelfMiddleware.js';
 import authMiddleware from '../middleware/authMiddleware.js';
 import checkPermissionMiddleware from '../middleware/checkPermissionMiddleware.js';
+import {
+  SYNC_ALREADY_RUNNING_RESPONSE,
+  startProviderSync,
+} from '../services/providerSyncClaim.js';
+import { publicErrorMessage } from '../utils/errors.js';
+import { validateSyncDateRange } from '../utils/syncDateRange.js';
+import { OAuthStateError } from '../utils/oauthState.js';
 const router = express.Router();
 /**
  * @swagger
@@ -38,8 +46,7 @@ router.get(
       log('error', `Error initiating Fitbit authorization: ${error.message}`);
       res.status(500).json({
         message: 'Error initiating Fitbit authorization',
-        // @ts-expect-error TS(2571): Object is of type 'unknown'.
-        error: error.message,
+        error: publicErrorMessage(error),
       });
     }
   }
@@ -54,12 +61,13 @@ router.get(
 router.post(
   '/callback',
   authMiddleware.authenticate,
-  checkPermissionMiddleware('diary'),
+  // Self-only: linking from a switched/delegated context would let a delegate
+  // attach their own Fitbit account to the owner's row. See ouraRoutes callback.
+  requireSelfActor,
   async (req, res) => {
     try {
-      const { code } = req.body;
+      const { code, state } = req.body;
 
-      const userId = req.userId;
       const baseUrl =
         process.env.SPARKY_FITNESS_FRONTEND_URL || 'http://localhost:8080';
       const redirectUri = `${baseUrl}/fitbit/callback`;
@@ -68,10 +76,13 @@ router.post(
           .status(400)
           .json({ message: 'Authorization code not received.' });
       }
+      const actorUserId =
+        req.originalUserId || req.authenticatedUserId || req.userId;
       const result = await fitbitIntegrationService.exchangeCodeForTokens(
-        userId,
+        state,
         code,
-        redirectUri
+        redirectUri,
+        actorUserId
       );
       if (result.success) {
         res
@@ -81,12 +92,18 @@ router.post(
         res.status(500).json({ message: 'Failed to connect Fitbit account.' });
       }
     } catch (error) {
+      // One opaque 400 for every state failure; the reason stays server-side.
+      if (error instanceof OAuthStateError) {
+        log('warn', `Fitbit OAuth state rejected (${error.reason}).`);
+        return res
+          .status(400)
+          .json({ message: 'Invalid or expired authorization state.' });
+      }
       // @ts-expect-error TS(2571): Object is of type 'unknown'.
       log('error', `Error handling Fitbit OAuth callback: ${error.message}`);
       res.status(500).json({
         message: 'Error handling Fitbit OAuth callback',
-        // @ts-expect-error TS(2571): Object is of type 'unknown'.
-        error: error.message,
+        error: publicErrorMessage(error),
       });
     }
   }
@@ -106,11 +123,38 @@ router.post(
     try {
       const userId = req.userId;
       const { startDate, endDate } = req.body;
+
+      const rangeCheck = validateSyncDateRange(startDate, endDate, {
+        required: false,
+      });
+      if (!rangeCheck.valid) {
+        return res.status(400).json({ message: rangeCheck.error });
+      }
+      const { dataSource, saveMockData } = await resolveMockDataOptions(
+        req.body,
+        req.authenticatedUserId
+      );
       log(
         'info',
-        `[fitbitRoutes] Manual sync triggered for user ${userId}${startDate ? ` from ${startDate}` : ''}${endDate ? ` to ${endDate}` : ''}`
+        `[fitbitRoutes] Manual sync triggered for user ${userId}${startDate ? ` from ${startDate}` : ''}${endDate ? ` to ${endDate}` : ''}${dataSource ? ` (Source: ${dataSource})` : ''}`
       );
-      await fitbitService.syncFitbitData(userId, 'manual', startDate, endDate);
+      const started = await startProviderSync(
+        { userId, providerType: 'fitbit' },
+        () =>
+          fitbitService.syncFitbitData(
+            userId,
+            'manual',
+            startDate,
+            endDate,
+            dataSource,
+            saveMockData
+          )
+      );
+      if (!started) {
+        res.status(409).json(SYNC_ALREADY_RUNNING_RESPONSE);
+        return;
+      }
+      await started.running;
       res
         .status(200)
         .json({ message: 'Fitbit data sync completed successfully.' });
@@ -119,8 +163,7 @@ router.post(
       log('error', `Error initiating manual Fitbit sync: ${error.message}`);
       res.status(500).json({
         message: 'Error initiating manual Fitbit sync',
-        // @ts-expect-error TS(2571): Object is of type 'unknown'.
-        error: error.message,
+        error: publicErrorMessage(error),
       });
     }
   }
@@ -148,8 +191,7 @@ router.post(
       log('error', `Error disconnecting Fitbit account: ${error.message}`);
       res.status(500).json({
         message: 'Error disconnecting Fitbit account',
-        // @ts-expect-error TS(2571): Object is of type 'unknown'.
-        error: error.message,
+        error: publicErrorMessage(error),
       });
     }
   }
@@ -173,10 +215,10 @@ router.get(
     } catch (error) {
       // @ts-expect-error TS(2571): Object is of type 'unknown'.
       log('error', `Error getting Fitbit status: ${error.message}`);
-      res
-        .status(500)
-        // @ts-expect-error TS(2571): Object is of type 'unknown'.
-        .json({ message: 'Error getting Fitbit status', error: error.message });
+      res.status(500).json({
+        message: 'Error getting Fitbit status',
+        error: publicErrorMessage(error),
+      });
     }
   }
 );

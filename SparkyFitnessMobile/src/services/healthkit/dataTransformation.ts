@@ -1,8 +1,19 @@
+import {
+  instantToDay,
+  isValidTimeZone,
+  SYNCED_MEDICATION_SOURCE,
+} from '@workspace/shared';
 import { addLog } from '../LogService';
+import { BODY_WRITEBACK_METADATA_KEY } from '../shared/bodyWriteback';
+import { VO2_WRITEBACK_METADATA_KEY } from '../shared/vo2Writeback';
 import { attachWorkoutTelemetry } from '../shared/workoutTelemetryPayload';
 import {
   TransformedExerciseSession,
+  TransformedMindfulnessSession,
+  TransformedToothbrushingSession,
   TransformedNutritionEntry,
+  TransformedMedication,
+  TransformedMedicationDose,
   SparkyMealType,
   AggregatedSleepSession,
   RecordTimezoneMetadata,
@@ -23,6 +34,7 @@ import {
   type ValueTransformer,
 } from '../shared/dataTransformation';
 import { DIETARY_HK_MAP, DIETARY_ENERGY_IDENTIFIER } from './writebackMappers';
+import { type MedicationSyncRecord } from './medications';
 
 // ============================================================================
 // Own-app exclusion (read/write feedback-loop guard)
@@ -42,6 +54,80 @@ const isOwnRecord = (rec: Record<string, unknown>): boolean => {
   if (!ownBundleId) return false;
   return (rec.sourceBundleId as string | undefined) === ownBundleId;
 };
+
+/**
+ * Metadata key the watch app stamps onto every workout it saves to HealthKit.
+ *
+ * Duplicated as a literal in
+ * `targets/watch/Infrastructure/WorkoutHealthKitController.swift`
+ * (`sessionMetadataKey`) — a Swift watch target and this module have no way to
+ * share a constant. Renaming one without the other silently reintroduces the
+ * duplicate workouts this guards against.
+ */
+export const WATCH_SESSION_METADATA_KEY = 'SparkyFitnessSessionId';
+
+/**
+ * True for a workout this app wrote from the paired watch.
+ *
+ * Separate from `isOwnRecord` because that compares the source bundle id, and
+ * the watch app's bundle (`<phone-bundle>.watchkitapp`) is not the phone's —
+ * so a workout saved on the wrist looks like a third-party record to it. The
+ * live-workout flow already logged these sets in the diary as they happened;
+ * re-importing the HealthKit copy would file the same session a second time.
+ */
+export const isOwnWatchWorkout = (rec: Record<string, unknown>): boolean => {
+  const metadata = rec.metadata as Record<string, unknown> | undefined;
+  return metadata?.[WATCH_SESSION_METADATA_KEY] !== undefined;
+};
+
+/**
+ * Metadata key exercise write-back (#1750) stamps on every workout and sample
+ * it saves, valued with the diary session's write key. Matched by key rather
+ * than by this app's bundle id, because the dev seed tool also saves workouts
+ * from this app and those must still be imported.
+ */
+export const EXERCISE_WRITEBACK_METADATA_KEY = 'SparkyExerciseWriteback';
+
+/**
+ * True for a workout exercise write-back saved from the diary. Importing it
+ * would file the session it came from a second time.
+ */
+export const isOwnWrittenWorkout = (rec: Record<string, unknown>): boolean => {
+  const metadata = rec.metadata as Record<string, unknown> | undefined;
+  return metadata?.[EXERCISE_WRITEBACK_METADATA_KEY] !== undefined;
+};
+
+/**
+ * True for a sample body measurement write-back (#2465) saved, by its metadata
+ * key; matched by key rather than bundle id for the same reason as workouts.
+ */
+export const isOwnWrittenBodySample = (sample: {
+  metadata?: unknown;
+}): boolean =>
+  (sample.metadata as Record<string, unknown> | undefined)?.[
+    BODY_WRITEBACK_METADATA_KEY
+  ] !== undefined;
+
+/**
+ * True for a sample estimated VO2 max write-back saved, by its metadata key. The
+ * read side skips these: the value is a model estimate, never a device reading,
+ * and would otherwise return as one. Matched by key rather than bundle id for
+ * the same reason as body samples.
+ */
+export const isOwnWrittenVo2Sample = (sample: {
+  metadata?: unknown;
+}): boolean =>
+  (sample.metadata as Record<string, unknown> | undefined)?.[
+    VO2_WRITEBACK_METADATA_KEY
+  ] !== undefined;
+
+/**
+ * True for a workout recorded by this app's watch target on its own (the
+ * Cardio row). Those are saved without `WATCH_SESSION_METADATA_KEY`, so they
+ * are imported from Health, but their source is `<phone-bundle>.watchkitapp`.
+ */
+const isWatchRecordedRun = (rec: Record<string, unknown>): boolean =>
+  !!ownBundleId && rec.sourceBundleId === `${ownBundleId}.watchkitapp`;
 
 // ============================================================================
 // Transformer Infrastructure
@@ -228,6 +314,28 @@ const VALUE_TRANSFORMERS: Record<string, ValueTransformer> = {
     const value = extractNestedValue(rec, 'temperature', 'inCelsius');
     const date = getDateString(rec.time);
     return value !== null && date ? { value, date } : null;
+  },
+
+  // Apple stamps the night's value across the sleep, so key it to the wake day
+  // (the sample's end) like the sleep session it belongs to, on the clock the
+  // sample was recorded on (as the sleep session is) when it says which.
+  SleepingWristTemperature: (rec) => {
+    const value = extractNestedValue(rec, 'temperature', 'inCelsius');
+    const instant = rec.endTime ?? rec.time;
+    const { record_timezone: recordTimezone } = extractTimezoneMetadata(rec);
+    const isInstant = typeof instant === 'string' || instant instanceof Date;
+    const date =
+      recordTimezone && isValidTimeZone(recordTimezone) && isInstant
+        ? instantToDay(instant, recordTimezone)
+        : getDateString(instant);
+    return value !== null && date
+      ? {
+          value,
+          date,
+          site: 'wrist',
+          ...(isInstant ? { timestamp: new Date(instant).toISOString() } : {}),
+        }
+      : null;
   },
 
   // Percentage records
@@ -481,7 +589,10 @@ const ACTIVITY_MAP: Record<number, string> = {
   82: 'Swim Bike Run',
   83: 'Transition',
   84: 'Underwater Diving',
-} as const;
+  2998: 'Rest',
+  2999: 'Group',
+  3000: 'Other',
+};
 
 // Food correlations carry only an instant, not a meal label, so we infer the meal type
 // from the local time of day (fallback 'snacks'; the server also defaults to snacks).
@@ -516,12 +627,19 @@ const DIRECT_TRANSFORMERS: Record<string, DirectTransformer> = {
 
     // Send only the instant (timestamp) plus tz metadata, never a pre-bucketed day
     // string: the server derives the calendar day from the instant + timezone.
+    const meta = rec.metadata as Record<string, unknown> | undefined;
+    const foodName =
+      (rec.metadataFoodType as string) ||
+      (meta?.HKFoodType as string) ||
+      (meta?.foodType as string) ||
+      'Apple Health food';
+
     const entry: TransformedNutritionEntry = {
       type: 'Nutrition',
       source: HEALTHKIT_SOURCE,
       source_id: uuid,
       timestamp: startDate,
-      food_name: (rec.metadataFoodType as string) || 'Apple Health food',
+      food_name: foodName,
       meal_type: mealTypeFromInstant(new Date(startDate)),
       ...extractTimezoneMetadata(rec),
     };
@@ -544,6 +662,108 @@ const DIRECT_TRANSFORMERS: Record<string, DirectTransformer> = {
 
     if (!hasNutrient) return; // no recognized positive nutrients — drop the entry
     output.push(entry);
+  },
+
+  // HKCategoryTypeIdentifierMindfulSession carries no session type or notes, so
+  // every session is sent as 'other'. The sample uuid is the idempotency key.
+  MindfulnessSession: (rec, _record, _metricConfig, output) => {
+    if (isOwnRecord(rec)) return; // don't re-import sessions Sparky wrote
+
+    const uuid = rec.uuid as string | undefined;
+    if (!uuid) return;
+    if (!rec.startTime || !rec.endTime) return;
+
+    const start = new Date(rec.startTime as string).getTime();
+    const end = new Date(rec.endTime as string).getTime();
+    if (isNaN(start) || isNaN(end)) return;
+    const durationSeconds = Math.round((end - start) / 1000);
+    if (durationSeconds <= 0) return;
+
+    const session: TransformedMindfulnessSession = {
+      type: 'MindfulnessSession',
+      source: HEALTHKIT_SOURCE,
+      source_id: uuid,
+      timestamp: rec.startTime as string,
+      startTime: rec.startTime as string,
+      endTime: rec.endTime as string,
+      duration_seconds: durationSeconds,
+      value: durationSeconds / 60,
+      session_type: 'other',
+      ...extractTimezoneMetadata(rec),
+    };
+    output.push(session);
+  },
+
+  // ToothbrushingEvent: the brush's start and end give its duration. A brush
+  // Sparky wrote back (writeback) is skipped so it never comes back in.
+  Toothbrushing: (rec, _record, _metricConfig, output) => {
+    if (isOwnRecord(rec)) return;
+
+    if (!rec.startTime) return;
+    const start = new Date(rec.startTime as string).getTime();
+    const end = rec.endTime ? new Date(rec.endTime as string).getTime() : start;
+    if (isNaN(start) || isNaN(end) || end < start) return;
+    const durationSeconds = Math.round((end - start) / 1000);
+    const uuid =
+      (rec.uuid as string | undefined) ||
+      `hk-toothbrushing-${new Date(start).toISOString()}`;
+    const startIso = new Date(start).toISOString();
+    const endIso = new Date(end).toISOString();
+
+    const brush: TransformedToothbrushingSession = {
+      type: 'Toothbrushing',
+      source: HEALTHKIT_SOURCE,
+      source_id: uuid,
+      timestamp: startIso,
+      startTime: startIso,
+      endTime: endIso,
+      duration_seconds: durationSeconds,
+      value: durationSeconds / 60,
+      ...extractTimezoneMetadata(rec),
+    };
+    output.push(brush);
+  },
+
+  // Apple Health medications (#2564). The concept list and its dose events
+  // share one reader, so each raw record says which one it is. The server keys
+  // both on `source_id` and links a dose by `medication_source_id`.
+  MedicationSync: (rec, _record, _metricConfig, output) => {
+    const record = rec as unknown as MedicationSyncRecord;
+    if (record.kind === 'medication') {
+      const medication: TransformedMedication = {
+        type: 'Medication',
+        source: SYNCED_MEDICATION_SOURCE,
+        source_id: record.source_id,
+        name: record.name,
+        nickname: record.nickname,
+        general_form: record.general_form,
+        rxnorm_rxcui: record.rxnorm_rxcui,
+        has_schedule: record.has_schedule,
+        is_archived: record.is_archived,
+        timestamp: new Date().toISOString(),
+      };
+      output.push(medication);
+      return;
+    }
+    if (!record.taken_at) return;
+    const dose: TransformedMedicationDose = {
+      type: 'MedicationDose',
+      source: SYNCED_MEDICATION_SOURCE,
+      source_id: record.source_id,
+      medication_source_id: record.medication_source_id,
+      medication_name: record.medication_name,
+      log_status: record.log_status,
+      schedule_type: record.schedule_type,
+      scheduled_for: record.scheduled_for,
+      taken_at: record.taken_at,
+      dose_quantity: record.dose_quantity,
+      dose_unit: record.dose_unit,
+      timestamp: record.timestamp ?? record.taken_at,
+      ...(record.record_timezone
+        ? { record_timezone: record.record_timezone }
+        : {}),
+    };
+    output.push(dose);
   },
 
   BloodPressure: createBloodPressureTransformer(
@@ -574,16 +794,34 @@ const DIRECT_TRANSFORMERS: Record<string, DirectTransformer> = {
     if (sleepRec.record_utc_offset_minutes != null) {
       session.record_utc_offset_minutes = sleepRec.record_utc_offset_minutes;
     }
+    if (typeof sleepRec.avg_overnight_hrv === 'number') {
+      session.avg_overnight_hrv = sleepRec.avg_overnight_hrv;
+    }
+    if (typeof sleepRec.resting_heart_rate === 'number') {
+      session.resting_heart_rate = sleepRec.resting_heart_rate;
+    }
     output.push(session);
   },
 
   Workout: (rec, record, _metricConfig, output) => {
     if (!rec.startTime || !rec.endTime) return;
+    // Written by our own watch app during a live Sparky workout, whose sets
+    // are already in the diary. See `isOwnWatchWorkout`.
+    if (isOwnWatchWorkout(rec)) return;
+    // Written from the diary by exercise write-back; already in the diary.
+    if (isOwnWrittenWorkout(rec)) return;
 
     const activityType = rec.activityType as number | undefined;
-    const activityTypeName = activityType
+    const baseActivityName = activityType
       ? ACTIVITY_MAP[activityType] || `Workout type ${activityType}`
       : 'Workout Session';
+    const watchRecorded = isWatchRecordedRun(rec);
+    const watchMetadata = rec.metadata as Record<string, unknown> | undefined;
+    const indoor = watchMetadata?.HKIndoorWorkout;
+    const indoorPrefix = indoor === 1 || indoor === true ? 'Indoor' : 'Outdoor';
+    const activityTypeName = watchRecorded
+      ? `${indoorPrefix} ${baseActivityName === 'Walking' ? 'walk' : baseActivityName === 'Running' ? 'run' : baseActivityName.toLowerCase()}`
+      : baseActivityName;
 
     // Handle duration which might be an object { unit: 's', quantity: 123 }
     let durationInSeconds = 0;
@@ -626,7 +864,9 @@ const DIRECT_TRANSFORMERS: Record<string, DirectTransformer> = {
       rec.totalSteps > 0
         ? { steps: Math.round(rec.totalSteps) }
         : {}),
-      notes: 'Source: HealthKit',
+      notes: watchRecorded
+        ? 'Recorded on Apple Watch with SparkyFitness'
+        : 'Source: HealthKit',
       raw_data: record,
       // duration_seconds instead of duration: servers without the seconds-based
       // set model drop the unknown field rather than misreading it as minutes.
@@ -638,6 +878,9 @@ const DIRECT_TRANSFORMERS: Record<string, DirectTransformer> = {
         },
       ],
       source_id: rec.uuid as string | undefined,
+      ...(activityType != null
+        ? { exercise_source_id: String(activityType) }
+        : {}),
       ...timezone,
     };
     output.push(attachWorkoutTelemetry(exerciseSession, rec));

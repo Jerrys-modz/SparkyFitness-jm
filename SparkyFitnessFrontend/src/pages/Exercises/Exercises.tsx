@@ -1,4 +1,5 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useMemo } from 'react';
+import { useOnChange } from '@/hooks/useOnChange';
 import { useTranslation } from 'react-i18next';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -18,6 +19,7 @@ import {
   CheckSquare,
   X,
   Edit,
+  Copy,
   Trash2,
   Share2,
   Lock,
@@ -37,8 +39,13 @@ import {
 import { usePreferences } from '@/contexts/PreferencesContext';
 import { useAuth } from '@/hooks/useAuth';
 import type { ExerciseOwnershipFilter } from '@/types/exercises';
+import { localizeMuscle, localizeEquipment } from '@/utils/exerciseTaxonomy';
 import WorkoutPresetsManager from './WorkoutPresetsManager';
+import EquipmentManager from '@/pages/Exercises/EquipmentManager';
+import FuelingPlanner from '@/pages/Exercises/FuelingPlanner';
 import WorkoutPlansManager from '@/pages/Exercises/WorkoutPlansManager';
+import TrainingProgramsEntry from '@/pages/Exercises/TrainingPrograms/TrainingProgramsEntry';
+import WorkoutSplitsEntry from '@/pages/Exercises/WorkoutSplits/WorkoutSplitsEntry';
 import {
   useExercises,
   useUpdateExerciseShareStatusMutation,
@@ -172,11 +179,11 @@ const ExerciseDatabaseManager = () => {
   } = useBulkSelection(selectedIdsFromTable);
 
   // Clear selection when exiting edit mode
-  useEffect(() => {
+  useOnChange([isEditMode], () => {
     if (!isEditMode) {
       setRowSelection({});
     }
-  }, [isEditMode]);
+  });
 
   const [showBulkDeleteDialog, setShowBulkDeleteDialog] = useState(false);
 
@@ -226,14 +233,14 @@ const ExerciseDatabaseManager = () => {
             onCheckedChange={(value) =>
               table.toggleAllPageRowsSelected(!!value)
             }
-            aria-label="Select all"
+            aria-label={t('common.selectAll', 'Select all')}
           />
         ),
         cell: ({ row }) => (
           <Checkbox
             checked={row.getIsSelected()}
             onCheckedChange={(value) => row.toggleSelected(!!value)}
-            aria-label="Select row"
+            aria-label={t('common.selectRow', 'Select row')}
             disabled={row.original.user_id !== user?.id}
           />
         ),
@@ -320,14 +327,22 @@ const ExerciseDatabaseManager = () => {
               {exercise.primary_muscles &&
                 exercise.primary_muscles.length > 0 && (
                   <div className="text-[10px] text-gray-500 truncate max-w-[150px]">
-                    <span className="font-medium">Muscles: </span>
-                    {exercise.primary_muscles.join(', ')}
+                    <span className="font-medium">
+                      {t('exercises.muscles', 'Muscles:')}{' '}
+                    </span>
+                    {exercise.primary_muscles
+                      .map((m) => localizeMuscle(t, m))
+                      .join(', ')}
                   </div>
                 )}
               {exercise.equipment && exercise.equipment.length > 0 && (
                 <div className="text-[10px] text-gray-500 truncate max-w-[150px]">
-                  <span className="font-medium">Equipment: </span>
-                  {exercise.equipment.join(', ')}
+                  <span className="font-medium">
+                    {t('exercises.equipment', 'Equipment:')}{' '}
+                  </span>
+                  {exercise.equipment
+                    .map((eq) => localizeEquipment(t, eq))
+                    .join(', ')}
                 </div>
               )}
             </div>
@@ -345,7 +360,9 @@ const ExerciseDatabaseManager = () => {
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" className="h-8 w-8 p-0">
-                  <span className="sr-only">Open menu</span>
+                  <span className="sr-only">
+                    {t('exercises.openMenu', 'Open menu')}
+                  </span>
                   <MoreHorizontal className="h-4 w-4" />
                 </Button>
               </DropdownMenuTrigger>
@@ -359,6 +376,17 @@ const ExerciseDatabaseManager = () => {
                 >
                   <Edit className="mr-2 h-4 w-4" />
                   {t('common.edit', 'Edit')}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() =>
+                    editForm.openDuplicateDialog(
+                      exercise,
+                      t('exercise.databaseManager.copySuffix', '(copy)')
+                    )
+                  }
+                >
+                  <Copy className="mr-2 h-4 w-4" />
+                  {t('exercise.databaseManager.duplicateExercise', 'Duplicate')}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   disabled={!isOwned}
@@ -652,6 +680,7 @@ const ExerciseDatabaseManager = () => {
         entityName={t('exercise.databaseManager.exercises', 'exercises')}
         description={t('exercise.databaseManager.bulkDeleteDescription', {
           count: selectedCount,
+          selectedCount,
           defaultValue: `Remove these ${selectedCount} exercises from your library and from any workout presets and plans. Workouts you have already logged are kept in your diary.`,
         })}
         onConfirm={handleBulkDeleteConfirm}
@@ -662,6 +691,18 @@ const ExerciseDatabaseManager = () => {
 
       {/* Workout Plans Section */}
       <WorkoutPlansManager />
+
+      {/* Ready-made strength splits */}
+      <WorkoutSplitsEntry />
+
+      {/* Run and walk training programs */}
+      <TrainingProgramsEntry />
+
+      {/* Equipment Section (shoes and their mileage) */}
+      <EquipmentManager />
+
+      {/* Fueling plan for long runs and races */}
+      <FuelingPlanner />
 
       <AddExerciseDialog
         open={isAddExerciseDialogOpen}

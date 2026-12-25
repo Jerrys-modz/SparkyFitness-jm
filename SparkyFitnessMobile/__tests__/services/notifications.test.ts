@@ -1,13 +1,16 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
+import { AndroidImportance } from 'expo-notifications';
 import * as Haptics from 'expo-haptics';
-import { createAudioPlayer } from 'expo-audio';
+import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import { Alert, AppState, Platform } from 'react-native';
 import Toast from 'react-native-toast-message';
+import { catalogText } from '../helpers/catalogText';
 import {
   __resetNotificationStateForTests,
   cancelAllScheduledNotifications,
   cancelScheduledNotification,
+  dismissDeliveredFastGoalAlerts,
   dismissDeliveredNotification,
   ensureNotificationPermission,
   fireRestCompleteCue,
@@ -15,12 +18,19 @@ import {
   registerLocalizedNotificationPresentation,
   maybePromptForExactAlarmPermission,
   scheduleFastGoalNotification,
+  scheduleFastPreEndNotification,
   scheduleRestNotification,
+  scheduleDrinkReminderNotifications,
+  scheduleFuelingReminderNotifications,
+  scheduleWaterReminderNotifications,
   setNotificationsEnabled,
   setRestTimerNotificationsEnabled,
 } from '../../src/services/notifications';
 import { ExactAlarmBridge } from '../../src/services/ExactAlarmBridge';
-import { __resetSoundsForTests } from '../../src/services/sounds';
+import {
+  __resetSoundsForTests,
+  setRestKeepAlive,
+} from '../../src/services/sounds';
 import { useAppPreferencesStore } from '../../src/stores/appPreferencesStore';
 import i18n, { initializeI18n } from '../../src/localization/i18n';
 
@@ -77,6 +87,13 @@ const mockDismiss =
   >;
 const mockToastShow = Toast.show as jest.MockedFunction<typeof Toast.show>;
 
+function setAppState(state: string): void {
+  Object.defineProperty(AppState, 'currentState', {
+    get: () => state,
+    configurable: true,
+  });
+}
+
 describe('notifications service', () => {
   beforeEach(async () => {
     await initializeI18n('en');
@@ -96,6 +113,7 @@ describe('notifications service', () => {
     mockGetPresented.mockReset().mockResolvedValue([]);
     mockDismiss.mockReset().mockResolvedValue(undefined as any);
     mockToastShow.mockClear();
+    setAppState('active');
     Object.defineProperty(Platform, 'OS', {
       get: () => 'ios',
       configurable: true,
@@ -123,14 +141,16 @@ describe('notifications service', () => {
       await registerLocalizedNotificationPresentation();
       expect(mockSetChannel).toHaveBeenLastCalledWith(
         'medication-reminders',
-        expect.objectContaining({ name: 'Przypomnienia o lekach' })
+        expect.objectContaining({
+          name: catalogText('pl', 'notifications.channels.medicationReminders'),
+        })
       );
-      expect(mockSetCategory).toHaveBeenLastCalledWith(
+      expect(mockSetCategory).toHaveBeenCalledWith(
         'medication-reminder',
         expect.arrayContaining([
           expect.objectContaining({
             identifier: 'medication-taken',
-            buttonTitle: 'Oznacz jako przyjęty',
+            buttonTitle: catalogText('pl', 'notifications.actions.logAsTaken'),
           }),
         ])
       );
@@ -151,7 +171,7 @@ describe('notifications service', () => {
       expect(mockSetChannel).toHaveBeenCalledWith(
         'workout-timer',
         expect.objectContaining({
-          importance: Notifications.AndroidImportance.HIGH,
+          importance: AndroidImportance.HIGH,
         })
       );
     });
@@ -165,8 +185,39 @@ describe('notifications service', () => {
       expect(mockSetChannel).toHaveBeenCalledWith(
         'fasting',
         expect.objectContaining({
-          importance: Notifications.AndroidImportance.HIGH,
+          importance: AndroidImportance.HIGH,
         })
+      );
+    });
+
+    it('creates a dedicated hydration Android channel', async () => {
+      Object.defineProperty(Platform, 'OS', {
+        get: () => 'android',
+        configurable: true,
+      });
+      await initNotifications();
+      expect(mockSetChannel).toHaveBeenCalledWith(
+        'hydration',
+        expect.objectContaining({ name: 'Hydration reminders' })
+      );
+    });
+
+    it('creates a dedicated mood check-in Android channel before medication reminders', async () => {
+      Object.defineProperty(Platform, 'OS', {
+        get: () => 'android',
+        configurable: true,
+      });
+      await initNotifications();
+      const ids = mockSetChannel.mock.calls.map((call) => call[0]);
+      expect(mockSetChannel).toHaveBeenCalledWith(
+        'mood-checkin',
+        expect.objectContaining({
+          name: 'Mood check-ins',
+          importance: AndroidImportance.HIGH,
+        })
+      );
+      expect(ids.indexOf('mood-checkin')).toBeLessThan(
+        ids.indexOf('medication-reminders')
       );
     });
 
@@ -179,6 +230,64 @@ describe('notifications service', () => {
           options: expect.objectContaining({ opensAppToForeground: false }),
         }),
       ]);
+    });
+
+    it('registers the symptom nudge category with titled buttons in the current language', async () => {
+      await initNotifications();
+      expect(mockSetCategory).toHaveBeenCalledWith('symptom-episode-nudge', [
+        expect.objectContaining({
+          identifier: 'symptom-end-episode',
+          buttonTitle: 'End now',
+          options: expect.objectContaining({ opensAppToForeground: true }),
+        }),
+        expect.objectContaining({
+          identifier: 'symptom-still-ongoing',
+          buttonTitle: 'Still ongoing',
+          options: expect.objectContaining({ opensAppToForeground: true }),
+        }),
+      ]);
+      mockSetCategory.mockClear();
+      await i18n.changeLanguage('pl');
+      await registerLocalizedNotificationPresentation();
+      const plCall = mockSetCategory.mock.calls.find(
+        (call) => call[0] === 'symptom-episode-nudge'
+      );
+      expect(plCall?.[1][0].buttonTitle).toBe(
+        i18n.t('symptoms.actions.endNow')
+      );
+      await i18n.changeLanguage('en');
+    });
+
+    it('keeps the symptom nudge button titles when i18n returns nothing', async () => {
+      // Before i18n has initialised, t() can return undefined, and Android
+      // rejects an action without a buttonTitle (#3471).
+      const tSpy = jest
+        .spyOn(i18n, 't')
+        .mockReturnValue(undefined as unknown as string);
+      try {
+        await registerLocalizedNotificationPresentation();
+      } finally {
+        tSpy.mockRestore();
+      }
+      const call = mockSetCategory.mock.calls.find(
+        (c) => c[0] === 'symptom-episode-nudge'
+      );
+      expect(call?.[1].map((action) => action.buttonTitle)).toEqual([
+        'End now',
+        'Still ongoing',
+      ]);
+    });
+
+    it('creates the symptom reminder Android channel at startup', async () => {
+      Object.defineProperty(Platform, 'OS', {
+        get: () => 'android',
+        configurable: true,
+      });
+      await initNotifications();
+      expect(mockSetChannel).toHaveBeenCalledWith(
+        'symptom-reminders',
+        expect.objectContaining({ name: 'Symptom reminders' })
+      );
     });
 
     it('does not create an Android channel on iOS', async () => {
@@ -197,6 +306,31 @@ describe('notifications service', () => {
         request: { content: { categoryIdentifier } },
       }) as Notifications.Notification;
 
+    it('shows a banner for mood check-in reminders', async () => {
+      const handler = await getHandler();
+      const result = await handler({
+        request: {
+          content: { categoryIdentifier: null, data: { kind: 'mood-checkin' } },
+        },
+      } as unknown as Notifications.Notification);
+      expect(result.shouldShowBanner).toBe(true);
+      expect(result.shouldShowList).toBe(true);
+    });
+
+    it('shows a banner for vaccine reminders', async () => {
+      const handler = await getHandler();
+      const result = await handler({
+        request: {
+          content: {
+            categoryIdentifier: null,
+            data: { kind: 'immunization-due' },
+          },
+        },
+      } as unknown as Notifications.Notification);
+      expect(result.shouldShowBanner).toBe(true);
+      expect(result.shouldShowList).toBe(true);
+    });
+
     it('mutes the rest ping sound while the rest chime is enabled', async () => {
       const handler = await getHandler();
       const result = await handler(notificationWith('rest-complete'));
@@ -208,6 +342,49 @@ describe('notifications service', () => {
       const handler = await getHandler();
       const result = await handler(notificationWith('rest-complete'));
       expect(result.shouldPlaySound).toBe(true);
+    });
+
+    it('hides the rest ping while the app is on screen', async () => {
+      const handler = await getHandler();
+      const result = await handler(notificationWith('rest-complete'));
+      expect(result.shouldShowBanner).toBe(false);
+      expect(result.shouldShowList).toBe(false);
+    });
+
+    it('sounds and shows the rest ping when the app is only inactive', async () => {
+      // The chime is foreground-only, so here the ping is the only cue left.
+      setAppState('inactive');
+      const handler = await getHandler();
+      const result = await handler(notificationWith('rest-complete'));
+      expect(result.shouldPlaySound).toBe(true);
+      expect(result.shouldShowBanner).toBe(true);
+      expect(result.shouldShowList).toBe(true);
+    });
+
+    it('mutes the ping off screen when the iOS background chime owns the cue', async () => {
+      useAppPreferencesStore.getState().setRestChimeThroughSilent(true);
+      setAppState('inactive');
+      const handler = await getHandler();
+      const result = await handler(notificationWith('rest-complete'));
+      expect(result.shouldPlaySound).toBe(false);
+      expect(result.shouldShowBanner).toBe(true);
+    });
+
+    it('keeps the ping audible off screen when the background chime could not start', async () => {
+      useAppPreferencesStore.getState().setRestChimeThroughSilent(true);
+      (setAudioModeAsync as jest.Mock).mockRejectedValueOnce(
+        new Error('background audio rejected')
+      );
+      try {
+        setRestKeepAlive(true);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        setAppState('inactive');
+        const handler = await getHandler();
+        const result = await handler(notificationWith('rest-complete'));
+        expect(result.shouldPlaySound).toBe(true);
+      } finally {
+        __resetSoundsForTests();
+      }
     });
 
     it('keeps sound for non-rest notifications regardless of the chime preference', async () => {
@@ -265,7 +442,9 @@ describe('notifications service', () => {
         content: expect.objectContaining({
           title: 'Rest complete',
           body: 'Bench Press',
+          sound: true,
           categoryIdentifier: 'rest-complete',
+          interruptionLevel: 'timeSensitive',
         }),
         trigger: expect.objectContaining({
           type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
@@ -273,6 +452,34 @@ describe('notifications service', () => {
           channelId: 'workout-timer',
         }),
       });
+    });
+
+    it('schedules a silent ping when the iOS background chime is on', async () => {
+      mockGetPerms.mockResolvedValue({ status: 'granted' } as any);
+      mockSchedule.mockResolvedValue('mock-id' as any);
+      useAppPreferencesStore.getState().setRestChimeThroughSilent(true);
+      await scheduleRestNotification('Bench Press', 60);
+      expect(mockSchedule).toHaveBeenCalledWith(
+        expect.objectContaining({
+          content: expect.objectContaining({ sound: false }),
+        })
+      );
+    });
+
+    it('keeps the ping audible when iOS rejects the background audio mode', async () => {
+      mockGetPerms.mockResolvedValue({ status: 'granted' } as any);
+      mockSchedule.mockResolvedValue('mock-id' as any);
+      useAppPreferencesStore.getState().setRestChimeThroughSilent(true);
+      (setAudioModeAsync as jest.Mock).mockRejectedValueOnce(
+        new Error('background audio rejected')
+      );
+      setRestKeepAlive(true);
+      await scheduleRestNotification('Bench Press', 60);
+      expect(mockSchedule).toHaveBeenCalledWith(
+        expect.objectContaining({
+          content: expect.objectContaining({ sound: true }),
+        })
+      );
     });
 
     it('sweeps stale delivered rest pings, leaving other notifications alone', async () => {
@@ -319,11 +526,28 @@ describe('notifications service', () => {
 
       expect(id).toBe('fast-goal-id');
       expect(mockSchedule).toHaveBeenCalledWith({
-        content: expect.objectContaining({ title: 'Fasting goal reached' }),
+        content: expect.objectContaining({
+          title: 'Fasting goal reached',
+          data: { kind: 'fasting-goal' },
+        }),
         trigger: expect.objectContaining({
           type: Notifications.SchedulableTriggerInputTypes.DATE,
           channelId: 'fasting',
         }),
+      });
+    });
+
+    it('marks the pre-goal alert as a fasting goal alert too', async () => {
+      mockGetPerms.mockResolvedValue({ status: 'granted' } as any);
+      mockSchedule.mockResolvedValue('fast-pre-id' as any);
+      const target = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
+
+      expect(await scheduleFastPreEndNotification(target, 30)).toBe(
+        'fast-pre-id'
+      );
+      expect(mockSchedule).toHaveBeenCalledWith({
+        content: expect.objectContaining({ data: { kind: 'fasting-goal' } }),
+        trigger: expect.objectContaining({ channelId: 'fasting' }),
       });
     });
 
@@ -344,6 +568,316 @@ describe('notifications service', () => {
     it('returns null on an invalid date string', async () => {
       expect(await scheduleFastGoalNotification('not-a-date')).toBeNull();
       expect(mockSchedule).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('scheduleWaterReminderNotifications', () => {
+    const inHours = (hours: number) =>
+      new Date(Date.now() + hours * 60 * 60 * 1000);
+
+    beforeEach(() => {
+      useAppPreferencesStore.getState().setWaterReminderEnabled(true);
+    });
+
+    it('schedules each future time as a DATE notification on the hydration channel', async () => {
+      mockSchedule
+        .mockResolvedValueOnce('water-1' as any)
+        .mockResolvedValueOnce('water-2' as any);
+
+      const ids = await scheduleWaterReminderNotifications([
+        inHours(1),
+        inHours(3),
+      ]);
+
+      expect(ids).toEqual(['water-1', 'water-2']);
+      expect(mockSchedule).toHaveBeenCalledTimes(2);
+      expect(mockSchedule).toHaveBeenCalledWith({
+        content: expect.objectContaining({
+          title: 'Time to hydrate 💧',
+          body: "You haven't logged any water in a while.",
+        }),
+        trigger: expect.objectContaining({
+          type: Notifications.SchedulableTriggerInputTypes.DATE,
+          channelId: 'hydration',
+        }),
+      });
+    });
+
+    it('skips times that are already in the past', async () => {
+      const ids = await scheduleWaterReminderNotifications([
+        new Date(Date.now() - 60 * 1000),
+        inHours(1),
+      ]);
+      expect(ids).toEqual(['notif-id']);
+      expect(mockSchedule).toHaveBeenCalledTimes(1);
+    });
+
+    it('cancels what it scheduled when a later reminder fails', async () => {
+      mockSchedule
+        .mockResolvedValueOnce('water-1' as any)
+        .mockRejectedValueOnce(new Error('scheduling unavailable'));
+
+      const ids = await scheduleWaterReminderNotifications([
+        inHours(1),
+        inHours(2),
+      ]);
+
+      expect(ids).toEqual([]);
+      expect(mockCancel).toHaveBeenCalledWith('water-1');
+    });
+
+    it('schedules nothing while the water reminder toggle is off', async () => {
+      useAppPreferencesStore.getState().setWaterReminderEnabled(false);
+      expect(await scheduleWaterReminderNotifications([inHours(1)])).toEqual(
+        []
+      );
+      expect(mockSchedule).not.toHaveBeenCalled();
+    });
+
+    it('schedules nothing while the master notifications toggle is off', async () => {
+      useAppPreferencesStore.getState().setNotificationsEnabled(false);
+      expect(await scheduleWaterReminderNotifications([inHours(1)])).toEqual(
+        []
+      );
+      expect(mockSchedule).not.toHaveBeenCalled();
+    });
+
+    it('never prompts and schedules nothing without OS permission', async () => {
+      mockGetPerms.mockResolvedValue({ status: 'undetermined' } as any);
+      expect(await scheduleWaterReminderNotifications([inHours(1)])).toEqual(
+        []
+      );
+      expect(mockRequestPerms).not.toHaveBeenCalled();
+      expect(mockSchedule).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('scheduleFuelingReminderNotifications', () => {
+    const inHours = (hours: number) =>
+      new Date(Date.now() + hours * 60 * 60 * 1000);
+
+    it('schedules each future time on the fueling channel with the portion', async () => {
+      mockSchedule
+        .mockResolvedValueOnce('fuel-1' as any)
+        .mockResolvedValueOnce('fuel-2' as any);
+
+      const ids = await scheduleFuelingReminderNotifications(
+        [inHours(1), inHours(2)],
+        25,
+        'Energy gel'
+      );
+
+      expect(ids).toEqual(['fuel-1', 'fuel-2']);
+      expect(mockSchedule).toHaveBeenCalledWith({
+        content: expect.objectContaining({
+          title: 'Time to fuel ⚡',
+          body: 'Take 25 g of carbs.',
+          categoryIdentifier: 'fueling-reminder',
+          data: {
+            kind: 'fueling',
+            portionGrams: '25',
+            productName: 'Energy gel',
+          },
+        }),
+        trigger: expect.objectContaining({
+          type: Notifications.SchedulableTriggerInputTypes.DATE,
+          channelId: 'fueling',
+        }),
+      });
+    });
+
+    it('carries the saved food in the reminder data', async () => {
+      await scheduleFuelingReminderNotifications([inHours(1)], 22, 'Gel', {
+        foodId: 'food-1',
+        variantId: 'variant-1',
+        servingSize: 60,
+        servingUnit: 'ml',
+      });
+
+      expect(mockSchedule).toHaveBeenCalledWith({
+        content: expect.objectContaining({
+          data: {
+            kind: 'fueling',
+            portionGrams: '22',
+            productName: 'Gel',
+            foodId: 'food-1',
+            variantId: 'variant-1',
+            servingSize: '60',
+            servingUnit: 'ml',
+          },
+        }),
+        trigger: expect.anything(),
+      });
+    });
+
+    it('skips times that are already in the past', async () => {
+      const ids = await scheduleFuelingReminderNotifications(
+        [new Date(Date.now() - 60 * 1000), inHours(1)],
+        25,
+        'Energy gel'
+      );
+      expect(ids).toEqual(['notif-id']);
+      expect(mockSchedule).toHaveBeenCalledTimes(1);
+    });
+
+    it('cancels what it scheduled when a later reminder fails', async () => {
+      mockSchedule
+        .mockResolvedValueOnce('fuel-1' as any)
+        .mockRejectedValueOnce(new Error('scheduling unavailable'));
+
+      const ids = await scheduleFuelingReminderNotifications(
+        [inHours(1), inHours(2)],
+        25,
+        'Energy gel'
+      );
+
+      expect(ids).toEqual([]);
+      expect(mockCancel).toHaveBeenCalledWith('fuel-1');
+    });
+
+    it('schedules nothing while the master notifications toggle is off', async () => {
+      useAppPreferencesStore.getState().setNotificationsEnabled(false);
+      expect(
+        await scheduleFuelingReminderNotifications(
+          [inHours(1)],
+          25,
+          'Energy gel'
+        )
+      ).toEqual([]);
+      expect(mockSchedule).not.toHaveBeenCalled();
+    });
+
+    it('never prompts and schedules nothing without OS permission', async () => {
+      mockGetPerms.mockResolvedValue({ status: 'undetermined' } as any);
+      expect(
+        await scheduleFuelingReminderNotifications(
+          [inHours(1)],
+          25,
+          'Energy gel'
+        )
+      ).toEqual([]);
+      expect(mockRequestPerms).not.toHaveBeenCalled();
+      expect(mockSchedule).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('scheduleDrinkReminderNotifications', () => {
+    const inMinutes = (minutes: number) =>
+      new Date(Date.now() + minutes * 60 * 1000);
+
+    it('schedules each future time on the fueling channel with the amount', async () => {
+      mockSchedule
+        .mockResolvedValueOnce('drink-1' as any)
+        .mockResolvedValueOnce('drink-2' as any);
+
+      const ids = await scheduleDrinkReminderNotifications(
+        [inMinutes(20), inMinutes(40)],
+        150
+      );
+
+      expect(ids).toEqual(['drink-1', 'drink-2']);
+      expect(mockSchedule).toHaveBeenCalledWith({
+        content: expect.objectContaining({
+          title: 'Time to drink 💧',
+          body: 'Have a drink, about 150 ml.',
+        }),
+        trigger: expect.objectContaining({
+          type: Notifications.SchedulableTriggerInputTypes.DATE,
+          channelId: 'fueling',
+        }),
+      });
+    });
+
+    it('cancels what it scheduled when a later reminder fails', async () => {
+      mockSchedule
+        .mockResolvedValueOnce('drink-1' as any)
+        .mockRejectedValueOnce(new Error('scheduling unavailable'));
+
+      const ids = await scheduleDrinkReminderNotifications(
+        [inMinutes(20), inMinutes(40)],
+        150
+      );
+
+      expect(ids).toEqual([]);
+      expect(mockCancel).toHaveBeenCalledWith('drink-1');
+    });
+
+    it('undoes the chain when notifications are turned off while it is set', async () => {
+      mockSchedule.mockImplementationOnce(async () => {
+        useAppPreferencesStore.getState().setNotificationsEnabled(false);
+        return 'drink-1' as any;
+      });
+
+      const ids = await scheduleDrinkReminderNotifications(
+        [inMinutes(20), inMinutes(40)],
+        150
+      );
+
+      expect(ids).toEqual([]);
+      expect(mockSchedule).toHaveBeenCalledTimes(1);
+      expect(mockCancel).toHaveBeenCalledWith('drink-1');
+    });
+
+    it('reports the reminders it could not roll back', async () => {
+      mockSchedule
+        .mockResolvedValueOnce('drink-1' as any)
+        .mockRejectedValueOnce(new Error('scheduling unavailable'));
+      mockCancel.mockRejectedValueOnce(new Error('cancel refused'));
+      const onUncancelled = jest.fn();
+
+      const ids = await scheduleDrinkReminderNotifications(
+        [inMinutes(20), inMinutes(40)],
+        150,
+        { onUncancelled }
+      );
+
+      expect(ids).toEqual([]);
+      expect(onUncancelled).toHaveBeenCalledWith(['drink-1']);
+    });
+
+    it('schedules nothing while notifications are off or not allowed', async () => {
+      useAppPreferencesStore.getState().setNotificationsEnabled(false);
+      expect(
+        await scheduleDrinkReminderNotifications([inMinutes(20)], 150)
+      ).toEqual([]);
+
+      useAppPreferencesStore.getState().setNotificationsEnabled(true);
+      mockGetPerms.mockResolvedValue({ status: 'denied' } as any);
+      expect(
+        await scheduleDrinkReminderNotifications([inMinutes(20)], 150)
+      ).toEqual([]);
+      expect(mockSchedule).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('dismissDeliveredFastGoalAlerts', () => {
+    const shown = (identifier: string, kind?: string) => ({
+      request: { identifier, content: { data: kind ? { kind } : {} } },
+    });
+
+    it('clears every fasting goal alert shown, and nothing else', async () => {
+      jest
+        .mocked(Notifications.getPresentedNotificationsAsync)
+        .mockResolvedValueOnce([
+          shown('goal-old', 'fasting-goal'),
+          shown('pre-old', 'fasting-goal'),
+          shown('brush', 'oral-care-reminder'),
+          shown('plain'),
+        ] as any);
+
+      await dismissDeliveredFastGoalAlerts();
+
+      expect(mockDismiss).toHaveBeenCalledTimes(2);
+      expect(mockDismiss).toHaveBeenCalledWith('goal-old');
+      expect(mockDismiss).toHaveBeenCalledWith('pre-old');
+    });
+
+    it('swallows errors', async () => {
+      jest
+        .mocked(Notifications.getPresentedNotificationsAsync)
+        .mockRejectedValueOnce(new Error('boom'));
+      await expect(dismissDeliveredFastGoalAlerts()).resolves.toBeUndefined();
+      expect(mockDismiss).not.toHaveBeenCalled();
     });
   });
 

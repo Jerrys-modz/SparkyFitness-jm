@@ -1,15 +1,20 @@
 import dns from 'node:dns/promises';
 import net from 'node:net';
 import ipaddr from 'ipaddr.js';
-import undici from 'undici';
+import undici, { type Dispatcher } from 'undici';
+import {
+  isPrivateNetworkAiAllowed,
+  isPrivateNetworkFoodProvidersAllowed,
+} from '../models/globalSettingsRepository.js';
+import type { QueryDeadlineOptions } from '../db/queryDeadline.js';
 
-const { Agent, buildConnector } = undici;
+const { Agent, buildConnector, Dispatcher1Wrapper } = undici;
 
 const DEFAULT_CONNECT_TIMEOUT_MS = 10_000;
 
 export interface AiNetworkPolicy {
   allowPrivateNetwork: boolean;
-  reason: 'admin' | 'global' | 'env' | 'public-only';
+  reason: 'admin' | 'global' | 'env' | 'settings' | 'public-only';
 }
 
 interface AiServicePolicySource {
@@ -27,7 +32,7 @@ export class OutboundUrlBlockedError extends Error {
   code = 'private_network_forbidden';
 
   constructor(
-    message = 'Private or internal AI service URLs are not allowed. To allow connections to local services (e.g., local Ollama), set ALLOW_PRIVATE_NETWORK_AI=true in your server environment configuration.'
+    message = 'Private or internal AI service URLs are not allowed. To allow connections to local services (e.g., local Ollama), enable "Allow Private Network Endpoints" in Admin > Global AI Settings (or set ALLOW_PRIVATE_NETWORK_AI=true in your server environment).'
   ) {
     super(message);
     this.name = 'OutboundUrlBlockedError';
@@ -61,7 +66,8 @@ export function requiresUserSuppliedAiUrl(serviceType: string): boolean {
 
 export function deriveAiNetworkPolicy(
   aiService: AiServicePolicySource | null | undefined,
-  isAdmin: boolean
+  isAdmin: boolean,
+  allowPrivateNetworkSetting?: boolean
 ): AiNetworkPolicy {
   if (isAdmin) {
     return { allowPrivateNetwork: true, reason: 'admin' };
@@ -69,29 +75,81 @@ export function deriveAiNetworkPolicy(
   if (aiService?.is_public || aiService?.source === 'global') {
     return { allowPrivateNetwork: true, reason: 'global' };
   }
-  if (process.env.ALLOW_PRIVATE_NETWORK_AI === 'true') {
-    return { allowPrivateNetwork: true, reason: 'env' };
+  if (
+    allowPrivateNetworkSetting === true ||
+    process.env.ALLOW_PRIVATE_NETWORK_AI === 'true'
+  ) {
+    return {
+      allowPrivateNetwork: true,
+      reason: allowPrivateNetworkSetting ? 'settings' : 'env',
+    };
   }
   return PUBLIC_ONLY_AI_NETWORK_POLICY;
+}
+
+/**
+ * The form callers should use: `deriveAiNetworkPolicy` plus the admin
+ * `allow_private_network_ai` toggle. The sync derive already covers every case
+ * that grants private access without touching the database (admin, global
+ * service, env opt-in), so the settings lookup only runs when the answer would
+ * otherwise be a denial — the common paths cost no extra query.
+ */
+export async function resolveAiNetworkPolicy(
+  aiService: AiServicePolicySource | null | undefined,
+  isAdmin: boolean,
+  options?: QueryDeadlineOptions
+): Promise<AiNetworkPolicy> {
+  const policy = deriveAiNetworkPolicy(aiService, isAdmin);
+  if (policy.allowPrivateNetwork) {
+    return policy;
+  }
+  return deriveAiNetworkPolicy(
+    aiService,
+    isAdmin,
+    await isPrivateNetworkAiAllowed(options)
+  );
 }
 
 // Outbound policy for user-configured self-hosted food providers (Mealie,
 // Tandoor, Norish). Mirrors the AI policy: admins may point at a private/LAN
 // address (a single-user self-host IS an admin, so their local recipe server
 // works with no extra config), while a non-admin user on a multi-user server
-// is blocked unless the operator opts in with
-// ALLOW_PRIVATE_NETWORK_FOOD_PROVIDERS=true. Separate from the AI toggle by
-// design (least privilege, matching the existing _CORS / _AI per-concern flags).
+// is blocked unless the operator opts in via Admin settings or env fallback.
 export function deriveFoodProviderNetworkPolicy(
-  isAdmin: boolean
+  isAdmin: boolean,
+  allowPrivateNetworkSetting?: boolean
 ): AiNetworkPolicy {
   if (isAdmin) {
     return { allowPrivateNetwork: true, reason: 'admin' };
   }
-  if (process.env.ALLOW_PRIVATE_NETWORK_FOOD_PROVIDERS === 'true') {
-    return { allowPrivateNetwork: true, reason: 'env' };
+  if (
+    allowPrivateNetworkSetting === true ||
+    process.env.ALLOW_PRIVATE_NETWORK_FOOD_PROVIDERS === 'true'
+  ) {
+    return {
+      allowPrivateNetwork: true,
+      reason: allowPrivateNetworkSetting ? 'settings' : 'env',
+    };
   }
   return { allowPrivateNetwork: false, reason: 'public-only' };
+}
+
+/**
+ * The form callers should use: `deriveFoodProviderNetworkPolicy` plus the admin
+ * `allow_private_network_food_providers` toggle. Same lazy lookup as
+ * `resolveAiNetworkPolicy` — only queried when the sync derive would deny.
+ */
+export async function resolveFoodProviderNetworkPolicy(
+  isAdmin: boolean
+): Promise<AiNetworkPolicy> {
+  const policy = deriveFoodProviderNetworkPolicy(isAdmin);
+  if (policy.allowPrivateNetwork) {
+    return policy;
+  }
+  return deriveFoodProviderNetworkPolicy(
+    isAdmin,
+    await isPrivateNetworkFoodProvidersAllowed()
+  );
 }
 
 function stripIpv6Brackets(hostname: string): string {
@@ -148,6 +206,12 @@ export function parseOutboundHttpUrl(urlString: unknown): URL {
   if (url.username || url.password) {
     throw new OutboundUrlShapeError(
       'AI service URL must not include embedded credentials.'
+    );
+  }
+
+  if (url.hash || (typeof urlString === 'string' && urlString.includes('#'))) {
+    throw new OutboundUrlShapeError(
+      'Outbound URL must not include a URL fragment.'
     );
   }
 
@@ -217,7 +281,9 @@ function assertLiteralHostnameAllowed(
   }
 }
 
-function createGuardedLookup(policy: AiNetworkPolicy): net.LookupFunction {
+export function createGuardedLookup(
+  policy: AiNetworkPolicy
+): net.LookupFunction {
   return (hostname, options, callback) => {
     resolveHostnameForOutboundConnection(hostname, policy)
       .then((address) => {
@@ -296,8 +362,21 @@ function sharedGuardedDispatcher(policy: AiNetworkPolicy) {
   return dispatcher;
 }
 
-export function createGuardedFetch(policy: AiNetworkPolicy): typeof fetch {
-  const dispatcher = sharedGuardedDispatcher(policy);
+// Node's built-in fetch runs on the undici copy bundled with Node, not on the
+// `undici` package, and the two can speak different dispatcher handler APIs
+// (Node 24 bundles undici 7, the package is undici 8). Passed as `dispatcher`
+// directly, a package Agent then fails every request with "invalid
+// onRequestStart method". Dispatcher1Wrapper is the bridge undici's own
+// setGlobalDispatcher installs for Node's fetch; it passes handlers that
+// already use the current API through unchanged.
+export function forNativeFetch(dispatcher: Dispatcher): Dispatcher {
+  return new Dispatcher1Wrapper(dispatcher);
+}
+
+function guardedFetchOver(
+  policy: AiNetworkPolicy,
+  dispatcher: Dispatcher
+): typeof fetch {
   return ((input: RequestInfo | URL, init?: RequestInit) => {
     const url =
       input instanceof Request
@@ -315,6 +394,35 @@ export function createGuardedFetch(policy: AiNetworkPolicy): typeof fetch {
       dispatcher,
     } as RequestInit & { dispatcher: unknown });
   }) as typeof fetch;
+}
+
+export function createGuardedFetch(policy: AiNetworkPolicy): typeof fetch {
+  return guardedFetchOver(
+    policy,
+    forNativeFetch(sharedGuardedDispatcher(policy))
+  );
+}
+
+/**
+ * A guarded fetch whose response-header and body waits last `waitMs` instead
+ * of undici's 300 s default, for a request a person allowed more time. It
+ * needs its own dispatcher, so connections are not reused across requests;
+ * call `close` when the request is done.
+ */
+export function createGuardedFetchWithWait(
+  policy: AiNetworkPolicy,
+  waitMs: number
+): { fetch: typeof fetch; close: () => void } {
+  const agent = createGuardedDispatcher(policy, {
+    headersTimeout: waitMs,
+    bodyTimeout: waitMs,
+  });
+  return {
+    fetch: guardedFetchOver(policy, forNativeFetch(agent)),
+    close: () => {
+      void agent.destroy();
+    },
+  };
 }
 
 export function isOutboundUrlBlockedError(error: unknown): boolean {

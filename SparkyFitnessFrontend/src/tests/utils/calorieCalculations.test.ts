@@ -2,7 +2,6 @@ import {
   ACTIVITY_MULTIPLIERS,
   resolveExerciseCalories,
   computeSparkyfitnessBurned,
-  computeProjectedBurn,
   computeTdeeAdjustment,
   computeCaloriesRemaining,
   computeExerciseCredited,
@@ -43,10 +42,10 @@ describe('convertEnergyValue', () => {
 // resolveExerciseCalories
 // ---------------------------------------------------------------------------
 describe('resolveExerciseCalories', () => {
-  it('returns sum of logged and steps when greater than active', () => {
-    // workoutPlusSteps = 300 + 100 = 400. 400 > 200.
+  it('caps background step fallback when logged exercises exceed active calories (#3612)', () => {
+    // logged (300) > active (200), so background steps are capped to 0.
     expect(resolveExerciseCalories(300, 200, 100)).toEqual({
-      calories: 400,
+      calories: 300,
       source: 'logged',
     });
   });
@@ -67,11 +66,10 @@ describe('resolveExerciseCalories', () => {
     });
   });
 
-  it('steps take priority over active calories if steps are higher', () => {
-    // workoutPlusSteps = 0 + 500 = 500. 500 > 100.
+  it('caps background step fallback at active calories when active calories exist (#3612)', () => {
     expect(resolveExerciseCalories(0, 100, 500)).toEqual({
-      calories: 500,
-      source: 'steps',
+      calories: 100,
+      source: 'active',
     });
   });
 
@@ -112,41 +110,6 @@ describe('computeSparkyfitnessBurned', () => {
 
   it('returns 0 when BMR is 0', () => {
     expect(computeSparkyfitnessBurned(0, 'moderate')).toBe(0);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// computeProjectedBurn
-// ---------------------------------------------------------------------------
-describe('computeProjectedBurn', () => {
-  const makeTime = (hours: number, minutes: number) => {
-    const d = new Date(2024, 0, 1, hours, minutes, 0);
-    return d;
-  };
-
-  it('extrapolates device calories when day fraction >= 5%', () => {
-    // 12:00 = 50% of day elapsed
-    const now = makeTime(12, 0);
-    // 500 burned so far → projected 1000 full day; + 1800 BMR = 2800
-    expect(computeProjectedBurn(1800, 500, now)).toBe(2800);
-  });
-
-  it('does not extrapolate before 5% of day has passed', () => {
-    // 00:30 = 2.1% of day — below threshold
-    const now = makeTime(0, 30);
-    // Just uses raw device calories: 200 + 1800 = 2000
-    expect(computeProjectedBurn(1800, 200, now)).toBe(2000);
-  });
-
-  it('does not extrapolate when exerciseCaloriesBurned is 0', () => {
-    const now = makeTime(12, 0);
-    // 0 device calories → no projection needed; 0 + 1800 = 1800
-    expect(computeProjectedBurn(1800, 0, now)).toBe(1800);
-  });
-
-  it('defaults to current time when no date argument provided', () => {
-    // Just ensure it does not throw
-    expect(() => computeProjectedBurn(2000, 300)).not.toThrow();
   });
 });
 
@@ -241,11 +204,11 @@ describe('computeExerciseCredited', () => {
 // ---------------------------------------------------------------------------
 describe('computeCalorieProgress', () => {
   it('returns 50% when half the goal is consumed', () => {
-    expect(computeCalorieProgress(2000, 1000)).toBe(50);
+    expect(computeCalorieProgress(1000, 1000)).toBe(50);
   });
 
   it('returns 0% when nothing is consumed', () => {
-    expect(computeCalorieProgress(2000, 2000)).toBe(0);
+    expect(computeCalorieProgress(0, 2000)).toBe(0);
   });
 
   it('returns 100% when goal is fully consumed', () => {
@@ -257,8 +220,32 @@ describe('computeCalorieProgress', () => {
   });
 
   it('clamps to 0 and never goes negative', () => {
-    // remaining > goal means nothing consumed
-    expect(computeCalorieProgress(2000, 3000)).toBe(0);
+    expect(computeCalorieProgress(-100, 2100)).toBe(0);
+  });
+
+  it('shows food eaten as a fraction of the budget including credited activity', () => {
+    expect(computeCalorieProgress(1225, 1256)).toBeCloseTo(49.375);
+  });
+
+  it('still shows food eaten when activity exceeds intake', () => {
+    expect(computeCalorieProgress(500, 3000)).toBeCloseTo(14.286);
+  });
+
+  it.each([
+    [0, 0],
+    [500, -500],
+    [500, -600],
+  ])(
+    'returns a finite zero for a non-positive budget (%s eaten, %s remaining)',
+    (eaten, remaining) => {
+      expect(computeCalorieProgress(eaten, remaining)).toBe(0);
+    }
+  );
+
+  it('has the same progress in kcal and kJ', () => {
+    expect(computeCalorieProgress(1225 * 4.184, 1256 * 4.184)).toBeCloseTo(
+      computeCalorieProgress(1225, 1256)
+    );
   });
 });
 

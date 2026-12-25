@@ -13,9 +13,13 @@ import { Droplet } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { parseISO } from 'date-fns';
 import ZoomableChart from '@/components/ZoomableChart';
+import { YearBoundaryLines } from '@/components/YearBoundaryLines';
 import { usePreferences } from '@/contexts/PreferencesContext';
 import { useHydrationNutritionRange } from '@/hooks/Reports/useReports';
-import { calculateSmartYAxisDomain } from '@/utils/chartUtils';
+import {
+  calculateSmartYAxisDomain,
+  parseDateToTimestamp,
+} from '@/utils/chartUtils';
 import { convertMlToSelectedUnit } from '@/utils/nutritionCalculations';
 
 interface HydrationTrendChartProps {
@@ -60,6 +64,7 @@ const HydrationTrendChart = ({
 
   const chartData = data.days.map((day) => ({
     date: day.date,
+    timestamp: parseDateToTimestamp(day.date),
     water: convertMlToSelectedUnit(day.water_ml, water_display_unit),
   }));
 
@@ -72,7 +77,7 @@ const HydrationTrendChart = ({
   });
 
   const formatDateForChart = (dateStr: string) =>
-    formatDateInUserTimezone(parseISO(dateStr), 'MMM dd');
+    formatDateInUserTimezone(parseISO(dateStr), 'MMM dd, yyyy');
 
   return (
     <ZoomableChart
@@ -84,12 +89,18 @@ const HydrationTrendChart = ({
             <div className="flex items-center justify-between">
               <CardTitle className="text-sm flex items-center gap-2">
                 <Droplet className="w-4 h-4 text-blue-500" />
-                {t('reports.hydration.title', 'Hydration')} (
-                {water_display_unit})
+                {t(
+                  'reports.hydration.hydration',
+                  'Hydration ({{water_display_unit}})',
+                  { water_display_unit }
+                )}
               </CardTitle>
               <div className="text-right text-xs text-muted-foreground font-normal">
-                {t('reports.average', 'Avg')}: {average.toFixed(decimals)}{' '}
-                {water_display_unit}
+                {t(
+                  'reports.hydration.avg',
+                  'Avg: {{average}} {{water_display_unit}}',
+                  { average: average.toFixed(decimals), water_display_unit }
+                )}
               </div>
             </div>
           </CardHeader>
@@ -108,10 +119,13 @@ const HydrationTrendChart = ({
               >
                 <LineChart data={chartData}>
                   <CartesianGrid strokeDasharray="3 3" />
+                  <YearBoundaryLines points={chartData} mode="point" />
                   <XAxis
                     dataKey="date"
                     fontSize={10}
-                    tickFormatter={formatDateForChart}
+                    tickFormatter={(date: string) =>
+                      formatDateInUserTimezone(parseISO(date), 'MMM dd')
+                    }
                     tickCount={
                       isMaximized ? Math.max(chartData.length, 10) : undefined
                     }

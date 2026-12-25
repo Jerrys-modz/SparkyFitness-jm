@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Dialog,
@@ -20,6 +20,11 @@ import { DndContext, closestCenter } from '@dnd-kit/core';
 import { SortableContext } from '@dnd-kit/sortable';
 import { SortableExerciseItem } from './SortableExerciseItem';
 import { useWorkoutPresetForm } from '@/hooks/Exercises/useWorkoutPresetForm';
+import {
+  useCancelGymMachineListReads,
+  useGymMachines,
+} from '@/hooks/GymMachines/useGymMachines';
+import { buildExerciseReplaceContext } from '@/utils/exerciseAlternatives';
 
 interface WorkoutPresetFormProps {
   isOpen: boolean;
@@ -43,16 +48,21 @@ const WorkoutPresetForm: React.FC<WorkoutPresetFormProps> = ({
     name,
     description,
     isPublic,
+    workoutFormat,
+    timeCapSeconds,
     exercises,
     isAddExerciseDialogOpen,
     sensors,
     setName,
     setDescription,
     setIsPublic,
+    setWorkoutFormat,
+    setTimeCapSeconds,
     setIsAddExerciseDialogOpen,
     handleAddExercise,
     handleOpenAddExercise,
     handleOpenReplaceExercise,
+    replaceTargetIndex,
     handleRemoveExercise,
     handleDuplicateExercise,
     handleSetChange,
@@ -64,6 +74,50 @@ const WorkoutPresetForm: React.FC<WorkoutPresetFormProps> = ({
     handleDragEnd,
     handleSubmit,
   } = useWorkoutPresetForm({ onSave, initialPreset });
+  // Machines to pick from per exercise (#3990). The list is read again when
+  // the form opens; only that fresh read may tell a deleted machine from one
+  // this browser has not seen yet.
+  const cancelMachineListReads = useCancelGymMachineListReads();
+  const machinesQuery = useGymMachines({ enabled: isOpen });
+  const { refetch: refetchMachines } = machinesQuery;
+  const [freshMachinesAt, setFreshMachinesAt] = useState<number | null>(null);
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    const confirmMachines = async () => {
+      // Cancel a read already in flight first: with nothing cached yet,
+      // refetch would join that read instead of starting a new one, and its
+      // answer could predate the opening. The confirmation must come from a
+      // read started after the form opened.
+      await cancelMachineListReads();
+      const result = await refetchMachines();
+      if (active && result.isSuccess) setFreshMachinesAt(result.dataUpdatedAt);
+    };
+    void confirmMachines();
+    return () => {
+      active = false;
+    };
+  }, [isOpen, cancelMachineListReads, refetchMachines]);
+  const machines = machinesQuery.data;
+  const machinesConfirmed =
+    isOpen &&
+    !machinesQuery.isFetching &&
+    freshMachinesAt != null &&
+    // The opening read, or a later successful one in the same session.
+    machinesQuery.isSuccess &&
+    machinesQuery.dataUpdatedAt >= freshMachinesAt;
+
+  const replaceCandidates = exercises.map((exercise) => ({
+    exerciseId: exercise.exercise_id,
+    exerciseName: exercise.exercise_name,
+  }));
+  const replaceForTarget =
+    replaceTargetIndex === null
+      ? undefined
+      : buildExerciseReplaceContext(
+          replaceCandidates[replaceTargetIndex],
+          replaceCandidates
+        );
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
@@ -104,6 +158,72 @@ const WorkoutPresetForm: React.FC<WorkoutPresetFormProps> = ({
                 </Label>
               </div>
             </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-1">
+                <Label
+                  htmlFor="workoutFormat"
+                  className="text-xs font-semibold"
+                >
+                  {t('workoutPresetForm.formatLabel', 'Workout Format')}
+                </Label>
+                <select
+                  id="workoutFormat"
+                  value={workoutFormat}
+                  onChange={(e) =>
+                    setWorkoutFormat(e.target.value as typeof workoutFormat)
+                  }
+                  className="w-full h-9 rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                >
+                  <option value="standard">
+                    {t('workoutPresetForm.formatStandard', 'Standard')}
+                  </option>
+                  <option value="interval">
+                    {t('workoutPresetForm.formatInterval', 'Interval / HIIT')}
+                  </option>
+                  <option value="tabata">
+                    {t('workoutPresetForm.formatTabata', 'Tabata')}
+                  </option>
+                  <option value="emom">
+                    {t('workoutPresetForm.formatEmom', 'EMOM')}
+                  </option>
+                  <option value="amrap">
+                    {t('workoutPresetForm.formatAmrap', 'AMRAP')}
+                  </option>
+                  <option value="for_time">
+                    {t('workoutPresetForm.formatForTime', 'For Time')}
+                  </option>
+                </select>
+              </div>
+
+              {(workoutFormat === 'amrap' ||
+                workoutFormat === 'for_time' ||
+                workoutFormat === 'emom') && (
+                <div className="space-y-1">
+                  <Label htmlFor="timeCap" className="text-xs font-semibold">
+                    {t('workoutPresetForm.timeCapLabel', 'Time Cap (minutes)')}
+                  </Label>
+                  <Input
+                    id="timeCap"
+                    type="number"
+                    min="1"
+                    placeholder="e.g. 20"
+                    value={
+                      timeCapSeconds != null
+                        ? Math.floor(timeCapSeconds / 60)
+                        : ''
+                    }
+                    onChange={(e) => {
+                      const val = parseInt(e.target.value, 10);
+                      setTimeCapSeconds(
+                        !isNaN(val) && val > 0 ? val * 60 : null
+                      );
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+
             <div className="space-y-1">
               <Label htmlFor="description" className="text-xs font-semibold">
                 {t('workoutPresetForm.descriptionLabel', 'Description')}
@@ -133,6 +253,7 @@ const WorkoutPresetForm: React.FC<WorkoutPresetFormProps> = ({
               onOpenChange={setIsAddExerciseDialogOpen}
               onExerciseAdded={handleAddExercise}
               mode="preset"
+              replaceFor={replaceForTarget}
             />
 
             <DndContext
@@ -174,6 +295,8 @@ const WorkoutPresetForm: React.FC<WorkoutPresetFormProps> = ({
                         onAddSet={handleAddSet}
                         onReorderSets={handleReorderSets}
                         onExerciseFieldChange={handleExerciseFieldChange}
+                        machines={machines}
+                        machinesConfirmed={machinesConfirmed}
                         simplified
                       />
                     );

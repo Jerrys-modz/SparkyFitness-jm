@@ -36,9 +36,11 @@ export const useFoods = (
   foodFilter: MealFilter,
   currentPage: number,
   itemsPerPage: number,
-  sortOrder: string
+  sortOrder: string,
+  providerFilter?: string
 ) => {
   const { t } = useTranslation();
+  const providerType = providerFilter ?? 'all';
 
   return useQuery({
     queryKey: foodKeys.list(
@@ -46,10 +48,19 @@ export const useFoods = (
       foodFilter,
       currentPage,
       itemsPerPage,
-      sortOrder
+      sortOrder,
+      providerType
     ),
     queryFn: () =>
-      loadFoods(searchTerm, foodFilter, currentPage, itemsPerPage, sortOrder),
+      loadFoods(
+        searchTerm,
+        foodFilter,
+        currentPage,
+        itemsPerPage,
+        sortOrder,
+        undefined,
+        providerType
+      ),
     placeholderData: keepPreviousData,
     meta: {
       errorMessage: t(
@@ -143,21 +154,22 @@ export const useDeleteFoodMutation = () => {
         'Failed to delete food.'
       ),
 
-      successMessage: 'Food deleted successfully.',
+      successMessage: i18n.t(
+        'hooks.useFoods.foodDeletedSuccessfully',
+        'Food deleted successfully.'
+      ),
     },
   });
 };
 export const useCreateFoodMutation = () => {
-  const queryClient = useQueryClient();
+  const invalidate = useFoodEntryInvalidation();
   const { t } = useTranslation();
   return useMutation({
     mutationFn: ({ foodData }: { foodData: FoodEntryCreateData }) =>
       createFoodEntry(foodData),
-    onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: foodKeys.all,
-      });
-    },
+    // Adds a diary food entry, so refresh the diary (including the Day
+    // completeness Food pill) as well as the food library.
+    onSuccess: () => invalidate(),
     meta: {
       errorMessage: t(
         'foodDatabaseManager.failedToAddFood',
@@ -214,6 +226,7 @@ export const useUpdateFoodEntriesSnapshotMutation = () => {
     },
   });
 };
+
 export const useMiniNutritionTrendData = (
   userId: string | undefined,
   startDate: string,

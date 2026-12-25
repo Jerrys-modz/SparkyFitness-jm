@@ -1,10 +1,35 @@
+import { randomUUID } from 'node:crypto';
+import {
+  findCloseFoodMatches,
+  findFoodByExactName,
+  findFoodsByExactName,
+  formatCloseMatches,
+  NAME_RESOLUTION_WINDOW,
+  pickByName,
+} from './foodNameResolution.js';
 import { tool } from 'ai';
 import { z } from 'zod';
-import { addDays, prefillEntryTime, todayInZone } from '@workspace/shared';
+import {
+  addDays,
+  computeFoodHealthScore,
+  getConversionFactor,
+  mealCopyRequestSchema,
+  prefillEntryTime,
+  roundMealServingValue,
+  toDisplayCarbs,
+  todayInZone,
+  type CarbDisplayBasis,
+} from '@workspace/shared';
 import { log } from '../../config/logging.js';
+import { ValidationError } from '../../utils/errors.js';
 import foodCoreService from '../../services/foodCoreService.js';
 import foodEntryService from '../../services/foodEntryService.js';
-import mealService from '../../services/mealService.js';
+import { createOrReplayMealCopy } from '../../services/mealCopyService.js';
+import { clearUserTdeeCache } from '../../services/AdaptiveTdeeService.js';
+import { canAccessUserData } from '../../utils/permissionUtils.js';
+import mealService, {
+  type ResolvedChildSnapshot,
+} from '../../services/mealService.js';
 import preferenceService from '../../services/preferenceService.js';
 import measurementService from '../../services/measurementService.js';
 import foodRepository from '../../models/foodRepository.js';
@@ -17,37 +42,81 @@ import {
   lookupFoodFromProviders,
   pickBestVariant,
   IMPLAUSIBLE_SERVING_UNITS,
+  type ProviderFoodItem,
+  type ProviderFoodVariant,
+  type ProviderLookupResult,
 } from '../../services/foodProviderLookupService.js';
-import { cleanMealSummary } from '../../services/foodPhotoEstimationService.js';
-import { ERRORS, formatZodError } from './errors.js';
+import { PARTIAL_SERVING_DATA } from '../../utils/foodRanking.js';
+import { hasCoreNutrition } from '../../integrations/foodProviders/per100gMapper.js';
+import { fetchProviderFoodDetails } from '../../services/foodProviderDetailService.js';
+import {
+  resolveFoodPortion,
+  validateNutritionReference,
+  nutrientNumber,
+  normalizePortionUnit,
+  type PortionVariant,
+} from '../../utils/foodPortionResolver.js';
+import { ERRORS, formatZodError, toolError } from './errors.js';
 import {
   compactRecord,
   dayString,
   formatConfirmation,
   formatJsonResult,
   formatList,
+  formatServing,
+  roundEnergy,
+  roundNutrient,
 } from './formatting.js';
 import {
+  DEFAULT_PAGE_SIZE,
+  MAX_PAGE_SIZE,
   normalizePagination,
   buildPaginatedResult,
   type PaginatedResult,
 } from './pagination.js';
+import {
+  removedActionError,
+  resolveRemovedToolCall,
+  runTool,
+} from './toolAliases.js';
 import { convertEnergy } from './unitConversion.js';
 import { truncateNote } from './truncation.js';
 import {
+  copyFromYesterdaySchema,
   manageFoodSchema,
   manageFoodInput,
+  mealIngredientItemSchema,
   type ManageFoodInput,
+  type MealIngredientInput,
+  FOOD_USAGE_WINDOW_DAYS,
+  foodSearchSortSchema,
+  usedOnlySchema,
 } from './schemas/food.js';
-import { optionalDateSchema, uuidSchema } from './schemas/common.js';
-import { normalizeActionArgs, normalizeDayKeywords } from './dates.js';
+import type { FoodUsageRow } from '../../models/food.js';
+import { MergeFoodsError } from '../../models/foodMerge.js';
+import type { DuplicateFoodRow } from '../../models/foodMerge.js';
+import {
+  MAX_TOOL_DATE_RANGE_DAYS,
+  flagSchema,
+  optionalDateSchema,
+  pageNumber,
+  searchTypeEnum,
+  openDateRangeError,
+  toolDateRangeError,
+  uuidSchema,
+} from './schemas/common.js';
+import {
+  moveDayToEntryDate,
+  normalizeActionArgs,
+  normalizeDayKeywords,
+} from './dates.js';
 import {
   normalizeServingUnit,
-  reconcileEntryUnitToVariant,
+  scaleNutritionForConsumedAmount,
 } from '../../utils/foodUtils.js';
+import { actorUserIdFor } from '../../db/poolManager.js';
 
 const VALID_ACTIONS = [
-  'search_food',
   'lookup_food_nutrition',
   'list_meal_types',
   'log_food',
@@ -55,16 +124,20 @@ const VALID_ACTIONS = [
   'create_food',
   'search_meal',
   'log_meal',
-  'list_diary',
+  'create_meal',
   'delete_entry',
   'delete_food',
   'update_entry',
+  'set_food_barcode',
+  'update_food',
   'update_food_variant',
   'copy_from_yesterday',
   'save_as_meal_template',
   'log_water',
-  'get_nutritional_summary',
   'get_water_history',
+  'list_frequent_foods',
+  'find_duplicate_foods',
+  'merge_foods',
 ];
 
 // Quick Add only skips *saving* a new food. Actions that log a food already in
@@ -85,12 +158,24 @@ const COUNT_BASED_UNITS = [
   'bottle',
   'item',
   'pack',
+  'packet',
+  'scoop',
+  'bar',
 ];
 
-// Window for tool-layer exact-name matching over the server's substring
-// search. An exact match could fall outside it only when more than this many
-// foods contain the searched name as a substring.
-const NAME_RESOLUTION_WINDOW = 500;
+// One detail read while the chat waits on a lookup; the OpenFoodFacts default
+// (10 s) is for user-initiated requests.
+const SERVING_RETRY_MS = 4_000;
+
+// Not every provider client takes an abort signal (FatSecret does not), so the
+// chat stops waiting at the deadline even when the request itself runs on.
+function withinServingRetry<T>(work: Promise<T | null>): Promise<T | null> {
+  let timer: NodeJS.Timeout | undefined;
+  const deadline = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), SERVING_RETRY_MS);
+  });
+  return Promise.race([work, deadline]).finally(() => clearTimeout(timer));
+}
 
 // Optional inputs and nullable DB columns are treated alike: absent.
 function isSet<T>(value: T | null | undefined): value is T {
@@ -116,9 +201,7 @@ function isSet<T>(value: T | null | undefined): value is T {
 // Provider nutrition values arrive as strings or numbers; absent/blank/NaN
 // all normalize to null so createFood stores them as empty, not 0.
 function toNutrientNumber(value: unknown): number | null {
-  if (value === null || value === undefined || value === '') return null;
-  const n = Number(value);
-  return isNaN(n) ? null : n;
+  return nutrientNumber(value);
 }
 
 // Placeholder values for corrective retry examples (see
@@ -136,9 +219,11 @@ const FIELD_EXAMPLE_VALUES: Record<string, unknown> = {
   search_type: 'broad',
   meal_name: 'My Meal',
   entry_type: 'food_entry',
-  entry_id: '<entry UUID from list_diary>',
+  entry_id: '<entry UUID from sparky_get_food_diary>',
   food_id: '<internal food UUID>',
   meal_id: '<meal UUID from search_meal>',
+  ingredients: [{ food_id: '<internal food UUID>', quantity: 100, unit: 'g' }],
+  total_servings: 1,
 };
 
 function unionOptionForAction(action: string) {
@@ -229,106 +314,636 @@ function normalizeFoodUnit(unit: unknown): string {
   return aliases[normalized] ?? normalized;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function dedupeVariantsById(variants: any[]) {
-  const seen = new Set<string>();
-  return variants.filter((variant) => {
-    if (!variant?.id) return true;
-    if (seen.has(variant.id)) return false;
-    seen.add(variant.id);
-    return true;
-  });
+// A numeric prefix in a stored unit (for example "100 g") historically
+// overloaded the unit with a reference serving. It cannot tell us whether a
+// quantity is grams or a number of portions, so MCP must not reinterpret it.
+function isAmbiguousLegacyFoodUnit(unit: unknown): boolean {
+  return /^\s*\d+(?:\.\d+)?\s+\S/.test(String(unit ?? ''));
 }
 
-function resolveQuantityForVariantUnit(args: {
-  requestedQuantity: number;
-  requestedUnit: string;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  variant: any;
-}): { quantity: number; unit: string } | null {
-  if (!args.variant) {
-    return null;
+function formatConsumedNutrition(
+  quantity: number,
+  servingSize: number | string | null | undefined,
+  nutrients: {
+    calories?: number | string | null;
+    protein?: number | string | null;
+    carbs?: number | string | null;
+    fat?: number | string | null;
   }
-
-  const requestedUnit = normalizeFoodUnit(args.requestedUnit);
-  const variantUnit = normalizeFoodUnit(args.variant.serving_unit);
-  if (requestedUnit && requestedUnit === variantUnit) {
-    return {
-      quantity: args.requestedQuantity,
-      unit: args.variant.serving_unit,
-    };
-  }
-
-  return null;
+): string {
+  const scaled = scaleNutritionForConsumedAmount(
+    quantity,
+    servingSize,
+    nutrients
+  );
+  const present = (
+    name: 'calories' | 'protein' | 'carbs' | 'fat',
+    unit = ''
+  ) => {
+    const value = scaled[name];
+    if (typeof value !== 'number') return 'unknown';
+    return `${name === 'calories' ? roundEnergy(value) : roundNutrient(value)}${unit}`;
+  };
+  return `Consumed: ${present('calories')} kcal | P ${present('protein', 'g')} | C ${present('carbs', 'g')} | F ${present('fat', 'g')}.`;
 }
 
 async function resolveFoodLogVariantAndQuantity(args: {
   userId: string;
   foodId: string;
   variantId?: string;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  foodRow?: any;
+  foodRow?: {
+    name?: string;
+    default_variant?: PortionVariant | null;
+    variants?: PortionVariant[];
+  };
   quantity: number;
   unit?: string;
 }) {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let explicitVariant: any | undefined;
+  let explicitVariant: PortionVariant | undefined;
   if (args.variantId) {
     explicitVariant = await foodRepository.getFoodVariantById(
       args.variantId,
       args.userId
     );
+    if (
+      !explicitVariant ||
+      (explicitVariant.food_id && explicitVariant.food_id !== args.foodId)
+    ) {
+      return {
+        ok: false as const,
+        message: 'The selected variant does not belong to this food.',
+      };
+    }
   }
 
   const food =
     args.foodRow ??
     (await foodRepository.getFoodById(args.foodId, args.userId));
-  const defaultVariant = food?.default_variant;
+  const defaultVariant =
+    food?.default_variant ??
+    food?.variants?.find((variant: PortionVariant) => variant.is_default) ??
+    food?.variants?.[0];
   const variantsFromDb = await foodRepository.getFoodVariantsByFoodId(
     args.foodId,
     args.userId
   );
-  const candidates = dedupeVariantsById(
-    [
-      explicitVariant,
-      defaultVariant,
-      ...(Array.isArray(variantsFromDb) ? variantsFromDb : []),
-    ].filter(Boolean)
-  );
+  const candidates: PortionVariant[] = [
+    explicitVariant,
+    defaultVariant,
+    ...(food?.variants ?? []),
+    ...(Array.isArray(variantsFromDb) ? variantsFromDb : []),
+  ].filter((v): v is PortionVariant => Boolean(v));
 
   const requestedUnit = args.unit;
-  let matchingVariant: any | undefined;
-  if (requestedUnit) {
-    matchingVariant = candidates.find((variant) =>
-      resolveQuantityForVariantUnit({
-        requestedQuantity: args.quantity,
-        requestedUnit,
-        variant,
-      })
-    );
-  }
-
-  const variant = explicitVariant ?? matchingVariant ?? defaultVariant;
-  const unitToResolve = requestedUnit || variant?.serving_unit || 'serving';
-  const resolved = resolveQuantityForVariantUnit({
-    requestedQuantity: args.quantity,
-    requestedUnit: unitToResolve,
-    variant,
-  });
-
-  if (!variant?.id || !resolved) {
+  if (requestedUnit && isAmbiguousLegacyFoodUnit(requestedUnit)) {
     return {
       ok: false as const,
-      message: `Cannot safely log ${args.quantity} ${requestedUnit || 'serving'} for this food because no matching serving variant is available.`,
+      message: `Unit "${requestedUnit}" is ambiguous because it includes a reference serving size. Use a consumed unit such as {"quantity":75,"unit":"g"}, or an explicit serving count such as {"quantity":0.75,"unit":"serving"}.`,
+    };
+  }
+
+  const resolved = resolveFoodPortion({
+    quantity: args.quantity,
+    unit: requestedUnit,
+    variants: candidates,
+    preferredVariant: defaultVariant,
+    explicitVariant,
+  });
+  if (!resolved.ok) return resolved;
+  if (!resolved.variant.id) {
+    return {
+      ok: false as const,
+      message: 'The resolved portion has no saved variant ID.',
+    };
+  }
+  return {
+    ...resolved,
+    variantId: resolved.variant.id,
+  };
+}
+
+const MAX_MEAL_INGREDIENTS = 100;
+
+type MealMacroKey = 'calories' | 'protein' | 'carbs' | 'fat';
+const MEAL_MACRO_KEYS: readonly MealMacroKey[] = [
+  'calories',
+  'protein',
+  'carbs',
+  'fat',
+];
+
+interface MealMacroTotals {
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  hasValue: Record<MealMacroKey, boolean>;
+  incomplete: Record<MealMacroKey, boolean>;
+}
+
+interface MealTemplateRef {
+  id: string;
+  user_id?: unknown;
+  name?: unknown;
+  serving_size?: unknown;
+  serving_unit?: unknown;
+  total_servings?: unknown;
+  foods?: unknown[] | null;
+}
+
+interface ResolvedFoodRow {
+  id: string;
+  name?: string;
+  default_variant?: PortionVariant | null;
+  variants?: PortionVariant[];
+}
+
+function createMealMacroTotals(): MealMacroTotals {
+  return {
+    calories: 0,
+    protein: 0,
+    carbs: 0,
+    fat: 0,
+    hasValue: { calories: false, protein: false, carbs: false, fat: false },
+    incomplete: { calories: false, protein: false, carbs: false, fat: false },
+  };
+}
+
+type ResolvedMealFood = {
+  item_type: 'food' | 'meal';
+  food_id?: string;
+  child_meal_id?: string;
+  variant_id?: string;
+  quantity: number;
+  unit: string;
+  [key: string]: unknown;
+};
+
+function addMacroTotals(
+  totals: MealMacroTotals,
+  scaled: Record<string, number | null>
+): void {
+  for (const key of MEAL_MACRO_KEYS) {
+    const val = scaled[key];
+    if (typeof val === 'number' && Number.isFinite(val)) {
+      totals[key] += val;
+      totals.hasValue[key] = true;
+    } else {
+      totals.incomplete[key] = true;
+    }
+  }
+}
+
+function copyVariantNutritionSnapshot(
+  variant: Record<string, unknown>
+): Record<string, unknown> {
+  return {
+    serving_size: (variant.serving_size as number | string | null) ?? null,
+    serving_unit: (variant.serving_unit as string | null) ?? null,
+    calories: (variant.calories as number | string | null) ?? null,
+    protein: (variant.protein as number | string | null) ?? null,
+    carbs: (variant.carbs as number | string | null) ?? null,
+    fat: (variant.fat as number | string | null) ?? null,
+    saturated_fat: (variant.saturated_fat as number | string | null) ?? null,
+    polyunsaturated_fat:
+      (variant.polyunsaturated_fat as number | string | null) ?? null,
+    monounsaturated_fat:
+      (variant.monounsaturated_fat as number | string | null) ?? null,
+    trans_fat: (variant.trans_fat as number | string | null) ?? null,
+    cholesterol: (variant.cholesterol as number | string | null) ?? null,
+    sodium: (variant.sodium as number | string | null) ?? null,
+    potassium: (variant.potassium as number | string | null) ?? null,
+    dietary_fiber: (variant.dietary_fiber as number | string | null) ?? null,
+    sugars: (variant.sugars as number | string | null) ?? null,
+    vitamin_a: (variant.vitamin_a as number | string | null) ?? null,
+    vitamin_c: (variant.vitamin_c as number | string | null) ?? null,
+    calcium: (variant.calcium as number | string | null) ?? null,
+    iron: (variant.iron as number | string | null) ?? null,
+    caffeine_mg: (variant.caffeine_mg as number | string | null) ?? null,
+    water_ml: (variant.water_ml as number | string | null) ?? null,
+    alcohol_g: (variant.alcohol_g as number | string | null) ?? null,
+    added_sugars: (variant.added_sugars as number | string | null) ?? null,
+    glycemic_index: (variant.glycemic_index as string | null) ?? null,
+    custom_nutrients:
+      (variant.custom_nutrients as Record<string, unknown> | null) ?? null,
+  };
+}
+
+function stripNullKeysFromRecord(value: unknown): unknown {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+  const out: Record<string, unknown> = {};
+  for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+    if (val !== null) out[key] = val;
+  }
+  return out;
+}
+
+function parseMealIngredients(
+  raw: unknown
+):
+  | { ok: true; ingredients: MealIngredientInput[] }
+  | { ok: false; error: string } {
+  let parsed: unknown = raw;
+  if (typeof raw === 'string') {
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return {
+        ok: false,
+        error: ERRORS.VALIDATION('Invalid JSON format for ingredients.'),
+      };
+    }
+  }
+  if (!Array.isArray(parsed)) {
+    return {
+      ok: false,
+      error: ERRORS.VALIDATION(
+        'ingredients must be an array of ingredient objects.'
+      ),
+    };
+  }
+  if (parsed.length === 0) {
+    return {
+      ok: false,
+      error: ERRORS.VALIDATION('ingredients must contain at least one item.'),
+    };
+  }
+  if (parsed.length > MAX_MEAL_INGREDIENTS) {
+    return {
+      ok: false,
+      error: ERRORS.VALIDATION(
+        `ingredients cannot exceed ${MAX_MEAL_INGREDIENTS} items.`
+      ),
+    };
+  }
+
+  // Strip null-valued optional keys so stringified JSON from small models
+  // (e.g. {"food_name":"Eggs","food_id":null,"quantity":2}) matches native arrays.
+  const cleaned = parsed.map(stripNullKeysFromRecord);
+  const result = z.array(mealIngredientItemSchema).safeParse(cleaned);
+  if (!result.success) {
+    return { ok: false, error: formatZodError(result.error) };
+  }
+
+  const errors: string[] = [];
+  result.data.forEach((item, i) => {
+    const idx = i + 1;
+    const hasChild = Boolean(item.child_meal_id);
+    const hasFood = Boolean(item.food_id || item.food_name);
+    if (hasChild && (hasFood || item.variant_id)) {
+      errors.push(
+        `Ingredient #${idx}: cannot combine child_meal_id with food_id, food_name, or variant_id.`
+      );
+    } else if (!hasChild && !hasFood) {
+      errors.push(
+        `Ingredient #${idx}: provide food_id, food_name, or child_meal_id.`
+      );
+    }
+  });
+  if (errors.length > 0) {
+    return { ok: false, error: ERRORS.VALIDATION(errors.join('\n')) };
+  }
+  return { ok: true, ingredients: result.data };
+}
+
+function formatMealServingsSummary(
+  totalServings: number,
+  servingSize: number,
+  servingUnit: string
+): string {
+  const label = totalServings === 1 ? 'serving' : 'servings';
+  if (servingUnit === 'serving') {
+    return `${totalServings} ${label}`;
+  }
+  const totalAmount = roundMealServingValue(servingSize * totalServings);
+  return `${totalServings} ${label} of ${servingSize} ${servingUnit}, total ${totalAmount} ${servingUnit}`;
+}
+
+function formatPerServingMacros(
+  totals: MealMacroTotals,
+  totalServings: number
+): string | null {
+  if (totalServings <= 0) return null;
+  const isComplete = (key: MealMacroKey) =>
+    totals.hasValue[key] && !totals.incomplete[key];
+  if (!MEAL_MACRO_KEYS.some(isComplete)) return null;
+  const present = (key: MealMacroKey, unit = '') => {
+    if (!isComplete(key)) return 'unknown';
+    const perServing = totals[key] / totalServings;
+    return `${key === 'calories' ? roundEnergy(perServing) : roundNutrient(perServing)}${unit}`;
+  };
+  return `Per serving: ${present('calories')} kcal | P ${present('protein', 'g')} | C ${present('carbs', 'g')} | F ${present('fat', 'g')}.`;
+}
+
+function resolveMealLogPortion(
+  meal: MealTemplateRef | undefined,
+  quantity: number,
+  requestedUnitRaw: string
+):
+  | { ok: true; quantity: number; unit: string; entryTotalServings?: number }
+  | { ok: false; error: string } {
+  const templateServingUnit =
+    typeof meal?.serving_unit === 'string' && meal.serving_unit.trim() !== ''
+      ? meal.serving_unit
+      : 'serving';
+  const templateUnitNorm = normalizePortionUnit(templateServingUnit);
+  const parsedServingSize = Number(meal?.serving_size);
+  const templateServingSize =
+    Number.isFinite(parsedServingSize) && parsedServingSize > 0
+      ? parsedServingSize
+      : 1;
+  const parsedTotalServings = Number(meal?.total_servings);
+  const entryTotalServings =
+    Number.isFinite(parsedTotalServings) && parsedTotalServings > 0
+      ? templateUnitNorm === 'serving'
+        ? parsedTotalServings
+        : templateServingSize * parsedTotalServings
+      : undefined;
+  const requestedUnitNorm = normalizePortionUnit(requestedUnitRaw);
+
+  let resolvedQuantity: number;
+  let resolvedUnit: string;
+
+  if (requestedUnitNorm === 'serving') {
+    if (templateUnitNorm !== 'serving') {
+      resolvedQuantity = roundMealServingValue(quantity * templateServingSize);
+      resolvedUnit = templateServingUnit;
+    } else {
+      resolvedQuantity = quantity;
+      resolvedUnit = 'serving';
+    }
+  } else if (requestedUnitNorm === templateUnitNorm) {
+    resolvedQuantity = quantity;
+    resolvedUnit = templateServingUnit;
+  } else {
+    const factor = getConversionFactor(templateUnitNorm, requestedUnitNorm);
+    if (factor === null) {
+      const mealName = typeof meal?.name === 'string' ? meal.name : '';
+      const allowedUnits =
+        templateUnitNorm === 'serving'
+          ? '"serving"'
+          : `"serving" or "${templateServingUnit}"`;
+      return {
+        ok: false,
+        error: ERRORS.VALIDATION(
+          `Unit "${requestedUnitRaw}" is incompatible with meal "${mealName}" serving unit "${templateServingUnit}". Use ${allowedUnits}.`
+        ),
+      };
+    }
+    resolvedQuantity = roundMealServingValue(quantity * factor);
+    resolvedUnit = templateServingUnit;
+  }
+
+  if (resolvedQuantity <= 0) {
+    return {
+      ok: false,
+      error: ERRORS.VALIDATION(
+        `Quantity rounds to zero in unit "${resolvedUnit}". Use a larger amount.`
+      ),
     };
   }
 
   return {
-    ok: true as const,
-    variantId: variant.id,
-    quantity: resolved.quantity,
-    unit: resolved.unit,
+    ok: true,
+    quantity: resolvedQuantity,
+    unit: resolvedUnit,
+    entryTotalServings,
   };
+}
+
+async function resolveChildMealIngredient(
+  userId: string,
+  idx: number,
+  item: MealIngredientInput,
+  totals: MealMacroTotals,
+  snapshotCache: Map<string, ResolvedChildSnapshot | null>
+): Promise<
+  { ok: true; food: ResolvedMealFood } | { ok: false; error: string }
+> {
+  const childMealId = item.child_meal_id!;
+  if (!uuidSchema.safeParse(childMealId).success) {
+    return {
+      ok: false,
+      error: `Ingredient #${idx}: child_meal_id "${childMealId}" is not a valid meal UUID.`,
+    };
+  }
+  const snap = await mealService.resolveChildMealSnapshot(
+    userId,
+    childMealId,
+    snapshotCache
+  );
+  if (!snap) {
+    return {
+      ok: false,
+      error: `Ingredient #${idx}: Linked meal "${childMealId}" was not found or is not accessible.`,
+    };
+  }
+
+  const childServingUnit = String(snap.serving_unit || 'serving');
+  const childUnitNorm = normalizePortionUnit(childServingUnit);
+  const childSingleServingSize = Number(snap.child_serving_size) || 1;
+  const requestedUnitRaw = item.unit ?? 'serving';
+  const requestedUnitNorm = normalizePortionUnit(requestedUnitRaw);
+
+  let storedQty: number;
+  let storedUnit: string;
+  let quantityInBaseUnit: number;
+
+  if (requestedUnitNorm === 'serving') {
+    quantityInBaseUnit =
+      childUnitNorm !== 'serving'
+        ? item.quantity * childSingleServingSize
+        : item.quantity;
+    storedQty = roundMealServingValue(quantityInBaseUnit);
+    storedUnit = childUnitNorm !== 'serving' ? childServingUnit : 'serving';
+  } else if (requestedUnitNorm === childUnitNorm) {
+    storedQty = roundMealServingValue(item.quantity);
+    storedUnit = childServingUnit;
+    quantityInBaseUnit = item.quantity;
+  } else {
+    const factor = getConversionFactor(childUnitNorm, requestedUnitNorm);
+    if (factor === null) {
+      return {
+        ok: false,
+        error: `Ingredient #${idx} ("${snap.name}"): Unit "${requestedUnitRaw}" is incompatible with linked meal serving unit "${childServingUnit}". Use "serving" or "${childServingUnit}".`,
+      };
+    }
+    storedQty = roundMealServingValue(item.quantity * factor);
+    storedUnit = childServingUnit;
+    quantityInBaseUnit = item.quantity * factor;
+  }
+
+  if (storedQty <= 0) {
+    return {
+      ok: false,
+      error: `Ingredient #${idx} ("${snap.name ?? childMealId}"): quantity rounds to zero in the stored unit. Use a larger amount.`,
+    };
+  }
+
+  const childYield = Number(snap.serving_size) || 1;
+  addMacroTotals(
+    totals,
+    scaleNutritionForConsumedAmount(quantityInBaseUnit, childYield, {
+      calories: snap.calories as number | null,
+      protein: snap.protein as number | null,
+      carbs: snap.carbs as number | null,
+      fat: snap.fat as number | null,
+    })
+  );
+
+  const customNutrients =
+    snap.custom_nutrients && Object.keys(snap.custom_nutrients).length > 0
+      ? snap.custom_nutrients
+      : null;
+
+  return {
+    ok: true,
+    food: {
+      item_type: 'meal',
+      child_meal_id: childMealId,
+      quantity: storedQty,
+      unit: storedUnit,
+      ...copyVariantNutritionSnapshot(snap),
+      custom_nutrients: customNutrients,
+    },
+  };
+}
+
+async function resolveFoodIngredient(
+  userId: string,
+  idx: number,
+  item: MealIngredientInput,
+  totals: MealMacroTotals
+): Promise<
+  { ok: true; food: ResolvedMealFood } | { ok: false; error: string }
+> {
+  if (item.variant_id && !uuidSchema.safeParse(item.variant_id).success) {
+    return {
+      ok: false,
+      error: `Ingredient #${idx}: variant_id "${item.variant_id}" is not a valid UUID.`,
+    };
+  }
+
+  let foodId = item.food_id;
+  let foodRow: ResolvedFoodRow | null | undefined;
+  if (foodId) {
+    if (!uuidSchema.safeParse(foodId).success) {
+      return {
+        ok: false,
+        error: `Ingredient #${idx}: food_id "${foodId}" is not an internal food UUID — External IDs from lookup_food_nutrition cannot be used directly. Search saved foods with sparky_search_foods or save the food first.`,
+      };
+    }
+    foodRow = await foodRepository.getFoodById(foodId, userId);
+    if (!foodRow) {
+      return {
+        ok: false,
+        error: `Ingredient #${idx}: Food with ID "${foodId}" was not found or is not accessible.`,
+      };
+    }
+  } else if (item.food_name) {
+    foodRow = await findFoodByExactName(userId, item.food_name);
+    if (!foodRow) {
+      const close = await findCloseFoodMatches(userId, item.food_name);
+      return {
+        ok: false,
+        error:
+          close.length > 0
+            ? `Ingredient #${idx}: No food is named exactly "${item.food_name}". Close matches:\n${formatCloseMatches(close)}`
+            : `Ingredient #${idx}: Food "${item.food_name}" not found in the database. Call lookup_food_nutrition or create_food first.`,
+      };
+    }
+    foodId = foodRow.id;
+  }
+
+  if (!foodId) {
+    return {
+      ok: false,
+      error: `Ingredient #${idx}: Food ID could not be resolved.`,
+    };
+  }
+
+  const resolved = await resolveFoodLogVariantAndQuantity({
+    userId,
+    foodId,
+    variantId: item.variant_id,
+    foodRow: foodRow ?? undefined,
+    quantity: item.quantity,
+    unit: item.unit,
+  });
+  if (!resolved.ok) {
+    return {
+      ok: false,
+      error: `Ingredient #${idx} ("${foodRow?.name ?? foodId}"): ${resolved.message}`,
+    };
+  }
+
+  const storedQty = roundMealServingValue(resolved.quantity);
+  if (storedQty <= 0) {
+    return {
+      ok: false,
+      error: `Ingredient #${idx} ("${foodRow?.name ?? foodId}"): quantity rounds to zero in the stored unit. Use a larger amount.`,
+    };
+  }
+  addMacroTotals(
+    totals,
+    scaleNutritionForConsumedAmount(storedQty, resolved.variant.serving_size, {
+      calories: resolved.variant.calories,
+      protein: resolved.variant.protein,
+      carbs: resolved.variant.carbs,
+      fat: resolved.variant.fat,
+    })
+  );
+
+  return {
+    ok: true,
+    food: {
+      item_type: 'food',
+      food_id: foodId,
+      variant_id: resolved.variantId,
+      quantity: storedQty,
+      unit: resolved.unit,
+      ...copyVariantNutritionSnapshot(
+        resolved.variant as Record<string, unknown>
+      ),
+    },
+  };
+}
+
+async function resolveMealIngredients(
+  userId: string,
+  items: MealIngredientInput[]
+): Promise<
+  | { ok: true; foods: ResolvedMealFood[]; totals: MealMacroTotals }
+  | { ok: false; error: string }
+> {
+  const foods: ResolvedMealFood[] = [];
+  const errors: string[] = [];
+  const totals = createMealMacroTotals();
+  const snapshotCache = new Map<string, ResolvedChildSnapshot | null>();
+
+  for (let i = 0; i < items.length; i++) {
+    const idx = i + 1;
+    const item = items[i];
+    const resolved = item.child_meal_id
+      ? await resolveChildMealIngredient(
+          userId,
+          idx,
+          item,
+          totals,
+          snapshotCache
+        )
+      : await resolveFoodIngredient(userId, idx, item, totals);
+    if (resolved.ok) {
+      foods.push(resolved.food);
+    } else {
+      errors.push(resolved.error);
+    }
+  }
+
+  if (errors.length > 0) {
+    return { ok: false, error: ERRORS.VALIDATION(errors.join('\n')) };
+  }
+  return { ok: true, foods, totals };
 }
 
 // MCP's date-range defaults: a single `date` overrides start/end; otherwise
@@ -340,18 +955,37 @@ function foodDateRange(
     end_date?: string;
   },
   tz: string
-): { startDate: string; endDate: string } {
+): { startDate: string; endDate: string; error?: string } {
   const today = todayInZone(tz);
   const date = query.date || undefined;
   const startDate = date || query.start_date || today;
   const endDate = date || query.end_date || startDate;
-  return { startDate, endDate };
+  const error = toolDateRangeError(startDate, endDate, undefined, {
+    allowDeferred: false,
+  });
+  return error ? { startDate, endDate, error } : { startDate, endDate };
+}
+
+// Water history has no required date in the MCP contract; bound the default
+// to the last year ending today, and a start-only request to today.
+function waterHistoryDateRange(
+  query: { start_date?: string; end_date?: string },
+  tz: string
+): { startDate: string; endDate: string; error?: string } {
+  const today = todayInZone(tz);
+  const endDate = query.end_date || today;
+  const startDate =
+    query.start_date || addDays(endDate, -(MAX_TOOL_DATE_RANGE_DAYS - 1));
+  const error = toolDateRangeError(startDate, endDate, undefined, {
+    allowDeferred: false,
+  });
+  return error ? { startDate, endDate, error } : { startDate, endDate };
 }
 
 // The variant column set MCP's food search exposed; the server's
 // default_variant JSON is projected down to it.
-function projectVariant(foodId: string, v: any) {
-  const result: Record<string, any> = {
+function projectVariant(foodId: string, v: Record<string, unknown>) {
+  const result: Record<string, unknown> = {
     id: v.id,
     food_id: foodId,
     serving_size: v.serving_size,
@@ -392,6 +1026,12 @@ function projectVariant(foodId: string, v: any) {
     }
   }
 
+  // Estimates say so, so a model never quotes them as label values.
+  if (v.source === 'ai_estimate') {
+    result.source = 'ai_estimate';
+    if (v.ai_confidence) result.ai_confidence = v.ai_confidence;
+  }
+
   return result;
 }
 
@@ -404,6 +1044,13 @@ function projectFoodItem(row: any) {
     variants: row.default_variant?.id
       ? [projectVariant(row.id, row.default_variant)]
       : [],
+    // Present only on usage-aware searches: 0/null when not logged.
+    ...(row.times_used !== undefined
+      ? {
+          times_used: Number(row.times_used) || 0,
+          last_used: (row.last_used as string | null) ?? null,
+        }
+      : {}),
   };
 }
 
@@ -505,7 +1152,7 @@ function resolveEntryTime(
 
 // Resolves a diary food entry from a food name the way log_food resolves
 // foods: small local models reliably repeat a name they just read in the
-// diary but cannot chain a list_diary call into extracting an entry UUID
+// diary but cannot chain a diary call into extracting an entry UUID
 // (see #2101 — they invent placeholder ids or fabricate success instead).
 // Ambiguity is returned as data, not guessed at: the model gets the
 // candidates with their ids and can retry with entry_id.
@@ -535,7 +1182,7 @@ async function resolveFoodEntryByName(
 ): Promise<{ ok: true; entryId: string } | { ok: false; message: string }> {
   const date = entryDate || todayInZone(tz);
   const rows: DiaryEntryNameRow[] = await foodEntryService.getFoodEntriesByDate(
-    userId,
+    actorUserIdFor(userId),
     userId,
     date
   );
@@ -566,7 +1213,7 @@ async function resolveFoodEntryByName(
       .join(', ');
     return {
       ok: false,
-      message: `No entry named "${foodName}" in the diary for ${date}.${names ? ` That day has: ${names}.` : ''} Use list_diary to inspect the day, then retry.`,
+      message: `No entry named "${foodName}" in the diary for ${date}.${names ? ` That day has: ${names}.` : ''} Use sparky_get_food_diary to inspect the day, then retry.`,
     };
   }
   const candidates = matches
@@ -591,6 +1238,147 @@ const FULL_ENTRY_DROP: readonly string[] = [
   'updated_by_user_id',
 ];
 
+const NUTRIENT_FIELDS = [
+  'calories',
+  'protein',
+  'carbs',
+  'fat',
+  'saturated_fat',
+  'polyunsaturated_fat',
+  'monounsaturated_fat',
+  'trans_fat',
+  'cholesterol',
+  'sodium',
+  'potassium',
+  'dietary_fiber',
+  'sugars',
+  'vitamin_a',
+  'vitamin_c',
+  'calcium',
+  'iron',
+  'caffeine_mg',
+  'water_ml',
+  'alcohol_g',
+  'added_sugars',
+] as const;
+
+// Stored food_entries nutrients describe serving_size × serving_unit. Scaled
+// diary rows echo the main ones so a model can check them against the food.
+const PER_SERVING_FIELDS = ['calories', 'protein', 'carbs', 'fat'] as const;
+
+const DIARY_NUTRIENTS_NOTE =
+  ' Nutrient fields are already scaled to the amount eaten when nutrients_basis is "consumed" (never multiply them by quantity again; per_serving has the stored values for serving_size serving_unit, omitted when they equal the scaled ones). With nutrients_basis "serving" the logged unit does not match serving_unit, so they are the stored values per serving_size serving_unit, not scaled.';
+
+const hasValue = (value: unknown) =>
+  value !== null && value !== undefined && value !== '';
+
+/**
+ * A diary row with its nutrients scaled to the amount eaten. `nutrients_basis`
+ * says which amount the nutrient fields describe: "consumed" (scaled; the
+ * stored serving values are under `per_serving`) or "serving" (the row's unit
+ * differs from serving_unit, so the values are still per serving_size). Units
+ * are not converted (kg vs g): the rest of the app stores quantity in
+ * serving_unit, so a mismatch is old data and its values are left as stored.
+ */
+function projectFoodDiaryEntry(
+  row: Record<string, unknown>,
+  dropFields: readonly string[] = DIARY_ENTRY_DROP
+): Record<string, unknown> {
+  const compacted = compactRecord(row, dropFields);
+  const hasCustomNutrients =
+    !!row.custom_nutrients &&
+    typeof row.custom_nutrients === 'object' &&
+    !Array.isArray(row.custom_nutrients) &&
+    Object.keys(row.custom_nutrients).length > 0;
+  if (
+    !hasCustomNutrients &&
+    !NUTRIENT_FIELDS.some((field) => hasValue(row[field]))
+  ) {
+    return compacted;
+  }
+  compacted.nutrients_basis = 'serving';
+  const quantity = Number(row.quantity);
+  const storedUnit = typeof row.unit === 'string' ? row.unit : 'g';
+  const isLegacyAmbiguous = isAmbiguousLegacyFoodUnit(storedUnit);
+  const isServingCount = normalizeFoodUnit(storedUnit) === 'serving';
+  const servingUnit =
+    typeof row.serving_unit === 'string' ? row.serving_unit : null;
+  const compatibleUnit =
+    isServingCount ||
+    (servingUnit !== null &&
+      normalizeServingUnit(storedUnit) === normalizeServingUnit(servingUnit));
+
+  const parsedServingSize = Number(row.serving_size);
+  const hasValidServingSize =
+    Number.isFinite(parsedServingSize) && parsedServingSize > 0;
+  const effectiveServingSize = hasValidServingSize
+    ? parsedServingSize
+    : isServingCount
+      ? 1
+      : null;
+  // A serving-denominated reference already counts servings: serving_size 4.5
+  // with serving_unit "serving" means the stored nutrients cover 4.5 servings
+  // (the shape the diary CSV import writes). Only a gram/ml reference needs the
+  // serving count converted into the reference unit first.
+  const servingSizeIsServingCount =
+    servingUnit !== null && normalizeFoodUnit(servingUnit) === 'serving';
+  const consumedQuantity =
+    isServingCount && !servingSizeIsServingCount
+      ? quantity * (hasValidServingSize ? parsedServingSize : 1)
+      : quantity;
+
+  if (
+    !isLegacyAmbiguous &&
+    compatibleUnit &&
+    Number.isFinite(quantity) &&
+    effectiveServingSize !== null
+  ) {
+    const multiplier = consumedQuantity / effectiveServingSize;
+    compacted.nutrients_basis = 'consumed';
+    // Only when it adds something: with no stored serving_size the reference
+    // is implied, and with a multiplier of 1 the values are the same.
+    if (hasValidServingSize && multiplier !== 1) {
+      const perServing: Record<string, number> = {};
+      for (const field of PER_SERVING_FIELDS) {
+        const val = Number(row[field]);
+        if (hasValue(row[field]) && Number.isFinite(val)) {
+          perServing[field] = Number(val.toFixed(3));
+        }
+      }
+      if (Object.keys(perServing).length > 0) {
+        compacted.per_serving = perServing;
+      }
+    }
+    for (const field of NUTRIENT_FIELDS) {
+      const val = Number(row[field]);
+      if (hasValue(row[field]) && Number.isFinite(val)) {
+        compacted[field] = Number((val * multiplier).toFixed(3));
+      }
+    }
+
+    if (
+      row.custom_nutrients &&
+      typeof row.custom_nutrients === 'object' &&
+      !Array.isArray(row.custom_nutrients)
+    ) {
+      const scaledCustom: Record<string, number> = {};
+      for (const [key, val] of Object.entries(
+        row.custom_nutrients as Record<string, unknown>
+      )) {
+        const num = Number(val);
+        if (Number.isFinite(num)) {
+          scaledCustom[key] = Number((num * multiplier).toFixed(3));
+        }
+      }
+      if (Object.keys(scaledCustom).length > 0) {
+        compacted.custom_nutrients = scaledCustom;
+      }
+    }
+  }
+
+  return compacted;
+}
+
 // Catalog row for the JSON helpers: the server's default_variant JSON is
 // folded into MCP's `variants` array shape, both compacted.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -601,25 +1389,123 @@ function projectCatalogFood(row: any) {
   // one recipe cannot crowd out the other foods in a list.
   const notePreview = truncateNote(compacted.notes);
   if (notePreview) compacted.notes = notePreview;
+  const healthScore = computeFoodHealthScore(row);
+  const hasHealthSignal =
+    healthScore.nutri_score !== null ||
+    Object.values(healthScore.warnings).some((list) => list.length > 0);
   return {
     ...compacted,
+    ...(hasHealthSignal ? { health_score: healthScore } : {}),
     variants: defaultVariant?.id
       ? [compactRecord(defaultVariant, VARIANT_DROP)]
       : [],
   };
 }
 
+// A food in a search list. The list holds as many foods as fit the reply, so
+// it leaves out nutrients of 0 and empty warning lists.
+function projectSearchedFood(
+  row: FoodUsageRow,
+  carbBasis: CarbDisplayBasis
+): Record<string, unknown> {
+  const { variants, health_score: health, ...food } = projectCatalogFood(row);
+  const nutrients = new Set<string>(NUTRIENT_FIELDS);
+  const shown = new Set<string>(PER_SERVING_FIELDS);
+  return {
+    ...food,
+    ...(health
+      ? {
+          health_score: compactRecord({
+            ...health,
+            warnings: compactRecord(health.warnings),
+          }),
+        }
+      : {}),
+    variants: variants.map((variant) => ({
+      ...Object.fromEntries(
+        Object.entries(variant).flatMap(([key, value]) => {
+          if (!nutrients.has(key)) return [[key, value]];
+          const amount = roundNutrient(value);
+          return shown.has(key) || Number(amount) !== 0 ? [[key, amount]] : [];
+        })
+      ),
+      ...(carbBasis === 'excluding_fiber' && hasValue(variant.carbs)
+        ? {
+            net_carbs: roundNutrient(
+              toDisplayCarbs(
+                Number(variant.carbs),
+                Number(variant.dietary_fiber ?? 0),
+                carbBasis
+              )
+            ),
+          }
+        : {}),
+    })),
+  };
+}
+
+const toKilojoules = (kcal: number) =>
+  roundEnergy(convertEnergy(kcal, 'kcal', 'kJ'));
+
+// A diary food as the person sees it: net carbs and kJ when they use those.
+function projectDiaryFood(
+  row: Record<string, unknown>,
+  prefs: { carbBasis: CarbDisplayBasis; energyUnit: 'kcal' | 'kJ' },
+  dropFields?: readonly string[]
+): Record<string, unknown> {
+  const entry = projectFoodDiaryEntry(row, dropFields);
+  if (prefs.carbBasis === 'excluding_fiber') {
+    const netCarbs = (carbs: unknown, fiber: unknown) =>
+      roundNutrient(
+        toDisplayCarbs(Number(carbs), Number(fiber ?? 0), 'excluding_fiber')
+      );
+    if (hasValue(entry.carbs)) {
+      entry.carbs = netCarbs(entry.carbs, entry.dietary_fiber);
+    }
+    const perServing = entry.per_serving as { carbs?: unknown } | undefined;
+    if (perServing && hasValue(perServing.carbs)) {
+      entry.per_serving = {
+        ...perServing,
+        carbs: netCarbs(perServing.carbs, row.dietary_fiber),
+      };
+    }
+  }
+  // A day of entries has to fit one reply.
+  for (const field of NUTRIENT_FIELDS) {
+    if (
+      Number(entry[field]) === 0 &&
+      !(PER_SERVING_FIELDS as readonly string[]).includes(field)
+    ) {
+      delete entry[field];
+    }
+  }
+  if (prefs.energyUnit === 'kJ' && hasValue(entry.calories)) {
+    entry.energy_kj = toKilojoules(Number(entry.calories));
+  }
+  return entry;
+}
+
+// Usage window for food search: the last `days` days of the profile's diary,
+// ending on the profile's own today.
+function usageWindow(today: string, days = FOOD_USAGE_WINDOW_DAYS) {
+  return { sinceDate: addDays(today, -(days - 1)), untilDate: today };
+}
+
+// A catalog row from getFoodsWithPagination, as far as the exact search
+// reads it; the rest goes to projectFoodItem untouched.
+type CatalogMatch = { id: string; name: string } & Record<string, unknown>;
+
 // Internal food search mirroring MCP's searchFood: "broad" is a substring
-// match, "exact" a case-insensitive name-equality filter applied in the tool
-// layer over the server's substring search.
+// match, "exact" a case-insensitive name match filtered here over the server's
+// substring search. Used to resolve names; sparky_search_foods has its own
+// usage-aware search.
 async function searchFoodInternal(
   userId: string,
   foodName: string,
   searchType: 'exact' | 'broad',
   limitArg?: number,
   offsetArg?: number
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-): Promise<PaginatedResult<any>> {
+): Promise<PaginatedResult<ReturnType<typeof projectFoodItem>>> {
   const { limit, offset } = normalizePagination(limitArg, offsetArg);
   if (searchType === 'exact') {
     const rows = await foodRepository.getFoodsWithPagination(
@@ -630,9 +1516,8 @@ async function searchFoodInternal(
       0,
       null
     );
-    const matches = rows.filter(
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (r: any) => String(r.name).toLowerCase() === foodName.toLowerCase()
+    const matches = (rows as CatalogMatch[]).filter(
+      (r) => String(r.name).toLowerCase() === foodName.toLowerCase()
     );
     return buildPaginatedResult(
       matches.slice(offset, offset + limit).map(projectFoodItem),
@@ -654,21 +1539,108 @@ async function searchFoodInternal(
   return buildPaginatedResult(rows.map(projectFoodItem), totalCount, offset);
 }
 
-// Case-insensitive exact name lookup (MCP's `name ILIKE $1` without
-// wildcards). Returns the raw catalog row including default_variant.
-async function findFoodByExactName(userId: string, name: string) {
-  const rows = await foodRepository.getFoodsWithPagination(
-    name,
-    null,
-    userId,
-    NAME_RESOLUTION_WINDOW,
-    0,
-    null
-  );
-  return rows.find(
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (r: any) => String(r.name).toLowerCase() === name.toLowerCase()
-  );
+async function getUserDisplayPrefs(
+  userId: string
+): Promise<{ carbBasis: CarbDisplayBasis; energyUnit: 'kcal' | 'kJ' }> {
+  try {
+    const prefs = await preferenceService.getUserPreferences(
+      actorUserIdFor(userId),
+      userId
+    );
+    return {
+      carbBasis:
+        prefs?.carb_display_basis === 'excluding_fiber' ||
+        prefs?.show_net_carbs === true
+          ? 'excluding_fiber'
+          : 'total',
+      energyUnit: prefs?.energy_unit === 'kJ' ? 'kJ' : 'kcal',
+    };
+  } catch {
+    // Fall back to the defaults when preferences are unavailable.
+    return { carbBasis: 'total', energyUnit: 'kcal' };
+  }
+}
+
+async function getUserCarbDisplayBasis(
+  userId: string
+): Promise<CarbDisplayBasis> {
+  return (await getUserDisplayPrefs(userId)).carbBasis;
+}
+
+// One food in a list_frequent_foods reply.
+function formatFoodSearchItem(
+  f: ReturnType<typeof projectFoodItem>,
+  days: number,
+  carbBasis: CarbDisplayBasis = 'total'
+): string {
+  const v = f.variants[0];
+  let text = `**${f.name}**`;
+  if (f.brand) text += ` (${f.brand})`;
+  if (v) {
+    const displayCarbs = toDisplayCarbs(
+      Number(v.carbs ?? 0),
+      Number(v.dietary_fiber ?? 0),
+      carbBasis
+    );
+    const carbPrefix = carbBasis === 'excluding_fiber' ? 'Net C' : 'C';
+    text += `\n  ${formatServing(v.serving_size, v.serving_unit)}: ${roundEnergy(v.calories)} kcal | P: ${roundNutrient(v.protein)}g | ${carbPrefix}: ${roundNutrient(displayCarbs)}g | F: ${roundNutrient(v.fat)}g`;
+    if (v.source === 'ai_estimate') {
+      text += ` | AI estimate${v.ai_confidence ? ` (${v.ai_confidence} confidence)` : ''}`;
+    }
+  }
+  if (f.times_used !== undefined) {
+    text +=
+      f.times_used > 0
+        ? `\n  Logged ${f.times_used} time${f.times_used === 1 ? '' : 's'} in the last ${days} days, last on ${f.last_used}`
+        : `\n  Not logged in the last ${days} days`;
+  }
+  text += `\n  ID: ${f.id}`;
+  if (v) text += ` | Variant: ${v.id}`;
+  return text;
+}
+
+function formatDuplicateFoods(
+  rows: DuplicateFoodRow[],
+  truncated: boolean,
+  filtered: boolean
+) {
+  if (rows.length === 0 && !truncated) {
+    return filtered
+      ? 'No duplicate foods match that name. Call find_duplicate_foods without food_name to list all of them.'
+      : 'No duplicate foods found: none of your own foods share a name and brand.';
+  }
+  const groups = new Map<string, DuplicateFoodRow[]>();
+  for (const row of rows) {
+    const group = groups.get(row.group_key) ?? [];
+    group.push(row);
+    groups.set(row.group_key, group);
+  }
+  const blocks = [...groups.values()].map((group) => {
+    const head = group[0];
+    const lines = group.map((r) => {
+      let line = `- **${r.name}**${r.brand ? ` (${r.brand})` : ''}`;
+      if (r.calories !== null) {
+        line += ` — ${formatServing(r.serving_size, r.serving_unit)}: ${roundEnergy(r.calories)} kcal | P: ${roundNutrient(r.protein)}g | C: ${roundNutrient(r.carbs)}g | F: ${roundNutrient(r.fat)}g`;
+      }
+      line +=
+        r.times_used > 0
+          ? ` | logged ${r.times_used} time${r.times_used === 1 ? '' : 's'}, last on ${r.last_used}`
+          : ' | never logged';
+      if (r.barcode) line += ` | barcode ${r.barcode}`;
+      line += `\n  ID: ${r.id}`;
+      return line;
+    });
+    return `## ${head.name}${head.brand ? ` (${head.brand})` : ''}\n${lines.join('\n')}`;
+  });
+  let text = `# Possible duplicate foods (${groups.size} group${groups.size === 1 ? '' : 's'})\n\n${blocks.join('\n\n')}`;
+  if (truncated) {
+    text += filtered
+      ? '\n\nThere are more duplicates than fit; use a longer food_name to check the rest.'
+      : '\n\nThere are more duplicate groups than fit; pass food_name to check the rest.';
+  }
+  text +=
+    '\n\nSame name does not always mean same food: compare the nutrition, then ask the user which one to keep before calling merge_foods(keep_food_id, remove_food_ids).';
+  return text;
 }
 
 // Per-day nutrition totals with the user's energy-unit conversion applied —
@@ -679,36 +1651,53 @@ export async function getNutritionalSummaryRows(
   startDate: string,
   endDate: string
 ) {
-  const prefs = await preferenceService.getUserPreferences(userId, userId);
+  const prefs = await preferenceService.getUserPreferences(
+    actorUserIdFor(userId),
+    userId
+  );
   const energyUnit = (prefs?.energy_unit as string) || 'kcal';
   const rows = await reportRepository.getDailyNutritionTotalsRange(
     userId,
     startDate,
     endDate
   );
+  const carbBasis = await getUserCarbDisplayBasis(userId);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return rows.map((row: any) => {
     const calories = Number(row.calories || 0);
+    // Display rows for the MCP tools (callers only print them): day sums of
+    // scaled entries carry float noise.
+    const nutrient = (value: unknown) => roundNutrient(Number(value || 0));
+    const displayCarbs = toDisplayCarbs(
+      Number(row.carbs || 0),
+      Number(row.fiber || 0),
+      carbBasis
+    );
     return {
       entry_date: dayString(row.entry_date),
-      calories:
-        energyUnit === 'kJ' ? convertEnergy(calories, 'kcal', 'kJ') : calories,
-      protein: Number(row.protein || 0),
-      carbs: Number(row.carbs || 0),
-      fat: Number(row.fat || 0),
-      saturated_fat: Number(row.saturated_fat || 0),
-      polyunsaturated_fat: Number(row.polyunsaturated_fat || 0),
-      monounsaturated_fat: Number(row.monounsaturated_fat || 0),
-      trans_fat: Number(row.trans_fat || 0),
-      cholesterol: Number(row.cholesterol || 0),
-      sodium: Number(row.sodium || 0),
-      potassium: Number(row.potassium || 0),
-      fiber: Number(row.fiber || 0),
-      sugar: Number(row.sugar || 0),
-      vitamin_a: Number(row.vitamin_a || 0),
-      vitamin_c: Number(row.vitamin_c || 0),
-      calcium: Number(row.calcium || 0),
-      iron: Number(row.iron || 0),
+      calories: roundEnergy(
+        energyUnit === 'kJ' ? convertEnergy(calories, 'kcal', 'kJ') : calories
+      ),
+      protein: nutrient(row.protein),
+      carbs: nutrient(displayCarbs),
+      fat: nutrient(row.fat),
+      saturated_fat: nutrient(row.saturated_fat),
+      polyunsaturated_fat: nutrient(row.polyunsaturated_fat),
+      monounsaturated_fat: nutrient(row.monounsaturated_fat),
+      trans_fat: nutrient(row.trans_fat),
+      cholesterol: nutrient(row.cholesterol),
+      sodium: nutrient(row.sodium),
+      potassium: nutrient(row.potassium),
+      fiber: nutrient(row.fiber),
+      sugar: nutrient(row.sugar),
+      vitamin_a: nutrient(row.vitamin_a),
+      vitamin_c: nutrient(row.vitamin_c),
+      calcium: nutrient(row.calcium),
+      iron: nutrient(row.iron),
+      nutrition_warning:
+        Number(row.legacy_ambiguous_entry_count || 0) > 0
+          ? 'Totals exclude legacy entries with ambiguous units. Correct those entries explicitly before treating this day as complete.'
+          : undefined,
       energy_unit: energyUnit,
     };
   });
@@ -721,7 +1710,10 @@ export async function getWaterHistoryRows(
   startDate?: string,
   endDate?: string
 ) {
-  const prefs = await preferenceService.getUserPreferences(userId, userId);
+  const prefs = await preferenceService.getUserPreferences(
+    actorUserIdFor(userId),
+    userId
+  );
   const waterUnit = (prefs?.water_display_unit as string) || 'ml';
   const rows = await measurementRepository.getWaterTotalsByDateRange(
     userId,
@@ -740,18 +1732,54 @@ export async function getWaterHistoryRows(
 }
 
 /**
- * Cascade lookup for food nutrition: internal DB, then the user's active
- * configured external providers (sort_order first), then free OpenFoodFacts.
- * `source: 'ai_estimate'` with a null food signals the AI-estimation fallback.
+ * Fetch verified provider details using the selected provider's credentials.
+ * Returns null when the provider cannot supply usable nutrition; callers must
+ * request another verified source rather than inventing a fallback.
  */
+async function fetchVerifiedProviderFood(
+  userId: string,
+  providerType: string,
+  externalId: string,
+  providerId?: string,
+  signal?: AbortSignal
+): Promise<ProviderFoodItem | null> {
+  try {
+    const detail = await fetchProviderFoodDetails({
+      credentialUserId: userId,
+      dataUserId: userId,
+      providerType,
+      externalId,
+      providerId,
+      signal,
+      requireNutrition: true,
+    });
+    if (
+      !detail ||
+      typeof detail !== 'object' ||
+      !('name' in detail) ||
+      typeof detail.name !== 'string' ||
+      !('provider_external_id' in detail) ||
+      String(detail.provider_external_id) !== externalId
+    )
+      return null;
+    return detail as ProviderFoodItem;
+  } catch {
+    log(
+      'warn',
+      `[Food Tool] Full details unavailable from ${providerType}; refusing to estimate.`
+    );
+    return null;
+  }
+}
+
 async function lookupFoodNutrition(
   userId: string,
   foodName: string,
-  providerType?: string
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-): Promise<{ source: string; food: any | null; alternatives?: any[] }> {
+  providerType?: string,
+  externalId?: string
+): Promise<ProviderLookupResult> {
   // Internal DB search (unless another provider was explicitly requested)
-  if (!providerType || providerType === 'internal') {
+  if (!externalId && (!providerType || providerType === 'internal')) {
     const internalExact = await searchFoodInternal(userId, foodName, 'exact');
     if (internalExact.data.length > 0) {
       return {
@@ -777,68 +1805,131 @@ async function lookupFoodNutrition(
   // The provider half of the cascade lives in foodProviderLookupService so the
   // food-photo matcher runs the identical order and ranking.
   const targetProviders = await resolveFoodProviderOrder(userId, providerType);
-  return lookupFoodFromProviders(userId, foodName, targetProviders);
+  return lookupFoodFromProviders(userId, foodName, targetProviders, externalId);
 }
 
 // Standalone domain tools.
-const foodDateRangeSchema = z.object({
-  date: optionalDateSchema,
-  start_date: optionalDateSchema,
-  end_date: optionalDateSchema,
-});
-
 const foodPaginationSchema = z.object({
   limit: z.number().int().min(1).max(500).optional(),
   offset: z.number().int().min(0).optional(),
 });
 
-const listFoodsSchema = foodPaginationSchema.extend({
-  search: z.string().optional(),
-});
+const foodDateRangeShape = {
+  date: optionalDateSchema,
+  start_date: optionalDateSchema,
+  end_date: optionalDateSchema,
+};
+
+function refineFoodDateRange(
+  value: {
+    date?: string;
+    start_date?: string;
+    end_date?: string;
+    latest?: boolean;
+  },
+  ctx: z.RefinementCtx
+): void {
+  if (value.date || !value.start_date || !value.end_date) return;
+  // latest reads one page however long the range is.
+  const error = toolDateRangeError(
+    value.start_date,
+    value.end_date,
+    value.latest ? Infinity : undefined
+  );
+  if (error) {
+    ctx.addIssue({ code: 'custom', path: ['end_date'], message: error });
+  }
+}
+
+const foodDateRangeSchema = z
+  .object(foodDateRangeShape)
+  .superRefine(refineFoodDateRange);
+
+// Diary payloads contain nested entries and can hit MCP response limits much
+// sooner than catalog lists. Keep their public page size conservative without
+// narrowing unrelated list/search/usage tools.
+const foodDiaryDateRangeSchema = z
+  .object({
+    ...foodDateRangeShape,
+    latest: flagSchema.describe(
+      'true returns the newest entries first, across all dates unless dates are given.'
+    ),
+    limit: pageNumber(z.number().int().min(1)).describe(
+      `Default ${DEFAULT_PAGE_SIZE}, at most ${MAX_PAGE_SIZE}.`
+    ),
+    offset: pageNumber(z.number().int().min(0)).describe(
+      'next_offset from the previous page.'
+    ),
+  })
+  .superRefine(refineFoodDateRange);
 
 const getFoodDetailsSchema = z.object({
   food_id: z.string().min(1),
 });
 
-const searchFoodsSchema = foodPaginationSchema.extend({
-  query: z.string().min(1),
+const searchFoodsSchema = z.object({
+  query: z
+    .string()
+    .optional()
+    .describe('Name or part of it. Leave out to browse all saved foods.'),
+  search_type: searchTypeEnum
+    .optional()
+    .describe(
+      'broad (default) matches part of the name or brand; exact only the whole name, any case.'
+    ),
+  sort: foodSearchSortSchema,
+  used_only: usedOnlySchema,
+  limit: pageNumber(z.number().int().min(1)).describe(
+    `Default ${DEFAULT_PAGE_SIZE}, at most ${MAX_PAGE_SIZE}.`
+  ),
+  offset: pageNumber(z.number().int().min(0)).describe(
+    'next_offset from the previous page.'
+  ),
 });
 
-const recentFoodEntriesSchema = z.object({
-  limit: z.number().int().min(1).max(200).optional(),
-});
+const foodUsageSchema = z
+  .object({
+    ...foodDateRangeShape,
+    ...foodPaginationSchema.shape,
+    food_id: z.string().min(1),
+  })
+  .superRefine(refineFoodDateRange);
 
-const foodUsageSchema = foodDateRangeSchema.merge(foodPaginationSchema).extend({
-  food_id: z.string().min(1),
-});
+/** `HH:MM` or `HH:MM:SS` as a full `HH:MM:SS`, so equal times compare equal. */
+function fullTime(value: string): string {
+  return value.length === 5 ? `${value}:00` : value;
+}
 
 export function buildFoodTools(userId: string, tz: string) {
-  return {
+  const tools = {
     sparky_manage_food: tool({
-      description: `Nutrition tracking: search food, log meals, create foods, manage diary.
+      description: `Nutrition tracking: log food, meals and water, create foods, edit the diary. To find saved foods use sparky_search_foods; to read the diary, sparky_get_food_diary.
 
 Actions:
-- search_food(food_name, search_type:"exact"|"broad", limit?, offset?)
-- lookup_food_nutrition(food_name, provider_type?) — AI MUST call this cascade lookup first before creating or estimating a food. Bypasses regular cascade to search specific provider (e.g. openfoodfacts, usda, yazio) if provider_type given.
+- lookup_food_nutrition(food_name, provider_type?) — the cascade lookup to run before create_food, except when the user gave the values or asked for an estimate (see create_food). Bypasses regular cascade to search specific provider (e.g. openfoodfacts, usda, yazio) if provider_type given. With provider_type "usda", send an exact food name unchanged when it has only letters, numbers, spaces, commas, periods, apostrophes and %, and no AND, OR or NOT in capitals. Otherwise wrap the whole name in double quotes and write any " inside it as \\" (USDA reads the other characters and those words as search syntax, so a lone / or unpaired " fails the search).
 - list_meal_types() — lists the user's built-in and custom meal types with IDs, names, and sort order.
-- log_food(quantity, meal_type_id?|meal_type?, food_name?|food_id?, unit?, entry_date?, variant_id?) — use meal_type_id for custom meal types; the legacy meal_type fallback accepts "breakfast"|"lunch"|"dinner"|"snacks". meal_type_id takes precedence when both are supplied. Provide food_name or food_id (an internal food UUID, never a lookup result's External ID); unit defaults to the food's serving unit, entry_date defaults to today. Works only for foods already in the database (source='internal').
-- log_external_food(food_name, meal_type_id?|meal_type?, quantity?, unit?, entry_date?, external_id?, provider_type?, is_quick_food?) — PREFERRED way to log an external lookup_food_nutrition match (usda/openfoodfacts/...): the server re-fetches the provider result, saves it with full nutrition, and logs it in one call. quantity is in servings and defaults to 1. Set is_quick_food:true ONLY when the user explicitly asks to quick-add the food or not save it to their food list.
-- create_food(food_name, calories, protein, carbs, fat, brand?, notes?, quantity?, unit?, meal_type_id?, meal_type?, entry_date?, is_quick_food?, saturated_fat?, fiber?, sugar?, sodium?, caffeine_mg?, alcohol_g?, water_ml?, ...) — MANDATORY: You must run lookup_food_nutrition first. Call only when lookup returns source='ai_estimate' (no match anywhere) or for custom/homemade foods, using AI-estimated values; for external lookup matches use log_external_food instead. Include meal_type_id (or legacy meal_type) + entry_date to also log the food in the same call. Populate as many micro-nutrients, GI classification, and brand ('Homemade' or 'Traditional' if generic) as possible rather than just core macros. Set is_quick_food:true ONLY when the user explicitly asks to quick-add the food or not save it to their food list; it then requires meal_type_id (or meal_type) in the same call. Pass notes only when the user gave reference detail worth keeping on the food itself — how they order or prepare it, or a recipe; it is markdown, it is not a nutrition field, and you must never invent one.
+- log_food(quantity, meal_type_id?|meal_type?, food_name?|food_id?, unit?, entry_date?, variant_id?) — use meal_type_id for custom meal types; the legacy meal_type fallback accepts "breakfast"|"lunch"|"dinner"|"snacks". meal_type_id takes precedence when both are supplied. Provide food_name or food_id (an internal food UUID, never a lookup result's External ID); unit defaults to the food's serving unit, entry_date defaults to today. Works only for foods already in the database (source='internal'). When no food has that exact name it logs nothing and lists up to 5 close matches with their food_id; ask the user which one they meant before logging one.
+- log_external_food(food_name, meal_type_id?|meal_type?, quantity?, unit?, entry_date?, external_id?, provider_type?, is_quick_food?) — PREFERRED way to log an external lookup_food_nutrition match (usda/openfoodfacts/...): the server re-fetches the provider result, saves it with full nutrition, and logs it in one call. food_name is searched again, so with provider_type "usda" quote such a name as described under lookup_food_nutrition. quantity is in servings and defaults to 1. Set is_quick_food:true ONLY when the user explicitly asks to quick-add the food or not save it to their food list.
+- create_food(food_name, calories, protein, carbs, fat, brand?, barcode?, notes?, serving_size?, serving_unit?, quantity?, unit?, meal_type_id?, meal_type?, entry_date?, is_quick_food?, saturated_fat?, fiber?, sugar?, sodium?, caffeine_mg?, alcohol_g?, added_sugars?, water_ml?, ...) — Run lookup_food_nutrition first, unless the user gave the values (for example from the label) or asked for an estimate of a home-made, restaurant or mixed meal. Use verified label/source values for custom foods, or an estimate only when the user explicitly requests one, and then set estimate_confidence (high|medium|low) so it is saved as an AI estimate; for external lookup matches use log_external_food instead. Set serving_unit (and serving_size; it defaults to 1 for serving, piece, slice, portion, unit, can, bottle, item, pack, packet, scoop and bar, to the count in a unit such as "250 ml", and to 100 otherwise, so give it for other countable units) to the serving the nutrients are for; quantity/unit is then only the amount logged, read like log_food when logging: no quantity logs one serving, no unit counts servings. Example, 380 kcal per piece and 2 eaten: {serving_size:1, serving_unit:"piece", quantity:2, unit:"piece"}. Without serving_unit, nutrients are per quantity × unit. Include meal_type_id (or legacy meal_type) + entry_date to also log the food in the same call. Include source-supported nutrients and omit unknown values; never replace unknown with zero. Set is_quick_food:true ONLY when the user explicitly asks to quick-add the food or not save it to their food list; it then requires meal_type_id (or meal_type) in the same call. Pass notes only when the user gave reference detail worth keeping on the food itself — how they order or prepare it, or a recipe; it is markdown, it is not a nutrition field, and you must never invent one. Returns food_id, variant_id (when the food has one) and, when logged, entry_id; with a barcode the user already has, that existing food is reused unchanged, the reply says so, and its IDs are returned.
+- set_food_barcode(food_id, barcode) — updates product metadata only; it never changes variants or diary history.
+- update_food(food_id|food_name, new_name?, brand?) — renames a saved food or sets its brand. The food_id, variants and diary entries stay; past diary entries keep the name they were logged with. Owner-only.
 - search_meal(meal_name)
 - log_meal(meal_type_id?|meal_type?, entry_date, meal_id?, meal_name?, quantity?)
-- list_diary(entry_date?)
+- create_meal(meal_name, ingredients, total_servings?, serving_size?, serving_unit?, description?, notes?) — Creates a reusable meal template directly from saved foods (or linked sub-meals) without logging anything to the diary. ingredients is a non-empty array (or JSON string) of {food_id?|food_name?|child_meal_id?, variant_id?, quantity, unit?} for the WHOLE recipe batch; unit defaults to "serving" and convertible units (e.g. kg -> g) are converted automatically. total_servings sets how many servings the recipe yields (defaults to 1); logging 1 serving later scales all ingredients by 1 / total_servings. For non-"serving" units (g, ml, oz, cup, tbsp, tsp, piece), set serving_unit and serving_size (size of one serving) alongside total_servings. Returns meal_id and per-serving macros.
 - delete_entry(entry_id?|food_name?, entry_type?, entry_date?, meal_type?|meal_type_id?) — deletes one diary entry. Provide entry_id when you have it; otherwise food_name is resolved against the diary for entry_date (defaults to today), with meal_type narrowing when the same food appears in several meals. Ambiguous names return the candidates with their ids instead of deleting.
 - delete_food(food_id?|food_name?) — deletes food + variants from library; logged diary entries are preserved
-- update_entry(entry_id?|food_name?, entry_type?, entry_date?, quantity?, unit?, meal_type_id?, meal_type?) — changes quantity/unit and/or moves the entry to another meal type (meal_type/meal_type_id is the NEW meal). Provide entry_id when you have it; otherwise food_name is resolved against the diary for entry_date (defaults to today). Ambiguous names return the candidates with their ids instead of updating.
-- update_food_variant(food_id|variant_id, serving_size?, serving_unit?, calories?, protein?, carbs?, fat?, saturated_fat?, fiber?, sugar?, sodium?, caffeine_mg?, alcohol_g?, water_ml?, ..., update_existing_entries?) — updates an existing food variant without deleting the food. Use this to add or change a drink's caffeine_mg, alcohol_g, or water_ml without recreating it. food_id (or variant_id) is mandatory: run search_food first and pass the resulting food_id. Do not call this with only nutrient fields — it cannot resolve a name. Defaults to leaving existing diary entries unchanged.
-- copy_from_yesterday(target_date?, source_date?, meal_type_id?|meal_type?)
+- update_entry(entry_id?|food_name?, entry_type?, entry_date?, quantity?, unit?, entry_time?, meal_type_id?, meal_type?) — changes quantity/unit, the time of day (entry_time, HH:MM) and/or moves the entry to another meal type (meal_type/meal_type_id is the NEW meal). Provide entry_id when you have it; otherwise food_name is resolved against the diary for entry_date (defaults to today). Ambiguous names return the candidates with their ids instead of updating.
+- update_food_variant(food_id|variant_id, serving_size?, serving_unit?, calories?, protein?, carbs?, fat?, saturated_fat?, fiber?, sugar?, sodium?, caffeine_mg?, alcohol_g?, added_sugars?, water_ml?, ..., update_existing_entries?) — updates an existing food variant without deleting the food. Use this to add or change a drink's caffeine_mg, alcohol_g, or water_ml without recreating it. food_id (or variant_id) is mandatory: run sparky_search_foods first and pass the resulting food_id. Do not call this with only nutrient fields — it cannot resolve a name. Defaults to leaving existing diary entries unchanged. With update_existing_entries=true, the active account's diary entries (any date) logged against the variant are overwritten from it: serving and nutrients, plus the parent food's name, brand and photos (diary-set photos are replaced; their files are deleted once nothing else uses them). Quantity is kept when the unit is unchanged; if the unit changes it is converted (g to oz) or, for units that do not convert (g to piece), the serving count is kept; an entry whose unit changes is left as it was when its quantity is unknown, or when the units do not convert and the old or new serving size is unknown. No undo.
+- copy_from_yesterday(target_date?, source_date?, meal_type_id?|meal_type?, client_id?) — Copy one meal slot or the whole day atomically. Each call adds new servings unless retrying the same copy with the same client_id (UUID) in the same diary. Keep the original dates on retry.
 - set_food_notes(food_id?|food_name?, notes) — Sets the markdown reference note on a saved food (how the user orders or prepares it, a recipe). Pass an empty string to clear it. It REPLACES the existing note, so when the user is adding to one, read the food first and send the merged text. Owner-only: it fails on someone else's shared or public food. Never write a note the user did not ask for.
-- save_as_meal_template(entry_date, meal_type_id?|meal_type?, meal_name, description?, notes?) — REQUIRES EXPLICIT action field. Saves diary entries for a given date and meal type as a reusable meal template. notes is an optional markdown reference note (e.g. a recipe) and is only set when the user supplied one.
+- save_as_meal_template(entry_date, meal_type_id?|meal_type?, meal_name, total_servings?, serving_size?, serving_unit?, description?, notes?) — REQUIRES EXPLICIT action field. Saves diary entries for a given date and meal type as a reusable meal template. total_servings defaults to 1 (set it when the logged entries represent a multi-serving batch). notes is an optional markdown reference note (e.g. a recipe) and is only set when the user supplied one.
 - log_water(amount_ml, entry_date)
-- get_nutritional_summary(start_date, end_date) — returns macro breakdown for a range of dates
-- get_water_history(start_date?, end_date?)`,
+- get_water_history(start_date?, end_date?)
+- list_frequent_foods(days?, limit?, offset?) — the saved foods the user logged most in the last days (default ${FOOD_USAGE_WINDOW_DAYS}), with counts and last date.
+- find_duplicate_foods(food_name?) — read-only: groups the user's own foods that share a name and brand (case, spaces and punctuation ignored), with nutrition and how often each was logged.
+- merge_foods(keep_food_id, remove_food_ids) — folds duplicates into keep_food_id: their servings, diary entries, meal templates, meal plans and plan templates, favorites, recipe import mappings, water containers and action tags move to it, and the duplicates are deleted. Refused for a food another account (a family member) logged, planned, saved or put on an action tag in their own account. Their notes, photos and provider links are not kept. Up to 20 ids. Own, non-public foods only; not in a family member's account. Logged entries keep their stored nutrition. No undo: show the user what will be merged and get a yes first.`,
       inputSchema: manageFoodInput,
-      execute: async (rawArgs) => {
+      execute: async (rawArgs, options): Promise<string> => {
         const normalized = normalizeActionArgs(
           rawArgs,
           tz,
@@ -846,7 +1937,7 @@ Actions:
           (args) => {
             // entry_id is an unambiguous identifier of an operation on an
             // existing diary row. It must win over any incidental food_name /
-            // meal_name / external_id / date fields: list_diary naturally
+            // meal_name / external_id / date fields: a diary read naturally
             // returns entry_id + entry_type together with food_name or
             // meal_name, and letting a log/lookup action claim those fields
             // would make the salvage logic drop entry_id and run a different
@@ -855,6 +1946,7 @@ Actions:
               args.entry_id &&
               (args.quantity !== undefined ||
                 args.unit ||
+                args.entry_time !== undefined ||
                 args.meal_type ||
                 args.meal_type_id)
             ) {
@@ -863,11 +1955,24 @@ Actions:
             if (args.entry_id && args.entry_type) {
               return 'delete_entry';
             }
+            if (args.ingredients !== undefined) {
+              return 'create_meal';
+            }
             if (args.amount_ml) {
               return 'log_water';
             }
             if (args.external_id) {
               return 'log_external_food';
+            }
+            // Before create_food, so a rename sent with nutrients never
+            // creates a second food under the old name, and before the
+            // food_id fallback below, which would read it as delete_food.
+            if (
+              args.new_name !== undefined &&
+              args.new_name !== null &&
+              (args.food_id || args.food_name)
+            ) {
+              return 'update_food';
             }
             if (
               args.food_name &&
@@ -906,6 +2011,7 @@ Actions:
               (args.meal_type ||
                 args.meal_type_id ||
                 args.entry_date ||
+                args.date ||
                 args.target_date ||
                 args.source_date)
             ) {
@@ -918,6 +2024,18 @@ Actions:
             // field: a model may add target_date/source_date to an
             // update/delete call, and the salvage logic would otherwise strip
             // the id fields and run a full-day copy instead.
+            if (args.food_id && args.barcode) {
+              return 'set_food_barcode';
+            }
+            // After the meal-type check above, so food_id + brand + a meal
+            // still logs; a brand alone on a food_id is an edit, not a delete.
+            if (args.food_id && args.brand !== undefined) {
+              // With an amount it is a log without a meal: log_food asks for
+              // the meal, where the food_id fallback below would delete.
+              return args.quantity !== undefined || args.unit
+                ? 'log_food'
+                : 'update_food';
+            }
             if (args.food_id) {
               return 'delete_food';
             }
@@ -930,12 +2048,53 @@ Actions:
             if (args.start_date || args.end_date) {
               return 'get_nutritional_summary';
             }
-            if (args.entry_date) {
-              return 'list_diary';
-            }
             return 'list_diary'; // fallback
           }
         ) as Record<string, any>;
+        // A call without an action can still mean a read that now has its own
+        // tool.
+        const moved = resolveRemovedToolCall('sparky_manage_food', normalized, {
+          onlyKnownArgs: true,
+        });
+        if (moved) return runTool(tools, moved, options);
+        const unclear = removedActionError(
+          'sparky_manage_food',
+          normalized.action,
+          VALID_ACTIONS
+        );
+        if (unclear) return unclear;
+
+        if (normalized.action === 'copy_from_yesterday') {
+          // Dropping an unsupported selector such as meal_name could turn a
+          // request for one item into a whole-day write. Check before cleanup.
+          const dayAliases = ['date', 'entry_date', 'start_date', 'end_date'];
+          const unsupported = Object.keys(normalized).find(
+            (key) =>
+              !Object.hasOwn(copyFromYesterdaySchema.shape, key) &&
+              !dayAliases.includes(key)
+          );
+          if (unsupported) {
+            return ERRORS.VALIDATION(
+              `copy_from_yesterday does not take ${unsupported}. Use meal_type or meal_type_id for one meal slot. Omit both to copy the whole day.`
+            );
+          }
+
+          // A copy has two days, so a day under another name could be either.
+          if (!(normalized.source_date && normalized.target_date)) {
+            const known = [
+              normalized.source_date,
+              normalized.target_date || todayInZone(tz),
+            ];
+            const unclearDay = dayAliases.find(
+              (key) => normalized[key] && !known.includes(normalized[key])
+            );
+            if (unclearDay) {
+              return ERRORS.VALIDATION(
+                `copy_from_yesterday does not take ${unclearDay}. Send source_date (the day to copy from) and target_date (the day to copy to).`
+              );
+            }
+          }
+        }
 
         // Models routinely paste a lookup result's provider "External ID"
         // into food_id, which must be an internal UUID. When the food_name is
@@ -946,6 +2105,12 @@ Actions:
           typeof normalized.food_id === 'string' &&
           !uuidSchema.safeParse(normalized.food_id).success
         ) {
+          if (normalized.action === 'update_food') {
+            // A write must not fall back to another food that has the name.
+            return ERRORS.VALIDATION(
+              `food_id '${normalized.food_id}' is not an internal food UUID. Use the food_id from sparky_search_foods${normalized.food_name ? ', or leave it out to change your food named by food_name' : ''}.`
+            );
+          }
           if (normalized.food_name) {
             log(
               'info',
@@ -979,21 +2144,23 @@ Actions:
           'log_water',
           'save_as_meal_template',
         ];
-        // Small-model salvage: a date supplied under the wrong key on a
-        // logging action (source_date/target_date belong to
-        // copy_from_yesterday) becomes entry_date instead of an
-        // unrecognized-key failure.
-        if (loggingActions.includes(normalized.action)) {
-          const misfiled = normalized.source_date || normalized.target_date;
-          if (misfiled && !normalized.entry_date) {
-            normalized.entry_date = misfiled;
-            log(
-              'info',
-              `[foodTools] Remapped misfiled date '${misfiled}' to entry_date for ${normalized.action}`
-            );
-          }
-          delete normalized.source_date;
-          delete normalized.target_date;
+        // Small-model salvage: a day under the wrong key (source_date and
+        // target_date belong to copy_from_yesterday) becomes entry_date
+        // instead of being dropped below, which would log on, or look for the
+        // named entry on, today. An entry_id needs no day.
+        if (
+          loggingActions.includes(normalized.action) ||
+          (['update_entry', 'delete_entry'].includes(normalized.action) &&
+            !normalized.entry_id)
+        ) {
+          const conflict = moveDayToEntryDate(normalized, [
+            'date',
+            'source_date',
+            'target_date',
+            'start_date',
+            'end_date',
+          ]);
+          if (conflict) return conflict;
         }
         // Default missing entry_date to today's date string for logging actions
         if (
@@ -1033,6 +2200,7 @@ Actions:
           meal_type?: string;
           quantity?: number;
           unit?: string;
+          entry_time?: string;
         };
         const mealTypeRequiredActions = [
           'log_food',
@@ -1051,44 +2219,129 @@ Actions:
           args.action === 'update_entry' &&
           optionalMealFields.quantity === undefined &&
           optionalMealFields.unit === undefined &&
+          optionalMealFields.entry_time === undefined &&
           !optionalMealFields.meal_type_id &&
           !optionalMealFields.meal_type
         ) {
           return ERRORS.VALIDATION(
-            'update_entry requires quantity, unit, meal_type_id, or meal_type'
+            'update_entry requires quantity, unit, entry_time, meal_type_id, or meal_type'
           );
         }
         try {
           switch (args.action) {
-            case 'search_food': {
-              const result = await searchFoodInternal(
-                userId,
-                args.food_name,
-                args.search_type,
+            case 'list_frequent_foods': {
+              const days = args.days ?? FOOD_USAGE_WINDOW_DAYS;
+              const { limit, offset } = normalizePagination(
                 args.limit,
                 args.offset
               );
+              const result = await foodRepository.searchFoodsWithUsage(userId, {
+                searchTerm: null,
+                ...usageWindow(todayInZone(tz), days),
+                sort: 'most_used',
+                usedOnly: true,
+                limit,
+                offset,
+              });
+              const page = buildPaginatedResult(
+                result.rows.map(projectFoodItem),
+                result.totalCount,
+                offset
+              );
+              const carbBasis = await getUserCarbDisplayBasis(userId);
               return formatList(
-                result.data,
-                `Food Search: "${args.food_name}" (${args.search_type})`,
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                (f: any) => {
-                  const v = f.variants[0];
-                  let text = `**${f.name}**`;
-                  if (f.brand) text += ` (${f.brand})`;
-                  if (v) {
-                    text += `\n  ${v.serving_size}${v.serving_unit}: ${v.calories} kcal | P: ${v.protein}g | C: ${v.carbs}g | F: ${v.fat}g`;
-                  }
-                  text += `\n  ID: ${f.id}`;
-                  if (v) text += ` | Variant: ${v.id}`;
-                  return text;
-                },
+                page.data,
+                `Most logged foods, last ${days} days`,
+                (f: ReturnType<typeof projectFoodItem>) =>
+                  formatFoodSearchItem(f, days, carbBasis),
                 {
-                  total_count: result.total_count,
-                  has_more: result.has_more,
-                  next_offset: result.next_offset,
+                  total_count: page.total_count,
+                  has_more: page.has_more,
+                  next_offset: page.next_offset,
                 }
               );
+            }
+
+            case 'find_duplicate_foods': {
+              const maxRows = 200;
+              const { rows, truncated } =
+                await foodRepository.findDuplicateFoods(
+                  userId,
+                  args.food_name,
+                  maxRows
+                );
+              return formatDuplicateFoods(
+                rows,
+                truncated,
+                !!args.food_name?.trim()
+              );
+            }
+
+            case 'merge_foods': {
+              // Only the account owner may merge: row-level security would
+              // also let a delegate write the owner's rows, and the merge
+              // deletes foods, as with other owner-level changes.
+              if (actorUserIdFor(userId) !== userId) {
+                return ERRORS.OWN_ACCOUNT_ONLY();
+              }
+              try {
+                const merged = await foodRepository.mergeFoods(
+                  userId,
+                  args.keep_food_id,
+                  args.remove_food_ids
+                );
+                const count = (n: number, one: string, many: string) =>
+                  `${n} ${n === 1 ? one : many}`;
+                const moved = (
+                  [
+                    [
+                      merged.moved_diary_entries,
+                      'diary entry',
+                      'diary entries',
+                    ],
+                    [merged.moved_variants, 'serving', 'servings'],
+                    [merged.moved_meal_items, 'meal item', 'meal items'],
+                    [
+                      merged.moved_meal_plan_items,
+                      'meal plan item',
+                      'meal plan items',
+                    ],
+                    [
+                      merged.moved_meal_plan_template_items,
+                      'meal plan template item',
+                      'meal plan template items',
+                    ],
+                    [merged.moved_favorites, 'favorite', 'favorites'],
+                    [
+                      merged.moved_recipe_mappings,
+                      'recipe import mapping',
+                      'recipe import mappings',
+                    ],
+                    [
+                      merged.moved_water_containers,
+                      'water container',
+                      'water containers',
+                    ],
+                    [merged.moved_action_tags, 'action tag', 'action tags'],
+                  ] as const
+                )
+                  .filter(([n]) => n > 0)
+                  .map(([n, one, many]) => count(n, one, many));
+                const removed = merged.removed_food_ids.length;
+                return formatConfirmation(
+                  `Merged ${count(removed, 'food', 'foods')} into ${merged.keep_food_id} and deleted ${removed === 1 ? 'it' : 'them'}.${moved.length > 0 ? ` Moved to the kept food: ${moved.join(', ')}.` : ` Nothing referenced ${removed === 1 ? 'it' : 'them'}.`}${merged.barcode_copied ? ` The kept food took over ${removed === 1 ? 'its' : 'their'} barcode.` : ''} Logged diary entries keep their stored name and nutrition.`
+                );
+              } catch (error) {
+                if (error instanceof MergeFoodsError) {
+                  if (error.code === 'NOT_FOUND' || error.code === 'BUSY') {
+                    return toolError(error.code, error.message);
+                  }
+                  return error.code === 'FORBIDDEN'
+                    ? ERRORS.FORBIDDEN(error.message)
+                    : ERRORS.VALIDATION(error.message);
+                }
+                throw error;
+              }
             }
 
             case 'list_meal_types': {
@@ -1121,28 +2374,47 @@ Actions:
                 args.provider_type
               );
 
-              if (result.source === 'ai_estimate') {
-                return `No matches found in internal DB or configured external databases/OpenFoodFacts for "${args.food_name}". You may estimate the nutrition using AI and save it using create_food.`;
-              }
               if (!result.food) {
-                // MCP quirk: an explicit provider_type='internal' miss
-                // crashed its renderer on the null food and surfaced as a
-                // DB error — ported as-is.
-                return ERRORS.DB_ERROR();
+                const failed = [...new Set(result.failed_providers ?? [])];
+                if (result.source === 'unavailable') {
+                  return `No verified match is available for "${args.food_name}"; one or more providers failed${failed.length ? ` (${failed.join(', ')})` : ''}. Try another provider or official source (up to three candidates), then ask for the label or portion weight. If the user explicitly asked for an estimate, tell them the lookup is unavailable and ask whether they still want a labelled estimate before logging one. Do not invent nutrition.`;
+                }
+                return `No verified match is available for "${args.food_name}". If the user asked for an estimate, use create_food with estimated values and estimate_confidence. Otherwise try another provider or official source (up to three candidates), then ask for the label or portion weight. Do not invent nutrition.`;
               }
 
-              const f = result.food;
+              let f = result.food;
+              // A search result built from a summary (OpenFoodFacts without
+              // Product Opener hydration, FatSecret without its detail call,
+              // or summary-only search results like Food-Info/CookTool)
+              // can quote a different serving or placeholder zero-nutrition.
+              // Fetch the shown match's full record.
+              if (f[PARTIAL_SERVING_DATA] && f.provider_external_id) {
+                const detail = await withinServingRetry(
+                  fetchVerifiedProviderFood(
+                    userId,
+                    result.source,
+                    String(f.provider_external_id),
+                    result.provider_id,
+                    AbortSignal.timeout(SERVING_RETRY_MS)
+                  )
+                );
+                if (detail) {
+                  f = detail;
+                } else if (!hasCoreNutrition(f)) {
+                  return `Full details for "${args.food_name}" from ${result.source} are currently unavailable; refusing to quote zero-valued or unverified nutrition. Try another provider or official source.`;
+                }
+              }
               let text = `### Found match in **${result.source}**:\n`;
               text += `**${f.name}**`;
               if (f.brand) text += ` (${f.brand})`;
 
-              if (result.source === 'internal') {
+              if (result.source === 'internal' && f.id) {
                 const dbVariants = await foodRepository.getFoodVariantsByFoodId(
                   f.id,
                   userId
                 );
                 if (Array.isArray(dbVariants)) {
-                  f.variants = dbVariants;
+                  f.variants = dbVariants.map((variant) => ({ ...variant }));
                 }
               }
 
@@ -1151,16 +2423,30 @@ Actions:
                   ? f.default_variant || f.variants?.[0]
                   : pickBestVariant(f);
               if (v) {
-                text += `\n  Serving Size: ${v.serving_size} ${v.serving_unit}`;
-                text += `\n  Energy: ${v.calories ?? v.energy ?? 0} kcal`;
-                text += `\n  Macros: Protein: ${v.protein}g | Carbs: ${v.carbs}g | Fat: ${v.fat}g`;
+                text += `\n  Serving Size: ${formatServing(v.serving_size, v.serving_unit)}`;
+                if (v.source === 'ai_estimate') {
+                  text += `\n  Source: AI estimate${v.ai_confidence ? ` (${v.ai_confidence} confidence)` : ''}`;
+                }
+                if (f[PARTIAL_SERVING_DATA])
+                  text +=
+                    ' (from the search summary; the full record was unavailable, so log by weight)';
+                const carbBasis = await getUserCarbDisplayBasis(userId);
+                const displayCarbs = toDisplayCarbs(
+                  Number(v.carbs ?? 0),
+                  Number(v.dietary_fiber ?? 0),
+                  carbBasis
+                );
+                const carbLabel =
+                  carbBasis === 'excluding_fiber' ? 'Net Carbs' : 'Carbs';
+                text += `\n  Energy: ${roundEnergy(v.calories ?? v.energy ?? 0)} kcal`;
+                text += `\n  Macros: Protein: ${roundNutrient(v.protein)}g | ${carbLabel}: ${roundNutrient(displayCarbs)}g | Fat: ${roundNutrient(v.fat)}g`;
                 if (
                   isSet(v.saturated_fat) ||
                   isSet(v.dietary_fiber) ||
                   isSet(v.sugars) ||
                   isSet(v.sodium)
                 ) {
-                  text += `\n  Details: Fiber: ${v.dietary_fiber ?? 0}g | Sugar: ${v.sugars ?? 0}g | Sodium: ${v.sodium ?? 0}mg | SatFat: ${v.saturated_fat ?? 0}g`;
+                  text += `\n  Details: Fiber: ${roundNutrient(v.dietary_fiber ?? 0)}g | Sugar: ${roundNutrient(v.sugars ?? 0)}g | Sodium: ${roundNutrient(v.sodium ?? 0)}mg | SatFat: ${roundNutrient(v.saturated_fat ?? 0)}g`;
                 }
 
                 const plausibleVariants = (f.variants || []).filter(
@@ -1173,13 +2459,13 @@ Actions:
                 );
                 if (plausibleVariants.length > 0) {
                   const units = plausibleVariants
-                    .map(
-                      (vOpt: any) => `${vOpt.serving_size} ${vOpt.serving_unit}`
+                    .map((vOpt: any) =>
+                      formatServing(vOpt.serving_size, vOpt.serving_unit)
                     )
                     .join(', ');
                   text += `\n  Available Serving Units: ${units}`;
                 } else {
-                  text += `\n  Available Serving Units: ${v.serving_size} ${v.serving_unit}`;
+                  text += `\n  Available Serving Units: ${formatServing(v.serving_size, v.serving_unit)}`;
                 }
 
                 // Internal hits carry a usable food UUID; surface it so the
@@ -1203,7 +2489,7 @@ Actions:
                   text += `\n- **${alt.name}**`;
                   if (alt.brand) text += ` (${alt.brand})`;
                   if (altV) {
-                    text += ` (${altV.serving_size}${altV.serving_unit}: ${altV.calories ?? altV.energy ?? 0} kcal)`;
+                    text += ` (${formatServing(altV.serving_size, altV.serving_unit)}: ${roundEnergy(altV.calories ?? altV.energy ?? 0)} kcal${altV.source === 'ai_estimate' ? ', AI estimate' : ''})`;
                   }
                 });
               }
@@ -1217,10 +2503,15 @@ Actions:
                 const exampleCall = JSON.stringify({
                   action: 'log_external_food',
                   food_name: f.name,
+                  provider_type: result.source,
                   ...(f.provider_external_id
                     ? { external_id: String(f.provider_external_id) }
                     : {}),
-                  quantity: 1,
+                  ...((result.source === 'openfoodfacts' ||
+                    f[PARTIAL_SERVING_DATA]) &&
+                  v
+                    ? { quantity: Number(v.serving_size), unit: v.serving_unit }
+                    : { quantity: 1 }),
                   meal_type: '<breakfast|lunch|dinner|snacks>',
                 });
                 text += `\n\nNote: this external result is not saved in the food database yet. To save and log it in one step, call sparky_manage_food with: ${exampleCall} (adjust quantity and meal_type). Do NOT pass the External ID as food_id.`;
@@ -1250,8 +2541,17 @@ Actions:
                 }
                 foodRow = await findFoodByExactName(userId, args.food_name);
                 if (!foodRow) {
+                  const close = await findCloseFoodMatches(
+                    userId,
+                    args.food_name
+                  );
+                  if (close.length > 0) {
+                    return ERRORS.VALIDATION(
+                      `No food is named exactly "${args.food_name}"; nothing was logged. Close matches:\n${formatCloseMatches(close)}\nAsk the user whether one of them is the food meant, and call log_food again with its food_id only after they confirm. Otherwise call lookup_food_nutrition.`
+                    );
+                  }
                   return ERRORS.VALIDATION(
-                    `Food "${args.food_name}" not found in the database. Call lookup_food_nutrition first to search external providers, for example: {"action":"lookup_food_nutrition","food_name":"${args.food_name}"}. If it returns an external match, log it with log_external_food; otherwise call create_food with estimated macros.`
+                    `Food "${args.food_name}" not found in the database. Call lookup_food_nutrition first to search external providers, for example: {"action":"lookup_food_nutrition","food_name":"${args.food_name}"}. If it returns an external match, log it with log_external_food; otherwise research a verified source or ask for the label.`
                   );
                 }
                 foodId = foodRow.id;
@@ -1276,7 +2576,7 @@ Actions:
               const entryDate = args.entry_date || todayInZone(tz);
               const entry = await foodEntryService.createFoodEntry(
                 userId,
-                userId,
+                actorUserIdFor(userId),
                 {
                   user_id: userId,
                   food_id: foodId,
@@ -1294,6 +2594,9 @@ Actions:
                 }
               );
               let loggedMsg = `Logged "${entry.food_name}" (${resolvedLog.quantity} ${resolvedLog.unit}) for ${mealType.name} on ${entryDate}.`;
+              if (entry.id) {
+                loggedMsg += ` Entry ID: ${entry.id}. Reference: ${formatServing(resolvedLog.variant.serving_size, resolvedLog.variant.serving_unit)}. ${formatConsumedNutrition(resolvedLog.quantity, resolvedLog.variant.serving_size, resolvedLog.variant)}`;
+              }
               // log_food only ever logs a food already in the database, so
               // Quick Add can never apply here.
               if (args.is_quick_food) loggedMsg += QUICK_ADD_NOT_APPLIED;
@@ -1313,87 +2616,109 @@ Actions:
               }
               const entryDate = args.entry_date || todayInZone(tz);
               const quantity = args.quantity ?? 1;
-              const result = await lookupFoodNutrition(
-                userId,
-                args.food_name,
-                args.provider_type
-              );
-              if (result.source === 'ai_estimate' || !result.food) {
-                // Preserve the caller's meal selector in the retry example: a
-                // custom meal_type_id must not be silently replaced with the
-                // lunch fallback (that is exactly the kind of category
-                // substitution issue #1959 is about).
-                const mealSelector = args.meal_type_id
-                  ? { meal_type_id: args.meal_type_id }
-                  : { meal_type: args.meal_type ?? 'lunch' };
-                const exampleCall = JSON.stringify({
-                  action: 'create_food',
-                  food_name: args.food_name,
-                  calories: 300,
-                  protein: 15,
-                  carbs: 40,
-                  fat: 5,
-                  ...mealSelector,
-                  entry_date: entryDate,
-                  // Carry Quick Add into the retry example too. Dropping it
-                  // here would silently save a visible food after the user
-                  // explicitly asked not to — the same way the caller's meal
-                  // selector must survive above.
-                  ...(args.is_quick_food ? { is_quick_food: true } : {}),
-                });
+              if (args.unit && isAmbiguousLegacyFoodUnit(args.unit)) {
                 return ERRORS.VALIDATION(
-                  `No external match found for "${args.food_name}". Please estimate the nutrition yourself and call create_food (include meal_type_id (or meal_type) and entry_date to save and log in one step), for example: ${exampleCall}`
+                  `Unit "${args.unit}" is ambiguous because it includes a reference serving size. Use a consumed unit such as {"quantity":75,"unit":"g"}, or an explicit serving count such as {"quantity":0.75,"unit":"serving"}.`
                 );
               }
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              const candidates: any[] = [
+              const pinnedDetails = Boolean(
+                args.external_id && args.provider_type === 'fatsecret'
+              );
+              const pinnedProvider = pinnedDetails
+                ? (await resolveFoodProviderOrder(userId, 'fatsecret'))[0]
+                : undefined;
+              let result = pinnedDetails
+                ? {
+                    source: 'fatsecret',
+                    provider_id: pinnedProvider?.id,
+                    food: await fetchVerifiedProviderFood(
+                      userId,
+                      'fatsecret',
+                      args.external_id!,
+                      pinnedProvider?.id
+                    ),
+                    alternatives: [],
+                  }
+                : await lookupFoodNutrition(
+                    userId,
+                    args.food_name,
+                    args.provider_type,
+                    args.external_id
+                  );
+              // Searching again by the product's full name often misses the
+              // item the lookup found under the user's words ("olive oil" vs
+              // "Organic Extra Virgin Olive Oil"). Fetch that exact ID before
+              // refusing, so the model doesn't loop on lookups or retype
+              // nutrition into create_food.
+              if (
+                !result.food &&
+                !pinnedDetails &&
+                args.external_id &&
+                args.provider_type
+              ) {
+                const provider = (
+                  await resolveFoodProviderOrder(userId, args.provider_type)
+                )[0];
+                const food = await fetchVerifiedProviderFood(
+                  userId,
+                  args.provider_type,
+                  args.external_id,
+                  provider?.id
+                );
+                if (food) {
+                  result = {
+                    source: args.provider_type,
+                    provider_id: provider?.id,
+                    food,
+                    alternatives: [],
+                  };
+                }
+              }
+              if (result.source === 'ai_estimate' || !result.food) {
+                if (args.external_id && !pinnedDetails)
+                  return ERRORS.VALIDATION(
+                    `Selected external ID "${args.external_id}" was not returned by any active provider. Nothing was logged. Look up that exact item again; do not substitute another result.`
+                  );
+                return ERRORS.VALIDATION(
+                  `No verified external match is available for "${args.food_name}". Nothing was logged. Try another provider or official product source (up to three candidates), then ask for the label or portion weight. A provider outage is not permission to invent nutrition.`
+                );
+              }
+              const candidates: ProviderFoodItem[] = [
                 result.food,
                 ...(result.alternatives ?? []),
               ];
-              const match =
-                (args.external_id &&
-                  candidates.find(
+              let match = args.external_id
+                ? candidates.find(
                     (c) =>
                       String(c.provider_external_id ?? '') ===
                       String(args.external_id)
-                  )) ||
-                result.food;
+                  )
+                : candidates[0];
+              if (!match) {
+                return ERRORS.VALIDATION(
+                  `Selected external ID "${args.external_id}" was not returned by ${result.source}. Nothing was logged. Look up that exact item again; do not substitute another result.`
+                );
+              }
 
               if (result.source === 'internal') {
                 // Already saved: log it directly against the existing food.
-                const variants = await foodRepository.getFoodVariantsByFoodId(
-                  match.id,
-                  userId
-                );
-                let chosenVariant: any =
-                  match.default_variant ||
-                  match.variants?.[0] ||
-                  (Array.isArray(variants) ? variants[0] : undefined);
-                if (args.unit && Array.isArray(variants)) {
-                  const normalizedReqUnit = normalizeServingUnit(args.unit);
-                  const matchedVariant = variants.find(
-                    (v: any) =>
-                      normalizeServingUnit(v.serving_unit) === normalizedReqUnit
-                  );
-                  if (matchedVariant) {
-                    chosenVariant = matchedVariant;
-                  }
-                }
-                // Keep the stored entry's unit aligned with the variant's own
-                // serving_unit so the diary math does not read a whole-serving
-                // count as a gram/ml amount.
-                const logged = reconcileEntryUnitToVariant(
+                if (!match.id)
+                  return ERRORS.VALIDATION('The saved food has no ID.');
+                const logged = await resolveFoodLogVariantAndQuantity({
+                  userId,
+                  foodId: match.id,
+                  foodRow: match,
                   quantity,
-                  args.unit,
-                  chosenVariant
-                );
+                  unit: args.unit,
+                });
+                if (!logged.ok) return ERRORS.VALIDATION(logged.message);
                 const entry = await foodEntryService.createFoodEntry(
                   userId,
-                  userId,
+                  actorUserIdFor(userId),
                   {
                     user_id: userId,
                     food_id: match.id,
-                    variant_id: chosenVariant?.id,
+                    variant_id: logged.variantId,
                     entry_date: entryDate,
                     quantity: logged.quantity,
                     unit: logged.unit,
@@ -1406,7 +2731,7 @@ Actions:
                     ),
                   }
                 );
-                let existingMsg = `"${entry.food_name}" was already in the food database — logged ${logged.quantity} ${logged.unit} for ${mealType.name} on ${entryDate}.`;
+                let existingMsg = `"${entry.food_name}" was already in the food database — logged ${logged.quantity} ${logged.unit} for ${mealType.name} on ${entryDate}. ${formatConsumedNutrition(logged.quantity, logged.variant.serving_size, logged.variant)}`;
                 if (args.is_quick_food) {
                   // Never flip an existing library food to quick: the user
                   // already has it saved, and hiding it would remove a food
@@ -1416,22 +2741,95 @@ Actions:
                 return formatConfirmation(existingMsg);
               }
 
-              const v = pickBestVariant(match);
-              if (!v) {
+              // FatSecret search summaries are not a serving reference. Fetch
+              // the exact selected ID, including household/metric equivalents.
+              if (result.source === 'fatsecret' && !pinnedDetails) {
+                const externalId = match.provider_external_id;
+                if (!externalId)
+                  return ERRORS.VALIDATION(
+                    'FatSecret returned no food ID; nothing was logged.'
+                  );
+                const detail = await fetchVerifiedProviderFood(
+                  userId,
+                  result.source,
+                  externalId,
+                  result.provider_id
+                );
+                if (
+                  !detail ||
+                  String(detail.provider_external_id) !== String(externalId)
+                ) {
+                  return ERRORS.VALIDATION(
+                    'Full details for the selected FatSecret item are unavailable; nothing was logged. Retry or ask for the label.'
+                  );
+                }
+                match = detail;
+              }
+              // Same summary gap as in lookup_food_nutrition: save from the
+              // full record so the reference matches what the lookup quoted.
+              if (match[PARTIAL_SERVING_DATA] && match.provider_external_id) {
+                const detail = await fetchVerifiedProviderFood(
+                  userId,
+                  result.source,
+                  String(match.provider_external_id),
+                  result.provider_id
+                );
+                if (detail) {
+                  match = detail;
+                } else if (!hasCoreNutrition(match)) {
+                  return ERRORS.VALIDATION(
+                    `Full details for the selected ${result.source} item are unavailable; nothing was logged. Retry or ask for the label.`
+                  );
+                }
+              }
+              // Still the summary: its reference serving may not be the one
+              // the lookup quoted, so a serving count could log the wrong
+              // amount. Only a weight or volume converts safely.
+              if (match[PARTIAL_SERVING_DATA]) {
+                const unit = normalizePortionUnit(args.unit);
+                if (
+                  getConversionFactor('g', unit) === null &&
+                  getConversionFactor('ml', unit) === null
+                ) {
+                  return ERRORS.VALIDATION(
+                    'Full details for this item are unavailable, so its serving size is unconfirmed; nothing was logged. Log it by weight or volume (for example 30 g), or retry.'
+                  );
+                }
+              }
+              const providerVariants = match.variants?.length
+                ? match.variants
+                : match.default_variant
+                  ? [match.default_variant]
+                  : [];
+              const portion = resolveFoodPortion({
+                quantity,
+                unit: args.unit,
+                variants: providerVariants,
+                preferredVariant: pickBestVariant(match),
+              });
+              if (!portion.ok) return ERRORS.VALIDATION(portion.message);
+              const v = portion.variant;
+              const nutritionIssue = validateNutritionReference(v);
+              if (
+                nutritionIssue ||
+                [v.calories ?? v.energy, v.protein, v.carbs, v.fat].some(
+                  (value) => toNutrientNumber(value) === null
+                )
+              ) {
                 return ERRORS.VALIDATION(
-                  `Provider result for "${match.name}" has no nutrition data. Use create_food with estimated nutrition values instead.`
+                  `Provider result for "${match.name}" needs verification: ${nutritionIssue || 'core nutrition is incomplete'}. Nothing was saved or logged. Try up to three verified candidates, then ask for the label.`
                 );
               }
               const food = await foodCoreService.createFood(userId, {
                 user_id: userId,
                 name: match.name,
                 brand: match.brand || null,
-                serving_size: toNutrientNumber(v.serving_size) ?? 100,
-                serving_unit: v.serving_unit || 'g',
-                calories: toNutrientNumber(v.calories ?? v.energy) ?? 0,
-                protein: toNutrientNumber(v.protein) ?? 0,
-                carbs: toNutrientNumber(v.carbs) ?? 0,
-                fat: toNutrientNumber(v.fat) ?? 0,
+                serving_size: Number(v.serving_size),
+                serving_unit: v.serving_unit!,
+                calories: toNutrientNumber(v.calories ?? v.energy),
+                protein: toNutrientNumber(v.protein),
+                carbs: toNutrientNumber(v.carbs),
+                fat: toNutrientNumber(v.fat),
                 saturated_fat: toNutrientNumber(v.saturated_fat),
                 polyunsaturated_fat: toNutrientNumber(v.polyunsaturated_fat),
                 monounsaturated_fat: toNutrientNumber(v.monounsaturated_fat),
@@ -1447,6 +2845,7 @@ Actions:
                 iron: toNutrientNumber(v.iron),
                 caffeine_mg: toNutrientNumber(v.caffeine_mg),
                 alcohol_g: toNutrientNumber(v.alcohol_g),
+                added_sugars: toNutrientNumber(v.added_sugars),
                 water_ml: toNutrientNumber(v.water_ml),
                 abv_percent: toNutrientNumber(v.abv_percent),
                 glycemic_index: v.glycemic_index || null,
@@ -1462,8 +2861,12 @@ Actions:
                 // createFood funnels this through resolveImageInput and
                 // localizes it after commit, so a food logged through the
                 // assistant gets the same image as one added from the UI.
-                image_url: match.image_url ?? null,
-                image_source_url: match.image_source_url ?? null,
+                image_url:
+                  typeof match.image_url === 'string' ? match.image_url : null,
+                image_source_url:
+                  typeof match.image_source_url === 'string'
+                    ? match.image_source_url
+                    : null,
                 // Quick Add applies here too: this branch saves a brand-new
                 // library food, which is exactly what the user is opting out
                 // of. createFood's provider dedup can't flip an existing food
@@ -1472,56 +2875,80 @@ Actions:
                 is_quick_food: args.is_quick_food === true,
               });
 
-              // Create the other variants returned by the provider
-              const otherVariants = (match.variants || []).filter(
-                (varOpt: any) =>
-                  varOpt !== v &&
-                  (varOpt.serving_size !== v.serving_size ||
-                    varOpt.serving_unit !== v.serving_unit)
+              // A provider food may already exist with a different default.
+              // Keep the selected source serving and use its persisted ID.
+              const savedVariants =
+                await foodCoreService.getFoodVariantsByFoodId(userId, food.id);
+              const availableVariants: PortionVariant[] = [
+                food.default_variant,
+                ...(savedVariants ?? []),
+              ].filter((variant): variant is NonNullable<typeof variant> =>
+                Boolean(variant)
               );
-              let createdVariants: any[] = [];
+              const sameReference = (
+                left: PortionVariant,
+                right: PortionVariant
+              ) =>
+                nutrientNumber(left.serving_size) ===
+                  nutrientNumber(right.serving_size) &&
+                left.serving_unit === right.serving_unit;
+              const otherVariants = [
+                v,
+                ...(match.variants || []).filter((variant) => variant !== v),
+              ].filter(
+                (varOpt: ProviderFoodVariant) =>
+                  !validateNutritionReference(varOpt) &&
+                  !availableVariants.some((saved) =>
+                    sameReference(saved, varOpt)
+                  )
+              );
+              let createdVariants: PortionVariant[] = [];
               if (otherVariants.length > 0) {
-                const variantsToSave = otherVariants.map((varOpt: any) => ({
-                  food_id: food.id,
-                  serving_size: toNutrientNumber(varOpt.serving_size) ?? 100,
-                  serving_unit: varOpt.serving_unit || 'g',
-                  calories:
-                    toNutrientNumber(varOpt.calories ?? varOpt.energy) ?? 0,
-                  protein: toNutrientNumber(varOpt.protein) ?? 0,
-                  carbs: toNutrientNumber(varOpt.carbs) ?? 0,
-                  fat: toNutrientNumber(varOpt.fat) ?? 0,
-                  saturated_fat: toNutrientNumber(varOpt.saturated_fat),
-                  polyunsaturated_fat: toNutrientNumber(
-                    varOpt.polyunsaturated_fat
-                  ),
-                  monounsaturated_fat: toNutrientNumber(
-                    varOpt.monounsaturated_fat
-                  ),
-                  trans_fat: toNutrientNumber(varOpt.trans_fat),
-                  cholesterol: toNutrientNumber(varOpt.cholesterol),
-                  sodium: toNutrientNumber(varOpt.sodium),
-                  potassium: toNutrientNumber(varOpt.potassium),
-                  dietary_fiber: toNutrientNumber(varOpt.dietary_fiber),
-                  sugars: toNutrientNumber(varOpt.sugars),
-                  vitamin_a: toNutrientNumber(varOpt.vitamin_a),
-                  vitamin_c: toNutrientNumber(varOpt.vitamin_c),
-                  calcium: toNutrientNumber(varOpt.calcium),
-                  iron: toNutrientNumber(varOpt.iron),
-                  caffeine_mg: toNutrientNumber(varOpt.caffeine_mg),
-                  alcohol_g: toNutrientNumber(varOpt.alcohol_g),
-                  water_ml: toNutrientNumber(varOpt.water_ml),
-                  abv_percent: toNutrientNumber(varOpt.abv_percent),
-                  glycemic_index: varOpt.glycemic_index || null,
-                  is_default: false,
-                  // Same CHECK constraint as the default variant above: the
-                  // provider name is not a valid source. This insert is
-                  // best-effort (failures are only warned about), so the bad
-                  // value silently cost the food every alternative serving unit
-                  // the provider returned — including the count units ("1
-                  // fruit", "1 slice") whose absence forces a gram
-                  // clarification at log time.
-                  source: 'imported',
-                }));
+                const variantsToSave = otherVariants.map(
+                  (varOpt: ProviderFoodVariant) => ({
+                    food_id: food.id,
+                    serving_size: toNutrientNumber(varOpt.serving_size) ?? 100,
+                    serving_unit: varOpt.serving_unit || 'g',
+                    calories: toNutrientNumber(
+                      varOpt.calories ?? varOpt.energy
+                    ),
+                    protein: toNutrientNumber(varOpt.protein),
+                    carbs: toNutrientNumber(varOpt.carbs),
+                    fat: toNutrientNumber(varOpt.fat),
+                    saturated_fat: toNutrientNumber(varOpt.saturated_fat),
+                    polyunsaturated_fat: toNutrientNumber(
+                      varOpt.polyunsaturated_fat
+                    ),
+                    monounsaturated_fat: toNutrientNumber(
+                      varOpt.monounsaturated_fat
+                    ),
+                    trans_fat: toNutrientNumber(varOpt.trans_fat),
+                    cholesterol: toNutrientNumber(varOpt.cholesterol),
+                    sodium: toNutrientNumber(varOpt.sodium),
+                    potassium: toNutrientNumber(varOpt.potassium),
+                    dietary_fiber: toNutrientNumber(varOpt.dietary_fiber),
+                    sugars: toNutrientNumber(varOpt.sugars),
+                    vitamin_a: toNutrientNumber(varOpt.vitamin_a),
+                    vitamin_c: toNutrientNumber(varOpt.vitamin_c),
+                    calcium: toNutrientNumber(varOpt.calcium),
+                    iron: toNutrientNumber(varOpt.iron),
+                    caffeine_mg: toNutrientNumber(varOpt.caffeine_mg),
+                    alcohol_g: toNutrientNumber(varOpt.alcohol_g),
+                    added_sugars: toNutrientNumber(varOpt.added_sugars),
+                    water_ml: toNutrientNumber(varOpt.water_ml),
+                    abv_percent: toNutrientNumber(varOpt.abv_percent),
+                    glycemic_index: varOpt.glycemic_index || null,
+                    is_default: false,
+                    // Same CHECK constraint as the default variant above: the
+                    // provider name is not a valid source. This insert is
+                    // best-effort (failures are only warned about), so the bad
+                    // value silently cost the food every alternative serving unit
+                    // the provider returned — including the count units ("1
+                    // fruit", "1 slice") whose absence forces a gram
+                    // clarification at log time.
+                    source: 'imported',
+                  })
+                );
                 try {
                   createdVariants =
                     await foodCoreService.bulkCreateFoodVariants(
@@ -1537,54 +2964,47 @@ Actions:
                 }
               }
 
-              const dv = food.default_variant;
-              let variantId = dv?.id;
-              let chosenVariant: any = dv;
-
-              if (args.unit) {
-                const normalizedReqUnit = normalizeServingUnit(args.unit);
-                const matchedAlt = createdVariants.find(
-                  (cv: any) =>
-                    normalizeServingUnit(cv.serving_unit) === normalizedReqUnit
+              const selectedVariant = [
+                ...availableVariants,
+                ...createdVariants,
+              ].find((saved) => sameReference(saved, v));
+              if (!selectedVariant?.id)
+                return ERRORS.VALIDATION(
+                  'The selected provider serving could not be saved; nothing was logged.'
                 );
-                if (matchedAlt) {
-                  variantId = matchedAlt.id;
-                  chosenVariant = matchedAlt;
-                } else if (
-                  dv &&
-                  normalizeServingUnit(dv.serving_unit) === normalizedReqUnit
-                ) {
-                  variantId = dv.id;
-                  chosenVariant = dv;
-                }
-              }
-
-              // Align the stored entry's unit with the chosen variant's own
-              // serving_unit. Newly imported foods are usually gram/ml denominated,
-              // so logging a bare "serving" count here made the diary math treat
-              // "1 serving" as "1 gram".
-              const logged = reconcileEntryUnitToVariant(
+              const logged = resolveFoodPortion({
                 quantity,
-                args.unit,
-                chosenVariant
-              );
-
-              await foodEntryService.createFoodEntry(userId, userId, {
-                user_id: userId,
-                food_id: food.id,
-                variant_id: variantId,
-                entry_date: entryDate,
-                quantity: logged.quantity,
-                unit: logged.unit,
-                meal_type_id: mealType.id,
-                entry_time: resolveEntryTime(
-                  args.entry_time,
-                  mealType,
-                  entryDate,
-                  tz
-                ),
+                unit: args.unit,
+                variants: [...availableVariants, ...createdVariants],
+                preferredVariant: selectedVariant,
+                explicitVariant: selectedVariant,
               });
-              let savedMsg = `Saved "${food.name}" from ${result.source} (${dv?.calories || 0} kcal per ${dv?.serving_size || 100}${dv?.serving_unit || 'g'}) and logged ${logged.quantity} ${logged.unit} to ${mealType.name} on ${entryDate}.`;
+              if (!logged.ok) return ERRORS.VALIDATION(logged.message);
+              if (!logged.variant.id)
+                return ERRORS.VALIDATION(
+                  'The imported food has no saved reference variant; nothing was logged.'
+                );
+
+              await foodEntryService.createFoodEntry(
+                userId,
+                actorUserIdFor(userId),
+                {
+                  user_id: userId,
+                  food_id: food.id,
+                  variant_id: logged.variant.id,
+                  entry_date: entryDate,
+                  quantity: logged.quantity,
+                  unit: logged.unit,
+                  meal_type_id: mealType.id,
+                  entry_time: resolveEntryTime(
+                    args.entry_time,
+                    mealType,
+                    entryDate,
+                    tz
+                  ),
+                }
+              );
+              let savedMsg = `Saved "${food.name}" from ${result.source} and logged ${logged.quantity} ${logged.unit} to ${mealType.name} on ${entryDate}. Reference: ${formatServing(logged.variant.serving_size, logged.variant.serving_unit)}. ${formatConsumedNutrition(logged.quantity, logged.variant.serving_size, logged.variant)}`;
               if (args.is_quick_food) {
                 savedMsg +=
                   ' Saved as Quick Add — hidden from your food list and search.';
@@ -1593,7 +3013,16 @@ Actions:
             }
 
             case 'create_food': {
-              const rawUnit = args.unit || 'serving';
+              // serving_unit (with an optional serving_size) sets the basis the
+              // nutrients are for. Without it, quantity/unit do, exactly as before.
+              const servingUnit = args.serving_unit?.trim() || undefined;
+              const usesServingFields = servingUnit !== undefined;
+              if (args.serving_size !== undefined && !usesServingFields) {
+                return ERRORS.VALIDATION(
+                  'serving_size needs serving_unit, for example {"serving_size":30,"serving_unit":"g"}. quantity/unit are then the amount eaten, logged when meal_type_id or meal_type is set.'
+                );
+              }
+              const rawUnit = servingUnit ?? (args.unit?.trim() || 'serving');
               // A unit that already encodes a count ("4 pieces", "2 cups") must be
               // split into a numeric serving_size and a bare unit. Stored verbatim it
               // becomes serving_size=1, serving_unit="4 pieces" — which then renders as
@@ -1606,14 +3035,24 @@ Actions:
                 ? Number(countPrefix![1])
                 : 1;
               const targetUnit = countPrefix ? countPrefix[2].trim() : rawUnit;
+              // normalizePortionUnit folds case and plurals ("Pieces" -> "piece").
               const isCountUnit = COUNT_BASED_UNITS.includes(
-                targetUnit.toLowerCase()
+                normalizePortionUnit(targetUnit)
               );
+              if (
+                usesServingFields &&
+                args.serving_size !== undefined &&
+                hasPositivePrefix
+              ) {
+                return ERRORS.VALIDATION(
+                  `"${rawUnit}" already includes a serving size. Put the number in serving_size or in the unit, not both.`
+                );
+              }
               // A numeric prefix already states the serving size ("250 ml" is one
               // 250 ml serving), so the implicit base is 1 — not the 100 default
               // used for bare mass/volume units, which would store 25,000 ml.
               const targetQuantity =
-                (args.quantity ||
+                ((usesServingFields ? args.serving_size : args.quantity) ||
                   (hasPositivePrefix || isCountUnit ? 1 : 100)) *
                 unitMultiplier;
               const mealType =
@@ -1637,19 +3076,66 @@ Actions:
                   'Quick Add foods are hidden from the food list and search, so they must be logged in the same call. Add meal_type_id (or meal_type) to this create_food call, or drop is_quick_food to save it to the food list.'
                 );
               }
-              // The `|| null` on optional fields is MCP's storage quirk
-              // (an explicit 0 is stored as null), ported as-is.
+              // Amount to log. Without serving fields it is the serving itself. With
+              // them, quantity/unit is what was eaten, read the way log_food reads
+              // it: no quantity is one serving, no unit is a count of servings, and
+              // another unit is converted to the serving unit. Checked before
+              // anything is created.
+              let loggedQuantity = targetQuantity;
+              let loggedUnit = targetUnit;
+              if (
+                usesServingFields &&
+                mealType &&
+                args.quantity !== undefined
+              ) {
+                const eatenUnit = args.unit?.trim() || 'serving';
+                if (args.quantity <= 0) {
+                  return ERRORS.VALIDATION(
+                    'quantity is the amount eaten and must be above 0. Leave it out to log one serving.'
+                  );
+                }
+                if (isAmbiguousLegacyFoodUnit(eatenUnit)) {
+                  return ERRORS.VALIDATION(
+                    `Unit "${eatenUnit}" includes a count. With serving_size/serving_unit, put the amount eaten in quantity and a bare unit in unit, for example {"quantity":2,"unit":"piece"}.`
+                  );
+                }
+                if (
+                  normalizePortionUnit(eatenUnit) ===
+                  normalizePortionUnit(targetUnit)
+                ) {
+                  loggedQuantity = args.quantity;
+                } else {
+                  const converted = resolveFoodPortion({
+                    quantity: args.quantity,
+                    unit: eatenUnit,
+                    variants: [
+                      {
+                        serving_size: targetQuantity,
+                        serving_unit: targetUnit,
+                      },
+                    ],
+                  });
+                  if (!converted.ok) {
+                    return ERRORS.VALIDATION(
+                      `Cannot log ${args.quantity} ${eatenUnit} against a food served per ${targetQuantity} ${targetUnit}: the units cannot be converted without a guess. Nothing was created. Log in "${targetUnit}" or "serving", or set serving_unit to match the amount eaten.`
+                    );
+                  }
+                  loggedQuantity = converted.quantity;
+                  loggedUnit = converted.unit;
+                }
+              }
               const rawFoodName = args.food_name?.trim() || 'Food';
-              const isNameTooLong =
-                rawFoodName.length > 50 || /[.!?\n]/.test(rawFoodName);
-              const cleanedName = isNameTooLong
-                ? cleanMealSummary(rawFoodName)
-                : rawFoodName;
-              const notes = args.notes || (isNameTooLong ? rawFoodName : null);
+              const notes = args.notes ?? null;
+              // createFood hands back the user's food with this barcode as it
+              // is, so look it up first to tell the model which it got.
+              const barcodeFood = args.barcode
+                ? await foodRepository.findFoodByBarcode(args.barcode, userId)
+                : null;
               const food = await foodCoreService.createFood(userId, {
                 user_id: userId,
-                name: cleanedName,
+                name: rawFoodName,
                 brand: args.brand || null,
+                barcode: args.barcode,
                 notes,
                 serving_size: targetQuantity,
                 serving_unit: targetUnit,
@@ -1657,53 +3143,82 @@ Actions:
                 protein: args.protein,
                 carbs: args.carbs,
                 fat: args.fat,
-                saturated_fat: args.saturated_fat || null,
-                polyunsaturated_fat: args.polyunsaturated_fat || null,
-                monounsaturated_fat: args.monounsaturated_fat || null,
-                trans_fat: args.trans_fat || null,
-                cholesterol: args.cholesterol || null,
-                sodium: args.sodium || null,
-                potassium: args.potassium || null,
-                dietary_fiber: args.fiber || null,
-                sugars: args.sugar || null,
-                vitamin_a: args.vitamin_a || null,
-                vitamin_c: args.vitamin_c || null,
-                calcium: args.calcium || null,
-                iron: args.iron || null,
-                caffeine_mg: args.caffeine_mg || null,
-                alcohol_g: args.alcohol_g || null,
-                water_ml: args.water_ml || null,
+                saturated_fat: args.saturated_fat ?? null,
+                polyunsaturated_fat: args.polyunsaturated_fat ?? null,
+                monounsaturated_fat: args.monounsaturated_fat ?? null,
+                trans_fat: args.trans_fat ?? null,
+                cholesterol: args.cholesterol ?? null,
+                sodium: args.sodium ?? null,
+                potassium: args.potassium ?? null,
+                dietary_fiber: args.fiber ?? null,
+                sugars: args.sugar ?? null,
+                vitamin_a: args.vitamin_a ?? null,
+                vitamin_c: args.vitamin_c ?? null,
+                calcium: args.calcium ?? null,
+                iron: args.iron ?? null,
+                caffeine_mg: args.caffeine_mg ?? null,
+                alcohol_g: args.alcohol_g ?? null,
+                added_sugars: args.added_sugars ?? null,
+                water_ml: args.water_ml ?? null,
                 glycemic_index: args.gi || null,
                 // Not `|| null`: that quirk is for numerics, and it would turn
                 // an explicit false into null.
                 is_quick_food: args.is_quick_food === true,
+                ...(args.estimate_confidence
+                  ? {
+                      source: 'ai_estimate',
+                      ai_confidence: args.estimate_confidence,
+                    }
+                  : {}),
               });
               const v = food.default_variant;
-              let msg = `Food "${food.name}" created with ${v?.calories || 0} kcal per ${v?.serving_size || 100}${v?.serving_unit || 'g'}.`;
+              const reused = !!barcodeFood && barcodeFood.id === food?.id;
+              const perServing = `${roundEnergy(v?.calories || 0)} kcal per ${formatServing(v?.serving_size || 100, v?.serving_unit || 'g')}`;
+              let msg = reused
+                ? `Food "${food.name}" already exists with that barcode and was reused as it is (${perServing}); the values you sent were not saved.`
+                : `Food "${food.name}" created with ${perServing}.`;
+              const ids = food?.id ? [`food_id: ${food.id}`] : [];
+              if (v?.id) ids.push(`variant_id: ${v.id}`);
               if (mealType) {
                 const entryDate = args.entry_date || todayInZone(tz);
-                await foodEntryService.createFoodEntry(userId, userId, {
-                  user_id: userId,
-                  food_id: food.id,
-                  variant_id: v?.id,
-                  entry_date: entryDate,
-                  quantity: targetQuantity,
-                  unit: targetUnit,
-                  meal_type_id: mealType.id,
-                  entry_time: resolveEntryTime(
-                    args.entry_time,
-                    mealType,
-                    entryDate,
-                    tz
-                  ),
-                });
-                msg += ` Also logged to ${mealType.name} for ${entryDate}.`;
+                const entry = await foodEntryService.createFoodEntry(
+                  userId,
+                  actorUserIdFor(userId),
+                  {
+                    user_id: userId,
+                    food_id: food.id,
+                    variant_id: v?.id,
+                    entry_date: entryDate,
+                    quantity: loggedQuantity,
+                    unit: loggedUnit,
+                    meal_type_id: mealType.id,
+                    entry_time: resolveEntryTime(
+                      args.entry_time,
+                      mealType,
+                      entryDate,
+                      tz
+                    ),
+                  }
+                );
+                msg += usesServingFields
+                  ? ` Also logged ${loggedQuantity} ${loggedUnit} to ${mealType.name} for ${entryDate}.`
+                  : ` Also logged to ${mealType.name} for ${entryDate}.`;
+                if (entry?.id) ids.push(`entry_id: ${entry.id}`);
               }
-              if (args.is_quick_food) {
+              if (args.is_quick_food && !reused) {
                 msg +=
                   ' Saved as Quick Add — hidden from your food list and search.';
               }
-              return formatConfirmation(msg);
+              // A barcode that matches an existing food returns that food
+              // unchanged, so describe the returned variant, not the request.
+              if (v?.source === 'ai_estimate') {
+                msg += v.ai_confidence
+                  ? ` The food is an AI estimate (${v.ai_confidence} confidence).`
+                  : ' The food is an AI estimate.';
+              }
+              return formatConfirmation(
+                ids.length > 0 ? `${msg}\n${ids.join(', ')}` : msg
+              );
             }
 
             case 'search_meal': {
@@ -1753,31 +3268,31 @@ Actions:
               }
               let mealId = args.meal_id;
               let mealName = args.meal_name || '';
+              let mealTemplate: MealTemplateRef | undefined;
               if (!mealId && args.meal_name) {
                 // Exact-insensitive name match over the server's substring
                 // search (MCP's `name ILIKE $1 LIMIT 1`).
-                const meals = await mealService.searchMeals(
+                const meals: MealTemplateRef[] = await mealService.searchMeals(
                   userId,
                   args.meal_name
                 );
-                const name = args.meal_name.toLowerCase();
-                const match = meals.find(
-                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                  (m: any) => String(m.name).toLowerCase() === name
-                );
+                const match = pickByName(meals, args.meal_name, userId);
                 if (!match) {
                   return ERRORS.VALIDATION(
                     `Meal "${args.meal_name}" not found.`
                   );
                 }
                 mealId = match.id;
-                // Meal rows carry arbitrary selected columns, so narrow the
-                // name before assigning it to a string.
                 mealName = typeof match.name === 'string' ? match.name : '';
+                mealTemplate = match;
               } else if (mealId) {
                 try {
-                  const meal = await mealService.getMealById(userId, mealId);
-                  mealName = meal.name;
+                  const meal: MealTemplateRef = await mealService.getMealById(
+                    userId,
+                    mealId
+                  );
+                  mealName = typeof meal.name === 'string' ? meal.name : '';
+                  mealTemplate = meal;
                 } catch (error) {
                   if (
                     error instanceof Error &&
@@ -1790,146 +3305,84 @@ Actions:
                   throw error;
                 }
               }
-              await foodEntryService.createFoodEntryMeal(userId, userId, {
-                user_id: userId,
-                meal_template_id: mealId,
-                meal_type_id: mealType.id,
-                entry_date: args.entry_date,
-                name: mealName,
-                quantity: args.quantity || 1,
-                unit: args.unit || 'serving',
-                _clientMealModelVersion: 2,
-              });
+              const portion = resolveMealLogPortion(
+                mealTemplate,
+                args.quantity || 1,
+                args.unit || 'serving'
+              );
+              if (!portion.ok) {
+                return portion.error;
+              }
+              const templateFoods =
+                Array.isArray(mealTemplate?.foods) &&
+                mealTemplate.foods.length > 0
+                  ? (mealTemplate.foods as Parameters<
+                      typeof foodEntryService.createFoodEntryMeal
+                    >[2]['foods'])
+                  : undefined;
+              await foodEntryService.createFoodEntryMeal(
+                userId,
+                actorUserIdFor(userId),
+                {
+                  user_id: userId,
+                  meal_template_id: mealId,
+                  meal_type_id: mealType.id,
+                  entry_date: args.entry_date,
+                  name: mealName,
+                  quantity: portion.quantity,
+                  unit: portion.unit,
+                  ...(templateFoods && portion.entryTotalServings !== undefined
+                    ? { entry_total_servings: portion.entryTotalServings }
+                    : {}),
+                  ...(templateFoods ? { foods: templateFoods } : {}),
+                  _clientMealModelVersion: 2,
+                }
+              );
               return formatConfirmation(
                 `Meal "${mealName}" logged for ${mealType.name} on ${args.entry_date}.`
               );
             }
 
-            case 'list_diary': {
-              const date = args.entry_date || todayInZone(tz);
-              const prefs = await preferenceService.getUserPreferences(
-                userId,
-                userId
-              );
-              const eUnit = (prefs?.energy_unit as string) || 'kcal';
-              const foodRows = await foodEntryService.getFoodEntriesByDate(
-                userId,
-                userId,
-                date
-              );
-              const mealRows =
-                await foodEntryMealRepository.getFoodEntryMealsByDate(
-                  userId,
-                  date
-                );
-
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              const foodEntries = foodRows.map((row: any) => {
-                const servingSize = Number(row.serving_size) || 1;
-                const servingUnit = (
-                  row.serving_unit || 'serving'
-                ).toLowerCase();
-                const unit = (row.unit || 'serving').toLowerCase();
-                const quantity = Number(row.quantity);
-
-                // Unit-compatibility multiplier: "serving" or a unit other
-                // than the variant's is treated as absolute servings.
-                const multiplier =
-                  unit === 'serving' || unit !== servingUnit
-                    ? quantity
-                    : quantity / servingSize;
-
-                const scale = (val: unknown) => {
-                  const n = Number(val);
-                  return isNaN(n) ? 0 : Math.round(n * multiplier * 10) / 10;
-                };
-
-                const scaledCalories = scale(row.calories);
-                const displayCalories =
-                  eUnit === 'kJ'
-                    ? convertEnergy(scaledCalories, 'kcal', 'kJ')
-                    : scaledCalories;
-
-                return {
-                  id: row.id,
-                  food_name: row.food_name,
-                  quantity,
-                  unit: row.unit || 'g',
-                  meal_type: row.meal_type ? String(row.meal_type) : 'snacks',
-                  meal_type_id: row.meal_type_id
-                    ? String(row.meal_type_id)
-                    : undefined,
-                  entry_type: 'food_entry' as const,
-                  nutritional_values: isSet(row.calories)
-                    ? {
-                        calories: Math.round(displayCalories),
-                        protein: scale(row.protein),
-                        carbs: scale(row.carbs),
-                        fat: scale(row.fat),
-                      }
-                    : undefined,
-                };
-              });
-
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              const mealEntries = mealRows.map((row: any) => ({
-                id: row.id,
-                meal_name: row.name,
-                quantity: Number(row.quantity),
-                meal_type: row.meal_type ? String(row.meal_type) : 'snacks',
-                meal_type_id: row.meal_type_id
-                  ? String(row.meal_type_id)
-                  : undefined,
-                entry_type: 'food_entry_meal' as const,
-              }));
-
-              const allEntries = [...foodEntries, ...mealEntries];
-              const dateLabel = args.entry_date || 'Today';
-              let text = `# Food Diary: ${dateLabel}\n\n`;
-
-              if (allEntries.length === 0) {
-                text += 'No entries found for this date.';
-              } else {
-                const grouped: Record<string, typeof allEntries> = {};
-                for (const entry of allEntries) {
-                  const mt = entry.meal_type || 'other';
-                  if (!grouped[mt]) grouped[mt] = [];
-                  grouped[mt].push(entry);
-                }
-
-                let totalEnergy = 0;
-                for (const [mealType, entries] of Object.entries(grouped)) {
-                  text += `## ${mealType.charAt(0).toUpperCase() + mealType.slice(1)}\n`;
-                  for (const entry of entries) {
-                    if (entry.entry_type === 'food_entry') {
-                      text += `- **${entry.food_name}** — ${entry.quantity} ${entry.unit}`;
-                      if (entry.nutritional_values?.calories) {
-                        text += ` (${entry.nutritional_values.calories} ${eUnit})`;
-                        totalEnergy += entry.nutritional_values.calories;
-                      }
-                      text += `\n  ID: ${entry.id} | Type: food_entry`;
-                      if (entry.meal_type_id) {
-                        text += ` | Meal type: ${entry.meal_type} (${entry.meal_type_id})`;
-                      }
-                      text += '\n';
-                    } else {
-                      text += `- **${entry.meal_name}** (meal template) — ${entry.quantity}x`;
-                      text += `\n  ID: ${entry.id} | Type: food_entry_meal`;
-                      if (entry.meal_type_id) {
-                        text += ` | Meal type: ${entry.meal_type} (${entry.meal_type_id})`;
-                      }
-                      text += '\n';
-                    }
-                  }
-                  text += '\n';
-                }
-
-                if (totalEnergy > 0) {
-                  text += `---\n**Total Energy:** ${totalEnergy} ${eUnit}`;
-                }
+            case 'create_meal': {
+              const parsedIngredients = parseMealIngredients(args.ingredients);
+              if (!parsedIngredients.ok) {
+                return parsedIngredients.error;
               }
-
-              return text;
+              const resolved = await resolveMealIngredients(
+                userId,
+                parsedIngredients.ingredients
+              );
+              if (!resolved.ok) {
+                return resolved.error;
+              }
+              const servingUnit = args.serving_unit ?? 'serving';
+              const totalServings = args.total_servings ?? 1;
+              const servingSize =
+                servingUnit === 'serving' ? 1 : (args.serving_size ?? 1);
+              const meal = await mealService.createMeal(userId, {
+                name: args.meal_name,
+                description: args.description ?? null,
+                notes: args.notes ?? null,
+                is_public: false,
+                serving_size: servingSize,
+                serving_unit: servingUnit,
+                total_servings: totalServings,
+                foods: resolved.foods,
+              });
+              const count = resolved.foods.length;
+              const servingsText = formatMealServingsSummary(
+                totalServings,
+                servingSize,
+                servingUnit
+              );
+              const perServing = formatPerServingMacros(
+                resolved.totals,
+                totalServings
+              );
+              const headline = `Meal template "${meal.name}" created with ${count} ${count === 1 ? 'ingredient' : 'ingredients'} (${servingsText}).${perServing ? ` ${perServing}` : ''}`;
+              return formatConfirmation(
+                meal.id ? `${headline}\nmeal_id: ${meal.id}` : headline
+              );
             }
 
             case 'delete_entry': {
@@ -2137,8 +3590,80 @@ Actions:
               const mealTypeUpdate = mealType
                 ? { meal_type_id: mealType.id }
                 : {};
-              let quantityChanged = args.quantity !== undefined;
-              let unitChanged = args.unit !== undefined;
+              let entryQuantity = args.quantity;
+              let entryUnit = args.unit;
+              let replacementVariantId: string | undefined;
+              if (entryType === 'food_entry' && entryUnit !== undefined) {
+                if (isAmbiguousLegacyFoodUnit(entryUnit)) {
+                  return ERRORS.VALIDATION(
+                    `Unit "${entryUnit}" is ambiguous because it includes a reference serving size. Use a consumed unit such as {"quantity":75,"unit":"g"}, or an explicit serving count such as {"quantity":0.75,"unit":"serving"}.`
+                  );
+                }
+                const existingEntry = await foodRepository.getFoodEntryById(
+                  entryId,
+                  userId
+                );
+                if (!existingEntry) return ERRORS.NOT_FOUND('Entry', entryId);
+                let requestedQuantity =
+                  entryQuantity ?? Number(existingEntry.quantity);
+                // With no supplied quantity, changing the unit must preserve
+                // the consumed amount. Convert the stored canonical amount
+                // into the requested representation before reconciling it
+                // back to the variant unit.
+                if (entryQuantity === undefined) {
+                  if (
+                    normalizeFoodUnit(entryUnit) === 'serving' &&
+                    normalizeFoodUnit(existingEntry.serving_unit) !== 'serving'
+                  ) {
+                    const servingSize = Number(existingEntry.serving_size);
+                    if (Number.isFinite(servingSize) && servingSize > 0) {
+                      requestedQuantity /= servingSize;
+                    }
+                  } else {
+                    const conversionFactor = getConversionFactor(
+                      normalizeFoodUnit(existingEntry.serving_unit),
+                      normalizeFoodUnit(entryUnit)
+                    );
+                    if (conversionFactor !== null) {
+                      requestedQuantity /= conversionFactor;
+                    }
+                  }
+                }
+                let reconciled = resolveFoodPortion({
+                  quantity: requestedQuantity,
+                  unit: entryUnit,
+                  variants: [existingEntry],
+                  explicitVariant: existingEntry,
+                });
+                // Keep the historical reference whenever it can represent the edit.
+                // An explicit new amount may select another saved reference (e.g.
+                // slices -> grams); the service then refreshes that variant's snapshot.
+                if (
+                  !reconciled.ok &&
+                  entryQuantity !== undefined &&
+                  existingEntry.food_id
+                ) {
+                  const variants = await foodRepository.getFoodVariantsByFoodId(
+                    existingEntry.food_id,
+                    userId
+                  );
+                  const alternative = resolveFoodPortion({
+                    quantity: entryQuantity,
+                    unit: entryUnit,
+                    variants: variants ?? [],
+                  });
+                  if (alternative.ok && alternative.variant.id) {
+                    reconciled = alternative;
+                    replacementVariantId = alternative.variant.id;
+                  }
+                }
+                if (!reconciled.ok)
+                  return ERRORS.VALIDATION(reconciled.message);
+                entryQuantity = reconciled.quantity;
+                entryUnit = reconciled.unit;
+              }
+              let quantityChanged = entryQuantity !== undefined;
+              let unitChanged = entryUnit !== undefined;
               // For a food_entry the type is written whenever a selector is
               // present; for a food_entry_meal it is refined below against the
               // container's current meal_type_id so unchanged categories are
@@ -2148,18 +3673,31 @@ Actions:
                 if (entryType === 'food_entry') {
                   await foodEntryService.updateFoodEntry(
                     userId,
-                    userId,
+                    actorUserIdFor(userId),
                     entryId,
                     {
-                      quantity: args.quantity,
-                      unit: args.unit,
+                      ...(replacementVariantId
+                        ? { variant_id: replacementVariantId }
+                        : {}),
+                      quantity: entryQuantity,
+                      unit: entryUnit,
+                      ...(args.entry_time !== undefined
+                        ? { entry_time: args.entry_time }
+                        : {}),
                       ...mealTypeUpdate,
+                    },
+                    {
+                      preserveSnapshot: true,
+                      ...(args.entry_time !== undefined ||
+                      mealType !== undefined
+                        ? { syncParentMeal: true }
+                        : {}),
                     }
                   );
                 } else {
                   // Lightweight parent read (no components) to decide whether
                   // the quantity/unit actually change. A redundant quantity or
-                  // unit copied from list_diary (or a plain no-op) must never
+                  // unit copied from the diary (or a plain no-op) must never
                   // trigger the destructive delete-and-rebuild path — only a
                   // real quantity/unit change does.
                   const existingMeta =
@@ -2180,8 +3718,36 @@ Actions:
                     mealType.id !== existingMeta.meal_type_id;
 
                   if (!quantityChanged && !unitChanged) {
-                    // No effective quantity/unit change: either a metadata-only
-                    // category move, or a genuine no-op.
+                    // No effective quantity/unit change: metadata-only edits
+                    // (category and/or time of day), or a genuine no-op.
+                    const timeChanged =
+                      args.entry_time !== undefined &&
+                      fullTime(args.entry_time) !==
+                        fullTime(existingMeta.entry_time ?? '');
+                    if (!mealTypeChanged && !timeChanged) {
+                      return formatConfirmation(
+                        'Entry already has the requested values.'
+                      );
+                    }
+                    const done: string[] = [];
+                    if (
+                      mealTypeChanged &&
+                      timeChanged &&
+                      mealType &&
+                      args.entry_time !== undefined
+                    ) {
+                      // Both fields in one transaction, so a failure leaves
+                      // neither changed.
+                      await foodEntryService.updateFoodEntryMealMetadata(
+                        userId,
+                        actorUserIdFor(userId),
+                        entryId,
+                        { mealTypeId: mealType.id, entryTime: args.entry_time }
+                      );
+                      return formatConfirmation(
+                        `Entry updated: meal type to ${mealType.name}, time to ${args.entry_time.slice(0, 5)}.`
+                      );
+                    }
                     if (mealTypeChanged) {
                       if (!mealType) {
                         return ERRORS.VALIDATION(
@@ -2190,16 +3756,23 @@ Actions:
                       }
                       await foodEntryService.moveFoodEntryMealToMealType(
                         userId,
-                        userId,
+                        actorUserIdFor(userId),
                         entryId,
                         mealType.id
                       );
-                      return formatConfirmation(
-                        `Entry updated: meal type to ${mealType.name}.`
+                      done.push(`meal type to ${mealType.name}`);
+                    }
+                    if (timeChanged && args.entry_time !== undefined) {
+                      await foodEntryService.setFoodEntryMealTime(
+                        userId,
+                        actorUserIdFor(userId),
+                        entryId,
+                        args.entry_time
                       );
+                      done.push(`time to ${args.entry_time.slice(0, 5)}`);
                     }
                     return formatConfirmation(
-                      'Entry already has the requested values.'
+                      `Entry updated: ${done.join(', ')}.`
                     );
                   }
 
@@ -2216,13 +3789,16 @@ Actions:
                   }
                   await foodEntryService.updateFoodEntryMeal(
                     userId,
-                    userId,
+                    actorUserIdFor(userId),
                     entryId,
                     {
                       meal_template_id: existing.meal_template_id,
                       entry_date: dayString(existing.entry_date),
                       quantity: args.quantity ?? existing.quantity,
                       unit: args.unit ?? existing.unit,
+                      ...(args.entry_time !== undefined
+                        ? { entry_time: args.entry_time }
+                        : {}),
                       ...mealTypeUpdate,
                       foods: existing.foods,
                     }
@@ -2238,17 +3814,143 @@ Actions:
                 throw error;
               }
               const updates = [
-                quantityChanged ? `quantity to ${args.quantity}` : '',
-                unitChanged ? `unit to ${args.unit}` : '',
+                quantityChanged ? `quantity to ${entryQuantity}` : '',
+                unitChanged ? `unit to ${entryUnit}` : '',
                 mealTypeChanged ? `meal type to ${mealType?.name}` : '',
+                args.entry_time !== undefined
+                  ? `time to ${args.entry_time.slice(0, 5)}`
+                  : '',
               ].filter(Boolean);
-              if (quantityChanged && unitChanged && !mealTypeChanged) {
+              if (
+                quantityChanged &&
+                unitChanged &&
+                !mealTypeChanged &&
+                args.entry_time === undefined
+              ) {
                 return formatConfirmation(
-                  `Entry updated to ${args.quantity} ${args.unit}.`
+                  `Entry updated to ${entryQuantity} ${entryUnit}.`
                 );
               }
               return formatConfirmation(
                 `Entry updated: ${updates.join(', ')}.`
+              );
+            }
+
+            case 'set_food_barcode': {
+              const updatedFood = await foodCoreService.updateFood(
+                userId,
+                args.food_id,
+                { barcode: args.barcode }
+              );
+              return formatConfirmation(
+                `Barcode for "${updatedFood.name}" updated to ${args.barcode}.`
+              );
+            }
+
+            case 'update_food': {
+              if (!args.new_name && !args.brand) {
+                return ERRORS.MISSING_PARAMS(['new_name (or brand)']);
+              }
+              let renameId = args.food_id;
+              if (!renameId) {
+                if (!args.food_name) {
+                  return ERRORS.MISSING_PARAMS(['food_id (or food_name)']);
+                }
+                // Only the user's own foods can be changed, so search those
+                // alone: public foods could otherwise fill the search window.
+                const own = (
+                  await findFoodsByExactName(userId, args.food_name, {
+                    mine: true,
+                  })
+                ).filter(
+                  (r: { user_id?: string | null }) => r.user_id === userId
+                );
+                if (own.length > 1) {
+                  return ERRORS.VALIDATION(
+                    `Several of your foods are named "${args.food_name}"; nothing was changed. Call update_food again with the food_id of the one meant:\n${formatCloseMatches(own)}`
+                  );
+                }
+                const row = own[0];
+                if (!row) {
+                  const close = await findCloseFoodMatches(
+                    userId,
+                    args.food_name,
+                    { ownOnly: true }
+                  );
+                  // A public or shared food with that name cannot be changed.
+                  const named = await findFoodsByExactName(
+                    userId,
+                    args.food_name
+                  );
+                  const notOwn =
+                    named.length > 0
+                      ? ` A food you do not own is named "${args.food_name}"; it cannot be changed.`
+                      : '';
+                  return ERRORS.VALIDATION(
+                    close.length > 0
+                      ? `None of your foods is named exactly "${args.food_name}"; nothing was changed.${notOwn} Close matches among your foods:\n${formatCloseMatches(close)}\nAsk the user whether one of them is the food meant before calling update_food with its food_id.`
+                      : `None of your foods is named "${args.food_name}"; nothing was changed.${notOwn}`
+                  );
+                }
+                renameId = row.id as string;
+              }
+              const before = await foodRepository.getFoodById(renameId, userId);
+              if (!before) {
+                return ERRORS.NOT_FOUND('Food', renameId);
+              }
+              if (before.user_id !== userId) {
+                return ERRORS.FORBIDDEN(
+                  `You can only change your own foods (${before.name}).`
+                );
+              }
+              const renames =
+                args.new_name !== undefined && args.new_name !== before.name;
+              const rebrands =
+                args.brand !== undefined && args.brand !== before.brand;
+              if (!renames && !rebrands) {
+                return `No change: "${before.name}" already has that ${args.new_name && args.brand ? 'name and brand' : args.new_name ? 'name' : 'brand'}.`;
+              }
+              if (renames) {
+                // Two of the user's foods with one name would make every
+                // lookup by name ambiguous; a change of case on the same food
+                // is fine, and public foods of others do not count.
+                const clash = (
+                  await findFoodsByExactName(userId, args.new_name!, {
+                    mine: true,
+                  })
+                ).find(
+                  (r: { id: string; user_id?: string | null }) =>
+                    r.id !== renameId && r.user_id === userId
+                );
+                if (clash) {
+                  return ERRORS.VALIDATION(
+                    `Another food is already named "${clash.name}" (food_id: ${clash.id}). Nothing was changed.`
+                  );
+                }
+              }
+              let renamed: Awaited<
+                ReturnType<typeof foodCoreService.updateFood>
+              >;
+              try {
+                renamed = await foodCoreService.updateFood(userId, renameId, {
+                  name: renames ? args.new_name : undefined,
+                  brand: rebrands ? args.brand : undefined,
+                });
+              } catch (err) {
+                const message =
+                  err instanceof Error ? err.message : String(err);
+                return message.toLowerCase().includes('forbidden')
+                  ? ERRORS.FORBIDDEN(
+                      `You can only change your own foods (${before.name}).`
+                    )
+                  : ERRORS.DB_ERROR(err);
+              }
+              const changes = [
+                renames && `renamed "${before.name}" to "${renamed.name}"`,
+                rebrands && `set the brand to "${renamed.brand}"`,
+              ].filter(Boolean);
+              return formatConfirmation(
+                `Updated the food: ${changes.join(' and ')}. Its food_id (${renameId}) and variants are unchanged; past diary entries keep the name they were logged with.`
               );
             }
 
@@ -2322,6 +4024,7 @@ Actions:
                 iron: 'iron',
                 caffeine_mg: 'caffeine_mg',
                 alcohol_g: 'alcohol_g',
+                added_sugars: 'added_sugars',
                 water_ml: 'water_ml',
                 gi: 'glycemic_index',
               };
@@ -2350,51 +4053,71 @@ Actions:
                 );
               }
               return formatConfirmation(
-                `Food variant updated for "${parentFood.name}" (${updated.calories ?? 0} kcal per ${updated.serving_size ?? '?'}${updated.serving_unit ?? ''}).`
+                `Food variant updated for "${parentFood.name}" (${roundEnergy(updated.calories ?? 0)} kcal per ${formatServing(updated.serving_size ?? '?', updated.serving_unit)}).`
               );
             }
 
             case 'copy_from_yesterday': {
-              // MCP's defaults: target falls back to today, source to
-              // yesterday-of-today (not yesterday-of-target).
-              const targetDate = args.target_date || todayInZone(tz);
-              const sourceDate =
-                args.source_date || addDays(todayInZone(tz), -1);
-              const mealType =
-                args.meal_type_id || args.meal_type
-                  ? await resolveMealType(
-                      userId,
-                      args.meal_type_id,
-                      args.meal_type
-                    )
-                  : undefined;
-              if (mealType === null) {
-                return ERRORS.VALIDATION(
-                  `Meal type "${args.meal_type_id ?? args.meal_type}" was not found or is not available to this user.`
-                );
+              const actor = actorUserIdFor(userId);
+              if (!(await canAccessUserData(userId, 'diary', actor))) {
+                return ERRORS.NOT_ALLOWED();
               }
-              const copied = mealType
-                ? await foodEntryService.copyFoodEntries(
-                    userId,
-                    userId,
-                    sourceDate,
-                    mealType.id,
-                    targetDate,
-                    mealType.id
-                  )
-                : await foodEntryService.copyAllFoodEntries(
-                    userId,
-                    userId,
-                    sourceDate,
-                    targetDate
+              // Yesterday is relative to today in the diary's zone, even for
+              // an explicit target date. Resolve both defaults on one clock read.
+              const today = todayInZone(tz);
+              const targetDate = args.target_date ?? today;
+              const sourceDate = args.source_date ?? addDays(today, -1);
+              // The service replays a receipt before validating current meal
+              // types, even if the original slot has since been reassigned.
+              let mealTypeId = args.meal_type_id;
+              if (!mealTypeId && args.meal_type) {
+                const mealType = await resolveMealType(
+                  userId,
+                  undefined,
+                  args.meal_type
+                );
+                if (!mealType) {
+                  return ERRORS.VALIDATION(
+                    `Meal type "${args.meal_type}" was not found or is not available to this user.`
                   );
-              if (copied.length === 0) {
-                return formatConfirmation(
-                  'No entries found to copy from the source date.'
+                }
+                mealTypeId = mealType.id;
+              }
+              // Invocation IDs change on retry. Only a client-supplied operation
+              // ID can distinguish a retry from another intentional serving.
+              const request = mealCopyRequestSchema.safeParse({
+                client_id: args.client_id ?? randomUUID(),
+                expectedOwnerId: userId,
+                sourceDate,
+                ...(mealTypeId
+                  ? {
+                      kind: 'meal',
+                      sourceMealTypeId: mealTypeId,
+                      targetMealTypeId: mealTypeId,
+                      targetDates: [targetDate],
+                    }
+                  : { kind: 'day', targetDate }),
+              });
+              if (!request.success) {
+                return ERRORS.VALIDATION(
+                  'Use valid, different source_date and target_date values and a valid meal type.'
                 );
               }
+              const { copied, replayed } = await createOrReplayMealCopy(
+                userId,
+                actor,
+                request.data
+              );
+              if (!copied) {
+                return formatConfirmation(
+                  replayed
+                    ? 'The original copy found no entries. Use a new client_id to copy newly added entries.'
+                    : 'No entries found to copy from the source date.'
+                );
+              }
+              clearUserTdeeCache(userId);
               return formatConfirmation(
-                `Copied ${copied.length} entries to ${targetDate}.`
+                `${replayed ? 'Already copied' : 'Copied'} ${copied} meal ${copied === 1 ? 'slot' : 'slots'} to ${targetDate}.`
               );
             }
 
@@ -2412,6 +4135,14 @@ Actions:
                   `Meal type "${args.meal_type_id ?? args.meal_type}" was not found or is not available to this user.`
                 );
               }
+              const hasCustomServings =
+                args.total_servings !== undefined ||
+                args.serving_size !== undefined ||
+                args.serving_unit !== undefined;
+              const servingUnit = args.serving_unit ?? 'serving';
+              const totalServings = args.total_servings ?? 1;
+              const servingSize =
+                servingUnit === 'serving' ? 1 : (args.serving_size ?? 1);
               const meal = await mealService.createMealFromDiaryEntries(
                 userId,
                 args.entry_date,
@@ -2421,23 +4152,26 @@ Actions:
                 false,
                 null,
                 1,
-                1,
-                1,
-                'serving',
+                totalServings,
+                servingSize,
+                servingUnit,
                 args.notes ?? null
               );
               // createMealFromDiaryEntries returns the meal without its
               // foods; re-fetch for the item count.
               const saved = await mealService.getMealById(userId, meal.id);
+              const servingsSuffix = hasCustomServings
+                ? ` (${formatMealServingsSummary(totalServings, servingSize, servingUnit)})`
+                : '';
               return formatConfirmation(
-                `Meal template "${meal.name}" saved with ${saved.foods.length} food items.`
+                `Meal template "${meal.name}" saved with ${saved.foods.length} food items${servingsSuffix}.`
               );
             }
 
             case 'log_water': {
               await measurementService.logWaterIntakeAmount(
                 userId,
-                userId,
+                actorUserIdFor(userId),
                 args.entry_date,
                 args.amount_ml
               );
@@ -2446,35 +4180,13 @@ Actions:
               );
             }
 
-            case 'get_nutritional_summary': {
-              const summary = await getNutritionalSummaryRows(
-                userId,
-                args.start_date,
-                args.end_date
-              );
-              const eUnit =
-                summary.length > 0 ? summary[0].energy_unit : 'kcal';
-              return formatList(
-                summary,
-                `Nutritional Summary (${args.start_date} to ${args.end_date})`,
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                (s: any) => {
-                  let text = `**${s.entry_date}**:\n`;
-                  text += `  Macros: ${s.calories} ${eUnit} | P: ${s.protein}g | C: ${s.carbs}g | F: ${s.fat}g\n`;
-                  text += `  Fiber: ${s.fiber}g | Sugar: ${s.sugar}g | Sodium: ${s.sodium}mg\n`;
-                  if (s.saturated_fat || s.cholesterol || s.potassium) {
-                    text += `  Other: SatFat: ${s.saturated_fat}g | Chol: ${s.cholesterol}mg | Potas: ${s.potassium}mg`;
-                  }
-                  return text;
-                }
-              );
-            }
-
             case 'get_water_history': {
+              const range = waterHistoryDateRange(args, tz);
+              if (range.error) return ERRORS.VALIDATION(range.error);
               const history = await getWaterHistoryRows(
                 userId,
-                args.start_date,
-                args.end_date
+                range.startDate,
+                range.endDate
               );
               return formatList(
                 history,
@@ -2492,53 +4204,28 @@ Actions:
               );
           }
         } catch (error) {
-          log('error', '[Food Tool] Error:', error);
-          if (error instanceof Error && error.message.includes('not found')) {
-            return ERRORS.VALIDATION(error.message);
+          if (
+            args.action === 'copy_from_yesterday' &&
+            error instanceof Error &&
+            'statusCode' in error
+          ) {
+            if (error.statusCode === 409) {
+              return ERRORS.VALIDATION(
+                'This client_id belongs to another copy. Retry with the original selection or use a new UUID for a new copy.'
+              );
+            }
+            if (error.statusCode === 400) {
+              return ERRORS.VALIDATION('Invalid meal type for this diary.');
+            }
           }
-          return ERRORS.DB_ERROR(error);
-        }
-      },
-    }),
-
-    sparky_list_foods: tool({
-      description:
-        'Returns a paginated food catalog for the authenticated user, including variants.',
-      inputSchema: listFoodsSchema,
-      execute: async (rawArgs) => {
-        const parsed = listFoodsSchema.safeParse(
-          normalizeDayKeywords(rawArgs, tz)
-        );
-        if (!parsed.success) {
-          return formatZodError(parsed.error);
-        }
-        try {
-          const { limit, offset } = normalizePagination(
-            parsed.data.limit,
-            parsed.data.offset
-          );
-          const search = parsed.data.search?.trim() || undefined;
-          const [rows, totalCount] = await Promise.all([
-            foodRepository.getFoodsWithPagination(
-              search,
-              null,
-              userId,
-              limit,
-              offset,
-              null
-            ),
-            foodRepository.countFoods(search, null, userId),
-          ]);
-          const data = buildPaginatedResult(
-            rows.map(projectCatalogFood),
-            totalCount,
-            offset
-          );
-          return formatJsonResult(data);
-        } catch (error) {
-          log('error', '[Food Tool] sparky_list_foods error:', error);
-          if (error instanceof Error && error.message.includes('not found')) {
-            return ERRORS.NOT_FOUND('Food', 'unknown');
+          log('error', '[Food Tool] Error:', error);
+          if (
+            error instanceof ValidationError ||
+            (error instanceof Error &&
+              (error.message.includes('not found') ||
+                error.message.includes('Forbidden')))
+          ) {
+            return ERRORS.VALIDATION(error.message);
           }
           return ERRORS.DB_ERROR(error);
         }
@@ -2574,7 +4261,7 @@ Actions:
           const data = {
             ...compacted,
             variants: variants.map((v: Record<string, unknown>) =>
-              compactRecord(v, VARIANT_DROP)
+              compactRecord({ ...v }, VARIANT_DROP)
             ),
           };
           return formatJsonResult(data);
@@ -2589,10 +4276,87 @@ Actions:
     }),
 
     sparky_search_foods: tool({
-      description: 'Searches foods by name for the authenticated user.',
+      description: `Searches the user's saved foods by name, or browses all of them when query is left out (sort "name" for A-Z). Each food carries times_used and last_used: how often and when the user last logged it in the last ${FOOD_USAGE_WINDOW_DAYS} days (0/null if not). The default sort "auto" puts close name matches the user logs most first; prefer those unless the user names another. An exact search with no hit (without used_only) says so and lists close matches, if any. Unknown nutrients are left out of variants, and so are those of 0 except calories, protein, carbs and fat; carbs are total carbs, net_carbs is added for a user who counts those; sparky_get_food_details has every value.`,
       inputSchema: searchFoodsSchema,
       execute: async (rawArgs) => {
         const parsed = searchFoodsSchema.safeParse(
+          normalizeDayKeywords(rawArgs, tz)
+        );
+        if (!parsed.success) {
+          return formatZodError(parsed.error);
+        }
+        const query = parsed.data.query?.trim() || null;
+        const exact = parsed.data.search_type === 'exact';
+        const usedOnly = parsed.data.used_only === true;
+        if (exact && !query) {
+          return ERRORS.VALIDATION('search_type "exact" needs a query.');
+        }
+        try {
+          const { limit, offset } = normalizePagination(
+            parsed.data.limit,
+            parsed.data.offset
+          );
+          const [result, carbBasis] = await Promise.all([
+            foodRepository.searchFoodsWithUsage(userId, {
+              searchTerm: query,
+              ...(exact ? { exactName: true } : {}),
+              ...usageWindow(todayInZone(tz)),
+              sort: parsed.data.sort ?? 'auto',
+              usedOnly,
+              limit,
+              offset,
+            }),
+            getUserCarbDisplayBasis(userId),
+          ]);
+          const data = buildPaginatedResult(
+            result.rows.map((row) => ({
+              ...projectSearchedFood(row, carbBasis),
+              // Explicit 0/null: compactRecord drops a null last_used.
+              times_used: Number(row.times_used) || 0,
+              last_used: row.last_used ?? null,
+            })),
+            result.totalCount,
+            offset
+          );
+          let note: string | undefined;
+          if (result.totalCount === 0 && usedOnly) {
+            // Not "no such food": that would invite a duplicate.
+            note = `No ${query ? 'matching ' : ''}food was logged in the last ${FOOD_USAGE_WINDOW_DAYS} days. Search again without used_only to see every ${query ? 'matching ' : ''}food.`;
+          } else if (
+            result.totalCount === 0 &&
+            exact &&
+            query &&
+            offset === 0
+          ) {
+            const close = await findCloseFoodMatches(userId, query, {
+              limit: Math.min(limit, 5),
+            });
+            note =
+              close.length > 0
+                ? `No food is named exactly "${query}". Close matches (not exact):\n${formatCloseMatches(close)}\nAsk the user whether one of them is the food meant before using its food_id.`
+                : `No food is named exactly "${query}", and there are no close matches.`;
+          }
+          return formatJsonResult({
+            ...data,
+            usage_window_days: FOOD_USAGE_WINDOW_DAYS,
+            used_count: result.usedCount,
+            ...(note ? { note } : {}),
+          });
+        } catch (error) {
+          log('error', '[Food Tool] sparky_search_foods error:', error);
+          return ERRORS.DB_ERROR(error);
+        }
+      },
+    }),
+
+    sparky_get_food_diary: tool({
+      description:
+        'Returns the food diary entry by entry, for a date or date range (default today, by date and entry time), or the newest entries first with latest: true (one entries list and no total_calories; days ahead, such as planned meals, count too unless end_date is given). calories are kcal (energy_kj and total_kj are added for a user who counts kJ); carbs are net carbs when carb_display_basis is "excluding_fiber". Nutrients of 0 other than calories, protein, carbs and fat are left out.' +
+        DIARY_NUTRIENTS_NOTE +
+        ' To edit or delete an entry with sparky_manage_food, pass its id as entry_id and its entry_type ("food_entry_meal" is a logged meal; its ingredients are entries of their own too). total_calories covers the whole range, not just the page, and leaves out supplements and entries with nutrients_basis "serving". For totals per day use sparky_get_nutrition_summary; for what is left against the goals, sparky_get_day_status.',
+      inputSchema: foodDiaryDateRangeSchema,
+      execute: async (rawArgs) => {
+        const parsed = foodDiaryDateRangeSchema.safeParse(
           normalizeDayKeywords(rawArgs, tz)
         );
         if (!parsed.success) {
@@ -2603,48 +4367,47 @@ Actions:
             parsed.data.limit,
             parsed.data.offset
           );
-          const [rows, totalCount] = await Promise.all([
-            foodRepository.getFoodsWithPagination(
-              parsed.data.query,
-              null,
-              userId,
-              limit,
-              offset,
-              null
-            ),
-            foodRepository.countFoods(parsed.data.query, null, userId),
-          ]);
-          const data = buildPaginatedResult(
-            rows.map(projectCatalogFood),
-            totalCount,
-            offset
-          );
-          return formatJsonResult(data);
-        } catch (error) {
-          log('error', '[Food Tool] sparky_search_foods error:', error);
-          if (error instanceof Error && error.message.includes('not found')) {
-            return ERRORS.NOT_FOUND('Food', parsed.data.query);
+          if (parsed.data.latest) {
+            const { date, start_date, end_date } = parsed.data;
+            const startDate = date || start_date || null;
+            const endDate = date || end_date || null;
+            const rangeError = openDateRangeError(startDate, endDate);
+            if (rangeError) return ERRORS.VALIDATION(rangeError);
+            const [{ rows, totalCount }, prefs] = await Promise.all([
+              foodRepository.getLatestFoodDiaryPage(userId, {
+                startDate,
+                endDate,
+                limit,
+                offset,
+              }),
+              getUserDisplayPrefs(userId),
+            ]);
+            const page = buildPaginatedResult(rows, totalCount, offset);
+            return formatJsonResult({
+              start_date: startDate,
+              end_date: endDate,
+              carb_display_basis: prefs.carbBasis,
+              entries: page.data.map(({ kind, entry }) =>
+                kind === 'food'
+                  ? {
+                      entry_type: 'food_entry',
+                      ...projectDiaryFood(entry, prefs, FULL_ENTRY_DROP),
+                    }
+                  : {
+                      entry_type: 'food_entry_meal',
+                      ...compactRecord(entry, DIARY_MEAL_DROP),
+                    }
+              ),
+              total_count: page.total_count,
+              has_more: page.has_more,
+              next_offset: page.next_offset,
+            });
           }
-          return ERRORS.DB_ERROR(error);
-        }
-      },
-    }),
-
-    sparky_get_food_diary: tool({
-      description:
-        'Returns entry-level food diary data for a specific date or date range.',
-      inputSchema: foodDateRangeSchema,
-      execute: async (rawArgs) => {
-        const parsed = foodDateRangeSchema.safeParse(
-          normalizeDayKeywords(rawArgs, tz)
-        );
-        if (!parsed.success) {
-          return formatZodError(parsed.error);
-        }
-        try {
-          const { startDate, endDate } = foodDateRange(parsed.data, tz);
+          const range = foodDateRange(parsed.data, tz);
+          if (range.error) return ERRORS.VALIDATION(range.error);
+          const { startDate, endDate } = range;
           const foodEntries = await foodEntryService.getFoodEntriesByDateRange(
-            userId,
+            actorUserIdFor(userId),
             userId,
             startDate,
             endDate
@@ -2655,25 +4418,87 @@ Actions:
               startDate,
               endDate
             );
-          const data = {
+          const prefs = await getUserDisplayPrefs(userId);
+          const ordered = [
+            ...foodEntries.map((entry: Record<string, unknown>) => ({
+              kind: 'food' as const,
+              entry: {
+                entry_type: 'food_entry',
+                ...projectDiaryFood(entry, prefs),
+              } as Record<string, unknown>,
+            })),
+            ...mealEntries.map((entry: Record<string, unknown>) => ({
+              kind: 'meal' as const,
+              entry: {
+                entry_type: 'food_entry_meal',
+                ...compactRecord(entry, DIARY_MEAL_DROP),
+              } as Record<string, unknown>,
+            })),
+          ].sort((left, right) => {
+            const leftKey = `${left.entry.entry_date ?? ''}|${left.entry.entry_time ?? ''}|${left.entry.id ?? ''}`;
+            const rightKey = `${right.entry.entry_date ?? ''}|${right.entry.entry_time ?? ''}|${right.entry.id ?? ''}`;
+            return leftKey.localeCompare(rightKey);
+          });
+          const totalCalories = ordered.reduce(
+            (sum, { entry }) =>
+              entry.nutrients_basis === 'consumed'
+                ? sum + (Number(entry.calories) || 0)
+                : sum,
+            0
+          );
+          const count = (
+            matches: (entry: Record<string, unknown>) => boolean
+          ) =>
+            ordered.filter(
+              ({ kind, entry }) => kind === 'food' && matches(entry)
+            ).length;
+          const entries = (n: number) =>
+            `${n} food ${n === 1 ? 'entry' : 'entries'}`;
+          const unscaled = count(
+            (entry) =>
+              entry.nutrients_basis === 'serving' && Number(entry.calories) > 0
+          );
+          const unknown = count((entry) => !hasValue(entry.calories));
+          const leftOut = [
+            ...(unscaled > 0
+              ? [
+                  `${entries(unscaled)} (nutrients_basis "serving") whose amount eaten cannot be worked out`,
+                ]
+              : []),
+            ...(unknown > 0
+              ? [`${entries(unknown)} without saved calories`]
+              : []),
+          ].join(' and ');
+          const page = buildPaginatedResult(
+            ordered.slice(offset, offset + limit),
+            ordered.length,
+            offset
+          );
+          const pageOf = (kind: 'food' | 'meal') =>
+            page.data
+              .filter((item) => item.kind === kind)
+              .map((item) => item.entry);
+          return formatJsonResult({
             start_date: startDate,
             end_date: endDate,
-            food_entries: foodEntries.map((e: Record<string, unknown>) =>
-              compactRecord(e, DIARY_ENTRY_DROP)
-            ),
-            meal_entries: mealEntries.map((m: Record<string, unknown>) =>
-              compactRecord(m, DIARY_MEAL_DROP)
-            ),
-          };
-          return formatJsonResult(data);
+            carb_display_basis: prefs.carbBasis,
+            total_calories: roundEnergy(totalCalories),
+            ...(prefs.energyUnit === 'kJ'
+              ? { total_kj: toKilojoules(totalCalories) }
+              : {}),
+            ...(leftOut
+              ? {
+                  nutrition_warning: `total_calories leaves out ${leftOut}. Tell the user the total is incomplete; change an entry only with an amount they give.`,
+                }
+              : {}),
+            food_entries: pageOf('food'),
+            meal_entries: pageOf('meal'),
+            total_count: page.total_count,
+            has_more: page.has_more,
+            next_offset: page.next_offset,
+          });
         } catch (error) {
           log('error', '[Food Tool] sparky_get_food_diary error:', error);
-          if (error instanceof Error && error.message.includes('not found')) {
-            return ERRORS.NOT_FOUND(
-              'Food diary',
-              parsed.data.date || parsed.data.start_date || 'unknown'
-            );
-          }
           return ERRORS.DB_ERROR(error);
         }
       },
@@ -2681,7 +4506,7 @@ Actions:
 
     sparky_get_nutrition_summary: tool({
       description:
-        'Returns nutrition summary rows for a specific date or date range.',
+        "Returns one row per day with food logged or a supplement taken in a date or date range (default today): calories in the user's energy_unit, protein, carbs (net carbs for a user who counts those), fat, fiber, sugar, fats, minerals and vitamins, taken supplements included.",
       inputSchema: foodDateRangeSchema,
       execute: async (rawArgs) => {
         const parsed = foodDateRangeSchema.safeParse(
@@ -2691,11 +4516,12 @@ Actions:
           return formatZodError(parsed.error);
         }
         try {
-          const { startDate, endDate } = foodDateRange(parsed.data, tz);
+          const range = foodDateRange(parsed.data, tz);
+          if (range.error) return ERRORS.VALIDATION(range.error);
           const data = await getNutritionalSummaryRows(
             userId,
-            startDate,
-            endDate
+            range.startDate,
+            range.endDate
           );
           return formatJsonResult(data);
         } catch (error) {
@@ -2715,40 +4541,10 @@ Actions:
       },
     }),
 
-    sparky_get_recent_food_entries: tool({
-      description:
-        'Returns recent entry-level food diary rows for the authenticated user.',
-      inputSchema: recentFoodEntriesSchema,
-      execute: async (rawArgs) => {
-        const parsed = recentFoodEntriesSchema.safeParse(
-          normalizeDayKeywords(rawArgs, tz)
-        );
-        if (!parsed.success) {
-          return formatZodError(parsed.error);
-        }
-        try {
-          const limit = Math.min(Math.max(parsed.data.limit ?? 50, 1), 200);
-          const rows = await foodRepository.getRecentFoodEntries(userId, limit);
-          const data = rows.map((r: Record<string, unknown>) =>
-            compactRecord(r, FULL_ENTRY_DROP)
-          );
-          return formatJsonResult(data);
-        } catch (error) {
-          log(
-            'error',
-            '[Food Tool] sparky_get_recent_food_entries error:',
-            error
-          );
-          if (error instanceof Error && error.message.includes('not found')) {
-            return ERRORS.NOT_FOUND('Food entries', 'recent');
-          }
-          return ERRORS.DB_ERROR(error);
-        }
-      },
-    }),
-
     sparky_get_food_usage: tool({
-      description: 'Shows where a specific food_id was used in the diary.',
+      description:
+        'Shows where a specific food_id was used in the diary.' +
+        DIARY_NUTRIENTS_NOTE,
       inputSchema: foodUsageSchema,
       execute: async (rawArgs) => {
         const parsed = foodUsageSchema.safeParse(
@@ -2759,7 +4555,9 @@ Actions:
         }
         try {
           const { food_id, ...query } = parsed.data;
-          const { startDate, endDate } = foodDateRange(query, tz);
+          const range = foodDateRange(query, tz);
+          if (range.error) return ERRORS.VALIDATION(range.error);
+          const { startDate, endDate } = range;
           const { limit, offset } = normalizePagination(
             query.limit,
             query.offset
@@ -2774,7 +4572,7 @@ Actions:
           );
           const data = buildPaginatedResult(
             rows.map((r: Record<string, unknown>) =>
-              compactRecord(r, FULL_ENTRY_DROP)
+              projectFoodDiaryEntry(r, FULL_ENTRY_DROP)
             ),
             totalCount,
             offset
@@ -2790,4 +4588,5 @@ Actions:
       },
     }),
   };
+  return tools;
 }

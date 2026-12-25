@@ -1,9 +1,13 @@
 import React from 'react';
+import { Share } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import Toast from 'react-native-toast-message';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import i18n, { initializeI18n } from '../../src/localization/i18n';
+import { catalogText } from '../helpers/catalogText';
 import WorkoutDetailScreen from '../../src/screens/WorkoutDetailScreen';
+import * as storage from '../../src/services/storage';
 import { usePreferences } from '../../src/hooks/usePreferences';
 import type { ActionSheetItem } from '../../src/components/ActionSheet';
 import {
@@ -19,6 +23,27 @@ import type {
   ExerciseEntrySetResponse,
   PresetSessionResponse,
 } from '@workspace/shared';
+
+jest.mock('../../src/services/storage', () => ({
+  ...jest.requireActual('../../src/services/storage'),
+  getActiveServerConfig: jest.fn(),
+}));
+
+const mockGetActiveServerConfig = storage.getActiveServerConfig as jest.Mock;
+
+const mockFetchWorkoutHrZones = jest.fn(
+  async (_entryId: string): Promise<unknown[]> => []
+);
+jest.mock('../../src/services/api/exerciseApi', () => ({
+  ...jest.requireActual('../../src/services/api/exerciseApi'),
+  updateWorkout: jest.fn(),
+  getWorkout: jest.fn(),
+}));
+
+jest.mock('../../src/services/api/exerciseStatsApi', () => ({
+  ...jest.requireActual('../../src/services/api/exerciseStatsApi'),
+  fetchWorkoutHrZones: (entryId: string) => mockFetchWorkoutHrZones(entryId),
+}));
 
 jest.mock('../../src/hooks/usePreferences', () => ({
   usePreferences: jest.fn(),
@@ -217,6 +242,12 @@ function buildSession(
   };
 }
 
+const SERVER_CONFIG = {
+  id: 'config-1',
+  url: 'https://example.com',
+  apiKey: 'key',
+};
+
 describe('WorkoutDetailScreen', () => {
   const renderScreen = (session: PresetSessionResponse) => {
     const route = {
@@ -253,6 +284,7 @@ describe('WorkoutDetailScreen', () => {
       isError: false,
       refetch: jest.fn(),
     } as any);
+    mockGetActiveServerConfig.mockResolvedValue(SERVER_CONFIG);
   });
 
   it('renders collapsed exercise rows and expands into the card set table', () => {
@@ -269,6 +301,134 @@ describe('WorkoutDetailScreen', () => {
     // View mode: no live-workout editing affordances.
     expect(screen.queryByLabelText('Add set to Bench Press')).toBeNull();
     expect(screen.queryByLabelText('More options for Bench Press')).toBeNull();
+  });
+
+  it("shows the workout's time in each heart-rate zone, summed over its exercises", async () => {
+    const zone = (entry: string, index: number, seconds: number) => ({
+      exercise_entry_id: entry,
+      zone_index: index,
+      zone_lower_bpm: 90 + index * 20,
+      zone_upper_bpm: null,
+      seconds_in_zone: seconds,
+    });
+    mockFetchWorkoutHrZones.mockImplementation(async (entryId) =>
+      entryId === 'entry-1'
+        ? [zone('entry-1', 1, 120), zone('entry-1', 2, 600)]
+        : [zone('entry-2', 2, 300), zone('entry-2', 3, 180)]
+    );
+    const session = buildSession({
+      exercises: [
+        buildExercise({ id: 'entry-1', avg_heart_rate: 120 }),
+        buildExercise({ id: 'entry-2', avg_heart_rate: 150 }),
+        // No heart rate, so no zones to ask for.
+        buildExercise({ id: 'entry-3', avg_heart_rate: null }),
+      ],
+    });
+    const screen = renderScreen(session);
+
+    expect(await screen.findByText('Heart Rate Zones')).toBeTruthy();
+    // Zone 2 is 600 + 300 seconds across the two exercises.
+    expect(screen.getByText(/^Zone 2/)).toBeTruthy();
+    expect(screen.getByText('15 min')).toBeTruthy();
+    expect(screen.getByText('2 min')).toBeTruthy();
+    expect(screen.getByText('3 min')).toBeTruthy();
+    expect(mockFetchWorkoutHrZones).toHaveBeenCalledTimes(2);
+    expect(mockFetchWorkoutHrZones).not.toHaveBeenCalledWith('entry-3');
+  });
+
+  it('shows no zone card when one exercise fails to load its zones', async () => {
+    mockFetchWorkoutHrZones.mockImplementation(async (entryId) => {
+      if (entryId === 'entry-2') throw new Error('network');
+      return [
+        {
+          exercise_entry_id: 'entry-1',
+          zone_index: 2,
+          zone_lower_bpm: 130,
+          zone_upper_bpm: null,
+          seconds_in_zone: 600,
+        },
+      ];
+    });
+    const session = buildSession({
+      exercises: [
+        buildExercise({ id: 'entry-1', avg_heart_rate: 120 }),
+        buildExercise({ id: 'entry-2', avg_heart_rate: 150 }),
+      ],
+    });
+    const screen = renderScreen(session);
+
+    // Both requests settled: one with zones, one failed. Showing entry-1's
+    // alone would pass a partial total off as the whole workout's.
+    await waitFor(() =>
+      expect(mockFetchWorkoutHrZones).toHaveBeenCalledTimes(2)
+    );
+    await act(async () => {});
+    expect(screen.queryByText('Heart Rate Zones')).toBeNull();
+  });
+
+  it('shows no zone card for a workout logged without a watch', async () => {
+    const screen = renderScreen(buildSession());
+
+    await waitFor(() => expect(screen.getByText('Bench Press')).toBeTruthy());
+    expect(screen.queryByText('Heart Rate Zones')).toBeNull();
+    expect(mockFetchWorkoutHrZones).not.toHaveBeenCalled();
+  });
+
+  it('summarises heart rate across the session when a watch reported it', () => {
+    const session = buildSession({
+      exercises: [
+        buildExercise({
+          id: 'entry-1',
+          duration_minutes: 1,
+          avg_heart_rate: 100,
+          max_heart_rate: 110,
+        }),
+        buildExercise({
+          id: 'entry-2',
+          duration_minutes: 60,
+          avg_heart_rate: 160,
+          max_heart_rate: 172,
+        }),
+      ],
+    });
+    const screen = renderScreen(session);
+
+    // Duration-weighted: 1 min at 100 and 60 min at 160 → ~159, not 130.
+    expect(screen.getByText('Avg HR')).toBeTruthy();
+    expect(screen.getByText('159')).toBeTruthy();
+    // Highest of the per-exercise maxima — exact, not an approximation.
+    expect(screen.getByText('Max HR')).toBeTruthy();
+    expect(screen.getByText('172')).toBeTruthy();
+  });
+
+  it('omits the heart-rate summary entirely when no exercise has one', () => {
+    const screen = renderScreen(buildSession());
+    expect(screen.queryByText('Avg HR')).toBeNull();
+    expect(screen.queryByText('Max HR')).toBeNull();
+  });
+
+  it('falls back to an unweighted avg HR when any duration is zero', () => {
+    const session = buildSession({
+      exercises: [
+        buildExercise({
+          id: 'entry-1',
+          duration_minutes: 0,
+          avg_heart_rate: 100,
+          max_heart_rate: 110,
+        }),
+        buildExercise({
+          id: 'entry-2',
+          duration_minutes: 60,
+          avg_heart_rate: 160,
+          max_heart_rate: 172,
+        }),
+      ],
+    });
+    const screen = renderScreen(session);
+
+    // Weighted would ignore the zero-duration 100 bpm and report 160.
+    expect(screen.getByText('Avg HR')).toBeTruthy();
+    expect(screen.getByText('130')).toBeTruthy();
   });
 
   it('derives done vs upcoming set states from server completed_at timestamps', () => {
@@ -352,6 +512,24 @@ describe('WorkoutDetailScreen', () => {
     });
   });
 
+  describe('share as text (#3693)', () => {
+    it('shares the workout with its sets in the person’s units', () => {
+      const shareSpy = jest
+        .spyOn(Share, 'share')
+        .mockResolvedValue({ action: 'sharedAction' });
+      const session = buildSession();
+      const screen = renderScreen(session);
+
+      fireEvent.press(screen.getByLabelText('Share workout as text'));
+
+      expect(shareSpy).toHaveBeenCalledTimes(1);
+      const { message } = shareSpy.mock.calls[0]![0] as { message: string };
+      expect(message).toContain('Bench Press');
+      expect(message).toMatch(/Set 1: .+ kg × \d+/);
+      shareSpy.mockRestore();
+    });
+  });
+
   describe('set long-press menu', () => {
     const expandAndLongPressSet = (screen: ReturnType<typeof renderScreen>) => {
       fireEvent.press(screen.getByLabelText('Expand Bench Press'));
@@ -381,7 +559,110 @@ describe('WorkoutDetailScreen', () => {
       expect(screen.getByLabelText('Add set to Bench Press')).toBeTruthy();
     });
 
-    it('starts the workout at the long-pressed set', () => {
+    it('starts the workout at the long-pressed set', async () => {
+      const screen = renderScreen(buildSession());
+      expandAndLongPressSet(screen);
+
+      const start = mockSheet.props?.items.find((i) => i.key === 'start-here');
+      expect(start).toBeDefined();
+      await act(async () => {
+        start!.onPress();
+      });
+
+      expect(useActiveWorkoutStore.getState().sessionId).toBe('session-1');
+      expect(useActiveWorkoutStore.getState().activeSetId).toBe('101');
+      expect(mockNavigation.replace).toHaveBeenCalledWith('ActiveWorkout');
+    });
+
+    it('ignores a second start press while the first is resolving its server config', async () => {
+      let resolveConfig: (config: typeof SERVER_CONFIG) => void = () =>
+        undefined;
+      const configPromise = new Promise<typeof SERVER_CONFIG>((resolve) => {
+        resolveConfig = resolve;
+      });
+      mockGetActiveServerConfig.mockImplementation(() => configPromise);
+      const screen = renderScreen(buildSession());
+      expandAndLongPressSet(screen);
+
+      const start = mockSheet.props?.items.find((i) => i.key === 'start-here');
+      expect(start).toBeDefined();
+      act(() => start!.onPress());
+      act(() => start!.onPress());
+
+      expect(useActiveWorkoutStore.getState().sessionId).toBeNull();
+
+      await act(async () => {
+        resolveConfig(SERVER_CONFIG);
+      });
+
+      expect(useActiveWorkoutStore.getState().sessionId).toBe('session-1');
+      expect(mockNavigation.replace).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows an error and stays retryable when the server config cannot be read', async () => {
+      mockGetActiveServerConfig.mockRejectedValue(
+        new Error('keychain unavailable')
+      );
+      const screen = renderScreen(buildSession());
+      expandAndLongPressSet(screen);
+
+      const start = mockSheet.props?.items.find((i) => i.key === 'start-here');
+      expect(start).toBeDefined();
+      await act(async () => {
+        start!.onPress();
+      });
+
+      expect(useActiveWorkoutStore.getState().sessionId).toBeNull();
+      expect(mockNavigation.replace).not.toHaveBeenCalled();
+      expect(Toast.show).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'error',
+          text1: 'Failed to save workout',
+          text2: 'Please try again.',
+        })
+      );
+
+      jest.mocked(Toast.show).mockClear();
+      mockGetActiveServerConfig.mockResolvedValue(SERVER_CONFIG);
+      await act(async () => {
+        start!.onPress();
+      });
+
+      expect(useActiveWorkoutStore.getState().sessionId).toBe('session-1');
+      expect(useActiveWorkoutStore.getState().sourceServerConfigId).toBe(
+        SERVER_CONFIG.id
+      );
+      expect(mockNavigation.replace).toHaveBeenCalledWith('ActiveWorkout');
+    });
+
+    it('does not start without an active server config binding', async () => {
+      mockGetActiveServerConfig.mockResolvedValue(null);
+      const screen = renderScreen(buildSession());
+      expandAndLongPressSet(screen);
+
+      const start = mockSheet.props?.items.find((i) => i.key === 'start-here');
+      expect(start).toBeDefined();
+      await act(async () => {
+        start!.onPress();
+      });
+
+      expect(useActiveWorkoutStore.getState().sessionId).toBeNull();
+      expect(mockNavigation.replace).not.toHaveBeenCalled();
+      expect(Toast.show).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'error',
+          text1: 'No Server Connected',
+        })
+      );
+    });
+
+    it('does not overwrite a workout started while its server config was resolving', async () => {
+      let resolveConfig: (config: typeof SERVER_CONFIG) => void = () =>
+        undefined;
+      const configPromise = new Promise<typeof SERVER_CONFIG>((resolve) => {
+        resolveConfig = resolve;
+      });
+      mockGetActiveServerConfig.mockImplementation(() => configPromise);
       const screen = renderScreen(buildSession());
       expandAndLongPressSet(screen);
 
@@ -389,9 +670,25 @@ describe('WorkoutDetailScreen', () => {
       expect(start).toBeDefined();
       act(() => start!.onPress());
 
-      expect(useActiveWorkoutStore.getState().sessionId).toBe('session-1');
-      expect(useActiveWorkoutStore.getState().activeSetId).toBe('101');
-      expect(mockNavigation.replace).toHaveBeenCalledWith('ActiveWorkout');
+      const otherSession = buildSession({ id: 'session-2', name: 'Pull Day' });
+      act(() => {
+        useActiveWorkoutStore.getState().startWorkout(otherSession, {
+          sourceServerConfigId: 'config-2',
+        });
+      });
+      const otherRunId = useActiveWorkoutStore.getState().runId;
+
+      await act(async () => {
+        resolveConfig(SERVER_CONFIG);
+        await Promise.resolve();
+      });
+
+      const store = useActiveWorkoutStore.getState();
+      expect(store.sessionId).toBe('session-2');
+      expect(store.runId).toBe(otherRunId);
+      expect(store.sourceServerConfigId).toBe('config-2');
+      expect(store.activeSetId).not.toBeNull();
+      expect(mockNavigation.replace).not.toHaveBeenCalled();
     });
 
     it('omits Start-workout-here while this session is already live', () => {
@@ -508,6 +805,41 @@ describe('WorkoutDetailScreen', () => {
       const { payload } = mockUpdateSession.mock.calls[0][0];
       expect(payload.exercises[0].sets[0].completed_at).toBeNull();
     });
+
+    it('leaves warm-up sets out of the edit-mode volume summary', () => {
+      const screen = renderScreen(
+        buildSession({
+          exercises: [
+            buildExercise({
+              sets: [
+                buildSet({
+                  id: 101,
+                  set_number: 1,
+                  set_type: 'warmup',
+                  weight: 40,
+                  reps: 5,
+                }),
+                buildSet({
+                  id: 102,
+                  set_number: 2,
+                  set_type: 'normal',
+                  weight: 60,
+                  reps: 10,
+                }),
+              ],
+            }),
+          ],
+        })
+      );
+
+      expect(screen.getByText('600 kg')).toBeTruthy();
+      expect(screen.queryByText('800 kg')).toBeNull();
+
+      fireEvent.press(screen.getByLabelText('Edit workout'));
+
+      expect(screen.queryByText('800 kg')).toBeNull();
+      expect(screen.getByText('600 kg')).toBeTruthy();
+    });
   });
 
   it('renders a superset rail on each grouped exercise', () => {
@@ -548,13 +880,108 @@ describe('WorkoutDetailScreen', () => {
     await act(async () => {
       await i18n.changeLanguage('pl');
     });
-    expect(screen.getByText('Usuń trening')).toBeTruthy();
+    expect(
+      screen.getByText(catalogText('pl', 'workoutDetail.actions.deleteWorkout'))
+    ).toBeTruthy();
     expect(screen.queryByText('Delete Workout')).toBeNull();
     screen.unmount();
     mockDeletePending = true;
     const pending = renderScreen(buildSession());
-    fireEvent.press(pending.getByLabelText('Edytuj trening'));
-    expect(pending.getByText('Usuwanie…')).toBeTruthy();
+    fireEvent.press(
+      pending.getByLabelText(catalogText('pl', 'screens.editWorkout'))
+    );
+    expect(
+      pending.getByText(catalogText('pl', 'common.deleting'))
+    ).toBeTruthy();
     expect(pending.queryByText('Deleting...')).toBeNull();
+  });
+  it('resumes a partial workout on this phone when the server cannot be reached', async () => {
+    const { updateWorkout } = jest.requireMock(
+      '../../src/services/api/exerciseApi'
+    ) as { updateWorkout: jest.Mock };
+    updateWorkout.mockRejectedValue(new TypeError('Network request failed'));
+    const screen = renderScreen(
+      buildSession({ status: 'partial', revision: 7 })
+    );
+
+    await act(async () => {
+      fireEvent.press(screen.getByText('Resume Workout'));
+    });
+
+    await waitFor(() =>
+      expect(mockNavigation.replace).toHaveBeenCalledWith('ActiveWorkout')
+    );
+    const store = useActiveWorkoutStore.getState();
+    expect(store.sessionId).toBe('session-1');
+    // Presented with the first save once the server is back.
+    expect(store.offlineBaseRevision).toBe(7);
+  });
+
+  it('does not resume without an active server config binding', async () => {
+    const { updateWorkout } = jest.requireMock(
+      '../../src/services/api/exerciseApi'
+    ) as { updateWorkout: jest.Mock };
+    mockGetActiveServerConfig.mockRejectedValue(
+      new Error('keychain unavailable')
+    );
+    const screen = renderScreen(
+      buildSession({ status: 'partial', revision: 7 })
+    );
+
+    await act(async () => {
+      fireEvent.press(screen.getByText('Resume Workout'));
+    });
+
+    expect(updateWorkout).not.toHaveBeenCalled();
+    expect(useActiveWorkoutStore.getState().sessionId).toBeNull();
+    expect(mockNavigation.replace).not.toHaveBeenCalled();
+    expect(Toast.show).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'error' })
+    );
+  });
+
+  it('does not overwrite a workout started while reopening the resumed session', async () => {
+    const { updateWorkout } = jest.requireMock(
+      '../../src/services/api/exerciseApi'
+    ) as { updateWorkout: jest.Mock };
+    let resolveReopen: (value: PresetSessionResponse) => void = () => undefined;
+    updateWorkout.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveReopen = resolve;
+        })
+    );
+    const screen = renderScreen(
+      buildSession({ status: 'partial', revision: 7 })
+    );
+
+    let resumePress!: Promise<void>;
+    act(() => {
+      resumePress = Promise.resolve(
+        fireEvent.press(screen.getByText('Resume Workout'))
+      );
+    });
+    await waitFor(() => expect(updateWorkout).toHaveBeenCalledTimes(1));
+
+    const otherSession = buildSession({ id: 'session-2', name: 'Pull Day' });
+    act(() => {
+      useActiveWorkoutStore.getState().startWorkout(otherSession, {
+        sourceServerConfigId: 'config-2',
+      });
+    });
+    const otherRunId = useActiveWorkoutStore.getState().runId;
+
+    await act(async () => {
+      resolveReopen(
+        buildSession({ id: 'session-1', status: 'in_progress', revision: 8 })
+      );
+      await resumePress;
+    });
+
+    const store = useActiveWorkoutStore.getState();
+    expect(store.sessionId).toBe('session-2');
+    expect(store.runId).toBe(otherRunId);
+    expect(store.sourceServerConfigId).toBe('config-2');
+    expect(mockNavigation.replace).not.toHaveBeenCalled();
   });
 });

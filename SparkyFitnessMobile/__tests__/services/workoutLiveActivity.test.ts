@@ -5,6 +5,7 @@ import type {
 } from '@workspace/shared';
 import { addUserInteractionListener } from 'expo-widgets';
 import i18n, { initializeI18n } from '../../src/localization/i18n';
+import { catalogText } from '../helpers/catalogText';
 import {
   __resetActiveWorkoutStoreForTests,
   useActiveWorkoutStore,
@@ -237,6 +238,10 @@ describe('workoutLiveActivity', () => {
           exercise: 'Exercise',
           set: 'Set',
           setOf: 'of',
+          subtractFifteenSeconds: 'Subtract 15 seconds',
+          subtractFifteenSecondsShort: '-15s',
+          skip: 'Skip',
+          next: 'Next',
         },
         startedAt: FIXED_NOW,
         phase: 'active',
@@ -245,6 +250,10 @@ describe('workoutLiveActivity', () => {
         pausedRemainingLabel: null,
         setLine: 'Bench Press · Set 1 of 2',
         elapsedLabel: null,
+        exerciseName: 'Bench Press',
+        setProgress: 'Set 1 of 2',
+        targetLine: '60 kg × 10 reps',
+        subtitleText: 'Set 1 of 2',
       });
     });
 
@@ -509,6 +518,83 @@ describe('workoutLiveActivity', () => {
       );
     });
 
+    it('trims the current rest by 15s on rest-subtract-15', async () => {
+      await initHydrated();
+      useActiveWorkoutStore.getState().startWorkout(makeSession());
+      await flushPromises();
+      const instance = createdInstances[0];
+
+      useActiveWorkoutStore.getState().completeSet('101');
+      await flushPromises();
+
+      fireInteraction('rest-subtract-15');
+      await flushPromises();
+
+      expect(instance.update).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          phase: 'resting',
+          restEndsAt: FIXED_NOW + 45_000,
+        })
+      );
+    });
+
+    it("shows the upcoming set's target in the user's weight unit while resting", async () => {
+      await initHydrated();
+      useActiveWorkoutStore.getState().setWeightUnit('lbs');
+      useActiveWorkoutStore.getState().startWorkout(makeSession());
+      await flushPromises();
+      const instance = createdInstances[0];
+
+      useActiveWorkoutStore.getState().completeSet('101');
+      await flushPromises();
+
+      expect(instance.update).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          phase: 'resting',
+          exerciseName: 'Bench Press',
+          setProgress: 'Set 2 of 2',
+          targetLine: expect.stringMatching(/^\d+(\.\d)? lbs × \d+ reps$/),
+          subtitleText: expect.stringMatching(
+            /^Next: Set 2 of 2 \(\d+(\.\d)? lbs × \d+ reps\)$/
+          ),
+        })
+      );
+    });
+
+    it('repaints the target when the exercise settings load after the start', async () => {
+      await initHydrated();
+      const session = makeSession();
+      for (const set of session.exercises[0].sets) {
+        (set as { weight: number | null }).weight = null;
+      }
+      useActiveWorkoutStore.getState().startWorkout(session);
+      useActiveWorkoutStore.setState({
+        plannedSetValues: {
+          '101': { weight: 60, reps: 10, duration: null, distance: null },
+          '102': { weight: 60, reps: 10, duration: null, distance: null },
+        },
+      });
+      await flushPromises();
+      const instance = createdInstances[0];
+      useActiveWorkoutStore.getState().completeSet('101');
+      await flushPromises();
+      expect(instance.update).toHaveBeenLastCalledWith(
+        expect.objectContaining({ targetLine: expect.stringMatching(/^60 /) })
+      );
+
+      // The preset's settings arrive later: a 5 kg ramp puts set 2 at 65.
+      useActiveWorkoutStore.setState({
+        exerciseConfigs: {
+          'ex-uuid-1': { ramp_increment: 5 } as never,
+        },
+      });
+      await flushPromises();
+
+      expect(instance.update).toHaveBeenLastCalledWith(
+        expect.objectContaining({ targetLine: expect.stringMatching(/^65 /) })
+      );
+    });
+
     it('skips the current rest on rest-skip', async () => {
       await initHydrated();
       useActiveWorkoutStore.getState().startWorkout(makeSession());
@@ -622,7 +708,9 @@ describe('workoutLiveActivity', () => {
       expect(instance.update).toHaveBeenCalledWith(
         expect.objectContaining({
           locale: 'pl',
-          labels: expect.objectContaining({ rest: 'Odpoczynek' }),
+          labels: expect.objectContaining({
+            rest: catalogText('pl', 'activeWorkout.liveActivity.rest'),
+          }),
           startedAt: FIXED_NOW,
           phase: 'active',
         })
@@ -720,9 +808,11 @@ describe('workoutLiveActivity', () => {
     });
 
     it('does not show toasts or alerts on update failures', async () => {
-      const alertSpy = jest
-        .spyOn(global, 'alert')
-        .mockImplementation(() => undefined);
+      // The native test environment has no global `alert`, so install one.
+      const alertSpy = jest.fn();
+      const globalWithAlert = global as { alert?: unknown };
+      const previousAlert = globalWithAlert.alert;
+      globalWithAlert.alert = alertSpy;
       await initHydrated();
       useActiveWorkoutStore.getState().startWorkout(makeSession());
       await flushPromises();
@@ -733,7 +823,7 @@ describe('workoutLiveActivity', () => {
       await flushPromises();
 
       expect(alertSpy).not.toHaveBeenCalled();
-      alertSpy.mockRestore();
+      globalWithAlert.alert = previousAlert;
     });
   });
 });

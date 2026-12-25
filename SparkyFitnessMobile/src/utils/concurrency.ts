@@ -19,26 +19,37 @@ export const AI_TIMEOUT_MS = 120_000;
 
 /**
  * Wraps fetch with an AbortController that auto-aborts after timeoutMs.
- * Caller-provided signals are excluded from the type because they would be
- * clobbered by the timeout signal; if a caller ever needs cancellation, the
- * two signals must be combined here (AbortSignal.any isn't available in RN).
+ * Combines caller cancellation with the timeout without AbortSignal.any, which
+ * is not available on every supported React Native runtime.
  */
 export const fetchWithTimeout = async (
   url: string,
-  options: Omit<RequestInit, 'signal'>,
+  options: RequestInit,
   timeoutMs: number
 ): Promise<Response> => {
+  const { signal, ...requestOptions } = options;
+  if (signal?.aborted) {
+    const error = new Error('Request cancelled');
+    error.name = 'AbortError';
+    throw error;
+  }
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const cancel = () => controller.abort();
+  signal?.addEventListener('abort', cancel, { once: true });
+  const timer = setTimeout(cancel, timeoutMs);
 
   try {
-    const response = await fetch(url, {
-      ...options,
-      signal: controller.signal,
-    });
-    return response;
+    // The caller's signal stays wired to the request after the headers arrive,
+    // so aborting it also cancels a body read that stalls; the timeout itself
+    // still covers only the wait for the response.
+    return await fetch(url, { ...requestOptions, signal: controller.signal });
   } catch (error) {
-    if (error instanceof Error && error.name === 'AbortError') {
+    signal?.removeEventListener('abort', cancel);
+    if (
+      error instanceof Error &&
+      error.name === 'AbortError' &&
+      !signal?.aborted
+    ) {
       throw new TimeoutError('Request', timeoutMs);
     }
     throw error;
@@ -113,6 +124,52 @@ export async function runTasksInBatches<TInput, TResult>(
     }
   }
 
+  return results;
+}
+
+/**
+ * Runs async work with at most `concurrency` tasks in flight, starting the next
+ * item as soon as any running task settles (a pool, not fixed batches, so one
+ * slow task does not hold up the rest). If `stopOnError` matches a rejected
+ * task, no further items are started — the same guarantee as
+ * runTasksInBatches: non-cancellable native work that timed out can't leak
+ * past the concurrency cap. Items never started come back as 'skipped'.
+ * Results keep the order of `items`.
+ */
+export async function runTasksWithConcurrency<TInput, TResult>(
+  items: readonly TInput[],
+  concurrency: number,
+  worker: (item: TInput) => Promise<TResult>,
+  options: {
+    stopOnError?: (error: unknown) => boolean;
+  } = {}
+): Promise<BatchedTaskResult<TResult>[]> {
+  const results: BatchedTaskResult<TResult>[] = Array.from(
+    { length: items.length },
+    () => ({ status: 'skipped' })
+  );
+  let nextIndex = 0;
+  let stopped = false;
+
+  const runLane = async (): Promise<void> => {
+    while (!stopped && nextIndex < items.length) {
+      const index = nextIndex++;
+      try {
+        results[index] = {
+          status: 'fulfilled',
+          value: await worker(items[index]),
+        };
+      } catch (reason) {
+        results[index] = { status: 'rejected', reason };
+        if (options.stopOnError?.(reason)) {
+          stopped = true;
+        }
+      }
+    }
+  };
+
+  const lanes = Math.max(1, Math.min(concurrency, items.length));
+  await Promise.all(Array.from({ length: lanes }, runLane));
   return results;
 }
 

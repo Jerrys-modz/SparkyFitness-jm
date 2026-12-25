@@ -1,11 +1,72 @@
-import { z } from "zod";
+import { z } from 'zod';
 import {
   FOOD_VARIANT_NUTRIENT_FIELDS,
   type FoodVariantNutrientField,
-} from "../../constants/foodVariantNutrients.ts";
-import { dailyGoalsResponseSchema } from "./DailyGoals.api.zod.ts";
-import { foodEntryResponseSchema } from "./FoodEntries.api.zod.ts";
-import { exerciseSessionResponseSchema } from "./ExerciseEntries.api.zod.ts";
+} from '../../constants/foodVariantNutrients.ts';
+import { dailyGoalsResponseSchema } from './DailyGoals.api.zod.ts';
+import { foodEntryResponseSchema } from './FoodEntries.api.zod.ts';
+import { exerciseSessionResponseSchema } from './ExerciseEntries.api.zod.ts';
+import { calorieRulesSchema } from '../database/UserCalorieRuleHistory.zod.ts';
+import { LACTATION_ENERGY_STATUSES } from '../../utils/lactationEnergy.ts';
+
+/**
+ * Rough daily body-fat change from the day's deficit (#1992). Absent when the
+ * server cannot make a meaningful estimate (no known burn or no logged food).
+ */
+export const fatLossEstimateSchema = z.object({
+  /** Expenditure minus intake, kcal. Positive is a deficit, negative is a surplus. */
+  deficitKcal: z.number(),
+  /** Estimated body-fat change in grams. Positive is loss, negative is gain. */
+  fatChangeGrams: z.number(),
+  /** Energy density used, kcal per kg. */
+  kcalPerKg: z.number(),
+  /** True while the day is still in progress; the burn assumes the full day. */
+  isPartialDay: z.boolean(),
+});
+
+export type FatLossEstimate = z.infer<typeof fatLossEstimateSchema>;
+
+/**
+ * Maintenance for the day (#3933): the whole day's expected burn, so what's
+ * left to maintenance can sit next to what's left to target.
+ */
+export const maintenanceSchema = z.object({
+  /** The whole day's expected burn, kcal. */
+  calories: z.number(),
+  /** Maintenance minus what's eaten, kcal. Negative once past it. */
+  remaining: z.number(),
+  /** The settled Adaptive TDEE, or the day's own burn estimate. */
+  source: z.enum(['adaptive', 'day_estimate']),
+  /** True while the day is still in progress. */
+  isPartialDay: z.boolean(),
+});
+
+export type Maintenance = z.infer<typeof maintenanceSchema>;
+
+/**
+ * How Device Projection estimated a day still in progress (#3933): the whole
+ * day's resting burn, plus workouts, plus everyday activity so far or the
+ * person's usual amount, whichever is larger. Absent for a finished day, which
+ * uses what was actually burned.
+ */
+export const dayInProgressBurnSchema = z.object({
+  /** Resting burn for the whole day, kcal. */
+  resting: z.number(),
+  /** The device's own resting figure scaled to the whole day, or BMR. */
+  restingSource: z.enum(['device', 'bmr']),
+  /** Logged workouts counted so far, kcal. */
+  workouts: z.number(),
+  /** Everyday activity recorded so far, outside workouts, kcal. */
+  activity: z.number(),
+  /** The everyday activity a day usually has, kcal. */
+  usualActivity: z.number(),
+  /** The person's own recent days, or their activity level. */
+  usualActivitySource: z.enum(['history', 'activity_level']),
+  /** What the device has counted so far, when it is above the estimate. */
+  deviceSoFar: z.number().optional(),
+});
+
+export type DayInProgressBurn = z.infer<typeof dayInProgressBurnSchema>;
 
 export const calorieBalanceSchema = z.object({
   eaten: z.number(),
@@ -13,19 +74,23 @@ export const calorieBalanceSchema = z.object({
   remaining: z.number(),
   goal: z.number(),
   net: z.number(),
+  /** Percentage eaten of the effective food budget (eaten + remaining). Can exceed 100. */
   progress: z.number(),
   bmr: z.number(),
-  bmrSource: z.enum(["formula", "measured"]).optional(),
-  exerciseSource: z.enum(["logged", "active", "steps", "none"]),
+  bmrSource: z.enum(['formula', 'measured']).optional(),
+  exerciseSource: z.enum(['logged', 'active', 'steps', 'none']),
   tdeeProjection: z
     .object({
       projectedBurn: z.number(),
       baselineBurn: z.number(),
       adjustment: z.number(),
       targetCalories: z.number().optional(),
-      source: z.enum(["health_connect_total", "active_plus_bmr"]).optional(),
+      source: z.enum(['health_connect_total', 'active_plus_bmr']).optional(),
+      dayInProgress: dayInProgressBurnSchema.optional(),
     })
     .nullable(),
+  fatLossEstimate: fatLossEstimateSchema.optional(),
+  maintenance: maintenanceSchema.optional(),
 });
 
 export type CalorieBalance = z.infer<typeof calorieBalanceSchema>;
@@ -62,6 +127,9 @@ export const adjustedGoalsSchema = z.object({
   protein: z.number(),
   carbs: z.number(),
   fat: z.number(),
+  // Present when exercise water loss raised the day's water goal. Omitted
+  // when the base goal is already the one to show.
+  water_goal_ml: z.number().optional(),
 });
 
 export type AdjustedGoals = z.infer<typeof adjustedGoalsSchema>;
@@ -86,7 +154,7 @@ export type AdjustedGoals = z.infer<typeof adjustedGoalsSchema>;
  * typical multivitamin still understated.
  */
 const supplementTotalsShape = Object.fromEntries(
-  FOOD_VARIANT_NUTRIENT_FIELDS.map((field) => [field, z.number()]),
+  FOOD_VARIANT_NUTRIENT_FIELDS.map((field) => [field, z.number()])
 ) as Record<FoodVariantNutrientField, z.ZodNumber>;
 
 export const supplementTotalsSchema = z.object({
@@ -110,6 +178,45 @@ export const waterIntakeBreakdownSchema = z.object({
 
 export type WaterIntakeBreakdown = z.infer<typeof waterIntakeBreakdownSchema>;
 
+/**
+ * What the day's calorie target and BMR were worked out from: the calorie
+ * settings in force on that day (#1795) and the measurements on or before it,
+ * with the server's defaults applied. The Diary explains a day with these, so
+ * a past day is not explained with today's settings or today's weight.
+ */
+export const calorieInputsSchema = z.object({
+  /** With `CALORIE_RULE_DEFAULTS` applied, as the server calculated. */
+  rules: calorieRulesSchema.required(),
+  age: z.number(),
+  gender: z.string(),
+  weightKg: z.number(),
+  heightCm: z.number(),
+  bodyFatPercentage: z.number().nullable(),
+  waistCm: z.number().nullable(),
+  neckCm: z.number().nullable(),
+  hipsCm: z.number().nullable(),
+});
+
+export type CalorieInputs = z.infer<typeof calorieInputsSchema>;
+
+/**
+ * Calorie cycling on this day (#2327). `baseTarget` is the day's target before
+ * cycling and `target` the cycled one (equal to `calorieBalance.goal` when
+ * active); `floor` is the safety floor the cycling respected. Optional, so
+ * older clients ignore it.
+ */
+export const calorieCyclingDaySchema = z.object({
+  status: z.enum(['off', 'active', 'paused_earn_back', 'paused_weekly_plan']),
+  baseTarget: z.number(),
+  target: z.number(),
+  delta: z.number(),
+  dayType: z.enum(['high', 'low', 'even']),
+  floor: z.number().nullable(),
+  clampedToFloor: z.boolean(),
+});
+
+export type CalorieCyclingDay = z.infer<typeof calorieCyclingDaySchema>;
+
 export const dailySummaryResponseSchema = z.object({
   goals: dailyGoalsResponseSchema,
   foodEntries: z.array(foodEntryResponseSchema),
@@ -118,7 +225,25 @@ export const dailySummaryResponseSchema = z.object({
   waterIntakeBreakdown: waterIntakeBreakdownSchema.nullable().optional(),
   stepCalories: z.number(),
   calorieBalance: calorieBalanceSchema,
+  calorieInputs: calorieInputsSchema,
   adjustedGoals: adjustedGoalsSchema.nullable(),
+  calorieCycling: calorieCyclingDaySchema.optional(),
+  // Extra calories while breastfeeding (#1929), when the setting is on. Never
+  // carries the baby's birth date.
+  breastfeeding: z
+    .object({
+      status: z.enum(LACTATION_ENERGY_STATUSES),
+      calculatedKcal: z.number(),
+      addedKcal: z.number(),
+      source: z.enum(['calculated', 'override']).nullable(),
+      stage: z.enum(['months0to6', 'months6to12', 'over12']).nullable(),
+    })
+    .optional(),
+  // Grams of each macro goal that came from exercise (#1955), omitted when
+  // there are none. Optional, so older clients ignore it.
+  exerciseMacroAdded: z
+    .object({ protein: z.number(), carbs: z.number(), fat: z.number() })
+    .optional(),
   supplementTotals: supplementTotalsSchema,
 });
 
@@ -127,7 +252,7 @@ export type DailySummaryResponse = z.infer<typeof dailySummaryResponseSchema>;
 /** Zeros, for a day with no supplements or a server too old to report them. */
 export const EMPTY_SUPPLEMENT_TOTALS: SupplementTotals = {
   ...(Object.fromEntries(
-    FOOD_VARIANT_NUTRIENT_FIELDS.map((field) => [field, 0]),
+    FOOD_VARIANT_NUTRIENT_FIELDS.map((field) => [field, 0])
   ) as Record<FoodVariantNutrientField, number>),
   custom_nutrients: {},
 };
@@ -140,11 +265,11 @@ export const EMPTY_SUPPLEMENT_TOTALS: SupplementTotals = {
  * null. Coercing here keeps that out of `food + supplement` arithmetic downstream.
  */
 const resolveCustomNutrients = (
-  custom: Record<string, number> | null | undefined,
+  custom: Record<string, number> | null | undefined
 ): Record<string, number> => {
   if (!custom) return {};
   return Object.fromEntries(
-    Object.entries(custom).map(([name, value]) => [name, Number(value) || 0]),
+    Object.entries(custom).map(([name, value]) => [name, Number(value) || 0])
   );
 };
 
@@ -172,10 +297,10 @@ const resolveCustomNutrients = (
  * into the returned map poison the constant for every later caller in the process.
  */
 export const resolveSupplementTotals = (
-  totals: Partial<SupplementTotals> | null | undefined,
+  totals: Partial<SupplementTotals> | null | undefined
 ): SupplementTotals => ({
   ...(Object.fromEntries(
-    FOOD_VARIANT_NUTRIENT_FIELDS.map((field) => [field, totals?.[field] ?? 0]),
+    FOOD_VARIANT_NUTRIENT_FIELDS.map((field) => [field, totals?.[field] ?? 0])
   ) as Record<FoodVariantNutrientField, number>),
   custom_nutrients: resolveCustomNutrients(totals?.custom_nutrients),
 });
@@ -194,7 +319,7 @@ export const resolveSupplementTotals = (
  */
 export const addSupplementCustomNutrients = (
   foodTotals: Record<string, number> | null | undefined,
-  totals: Partial<SupplementTotals> | null | undefined,
+  totals: Partial<SupplementTotals> | null | undefined
 ): Record<string, number> => {
   const combined: Record<string, number> = { ...(foodTotals ?? {}) };
   const supplements = resolveSupplementTotals(totals).custom_nutrients;
@@ -218,7 +343,7 @@ export const addSupplementCustomNutrients = (
  * every user: it has no fixed column.
  */
 export const hasSupplementNutrition = (
-  totals: Partial<SupplementTotals> | null | undefined,
+  totals: Partial<SupplementTotals> | null | undefined
 ): boolean => {
   const resolved = resolveSupplementTotals(totals);
   return (

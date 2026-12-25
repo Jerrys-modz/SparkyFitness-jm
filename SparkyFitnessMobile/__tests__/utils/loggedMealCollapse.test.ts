@@ -79,13 +79,14 @@ describe('hasLoggedMealComponents', () => {
 
 describe('loggedMealToFoodEntry', () => {
   test('maps meal fields and tags the entry with its meal id', () => {
-    const entry = loggedMealToFoodEntry(makeMeal());
+    const entry = loggedMealToFoodEntry(makeMeal({ entry_time: '12:45' }));
 
     expect(entry.id).toBe('meal-1');
     expect(entry.food_entry_meal_id).toBe('meal-1');
     expect(entry.meal_id).toBe('template-1');
     expect(entry.food_name).toBe('Chicken Bowl');
     expect(entry.meal_type).toBe('lunch');
+    expect(entry.entry_time).toBe('12:45');
     expect(entry.calories).toBe(600);
     expect(entry.protein).toBe(45);
   });
@@ -127,6 +128,14 @@ describe('loggedMealToFoodEntry', () => {
 
   test('has no source, so writeback source filters keep it', () => {
     expect(loggedMealToFoodEntry(makeMeal()).source).toBeUndefined();
+  });
+
+  test('keeps the logged meal and meal template photos', () => {
+    const entry = loggedMealToFoodEntry(
+      makeMeal({ images: ['entry.jpg'], meal_images: ['meal.jpg'] })
+    );
+    expect(entry.images).toEqual(['entry.jpg']);
+    expect(entry.food_images).toEqual(['meal.jpg']);
   });
 });
 

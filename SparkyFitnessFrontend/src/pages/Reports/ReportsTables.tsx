@@ -48,7 +48,14 @@ import {
   CustomMeasurementsResponse,
   CustomCategoriesResponse,
   getPrecision,
+  bodyWeightOnDay,
+  entryCaloriesCounted,
+  isBodyweightModality,
+  isRawSeriesCategory,
+  resolveExerciseModality,
+  setVolumeKg,
 } from '@workspace/shared';
+import { rawSeriesSummary } from '@/utils/rawStressSeries';
 
 /** Timed sets carry no reps, so an entry made only of them has no range. */
 const formatRepRange = (sets: DailyExerciseEntry['sets']) => {
@@ -70,17 +77,46 @@ const formatAvgWeight = (
   );
 };
 
-/** Duration-only entries carry no weights, so tonnage shows a dash. */
-const formatTonnage = (
-  sets: DailyExerciseEntry['sets'],
-  weightUnit: string
-) => {
-  if (!sets.some((s) => s.weight != null)) return '-';
-  return formatWeight(
-    sets.reduce(
-      (acc, s) => acc + Number(s.weight ?? 0) * Number(s.reps ?? 0),
-      0
+type BodyWeightReadings = readonly { date: string; weightKg: number }[];
+
+/**
+ * Weight × reps for one set: for a bodyweight exercise, body weight that day
+ * plus the set's added or assisting weight (`setVolumeKg`).
+ */
+const entrySetVolume = (
+  entry: DailyExerciseEntry,
+  set: DailyExerciseEntry['sets'][number],
+  readings: BodyWeightReadings
+) =>
+  setVolumeKg(
+    set,
+    resolveExerciseModality(
+      entry.exercises?.modality,
+      entry.exercises?.category
     ),
+    bodyWeightOnDay(readings, entry.entry_date),
+    entry.exercises?.load_convention,
+    entry.exercises?.bodyweight_percentage
+  );
+
+/**
+ * Duration-only entries carry no weights, so tonnage shows a dash. A
+ * bodyweight entry has tonnage even with no added weight.
+ */
+const formatTonnage = (
+  entry: DailyExerciseEntry,
+  weightUnit: string,
+  readings: BodyWeightReadings
+) => {
+  const bodyweight = isBodyweightModality(
+    resolveExerciseModality(
+      entry.exercises?.modality,
+      entry.exercises?.category
+    )
+  );
+  if (!bodyweight && !entry.sets.some((s) => s.weight != null)) return '-';
+  return formatWeight(
+    entry.sets.reduce((acc, s) => acc + entrySetVolume(entry, s, readings), 0),
     weightUnit
   );
 };
@@ -260,6 +296,9 @@ const ReportsTables = ({
                 (Number(acc.water_ml) || 0) + (Number(entry.water_ml) || 0),
               alcohol_g:
                 (Number(acc.alcohol_g) || 0) + (Number(entry.alcohol_g) || 0),
+              added_sugars:
+                (Number(acc.added_sugars) || 0) +
+                (Number(entry.known_added_sugars ?? entry.added_sugars) || 0),
               glycemic_index: 'None',
               ...customNutrientsSum,
             };
@@ -285,6 +324,7 @@ const ReportsTables = ({
             caffeine_mg: 0,
             water_ml: 0,
             alcohol_g: 0,
+            added_sugars: 0,
             glycemic_index: 'None',
           } as Partial<DailyFoodEntry>
         ); // Use Partial to allow for initial empty state
@@ -316,6 +356,7 @@ const ReportsTables = ({
           caffeine_mg: dailyTotals.caffeine_mg,
           water_ml: dailyTotals.water_ml,
           alcohol_g: dailyTotals.alcohol_g,
+          added_sugars: dailyTotals.added_sugars,
           glycemic_index: 'None',
           serving_size: 100, // Default value, not used for totals
           ...dailyTotals, // Include custom nutrient totals
@@ -329,6 +370,17 @@ const ReportsTables = ({
 
   // Sort exercise entries by date descending
   debug(loggingLevel, 'ReportsTables: Sorting exercise entries.');
+  // The check-ins in the report's range, for bodyweight exercises' volume.
+  const bodyWeightReadings = useMemo(
+    () =>
+      measurementData.flatMap((m) =>
+        m.weight != null && m.weight > 0
+          ? [{ date: m.entry_date, weightKg: m.weight }]
+          : []
+      ),
+    [measurementData]
+  );
+
   const sortedExerciseEntries = [...(exerciseEntries || [])].sort(
     (a, b) =>
       new Date(b.entry_date).getTime() - new Date(a.entry_date).getTime()
@@ -339,8 +391,9 @@ const ReportsTables = ({
     if (sortConfig !== null) {
       sortableItems.sort((a, b) => {
         const key = sortConfig.key as keyof typeof a;
-        const aValue = a[key] ?? '';
-        const bValue = b[key] ?? '';
+        const counted = key === 'calories_burned';
+        const aValue = counted ? entryCaloriesCounted(a) : (a[key] ?? '');
+        const bValue = counted ? entryCaloriesCounted(b) : (b[key] ?? '');
         if (aValue < bValue) {
           return sortConfig.direction === 'ascending' ? -1 : 1;
         }
@@ -443,8 +496,9 @@ const ReportsTables = ({
             </SelectItem>
             {customCategories.map((category) => (
               <SelectItem key={category.id} value={`category:${category.id}`}>
-                {healthMetricLabel(category.name, category.display_name, t)} (
-                {healthMetricUnitLabel(category.measurement_type, t)})
+                {healthMetricLabel(category.name, category.display_name, t)}
+                {!isRawSeriesCategory(category) &&
+                  ` (${healthMetricUnitLabel(category.measurement_type, t)})`}
               </SelectItem>
             ))}
           </SelectContent>
@@ -660,7 +714,9 @@ const ReportsTables = ({
                       {t('reportsTables.reps', 'Reps')}
                     </TableHead>
                     <TableHead onClick={() => requestSort('weight')}>
-                      {t('reportsTables.weight', 'Weight')} ({weightUnit})
+                      {t('reportsTables.weight2', 'Weight ({{weightUnit}})', {
+                        weightUnit,
+                      })}
                     </TableHead>
                     <TableHead>
                       {t('reportsTables.tonnage', 'Tonnage')}
@@ -721,7 +777,11 @@ const ReportsTables = ({
                             {formatAvgWeight(entry.sets, weightUnit)}
                           </TableCell>
                           <TableCell>
-                            {formatTonnage(entry.sets, weightUnit)}
+                            {formatTonnage(
+                              entry,
+                              weightUnit,
+                              bodyWeightReadings
+                            )}
                           </TableCell>
                           <TableCell>
                             {entry.sets.reduce(
@@ -739,7 +799,7 @@ const ReportsTables = ({
                           <TableCell>
                             {Math.round(
                               convertEnergy(
-                                entry.calories_burned,
+                                entryCaloriesCounted(entry),
                                 'kcal',
                                 energyUnit
                               )
@@ -763,9 +823,19 @@ const ReportsTables = ({
                                   : '-'}
                               </TableCell>
                               <TableCell>
-                                {set.weight != null
+                                {set.weight != null ||
+                                isBodyweightModality(
+                                  resolveExerciseModality(
+                                    entry.exercises?.modality,
+                                    entry.exercises?.category
+                                  )
+                                )
                                   ? formatWeight(
-                                      set.weight * Number(set.reps ?? 0),
+                                      entrySetVolume(
+                                        entry,
+                                        set,
+                                        bodyWeightReadings
+                                      ),
                                       weightUnit
                                     )
                                   : '-'}
@@ -814,37 +884,59 @@ const ReportsTables = ({
                   <TableRow>
                     <TableHead>{t('reportsTables.date', 'Date')}</TableHead>
                     <TableHead>
-                      {t('reportsTables.weight', 'Weight')} ({weightUnit})
+                      {t('reportsTables.weight2', 'Weight ({{weightUnit}})', {
+                        weightUnit,
+                      })}
                     </TableHead>
                     <TableHead>
-                      {t('reportsTables.neck', 'Neck')} ({measurementUnit})
+                      {t('reportsTables.neck2', 'Neck ({{measurementUnit}})', {
+                        measurementUnit,
+                      })}
                     </TableHead>
                     <TableHead>
-                      {t('reportsTables.waist', 'Waist')} ({measurementUnit})
+                      {t(
+                        'reportsTables.waist2',
+                        'Waist ({{measurementUnit}})',
+                        { measurementUnit }
+                      )}
                     </TableHead>
                     <TableHead>
-                      {t('reportsTables.hips', 'Hips')} ({measurementUnit})
+                      {t('reportsTables.hips2', 'Hips ({{measurementUnit}})', {
+                        measurementUnit,
+                      })}
                     </TableHead>
                     <TableHead>{t('reportsTables.steps', 'Steps')}</TableHead>
                     <TableHead>
-                      {t('reportsTables.height', 'Height')} ({measurementUnit})
+                      {t(
+                        'reportsTables.height2',
+                        'Height ({{measurementUnit}})',
+                        { measurementUnit }
+                      )}
                     </TableHead>
                     <TableHead>
                       {t('reportsTables.bodyFatPercentage', 'Body Fat %')}
                     </TableHead>
                     <TableHead>
-                      {t('reportsTables.muscleMass', 'Muscle Mass')} (
-                      {weightUnit})
+                      {t(
+                        'reportsTables.muscleMass2',
+                        'Muscle Mass ({{weightUnit}})',
+                        { weightUnit }
+                      )}
                     </TableHead>
                     <TableHead>
-                      {t('reportsTables.boneMass', 'Bone Mass')} ({weightUnit})
+                      {t(
+                        'reportsTables.boneMass2',
+                        'Bone Mass ({{weightUnit}})',
+                        { weightUnit }
+                      )}
                     </TableHead>
                     <TableHead>
                       {t('reportsTables.bodyWaterPercentage', 'Body Water %')}
                     </TableHead>
                     <TableHead>
-                      {t('reportsTables.bmr', 'BMR')} (
-                      {getEnergyUnitString(energyUnit)})
+                      {t('reportsTables.bmr2', 'BMR ({{energyUnitString}})', {
+                        energyUnitString: getEnergyUnitString(energyUnit),
+                      })}
                     </TableHead>
                   </TableRow>
                 </TableHeader>
@@ -927,14 +1019,16 @@ const ReportsTables = ({
             new Date(b.entry_timestamp || 0).getTime() -
             new Date(a.entry_timestamp || 0).getTime()
         );
+        const holdsRawSeries = isRawSeriesCategory(category);
 
         return (
           <Card key={category.id}>
             <CardHeader>
               <div className="flex items-center justify-between">
                 <CardTitle>
-                  {healthMetricLabel(category.name, category.display_name, t)} (
-                  {healthMetricUnitLabel(category.measurement_type, t)})
+                  {healthMetricLabel(category.name, category.display_name, t)}
+                  {!holdsRawSeries &&
+                    ` (${healthMetricUnitLabel(category.measurement_type, t)})`}
                 </CardTitle>
                 <Button
                   onClick={() => onExportCustomMeasurements(category)}
@@ -958,24 +1052,22 @@ const ReportsTables = ({
                         )}
                       </TableHead>
                       <TableHead>
-                        {t(
-                          'reports.customMeasurementsExportHeaders.value',
-                          'Value'
-                        )}{' '}
-                        (
-                        {['kg', 'lbs', 'st_lbs'].includes(
-                          category.measurement_type.toLowerCase()
-                        )
-                          ? weightUnit
-                          : ['cm', 'inches', 'ft_in'].includes(
+                        {holdsRawSeries
+                          ? t('reportsTables.rawSeriesValue', 'Value')
+                          : t('reportsTables.value', 'Value ({{value}})', {
+                              value: ['kg', 'lbs', 'st_lbs'].includes(
                                 category.measurement_type.toLowerCase()
                               )
-                            ? measurementUnit
-                            : healthMetricUnitLabel(
-                                category.measurement_type,
-                                t
-                              )}
-                        )
+                                ? weightUnit
+                                : ['cm', 'inches', 'ft_in'].includes(
+                                      category.measurement_type.toLowerCase()
+                                    )
+                                  ? measurementUnit
+                                  : healthMetricUnitLabel(
+                                      category.measurement_type,
+                                      t
+                                    ),
+                            })}
                       </TableHead>
                       <TableHead>{t('reportsTables.notes', 'Notes')}</TableHead>
                     </TableRow>
@@ -1002,19 +1094,23 @@ const ReportsTables = ({
                         );
 
                         const numericValue = parseFloat(measurement.value);
-
-                        const displayValue = Number.isNaN(numericValue)
-                          ? measurement.value
-                          : isWeight
-                            ? formatWeight(numericValue, weightUnit)
-                            : isHeight
-                              ? formatMeasurement(numericValue, measurementUnit)
-                              : numericValue.toFixed(
-                                  getPrecision(
-                                    'measurement',
-                                    category.measurement_type
+                        const displayValue = holdsRawSeries
+                          ? rawSeriesSummary(t, measurement.value)
+                          : Number.isNaN(numericValue)
+                            ? measurement.value
+                            : isWeight
+                              ? formatWeight(numericValue, weightUnit)
+                              : isHeight
+                                ? formatMeasurement(
+                                    numericValue,
+                                    measurementUnit
                                   )
-                                );
+                                : numericValue.toFixed(
+                                    getPrecision(
+                                      'measurement',
+                                      category.measurement_type
+                                    )
+                                  );
 
                         return (
                           <TableRow key={index}>

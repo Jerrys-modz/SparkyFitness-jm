@@ -2,14 +2,20 @@ import { vi, beforeEach, describe, expect, it } from 'vitest';
 // @ts-expect-error TS(7016): Could not find a declaration file for module 'supertest'
 import request from 'supertest';
 import express from 'express';
+import { OAuthStateError } from '../utils/oauthState.js';
 import googleHealthRoutes from '../routes/googleHealthRoutes.js';
 
 // Toggle used by the mocked permission middleware so a test can assert the 403
 // path (delegate lacking diary access to the switched-into user) without
 // re-registering the route. The real middleware logic is covered by
 // checkPermissionMiddleware.test.ts.
-const { permissionState } = vi.hoisted(() => ({
+const { permissionState, actorState } = vi.hoisted(() => ({
   permissionState: { allow: true },
+  // Simulates a switched/delegated context: req.userId is the account being
+  // acted on, req.originalUserId the real signed-in caller. requireSelfActor
+  // (used by /callback) compares the two directly, independent of
+  // checkPermissionMiddleware/permissionState.
+  actorState: { switched: false },
 }));
 
 vi.mock('../integrations/googlehealth/googleHealthService.js', () => ({
@@ -33,6 +39,7 @@ vi.mock('../middleware/authMiddleware.js', () => ({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     authenticate: (req: any, _res: any, next: any) => {
       req.userId = 'test-user-id';
+      req.originalUserId = actorState.switched ? 'delegate-id' : 'test-user-id';
       next();
     },
   },
@@ -49,9 +56,23 @@ vi.mock('../middleware/checkPermissionMiddleware.js', () => ({
 }));
 
 vi.mock('../config/logging.js', () => ({ log: vi.fn() }));
+vi.mock('../models/globalSettingsRepository.js', () => ({
+  // The mock-data options are off unless an admin turned them on; these route
+  // tests exercise the normal path, so the options never reach the service.
+  isMockDataEnabled: vi.fn().mockResolvedValue(false),
+}));
 
 import googleHealthIntegrationService from '../integrations/googlehealth/googleHealthService.js';
 import googleHealthService from '../services/googleHealthService.js';
+
+vi.mock('../services/providerSyncClaim.js', async (importActual) => ({
+  ...(await importActual<typeof import('../services/providerSyncClaim.js')>()),
+  startProviderSync: vi.fn(async (_target, sync) => ({ running: sync() })),
+}));
+import {
+  startProviderSync,
+  SYNC_ALREADY_RUNNING_RESPONSE,
+} from '../services/providerSyncClaim.js';
 
 const app = express();
 app.use(express.json());
@@ -64,6 +85,7 @@ app.use((err: any, _req: any, res: any, _next: any) => {
 beforeEach(() => {
   vi.clearAllMocks();
   permissionState.allow = true;
+  actorState.switched = false;
 });
 
 describe('permission gating (switched-context delegate without diary access)', () => {
@@ -76,8 +98,22 @@ describe('permission gating (switched-context delegate without diary access)', (
     expect(googleHealthService.disconnectGoogleHealth).not.toHaveBeenCalled();
   });
 
-  it('returns 403 from /callback and does not exchange tokens', async () => {
-    permissionState.allow = false;
+  it('returns 403 from /authorize in a switched/delegated context and does not build an authUrl', async () => {
+    actorState.switched = true;
+    const res = await request(app).get(
+      '/api/integrations/googlehealth/authorize'
+    );
+    expect(res.statusCode).toBe(403);
+    expect(
+      googleHealthIntegrationService.getAuthorizationUrl
+    ).not.toHaveBeenCalled();
+  });
+
+  it('returns 403 from /callback in a switched/delegated context and does not exchange tokens', async () => {
+    // /callback is self-only (requireSelfActor), not gated by
+    // checkPermissionMiddleware/permissionState: account linking must never
+    // run as someone other than the real signed-in owner.
+    actorState.switched = true;
     const res = await request(app)
       .post('/api/integrations/googlehealth/callback')
       .send({ code: 'auth-code-abc' });
@@ -141,7 +177,7 @@ describe('POST /api/integrations/googlehealth/callback', () => {
 
     const res = await request(app)
       .post('/api/integrations/googlehealth/callback')
-      .send({ code: 'auth-code-abc' });
+      .send({ code: 'auth-code-abc', state: 'state-abc' });
 
     expect(res.statusCode).toBe(200);
     expect(res.body).toHaveProperty(
@@ -151,10 +187,24 @@ describe('POST /api/integrations/googlehealth/callback', () => {
     expect(
       googleHealthIntegrationService.exchangeCodeForTokens
     ).toHaveBeenCalledWith(
-      'test-user-id',
+      'state-abc',
       'auth-code-abc',
-      expect.stringContaining('/googlehealth/callback')
+      expect.stringContaining('/googlehealth/callback'),
+      'test-user-id'
     );
+  });
+
+  it('answers one 400 when the state is refused', async () => {
+    vi.mocked(
+      googleHealthIntegrationService.exchangeCodeForTokens
+    ).mockRejectedValueOnce(new OAuthStateError('expired', 'old'));
+    const res = await request(app)
+      .post('/api/integrations/googlehealth/callback')
+      .send({ code: 'auth-code-abc', state: 'old' });
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toEqual({
+      error: 'Invalid or expired authorization state.',
+    });
   });
 
   it('returns 500 when token exchange fails', async () => {
@@ -209,7 +259,48 @@ describe('POST /api/integrations/googlehealth/callback', () => {
   });
 });
 
+describe('POST /api/integrations/googlehealth/sync date range', () => {
+  it('refuses a range over 365 days before claiming the account', async () => {
+    vi.mocked(startProviderSync).mockClear();
+    const res = await request(app)
+      .post('/api/integrations/googlehealth/sync')
+      .send({ startDate: '2020-01-01', endDate: '2024-01-01' });
+    expect(res.statusCode).toBe(400);
+    expect(res.body.error).toMatch(/cannot exceed 365 days/);
+    expect(startProviderSync).not.toHaveBeenCalled();
+  });
+});
+
 describe('POST /api/integrations/googlehealth/sync', () => {
+  it('answers 409 without syncing while another sync holds the account', async () => {
+    vi.mocked(startProviderSync).mockResolvedValueOnce(null);
+
+    const res = await request(app)
+      .post('/api/integrations/googlehealth/sync')
+      .send({});
+
+    expect(res.statusCode).toBe(409);
+    expect(res.body).toEqual(SYNC_ALREADY_RUNNING_RESPONSE);
+    expect(googleHealthService.syncGoogleHealthData).not.toHaveBeenCalled();
+  });
+
+  it('replies 202 while the claimed sync is still running', async () => {
+    // @ts-expect-error TS(2339)
+    googleHealthService.syncGoogleHealthData.mockReturnValue(
+      new Promise(() => {})
+    );
+
+    const res = await request(app)
+      .post('/api/integrations/googlehealth/sync')
+      .send({});
+
+    expect(res.statusCode).toBe(202);
+    expect(startProviderSync).toHaveBeenCalledWith(
+      { userId: 'test-user-id', providerType: 'googlehealth' },
+      expect.any(Function)
+    );
+  });
+
   it('returns 202 on successful sync without dates', async () => {
     // @ts-expect-error TS(2339)
     googleHealthService.syncGoogleHealthData.mockResolvedValue(undefined);
@@ -224,7 +315,9 @@ describe('POST /api/integrations/googlehealth/sync', () => {
       'test-user-id',
       'manual',
       undefined,
-      undefined
+      undefined,
+      undefined,
+      false
     );
   });
 
@@ -241,7 +334,9 @@ describe('POST /api/integrations/googlehealth/sync', () => {
       'test-user-id',
       'manual',
       '2026-06-01',
-      '2026-06-07'
+      '2026-06-07',
+      undefined,
+      false
     );
   });
 

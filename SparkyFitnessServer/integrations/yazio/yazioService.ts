@@ -1,6 +1,11 @@
 import { log } from '../../config/logging.js';
 import { normalizeBarcode } from '../../utils/foodUtils.js';
 import {
+  PROVIDER_JSON_MAX_RESPONSE_BYTES,
+  ResponseBodyTooLargeError,
+  readResponseTextWithLimit,
+} from '../../utils/responseBodyLimit.js';
+import {
   createGuardedFetch,
   PUBLIC_ONLY_AI_NETWORK_POLICY,
 } from '../../utils/outboundUrlPolicy.js';
@@ -267,9 +272,24 @@ function hasYazioProviderOAuthConfig(credentials: YazioCredentials): boolean {
   return !!resolved.clientId && !!resolved.clientSecret;
 }
 
-async function parseJsonResponse<T>(response: Response, context: string) {
+async function parseJsonResponse<T>(
+  response: Response,
+  context: string,
+  signal?: AbortSignal
+) {
   if (!response.ok) {
-    const errorText = await response.text();
+    const errorText = await readResponseTextWithLimit(
+      response,
+      PROVIDER_JSON_MAX_RESPONSE_BYTES
+    ).catch((error: unknown) => {
+      if (error instanceof ResponseBodyTooLargeError) {
+        throw Object.assign(
+          new Error(`YAZIO API error (${response.status}): response too large`),
+          { status: 502, statusCode: 502 }
+        );
+      }
+      throw error;
+    });
     log('error', `YAZIO ${context} API error:`, errorText);
     throw Object.assign(
       new Error(`YAZIO API error (${response.status}): ${errorText}`),
@@ -277,7 +297,23 @@ async function parseJsonResponse<T>(response: Response, context: string) {
     );
   }
 
-  return (await response.json()) as T;
+  let bodyText: string;
+  try {
+    bodyText = await readResponseTextWithLimit(
+      response,
+      PROVIDER_JSON_MAX_RESPONSE_BYTES
+    );
+  } catch (error) {
+    if (error instanceof ResponseBodyTooLargeError) {
+      throw Object.assign(new Error('YAZIO API response is too large.'), {
+        status: 502,
+        statusCode: 502,
+      });
+    }
+    throw error;
+  }
+  signal?.throwIfAborted();
+  return JSON.parse(bodyText) as T;
 }
 
 async function getYazioAccessToken(
@@ -830,20 +866,32 @@ function mapYazioProduct(
   };
 }
 
-async function yazioFetch<T>(path: string, credentials: YazioCredentials) {
+async function yazioFetch<T>(
+  path: string,
+  credentials: YazioCredentials,
+  signal?: AbortSignal
+) {
+  signal?.throwIfAborted();
   const baseUrl = resolveBaseUrl(credentials.baseUrl);
   const accessToken = await getYazioAccessToken(credentials);
-  return guardedFetch(`${baseUrl}${path}`, {
+  signal?.throwIfAborted();
+  const response = await guardedFetch(`${baseUrl}${path}`, {
     headers: {
       Authorization: `Bearer ${accessToken}`,
       Accept: 'application/json',
     },
-  }).then((response) => parseJsonResponse<T>(response, path));
+    signal,
+  });
+  signal?.throwIfAborted();
+  const data = await parseJsonResponse<T>(response, path, signal);
+  signal?.throwIfAborted();
+  return data;
 }
 
 async function searchRawYazioProducts(
   query: string,
-  options: YazioSearchOptions
+  options: YazioSearchOptions,
+  signal?: AbortSignal
 ) {
   const resolvedLang = resolveLanguage(options.language);
   const resolvedLocales = resolvedLang ? YAZIO_LOCALES[resolvedLang] : null;
@@ -864,7 +912,8 @@ async function searchRawYazioProducts(
 
   const data = await yazioFetch<YazioProductSearchResult[]>(
     `/products/search?${params.toString()}`,
-    options
+    options,
+    signal
   );
 
   return Array.isArray(data) ? data : [];
@@ -939,11 +988,13 @@ function shouldSkipYazioDetailError(error: unknown): boolean {
 
 async function getRawYazioFoodDetails(
   productId: string,
-  credentials: YazioCredentials
+  credentials: YazioCredentials,
+  signal?: AbortSignal
 ) {
   return yazioFetch<YazioProduct | null>(
     `/products/${encodeURIComponent(productId)}`,
-    credentials
+    credentials,
+    signal
   );
 }
 
@@ -958,22 +1009,30 @@ async function getYazioFoodDetails(
 
 async function searchYazioByBarcode(
   barcode: string,
-  credentials: YazioCredentials
+  credentials: YazioCredentials,
+  signal?: AbortSignal
 ) {
+  signal?.throwIfAborted();
   const normalizedBarcode = normalizeBarcode(barcode);
   if (!normalizedBarcode) {
     return null;
   }
 
   const candidates = (
-    await searchRawYazioProducts(barcode, {
-      ...credentials,
-      page: 1,
-      pageSize: 20,
-    })
+    await searchRawYazioProducts(
+      barcode,
+      {
+        ...credentials,
+        page: 1,
+        pageSize: 20,
+      },
+      signal
+    )
   ).slice(0, 20);
+  signal?.throwIfAborted();
 
   for (const candidate of candidates) {
+    signal?.throwIfAborted();
     const productId = getYazioProductId(candidate);
     if (!productId) {
       continue;
@@ -985,8 +1044,14 @@ async function searchYazioByBarcode(
 
     let detailedProduct: YazioProduct | null;
     try {
-      detailedProduct = await getRawYazioFoodDetails(productId, credentials);
+      detailedProduct = await getRawYazioFoodDetails(
+        productId,
+        credentials,
+        signal
+      );
+      signal?.throwIfAborted();
     } catch (error) {
+      signal?.throwIfAborted();
       if (!shouldSkipYazioDetailError(error)) {
         throw error;
       }

@@ -1,10 +1,37 @@
-import { z } from "zod";
+import { z } from 'zod';
+
+/**
+ * Request contract for `POST /api/foods/estimate-food-photo`.
+ *
+ * Photo mode sends one or more `images` (or the legacy `image`/`mime_type`),
+ * with an optional `description` of at most 500 characters.
+ *
+ * Text-only mode (#1703) sends no image at all and a required `description`
+ * of at most `FOOD_ESTIMATE_TEXT_MAX_LENGTH` characters: the model parses a
+ * written or dictated meal description into the same estimate response. The
+ * response schema is identical in both modes.
+ */
+export const FOOD_ESTIMATE_TEXT_MAX_LENGTH = 1000;
 
 export const foodPhotoEstimateConfidenceSchema = z.enum([
-  "high",
-  "medium",
-  "low",
+  'high',
+  'medium',
+  'low',
 ]);
+
+/**
+ * Real-world table-plane size measured by the iOS ARKit camera module (#3131).
+ * Sent with a food-photo estimate so the vision model can calibrate plate size.
+ */
+export const foodPhotoScaleContextSchema = z.object({
+  frameWidthCm: z.number().finite().positive(),
+  frameHeightCm: z.number().finite().positive(),
+  cameraDistanceCm: z.number().finite().positive().optional(),
+  /** Which photo was measured, counted from 1. Absent means the first. */
+  imageNumber: z.number().int().positive().optional(),
+});
+
+export type FoodPhotoScaleContext = z.infer<typeof foodPhotoScaleContextSchema>;
 
 /**
  * The micronutrients the estimate carries alongside the core macros.
@@ -83,15 +110,15 @@ export const foodPhotoEstimateMatchSchema = z.object({
   /** 0..1, from `scoreFoodMatch`. Below MATCH_MIN_SCORE is never attached. */
   match_score: z.number().min(0).max(1),
   match_source: z.enum([
-    "exact_name",
-    "token_overlap",
-    "recent_usage",
+    'exact_name',
+    'token_overlap',
+    'recent_usage',
     /**
      * From the external provider cascade. `prompts/chatbot-full-food.md` makes
      * verified provider data preferred over an AI guess; this carries the same
      * rule into the photo flow.
      */
-    "provider",
+    'provider',
   ]),
   is_own_food: z.boolean(),
   /** False when the matched variant is measured in cups/slices/etc. */
@@ -187,17 +214,17 @@ export const foodPhotoEstimateResponseSchema = z
   .passthrough();
 
 export const foodPhotoEstimateErrorCodeSchema = z.enum([
-  "INVALID_REQUEST",
-  "IMAGE_TOO_LARGE",
-  "UNSUPPORTED_MIME_TYPE",
-  "NO_AI_CONFIGURED",
-  "UNSUPPORTED_PROVIDER",
-  "API_KEY_MISSING",
-  "CONTENT_BLOCKED",
-  "PARSE_ERROR",
-  "UPSTREAM_ERROR",
-  "PRIVATE_NETWORK_FORBIDDEN",
-  "TIMEOUT",
+  'INVALID_REQUEST',
+  'IMAGE_TOO_LARGE',
+  'UNSUPPORTED_MIME_TYPE',
+  'NO_AI_CONFIGURED',
+  'UNSUPPORTED_PROVIDER',
+  'API_KEY_MISSING',
+  'CONTENT_BLOCKED',
+  'PARSE_ERROR',
+  'UPSTREAM_ERROR',
+  'PRIVATE_NETWORK_FORBIDDEN',
+  'TIMEOUT',
 ]);
 
 export const foodPhotoEstimateErrorResponseSchema = z.object({
@@ -215,7 +242,7 @@ export type FoodPhotoEstimateMatch = z.infer<
   typeof foodPhotoEstimateMatchSchema
 >;
 export type FoodPhotoEstimateMatchSource =
-  FoodPhotoEstimateMatch["match_source"];
+  FoodPhotoEstimateMatch['match_source'];
 export type FoodPhotoEstimateItem = z.infer<typeof foodPhotoEstimateItemSchema>;
 export type FoodPhotoEstimateTotals = z.infer<
   typeof foodPhotoEstimateTotalsSchema

@@ -7,6 +7,7 @@ import i18n, {
   initializeI18n,
 } from '../../src/localization/i18n';
 import MedicationDetailScreen from '../../src/screens/MedicationDetailScreen';
+import { catalogText } from '../helpers/catalogText';
 import {
   useMedicationDetail,
   useMedicationEntries,
@@ -31,6 +32,7 @@ jest.mock('../../src/hooks/useMedications', () => ({
   useDeleteMedication: jest.fn(),
   useDeleteMedicationEntry: jest.fn(),
   useLogDose: jest.fn(),
+  useUpdateMedicationStock: () => ({ mutate: jest.fn(), isPending: false }),
 }));
 
 jest.mock('../../src/hooks/usePreferences', () => ({
@@ -40,6 +42,18 @@ jest.mock('../../src/hooks/usePreferences', () => ({
 jest.mock('../../src/stores/diaryDateStore', () => ({
   useDiaryDateStore: (selector: (s: { selectedDate: string }) => unknown) =>
     selector({ selectedDate: '2026-07-29' }),
+}));
+
+const mockCustomNutrients = {
+  customNutrients: [] as { id: string; name: string; unit: string }[],
+  isLoading: false,
+};
+jest.mock('../../src/hooks/useCustomNutrients', () => ({
+  useCustomNutrients: () => mockCustomNutrients,
+  useEnsureCatalogNutrients: () => ({
+    mutateAsync: jest.fn(),
+    isPending: false,
+  }),
 }));
 
 jest.mock('../../src/components/Icon', () => {
@@ -214,12 +228,50 @@ describe('MedicationDetailScreen', () => {
     } as unknown as ReturnType<typeof useDeleteMedicationEntry>);
   });
 
+  describe('supplement nutrition', () => {
+    const supplement = () =>
+      buildMedication({
+        is_supplement: true,
+        nutrients: { vitamin_c: 90.5, custom_nutrients: { Magnesium: 400 } },
+      });
+
+    beforeEach(() => {
+      mockCustomNutrients.customNutrients = [
+        { id: 'n1', name: 'Magnesium', unit: 'mg' },
+      ];
+      mockCustomNutrients.isLoading = false;
+    });
+
+    it('lists each nutrient with its unit', () => {
+      const screen = setupScreen(supplement());
+
+      expect(screen.getByText('Nutrition per serving')).toBeTruthy();
+      expect(screen.getByText('90.5 mg')).toBeTruthy();
+      expect(screen.getByText('400 mg')).toBeTruthy();
+    });
+
+    it('waits for the custom nutrient definitions instead of showing a bare amount', () => {
+      mockCustomNutrients.isLoading = true;
+      const screen = setupScreen(supplement());
+
+      expect(screen.getByText('90.5 mg')).toBeTruthy();
+      expect(screen.queryByText('Magnesium')).toBeNull();
+      expect(screen.queryByText('400')).toBeNull();
+    });
+
+    it('shows no nutrition card for a medication', () => {
+      const screen = setupScreen(buildMedication());
+
+      expect(screen.queryByText('Nutrition per serving')).toBeNull();
+    });
+  });
+
   it('leads the hero with the name, then dose and strength', () => {
     const screen = setupScreen(buildMedication());
 
     expect(screen.getAllByText('Lisinopril').length).toBeGreaterThan(0);
     expect(screen.getByText('Pill · Blood pressure')).toBeTruthy();
-    expect(screen.getAllByText('1 tablet').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('1 tablet (500 mg)').length).toBeGreaterThan(0);
     expect(screen.getByText('500 mg per tablet')).toBeTruthy();
   });
 
@@ -262,7 +314,9 @@ describe('MedicationDetailScreen', () => {
       buildMedication({ schedules: [buildSchedule({ dose_amount: 2 })] })
     );
 
-    expect(screen.getAllByText('2 tablet').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('2 tablet (1,000 mg)').length).toBeGreaterThan(
+      0
+    );
   });
 
   it('shows a Taken state once the dose is logged', () => {
@@ -306,7 +360,7 @@ describe('MedicationDetailScreen', () => {
     );
 
     expect(screen.getByText('Daily at 8:00 AM')).toBeTruthy();
-    expect(screen.getByText('2 tablet · Before meal')).toBeTruthy();
+    expect(screen.getByText('2 tablet (1,000 mg) · Before meal')).toBeTruthy();
   });
 
   it('notes when nothing is scheduled for the selected day', () => {
@@ -399,7 +453,9 @@ describe('MedicationDetailScreen', () => {
     await act(async () => {
       await i18n.changeLanguage('pl');
     });
-    expect(logged.getByText('Zapisano')).toBeTruthy();
+    expect(
+      logged.getByText(catalogText('pl', 'medications.detail.logged'))
+    ).toBeTruthy();
     expect(logged.queryByText('Logged')).toBeNull();
     logged.unmount();
     const timestamp = setupScreen(med, [
@@ -416,7 +472,9 @@ describe('MedicationDetailScreen', () => {
       minute: '2-digit',
     });
     expect(timestamp.getByText(expectedTimestamp)).toBeTruthy();
-    expect(timestamp.queryByText('Zapisano')).toBeNull();
+    expect(
+      timestamp.queryByText(catalogText('pl', 'medications.detail.logged'))
+    ).toBeNull();
     expect(timestamp.queryByText('Logged')).toBeNull();
   });
 });

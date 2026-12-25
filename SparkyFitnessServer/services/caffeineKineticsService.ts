@@ -1,6 +1,7 @@
-import { getCaffeineDosesForWindow } from '../models/foodMisc.js';
+import { getNutrientDosesForWindow } from '../models/foodMisc.js';
 import { getUserPreferences } from '../models/preferenceRepository.js';
 import { loadUserTimezone } from '../utils/timezoneLoader.js';
+import { resolveDoseInstant } from '../utils/doseInstant.js';
 import {
   addDays,
   localDateTimeToUtc,
@@ -38,48 +39,52 @@ export async function getActiveCaffeineKinetics(
       ? prefs.target_bedtime.slice(0, 5)
       : '22:30';
 
-  // 48h lookback window (3 calendar days: date - 2 days to date)
-  const startDate = addDays(date, -2);
-  const endDate = date;
+  // Calculate bedtime instant in user's timezone for target date.
+  // Bedtimes at midnight or early morning (00:00 - 11:59) conclude the waking day
+  // on the following calendar morning (date + 1).
+  const [bedtimeHourStr] = targetBedtime.split(':');
+  const bedtimeHour = parseInt(bedtimeHourStr ?? '22', 10);
+  const bedtimeCalendarDate =
+    !isNaN(bedtimeHour) && bedtimeHour < 12 ? addDays(date, 1) : date;
+  const bedtimeDate = localDateTimeToUtc(
+    `${bedtimeCalendarDate}T${targetBedtime}`,
+    tz
+  );
+  const bedtimeAt = bedtimeDate.toISOString();
 
-  const rawDoses = await getCaffeineDosesForWindow(userId, startDate, endDate);
+  // 48h lookback window (date - 2 days through bedtime calendar date)
+  const startDate = addDays(date, -2);
+  const endDate = bedtimeCalendarDate;
+
+  const rawDoses = await getNutrientDosesForWindow(
+    userId,
+    startDate,
+    endDate,
+    'caffeine_mg'
+  );
 
   let hasEstimatedTimes = false;
-  const doses: CaffeineDose[] = rawDoses.map((raw) => {
-    let atInstant: string;
-    let isEstimated: boolean;
+  const windowEndMs = new Date(bedtimeAt).getTime() + 2 * 60 * 60 * 1000;
+  const rawDosesMapped: CaffeineDose[] = [];
 
-    if (raw.source === 'supplement' && raw.taken_at) {
-      atInstant = new Date(raw.taken_at).toISOString();
-      isEstimated = false;
-    } else {
-      let timeStr: string;
-      if (raw.entry_time) {
-        timeStr = raw.entry_time.slice(0, 5);
-        isEstimated = false;
-      } else if (raw.meal_default_time) {
-        timeStr = raw.meal_default_time.slice(0, 5);
-        isEstimated = true;
-      } else {
-        timeStr = '12:00';
-        isEstimated = true;
-      }
+  for (const raw of rawDoses) {
+    const { at: atInstant, isEstimated } = resolveDoseInstant(raw, tz);
 
+    // Exclude doses after the current day's active window (bedtime + 2h)
+    if (new Date(atInstant).getTime() <= windowEndMs) {
       if (isEstimated) {
         hasEstimatedTimes = true;
       }
-
-      const utcDate = localDateTimeToUtc(`${raw.entry_date}T${timeStr}`, tz);
-      atInstant = utcDate.toISOString();
+      rawDosesMapped.push({
+        at: atInstant,
+        mg: raw.amount,
+        name: raw.name,
+        is_estimated: isEstimated,
+      });
     }
+  }
 
-    return {
-      at: atInstant,
-      mg: raw.caffeine_mg,
-      name: raw.name,
-      is_estimated: isEstimated,
-    };
-  });
+  const doses = rawDosesMapped;
 
   // Order by the resolved instant, not by the SQL ordering. That ORDER BY sorts
   // on COALESCE(entry_time, meal_default_time, '12:00'), and a supplement dose
@@ -87,10 +92,6 @@ export async function getActiveCaffeineKinetics(
   // it were taken at noon. The kinetics maths is order-independent, but this
   // list is rendered as the day's doses in sequence.
   doses.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-
-  // Calculate bedtime instant in user's timezone for target date
-  const bedtimeDate = localDateTimeToUtc(`${date}T${targetBedtime}`, tz);
-  const bedtimeAt = bedtimeDate.toISOString();
 
   const activeMgNow = activeCaffeineAt(doses, now, halfLifeHours);
   const atBedtimeMg = caffeineAtBedtime(doses, bedtimeAt, halfLifeHours);

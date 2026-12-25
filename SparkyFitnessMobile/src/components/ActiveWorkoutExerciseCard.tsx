@@ -5,8 +5,10 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import UnitChip from './UnitChip';
+import type { ExerciseUnitKind } from '../utils/exerciseUnits';
 import { useTranslation } from 'react-i18next';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View, type ViewInstance } from 'react-native';
 import Animated, {
   FadeInDown,
   FadeOutUp,
@@ -15,65 +17,101 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { useCSSVariable } from 'uniwind';
-import {
-  evaluateProgression,
-  type ExerciseProgressionConfig,
-  type LastExercisePerformance,
-} from '@workspace/shared';
 import Icon from './Icon';
+import ExerciseMachineLine from './ExerciseMachineLine';
+import { useMachineSettingsEditor } from '../hooks/useMachineSettingsEditor';
 import SafeImage from './SafeImage';
+import ImageLightbox from './ImageLightbox';
 import CompletionCheck from './CompletionCheck';
 import FormInput from './FormInput';
 import RestPeriodChip from './RestPeriodChip';
+import PlateBarGraphic from './PlateBarGraphic';
 import ActiveWorkoutSetRow, {
   type SetRowAccessoryHandle,
   type SetRowState,
 } from './ActiveWorkoutSetRow';
 import type { SetInputField } from './SetRowChrome';
 import ActiveWorkoutSetDetail from './ActiveWorkoutSetDetail';
+import BodyweightBanner from './BodyweightBanner';
 import CardioEffortForm from './CardioEffortForm';
+import ExerciseHeartRateChip from './ExerciseHeartRateChip';
 import WorkoutNotesField from './WorkoutNotesField';
 import { measureAnchoredMenuTrigger, type AnchorRect } from './AnchoredMenu';
 import { useExerciseStats } from '../hooks/useExerciseStats';
 import type { GetImageSource } from '../hooks/useExerciseImageSource';
 import {
   distanceFromKm,
-  weightFromKg,
+  storedWeightInUnit,
   weightToKg,
 } from '../utils/unitConversions';
 import { formatLocalizedNumber } from '../localization';
+import { parseDecimalInput } from '../utils/numericInput';
 import {
   CATEGORY_ICON_MAP,
-  compareSetRecords,
   effectiveSetDurationSec,
   formatDurationSeconds,
   formatVolume,
   getExerciseVolumeKg,
-  isWarmupSetType,
+  alignPreviousSets,
+  buildWorkingSetNumbers,
   isDurationModality,
+  effectiveMetricColumn,
+  isMetricClampedToRpe,
+  isWeightDistanceModality,
+  isWeightDurationModality,
+  setDistanceUnitLabel,
+  plateTargetKg,
   rendersCardioEffortForm,
-  resolveAssumedSetValues,
   resolveSnapshotModality,
-  setTypeLetter,
   type WorkoutCardExercise,
-  type WorkoutCardSet,
 } from '../utils/workoutSession';
+import {
+  AMRAP_BONUS_MULTIPLIER_MAX,
+  AMRAP_BONUS_REPS_MAX,
+  DEFAULT_AMRAP_BONUS_MULTIPLIER,
+  defaultDeloadPercentFor,
+  DEFAULT_DOUBLE_PROGRESSION_REP_RANGE,
+  DEFAULT_DOUBLE_PROGRESSION_REP_STEP,
+  DELOAD_PERCENT_MAX,
+  DELOAD_PERCENT_MIN,
+  FAILURES_ALLOWED_MAX,
+  REP_STEP_MAX,
+  boundedDoubleProgressionTop,
+  boundedRepRangeMin,
+  doubleProgressionBottom,
+  gymMachineTitle,
+  isBodyweightModality,
+  usesBarbell,
+  type GymMachineResponse,
+} from '@workspace/shared';
+import { useBodyWeightKg } from '../hooks/useBodyWeightKg';
+import {
+  useCaptureLiveHistory,
+  useExerciseBest,
+  useLiveAdaptive,
+  useLiveAssumedSetValues,
+  useLiveProgression,
+  useLiveSessionHistory,
+} from '../hooks/useLiveExerciseCoaching';
+import type { ExerciseProgressionPatch } from '../hooks/draftExercisesSlice';
+import {
+  useLiveHeartRate,
+  useLiveHeartRateStore,
+} from '../stores/liveHeartRateStore';
+import { heartRateSourceLabel as heartRateSourceLabelFor } from '../utils/heartRateSourceLabel';
+import { useHeartRateZoneColor } from '../hooks/useHeartRateZoneColor';
 import { useActiveWorkoutStore } from '../stores/activeWorkoutStore';
+import AdaptiveSuggestionBanner from './AdaptiveSuggestionBanner';
+import ProgressionHintBanner from './ProgressionHintBanner';
 import type {
   ActiveSetPatch,
   CompletedSetMap,
   PrSetMap,
 } from '../stores/activeWorkoutStore';
 import type { ActiveWorkoutMetricColumn } from '../stores/appPreferencesStore';
-
-/** Working-set numbers per set index; warmup/drop/failure rows repeat the previous number (they render a letter instead). */
-function buildWorkingSetNumbers(sets: WorkoutCardSet[]): number[] {
-  let workingNumber = 0;
-  return sets.map((set) => {
-    if (setTypeLetter(set.set_type) == null) workingNumber += 1;
-    return workingNumber;
-  });
-}
+import { energyUnitLabel, roundedEnergy } from '../utils/energyUnit';
+import { useEnergyUnit } from '../hooks/useEnergyUnit';
+import { useEnergyInputText } from '../hooks/useEnergyInputText';
 
 interface ActiveWorkoutExerciseCardProps {
   exercise: WorkoutCardExercise;
@@ -82,7 +120,19 @@ interface ActiveWorkoutExerciseCardProps {
   activeSetId: string | null;
   metricColumn: ActiveWorkoutMetricColumn;
   weightUnit: 'kg' | 'lbs';
+  /**
+   * The workout's day, for the body weight a bodyweight exercise counts.
+   * Defaults to today (a live workout).
+   */
+  entryDate?: string | null;
   distanceUnit?: 'km' | 'miles';
+  /**
+   * Edit forms only (#4049): switches the whole workout between kg/lb or km/mi.
+   * With it the weight and distance column headers are unit chips;
+   * `unitSwitched` says which kinds differ from the account preference.
+   */
+  onSwitchUnit?: (kind: ExerciseUnitKind) => void;
+  unitSwitched?: { weight: boolean; distance: boolean };
   /**
    * False keeps cardio (`duration_distance`) exercises on the duration-style
    * set table. When true (default), a cardio exercise with at most one set
@@ -120,6 +170,13 @@ interface ActiveWorkoutExerciseCardProps {
    */
   sourcePresetId?: number;
   /**
+   * Live only: false while `sourcePresetId` may still change (the screen is
+   * still checking the preset belongs to the active server). The stats query
+   * runs meanwhile, but its unscoped history is not captured into the store,
+   * which keeps the first capture per exercise.
+   */
+  historyScopeSettled?: boolean;
+  /**
    * Live only: the store's PR stamps. When any of this exercise's set ids is
    * stamped, the Best line goes gold and shows the new record (the server
    * best stays historical by design).
@@ -144,6 +201,8 @@ interface ActiveWorkoutExerciseCardProps {
    */
   onPressMetricHeader: (anchor: AnchorRect, clampedToRpe: boolean) => void;
   onPressOverflow?: (entryId: string) => void;
+  /** Live only: open ranked alternatives for this exercise (#1560). */
+  onSeeAlternatives?: (entryId: string) => void;
   onComplete?: (setId: string) => void;
   onUncomplete?: (setId: string) => void;
   onCommitField?: (setId: string, patch: ActiveSetPatch) => void;
@@ -207,7 +266,62 @@ interface ActiveWorkoutExerciseCardProps {
     key: string,
     handle: SetRowAccessoryHandle | null
   ) => void;
-  onUpdateProgression?: (exerciseId: string, patch: any) => void;
+  /** Preset edit only: renders the progression/ramp editor when present. */
+  onUpdateProgression?: (
+    exerciseId: string,
+    patch: ExerciseProgressionPatch
+  ) => void;
+  /**
+   * Preset edit only: the person's gym machines (#3990). With
+   * onUpdateProgression, renders a machine picker.
+   */
+  machines?: readonly GymMachineResponse[];
+  /**
+   * `machines` comes from a server read made after the form opened, so a
+   * linked machine missing from it really was deleted.
+   */
+  machinesConfirmed?: boolean;
+}
+
+/** A stored kg increment shown in the lifter's unit, trimmed for an input. */
+function formatIncrementForInput(kg: number, unit: 'kg' | 'lbs'): string {
+  return String(storedWeightInUnit(kg, unit));
+}
+
+const optionalText = (value: number | null | undefined) =>
+  value == null ? '' : String(value);
+
+/** What each failure-handling field (#3834) accepts; the multiple is above 1. */
+const FAILURE_SETTING_BOUNDS = {
+  failuresAllowed: { min: 0, max: FAILURES_ALLOWED_MAX, integer: true },
+  deloadPercent: {
+    min: DELOAD_PERCENT_MIN,
+    max: DELOAD_PERCENT_MAX,
+    integer: false,
+  },
+  amrapBonusReps: { min: 1, max: AMRAP_BONUS_REPS_MAX, integer: true },
+  amrapBonusMultiplier: {
+    min: 1.1,
+    max: AMRAP_BONUS_MULTIPLIER_MAX,
+    integer: false,
+  },
+  // Double progression: the rep step (the bottom is held under the top).
+  repStep: { min: 1, max: REP_STEP_MAX, integer: true },
+} as const;
+
+type FailureSettingField = keyof typeof FAILURE_SETTING_BOUNDS;
+
+/**
+ * A typed failure-handling or AMRAP setting: unreadable or empty is null
+ * (off, or the default), anything else is held within what the server takes.
+ */
+function boundedSetting(
+  text: string,
+  field: FailureSettingField
+): number | null {
+  const bounds = FAILURE_SETTING_BOUNDS[field];
+  const num = bounds.integer ? parseInt(text, 10) : parseDecimalInput(text);
+  return isNaN(num) ? null : Math.min(bounds.max, Math.max(bounds.min, num));
 }
 
 /**
@@ -253,12 +367,16 @@ function ActiveWorkoutExerciseCard({
   activeSetId,
   metricColumn,
   weightUnit,
+  entryDate,
   distanceUnit = 'km',
+  onSwitchUnit,
+  unitSwitched,
   cardioFormEnabled = true,
   getImageSource,
   mode = 'live',
   excludePresetEntryId,
   sourcePresetId,
+  historyScopeSettled = true,
   prSetIds,
   showRestChip = true,
   onChangeCalories,
@@ -267,6 +385,7 @@ function ActiveWorkoutExerciseCard({
   onPressRestChip,
   onPressMetricHeader,
   onPressOverflow,
+  onSeeAlternatives,
   onComplete,
   onUncomplete,
   onCommitField,
@@ -288,17 +407,28 @@ function ActiveWorkoutExerciseCard({
   onEditFieldChange,
   onRegisterAccessoryHandle,
   onUpdateProgression,
+  machines,
+  machinesConfirmed = false,
 }: ActiveWorkoutExerciseCardProps) {
   const { t } = useTranslation();
   const readOnly = mode === 'view';
   const isEdit = mode === 'edit';
   const isLive = mode === 'live';
-  const [textMuted, accentPrimary, textSecondary, prColor] = useCSSVariable([
+  const [
+    textMuted,
+    accentPrimary,
+    textSecondary,
+    prColor,
+    heartRateColor,
+    activeEnergyColor,
+  ] = useCSSVariable([
     '--color-text-muted',
     '--color-accent-primary',
     '--color-text-secondary',
     '--color-pr',
-  ]) as [string, string, string, string];
+    '--color-heart-rate',
+    '--color-active-energy',
+  ]) as [string, string, string, string, string, string];
 
   const name =
     exercise.exercise_snapshot?.name ??
@@ -307,6 +437,8 @@ function ActiveWorkoutExerciseCard({
     switch (column) {
       case 'rpe':
         return t('workout.metricRpe', { defaultValue: 'RPE' });
+      case 'rir':
+        return t('workout.metricRir', { defaultValue: 'RIR' });
       case 'volume':
         return t('workout.metricVolumeShort', { defaultValue: 'Vol' });
       case 'e1rm':
@@ -318,18 +450,29 @@ function ActiveWorkoutExerciseCard({
   const unitLabel =
     weightUnit === 'kg'
       ? t('workout.kg', { defaultValue: 'kg' })
-      : t('workout.lbs', { defaultValue: 'lbs' });
+      : t('workout.lbs', { defaultValue: 'lb' });
   // Resolved once per exercise; every row and the column header derive from it.
   const modality = resolveSnapshotModality(exercise.exercise_snapshot);
+  // Only fetched for a bodyweight exercise; everything else ignores it.
+  const bodyWeightKg = useBodyWeightKg(
+    entryDate,
+    isBodyweightModality(modality)
+  );
   const durationLike = isDurationModality(modality);
   const cardioForm =
     cardioFormEnabled &&
     rendersCardioEffortForm(exercise.exercise_snapshot, exercise.sets.length);
   // Vol/1RM/10RM are weight-derived and always empty on duration-like and
-  // reps-only tables (both keep weight null); clamp the display to RPE.
-  // Never written back to the shared preference.
-  const clampedToRpe = durationLike || modality === 'reps_only';
-  const effectiveMetricColumn = clampedToRpe ? 'rpe' : metricColumn;
+  // reps-only tables (both keep weight null); clamp the display to RPE, or
+  // keep RIR when that's the chosen effort column. Never written back to the
+  // shared preference.
+  const weightDuration = isWeightDurationModality(modality);
+  const weightDistance = isWeightDistanceModality(modality);
+  // Loaded holds and carries log no reps, so volume and 1RM stay empty there too.
+  const clampedToRpe = isMetricClampedToRpe(modality);
+  // The per-set ramp only means something where sets carry a weight.
+  const weightRampApplies = !durationLike && modality !== 'reps_only';
+  const effectiveColumn = effectiveMetricColumn(metricColumn, modality);
   // Live, edit, and preview fetch the stats baseline so progression overload evaluates
   const shouldFetchStats = mode !== 'view' || Boolean(excludePresetEntryId);
   const { data: stats } = useExerciseStats(
@@ -342,190 +485,299 @@ function ActiveWorkoutExerciseCard({
 
   // PREVIOUS column source: the most recent prior session's sets, matched to
   // the current rows by position (Hevy-style).
-  const previousSessionSets = (stats?.recentSessions ?? [])[0]?.sets;
+  // Live, the captured snapshot completion uses; else the stats query.
+  const { previousSessionSets, earlierSessions } = useLiveSessionHistory(
+    exercise,
+    stats,
+    isLive
+  );
+  // Warm-ups pair with last time's warm-ups and working sets with its working
+  // sets, so warm-ups added ahead of them do not take their history.
+  const alignedPreviousSets = useMemo(
+    () => alignPreviousSets(exercise.sets, previousSessionSets),
+    [exercise.sets, previousSessionSets]
+  );
 
-  // Progression Engine Evaluation
-  const progressionResult = useMemo(() => {
-    if (!exercise.rep_goal && exercise.progression_mode !== 'fixed')
-      return null;
-    // Count only working sets (exclude warmups) using the canonical isWarmupSetType helper
-    const workingSets = exercise.sets.filter(
-      (s) => !isWarmupSetType(s.set_type)
-    );
-    const targetSets = workingSets.length || 3;
-
-    const config: ExerciseProgressionConfig = {
-      progressionMode: (exercise.progression_mode as any) ?? 'rep_goal',
-      targetSets,
-      repGoal: exercise.rep_goal,
-      incrementType: exercise.increment_type ?? 'weight',
-      incrementValue: exercise.increment_value ?? 2.5,
-      equipmentBrand: exercise.equipment_brand ?? null,
-    };
-
-    // Filter out warmup sets from previous session history
-    const workingPreviousSets = (previousSessionSets || []).filter((s) => {
-      const setType =
-        (s as { set_type?: string | null; setType?: string | null }).set_type ??
-        s.setType;
-      return !isWarmupSetType(setType);
-    });
-    const firstWorking = workingPreviousSets[0];
-
-    const lastPerformance: LastExercisePerformance | null =
-      workingPreviousSets.length > 0
-        ? {
-            baseWeight: firstWorking?.weight
-              ? weightFromKg(firstWorking.weight, weightUnit)
-              : 0,
-            sets: workingPreviousSets.map((s, idx) => ({
-              setNumber: idx + 1,
-              reps: s.reps ?? 0,
-              weight: s.weight ? weightFromKg(s.weight, weightUnit) : 0,
-            })),
-          }
-        : null;
-
-    return evaluateProgression(config, lastPerformance);
-  }, [
-    exercise.rep_goal,
-    exercise.progression_mode,
-    exercise.sets,
-    exercise.increment_type,
-    exercise.increment_value,
-    exercise.equipment_brand,
+  const progressionResult = useLiveProgression(
+    exercise,
     previousSessionSets,
     weightUnit,
-  ]);
+    isLive,
+    earlierSessions
+  );
+  const {
+    adaptiveAdjustment,
+    adaptiveDeclined,
+    suggestVariation,
+    adaptiveOverridesProgression,
+  } = useLiveAdaptive(exercise, isLive, progressionResult);
 
   // Apple-style collapsible progression settings (Preset Edit Mode)
   const [progressionEditorOpen, setProgressionEditorOpen] = useState(false);
+  // Live workouts open the exercise's images full-screen from the thumbnail
+  // (#1691); "View exercise" stays in the ⋯ menu. Other modes keep the
+  // thumbnail → details behaviour.
+  const [imageViewerOpen, setImageViewerOpen] = useState(false);
+  const thumbImages = exercise.exercise_snapshot?.images ?? [];
+  const opensImageViewer = isLive && thumbImages.length > 0;
   const [editMode, setEditMode] = useState<
-    'rep_goal' | 'fixed' | 'step_load' | 'manual'
-  >((exercise.progression_mode as any) ?? 'rep_goal');
+    'rep_goal' | 'fixed' | 'step_load' | 'manual' | 'double_progression'
+  >(exercise.progression_mode ?? 'rep_goal');
   const [editRepGoal, setEditRepGoal] = useState<string>(
     exercise.rep_goal != null ? String(exercise.rep_goal) : ''
   );
-  const [editIncrementValue, setEditIncrementValue] = useState<string>(
-    exercise.increment_value != null ? String(exercise.increment_value) : '2.5'
+  // Weight increments are stored kg and edited in the lifter's unit.
+  const [editIncrementValue, setEditIncrementValue] = useState<string>(() =>
+    exercise.increment_value == null
+      ? ''
+      : (exercise.increment_type === 'reps' &&
+            exercise.progression_mode !== 'double_progression') ||
+          exercise.progression_mode === 'step_load'
+        ? String(exercise.increment_value)
+        : formatIncrementForInput(exercise.increment_value, weightUnit)
   );
+  // The amount is unsigned (decimal pads have no minus key); direction is a
+  // separate toggle so back-off ramps are enterable on every keyboard.
+  const [editRampIncrement, setEditRampIncrement] = useState<string>(() =>
+    exercise.ramp_increment
+      ? formatIncrementForInput(Math.abs(exercise.ramp_increment), weightUnit)
+      : ''
+  );
+  const [editRampDown, setEditRampDown] = useState<boolean>(
+    (exercise.ramp_increment ?? 0) < 0
+  );
+
   const [editIncrementType, setEditIncrementType] = useState<'weight' | 'reps'>(
     exercise.increment_type ?? 'weight'
   );
   const [editEquipmentBrand, setEditEquipmentBrand] = useState<string>(
     exercise.equipment_brand ?? ''
   );
+  // Failure handling and AMRAP bonus (#3834): empty = off / default.
+  const [editFailuresAllowed, setEditFailuresAllowed] = useState<string>(() =>
+    optionalText(exercise.failures_allowed)
+  );
+  const [editDeloadPercent, setEditDeloadPercent] = useState<string>(() =>
+    optionalText(exercise.deload_percent)
+  );
+  const [editAmrapBonusReps, setEditAmrapBonusReps] = useState<string>(() =>
+    optionalText(exercise.amrap_bonus_reps)
+  );
+  const [editAmrapBonusMultiplier, setEditAmrapBonusMultiplier] =
+    useState<string>(() => optionalText(exercise.amrap_bonus_multiplier));
+  // Double progression: empty range = 8 to 12 (the bottom always under the
+  // top), empty step = 1.
+  const [editRepRangeMin, setEditRepRangeMin] = useState<string>(() =>
+    optionalText(exercise.rep_range_min)
+  );
+  const [editRepStep, setEditRepStep] = useState<string>(() =>
+    optionalText(exercise.rep_step)
+  );
+  const isDoubleProgression = editMode === 'double_progression';
+  const isWeightProgression =
+    isDoubleProgression ||
+    ((editMode === 'rep_goal' || editMode === 'fixed') &&
+      editIncrementType === 'weight');
+  // The machine comes with the card in forms, and from the preset captured at
+  // start in a live workout (#3990); it replaces the free-text equipment.
+  const liveConfig = useActiveWorkoutStore((s) =>
+    isLive ? s.exerciseConfigs[String(exercise.id)] : undefined
+  );
+  const machine = exercise.machine ?? liveConfig?.machine ?? null;
+  const machineSettingsEditor = useMachineSettingsEditor();
+  const equipmentBrand =
+    exercise.equipment_brand ?? liveConfig?.equipment_brand ?? null;
+  const linkedMachineMissing =
+    machines != null &&
+    exercise.machine_id != null &&
+    !machines.some((m) => m.id === exercise.machine_id);
+  // Only a fresh list proves a deletion: clear that link so the save isn't
+  // rejected. Until then a cached list may just not know the machine yet.
+  const linkedMachineDeleted = machinesConfirmed && linkedMachineMissing;
+  useEffect(() => {
+    if (linkedMachineDeleted && onUpdateProgression) {
+      onUpdateProgression(exercise.id, { machineId: null, machine: null });
+    }
+  }, [linkedMachineDeleted, onUpdateProgression, exercise.id]);
+  const machineOptions = useMemo(
+    () =>
+      linkedMachineMissing && !linkedMachineDeleted && exercise.machine
+        ? [exercise.machine, ...(machines ?? [])]
+        : [...(machines ?? [])],
+    [linkedMachineMissing, linkedMachineDeleted, exercise.machine, machines]
+  );
 
   const handleCommitProgression = useCallback(
-    (patch: any) => {
+    (patch: ExerciseProgressionPatch) => {
       onUpdateProgression?.(exercise.id, patch);
     },
     [exercise.id, onUpdateProgression]
   );
-
-  // Assumed (placeholder) weight/reps per row — live only. Resolved from the
-  // same sources completion adoption uses in the store, so the gray value a
-  // row shows is exactly what logging it would record.
-  const plannedSetValues = useActiveWorkoutStore((s) => s.plannedSetValues);
-  const assumedSetValues = useMemo(
-    () =>
-      isLive
-        ? resolveAssumedSetValues(
-            exercise.sets,
-            previousSessionSets,
-            plannedSetValues,
-            progressionResult?.goalAchieved &&
-              progressionResult.status === 'PROGRESSION_WEIGHT_INCREASE'
-              ? weightToKg(progressionResult.suggestedWeight, weightUnit)
-              : null
-          )
-        : null,
-    [
-      isLive,
-      exercise.sets,
-      previousSessionSets,
-      plannedSetValues,
-      progressionResult,
-      weightUnit,
-    ]
+  // A typed increment means kg-in-your-unit for weight and a count for reps;
+  // re-stored whenever the mode changes what it means.
+  const commitIncrementValue = useCallback(
+    (text: string, mode: typeof editMode, type: 'weight' | 'reps') => {
+      const num = parseDecimalInput(text);
+      // Double progression always raises the weight, whatever type is stored.
+      const isWeight =
+        mode === 'double_progression' ||
+        (mode !== 'step_load' && type === 'weight');
+      // A Double preset saved with a rep type (by an older app or the API)
+      // stores its weight step as weight from the first edit on, or the
+      // server would read the kilograms as a whole number of reps.
+      const normalizeType = mode === 'double_progression' && type !== 'weight';
+      if (normalizeType) setEditIncrementType('weight');
+      handleCommitProgression({
+        ...(normalizeType ? { incrementType: 'weight' as const } : {}),
+        incrementValue: isNaN(num)
+          ? null
+          : isWeight
+            ? weightToKg(num, weightUnit)
+            : num,
+      });
+    },
+    [handleCommitProgression, weightUnit]
   );
-
-  // Capture the historical PR baseline once per exercise. The store no-ops
-  // unless a live workout is active and the key is absent, so view/edit renders
-  // can't clobber it and a re-resolved query is harmless.
-  const capturePrBaseline = useActiveWorkoutStore((s) => s.capturePrBaseline);
-  const capturePreviousSessionSets = useActiveWorkoutStore(
-    (s) => s.capturePreviousSessionSets
+  const commitRamp = useCallback(
+    (text: string, down: boolean) => {
+      const num = parseDecimalInput(text);
+      handleCommitProgression({
+        rampIncrement:
+          isNaN(num) || num === 0
+            ? null
+            : weightToKg(down ? -num : num, weightUnit),
+      });
+    },
+    [handleCommitProgression, weightUnit]
   );
-  useEffect(() => {
-    // Wait for the query to resolve (data is null/undefined while loading). A
-    // resolved stats object with a null `bestSet` still captures — that's the
-    // "no history" baseline.
-    if (!isLive || stats == null) return;
-    capturePrBaseline(
-      exercise.exercise_id,
-      stats.bestSet
-        ? { weight: stats.bestSet.weight, reps: stats.bestSet.reps }
-        : null
+  // Double progression: the bottom stays at least one rep under the top. A
+  // bottom typed too high is held there; a top lowered under a set bottom
+  // takes the bottom with it once the field is left.
+  const parsedRepGoal = () => {
+    const num = parseInt(editRepGoal, 10);
+    return isNaN(num) ? null : num;
+  };
+  const commitRepRangeMin = (
+    text: string,
+    top: number | null
+  ): number | null => {
+    const bounded = boundedRepRangeMin(
+      text.trim() ? parseInt(text, 10) : null,
+      top
     );
-    // The store-side copy placeholder adoption resolves against on complete —
-    // captured from the same query the PREVIOUS column renders, so a
-    // lock-screen complete adopts exactly what the row shows.
-    capturePreviousSessionSets(
-      exercise.exercise_id,
-      stats.recentSessions?.[0]?.sets ?? []
-    );
-  }, [
+    handleCommitProgression({ repRangeMin: bounded });
+    return bounded;
+  };
+
+  // Typed text is kept while typing and stored bounded; on blur the field
+  // shows the bounded value, so what is shown is what will be saved.
+  const failureSettingInput = (
+    field: FailureSettingField,
+    text: string,
+    setText: (value: string) => void
+  ) => ({
+    value: text,
+    onChangeText: (val: string) => {
+      setText(val);
+      handleCommitProgression({ [field]: boundedSetting(val, field) });
+    },
+    onBlur: () => setText(optionalText(boundedSetting(text, field))),
+  });
+  const offPlaceholder = t('activeWorkout.progression.optionOff', {
+    defaultValue: 'Off',
+  });
+
+  // Assumed (placeholder) weight/reps per row — live only.
+  const assumedSetValues = useLiveAssumedSetValues(
+    exercise,
+    previousSessionSets,
+    weightUnit,
     isLive,
-    stats,
+    earlierSessions
+  );
+  // Ramp rounding for store-side resolution (lock-screen completes, the HUD)
+  // follows the unit the rows render in.
+  const setStoreWeightUnit = useActiveWorkoutStore((s) => s.setWeightUnit);
+  useEffect(() => {
+    if (isLive) setStoreWeightUnit(weightUnit);
+  }, [isLive, weightUnit, setStoreWeightUnit]);
+
+  useCaptureLiveHistory(
     exercise.exercise_id,
-    capturePrBaseline,
-    capturePreviousSessionSets,
-  ]);
+    stats,
+    historyScopeSettled,
+    isLive
+  );
 
-  // The best set to show on the "Best" line: the historical best, or — once a
-  // set this session earns a PR — the better of that and the stamped session
-  // set. The server number stays historical (the stats query excludes this
-  // session), so the stamped set is what surfaces the new record.
-  const stampedBest = useMemo(() => {
-    if (!isLive || !prSetIds) return null;
-    let best: { weight: number; reps: number | null } | null = null;
-    for (const s of exercise.sets) {
-      if (prSetIds[String(s.id)] !== true || s.weight == null) continue;
-      const contender = { weight: s.weight, reps: s.reps };
-      if (best == null || compareSetRecords(contender, best) > 0)
-        best = contender;
-    }
-    return best;
-  }, [isLive, prSetIds, exercise.sets]);
+  // The set the plates graphic shows: the active one, else the first working
+  // set, using the weight it would log (typed or assumed).
+  const plateEquipment = exercise.exercise_snapshot?.equipment ?? null;
+  const showPlates =
+    mode !== 'view' && !cardioForm && usesBarbell(plateEquipment);
+  const plateTargetKgValue = useMemo(
+    () =>
+      showPlates
+        ? plateTargetKg(exercise.sets, activeSetId, assumedSetValues)
+        : null,
+    [showPlates, exercise.sets, activeSetId, assumedSetValues]
+  );
 
-  const bestDisplay =
-    bestSet != null && bestSet.weight != null
-      ? stampedBest != null &&
-        compareSetRecords(stampedBest, {
-          weight: bestSet.weight,
-          reps: bestSet.reps,
-        }) > 0
-        ? stampedBest
-        : { weight: bestSet.weight, reps: bestSet.reps }
-      : null;
-  const bestIsPr = stampedBest != null && bestDisplay === stampedBest;
-  const bestText =
-    bestDisplay != null
-      ? `${formatLocalizedNumber(weightFromKg(bestDisplay.weight, weightUnit), { maximumFractionDigits: 1 })}${
-          bestDisplay.reps != null ? ` × ${bestDisplay.reps}` : ''
-        }`
-      : null;
+  const { bestDisplay, bestIsPr, bestText } = useExerciseBest(
+    exercise,
+    bestSet,
+    prSetIds,
+    weightUnit,
+    isLive
+  );
 
   // Chip-row calories: an editable field in edit mode (when the form wires a
   // handler), a read-only value in view mode. Live mode shows neither — the
   // value churns with every autosave recompute.
   const caloriesField = isEdit && onChangeCalories != null;
   const [caloriesEditing, setCaloriesEditing] = useState(false);
+  const energyUnit = useEnergyUnit();
+  // The draft stays in kcal; the field shows and takes the account's unit.
+  const caloriesInput = useEnergyInputText(
+    exercise.editCaloriesText ?? '',
+    (text) => onChangeCalories?.(exercise.id, text)
+  );
   const caloriesText =
     readOnly && exercise.calories_burned != null && exercise.calories_burned > 0
-      ? String(Math.round(exercise.calories_burned))
+      ? String(roundedEnergy(exercise.calories_burned, energyUnit))
       : null;
+
+  // Heart rate for this exercise, read-only: there is no UI for typing one,
+  // it only ever arrives from a paired watch or a synced workout. Max is
+  // appended in parentheses when it differs from the average, so a steady
+  // effort reads as one number instead of the same one twice.
+  // During a live workout, the newest reading the watch sent for this
+  // exercise instead; the saved average only exists once the workout is.
+  const liveBpm = useLiveHeartRate(isLive ? String(exercise.id) : null);
+  // What measured it, when known: a live reading says so itself (the phone's
+  // own reading is marked, the watch's is not); a saved one carries the entry's
+  // `hr_source`, which stays empty for synced and older workouts.
+  const liveHeartRateSource = useLiveHeartRateStore((s) =>
+    s.reading?.source === 'phone' ? 'headphones' : 'watch'
+  );
+  const heartRateSource = readOnly
+    ? (exercise.hr_source ?? null)
+    : liveBpm != null
+      ? liveHeartRateSource
+      : null;
+  const heartRateSourceLabel = heartRateSourceLabelFor(t, heartRateSource);
+  // Live readings take the person's heart rate zone color, as on the watch.
+  const liveZoneColor = useHeartRateZoneColor(liveBpm);
+  const heartRateText = (() => {
+    if (!readOnly) return liveBpm != null ? String(liveBpm) : null;
+    const avg = exercise.avg_heart_rate;
+    if (avg == null || avg <= 0) return null;
+    const max = exercise.max_heart_rate;
+    const avgRounded = Math.round(avg);
+    const maxRounded = max != null && max > 0 ? Math.round(max) : null;
+    return maxRounded != null && maxRounded !== avgRounded
+      ? `${avgRounded} (${maxRounded})`
+      : String(avgRounded);
+  })();
 
   // Edit-only: seed the first still-empty set from "last time" once, when
   // stats arrive. Weight and reps fill independently — a null lastSet field
@@ -573,7 +825,7 @@ function ActiveWorkoutExerciseCard({
   const [hasRenderedCollapsed, setHasRenderedCollapsed] = useState(!expanded);
   if (!expanded && !hasRenderedCollapsed) setHasRenderedCollapsed(true);
 
-  const metricAnchorRef = useRef<View>(null);
+  const metricAnchorRef = useRef<ViewInstance>(null);
   const openMetricMenu = () => {
     measureAnchoredMenuTrigger(metricAnchorRef.current, (anchor) =>
       onPressMetricHeader(anchor, clampedToRpe)
@@ -627,7 +879,7 @@ function ActiveWorkoutExerciseCard({
   );
 
   if (!expanded) {
-    const volumeKg = getExerciseVolumeKg(exercise);
+    const volumeKg = getExerciseVolumeKg(exercise, bodyWeightKg);
     const cardioParts: string[] = [];
     if (cardioForm) {
       const firstCardioSet = exercise.sets[0];
@@ -696,11 +948,11 @@ function ActiveWorkoutExerciseCard({
               >
                 {name}
               </Text>
-              {exercise.equipment_brand ? (
-                <Text className="text-xs text-text-muted mt-0.5">
-                  {exercise.equipment_brand}
-                </Text>
-              ) : null}
+              <ExerciseMachineLine
+                machine={machine}
+                equipmentBrand={equipmentBrand}
+                showNotes={false}
+              />
             </View>
             <Text
               className="text-sm text-text-muted"
@@ -721,20 +973,45 @@ function ActiveWorkoutExerciseCard({
     <View className="border-b border-border-subtle px-2 pt-3 pb-2">
       <View className="flex-row items-center gap-3">
         <Pressable
-          onPress={onPressThumb ? () => onPressThumb(exercise.id) : undefined}
-          accessible={onPressThumb != null}
-          accessibilityRole={onPressThumb != null ? 'button' : undefined}
+          onPress={
+            opensImageViewer
+              ? () => setImageViewerOpen(true)
+              : onPressThumb
+                ? () => onPressThumb(exercise.id)
+                : undefined
+          }
+          accessible={opensImageViewer || onPressThumb != null}
+          accessibilityRole={
+            opensImageViewer || onPressThumb != null ? 'button' : undefined
+          }
           accessibilityLabel={
-            onPressThumb != null
-              ? t('activeWorkout.exercise.viewDetails', {
-                  defaultValue: 'View {{name}} details',
+            opensImageViewer
+              ? t('activeWorkout.exercise.viewImages', {
+                  defaultValue: 'View {{name}} images',
                   name,
                 })
-              : undefined
+              : onPressThumb != null
+                ? t('activeWorkout.exercise.viewDetails', {
+                    defaultValue: 'View {{name}} details',
+                    name,
+                  })
+                : undefined
           }
         >
           {thumb}
         </Pressable>
+        {opensImageViewer ? (
+          <ImageLightbox
+            visible={imageViewerOpen}
+            images={thumbImages}
+            initialIndex={0}
+            title={name}
+            onClose={() => setImageViewerOpen(false)}
+            getImageSource={getImageSource}
+            autoPlay={false}
+          />
+        ) : null}
+        {isLive && !readOnly ? machineSettingsEditor.modal : null}
         <Pressable
           onPress={() => onToggleExpanded(exercise.id)}
           onLongPress={longPressMenu}
@@ -752,11 +1029,13 @@ function ActiveWorkoutExerciseCard({
           >
             {name}
           </Text>
-          {exercise.equipment_brand ? (
-            <Text className="text-xs text-text-muted mt-0.5">
-              {exercise.equipment_brand}
-            </Text>
-          ) : null}
+          <ExerciseMachineLine
+            machine={machine}
+            equipmentBrand={equipmentBrand}
+            onEditSettings={
+              isLive && !readOnly ? machineSettingsEditor.openEditor : undefined
+            }
+          />
         </Pressable>
         {!readOnly && (
           <Pressable
@@ -793,8 +1072,76 @@ function ActiveWorkoutExerciseCard({
         exiting={FadeOutUp.duration(150)}
       >
         {/* Apple-Style Modern Progression Configuration (Preset Edit Mode) */}
-        {isEdit && (
+        {isEdit && onUpdateProgression != null && (
           <View className="mt-2 mb-1 px-1">
+            {machines != null && (
+              <View className="mb-2" testID="exercise-machine-picker">
+                <Text className="text-[10px] font-semibold uppercase tracking-wider text-text-muted mb-1.5">
+                  {t('machines.machine', { defaultValue: 'Machine' })}
+                </Text>
+                <View className="flex-row flex-wrap gap-1.5">
+                  {[
+                    {
+                      id: null,
+                      title: t('machines.noMachine', {
+                        defaultValue: 'No machine',
+                      }),
+                    },
+                    ...machineOptions.map((option) => ({
+                      id: option.id,
+                      title: gymMachineTitle(option),
+                    })),
+                  ].map((option) => {
+                    const selected =
+                      (exercise.machine_id ?? null) === option.id;
+                    return (
+                      <Pressable
+                        key={option.id ?? 'none'}
+                        onPress={() => {
+                          const picked =
+                            option.id == null
+                              ? null
+                              : (machineOptions.find(
+                                  (m) => m.id === option.id
+                                ) ?? null);
+                          handleCommitProgression({
+                            machineId: option.id,
+                            machine: picked
+                              ? {
+                                  id: picked.id,
+                                  name: picked.name,
+                                  label: picked.label,
+                                  brand: picked.brand,
+                                  notes: picked.notes,
+                                }
+                              : null,
+                          });
+                        }}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected }}
+                        accessibilityLabel={option.title}
+                        className={`px-2.5 py-1.5 rounded-lg border ${
+                          selected
+                            ? 'bg-accent-primary/15 border-accent-primary'
+                            : 'bg-raised border-border-subtle'
+                        }`}
+                      >
+                        <Text
+                          numberOfLines={1}
+                          className={`text-xs ${
+                            selected
+                              ? 'font-semibold text-text-primary'
+                              : 'text-text-secondary'
+                          }`}
+                        >
+                          {option.title}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            )}
             <Pressable
               onPress={() => setProgressionEditorOpen((prev) => !prev)}
               accessibilityRole="button"
@@ -820,26 +1167,41 @@ function ActiveWorkoutExerciseCard({
                     ? t('activeWorkout.progression.manualOff', {
                         defaultValue: 'Manual (Off)',
                       })
-                    : editMode === 'fixed'
-                      ? t('activeWorkout.progression.fixedSummary', {
-                          defaultValue: 'Fixed Target · +{{value}} {{unit}}',
+                    : isDoubleProgression
+                      ? t('activeWorkout.progression.doubleSummary', {
+                          defaultValue:
+                            'Double · {{min}}–{{max}} reps · +{{value}} {{unit}}',
+                          min:
+                            editRepRangeMin ||
+                            String(
+                              doubleProgressionBottom(parsedRepGoal(), null)
+                            ),
+                          max:
+                            editRepGoal ||
+                            String(DEFAULT_DOUBLE_PROGRESSION_REP_RANGE.max),
                           value: editIncrementValue,
                           unit: weightUnit,
                         })
-                      : editMode === 'step_load'
-                        ? t('activeWorkout.progression.stepLoadSummary', {
-                            defaultValue:
-                              'Step-Load · {{reps}} reps · +{{value}} reps',
-                            reps: editRepGoal || '–',
-                            value: editIncrementValue,
-                          })
-                        : t('activeWorkout.progression.repGoalSummary', {
-                            defaultValue:
-                              'Rep Goal · {{reps}} reps · +{{value}} {{unit}}',
-                            reps: editRepGoal || '–',
+                      : editMode === 'fixed'
+                        ? t('activeWorkout.progression.fixedSummary', {
+                            defaultValue: 'Fixed Target · +{{value}} {{unit}}',
                             value: editIncrementValue,
                             unit: weightUnit,
-                          })}
+                          })
+                        : editMode === 'step_load'
+                          ? t('activeWorkout.progression.stepLoadSummary', {
+                              defaultValue:
+                                'Step-Load · {{reps}} reps · +{{value}} reps',
+                              reps: editRepGoal || '–',
+                              value: editIncrementValue,
+                            })
+                          : t('activeWorkout.progression.repGoalSummary', {
+                              defaultValue:
+                                'Rep Goal · {{reps}} reps · +{{value}} {{unit}}',
+                              reps: editRepGoal || '–',
+                              value: editIncrementValue,
+                              unit: weightUnit,
+                            })}
                 </Text>
               </View>
               <Icon
@@ -879,6 +1241,12 @@ function ActiveWorkoutExerciseCard({
                           }),
                         },
                         {
+                          key: 'double_progression',
+                          label: t('activeWorkout.progression.modeDouble', {
+                            defaultValue: 'Double',
+                          }),
+                        },
+                        {
                           key: 'manual',
                           label: t('activeWorkout.progression.modeOff', {
                             defaultValue: 'Off',
@@ -892,15 +1260,56 @@ function ActiveWorkoutExerciseCard({
                           key={tab.key}
                           onPress={() => {
                             setEditMode(tab.key);
+                            // Step-load always raises reps; double
+                            // progression always ends in a weight increase.
                             const newIncType =
                               tab.key === 'step_load'
                                 ? 'reps'
-                                : editIncrementType;
+                                : tab.key === 'double_progression'
+                                  ? 'weight'
+                                  : editIncrementType;
                             setEditIncrementType(newIncType);
                             handleCommitProgression({
-                              progression_mode: tab.key,
-                              increment_type: newIncType,
+                              progressionMode: tab.key,
+                              incrementType: newIncType,
                             });
+                            if (tab.key === 'double_progression') {
+                              // A total rep goal (24 for 3 x 8) is no top of a
+                              // per-set range: start from the default range. A
+                              // kept per-set target becomes the top, held at 2
+                              // or more, and a kept bottom stays under it, so
+                              // the preset saves without touching the fields.
+                              if (
+                                editMode === 'rep_goal' ||
+                                editMode === 'step_load'
+                              ) {
+                                setEditRepGoal('');
+                                setEditRepRangeMin('');
+                                handleCommitProgression({
+                                  repGoal: null,
+                                  repRangeMin: null,
+                                });
+                              } else {
+                                const kept = parsedRepGoal();
+                                const top = boundedDoubleProgressionTop(kept);
+                                if (top !== kept) {
+                                  setEditRepGoal(optionalText(top));
+                                  handleCommitProgression({ repGoal: top });
+                                }
+                                if (editRepRangeMin.trim()) {
+                                  setEditRepRangeMin(
+                                    optionalText(
+                                      commitRepRangeMin(editRepRangeMin, top)
+                                    )
+                                  );
+                                }
+                              }
+                            }
+                            commitIncrementValue(
+                              editIncrementValue,
+                              tab.key,
+                              newIncType
+                            );
                           }}
                           className={`flex-1 py-1.5 rounded-md items-center justify-center ${
                             isActive ? 'bg-surface shadow-sm' : ''
@@ -925,37 +1334,115 @@ function ActiveWorkoutExerciseCard({
                   <View className="flex-row items-center gap-3">
                     <View className="flex-1">
                       <Text className="text-[10px] font-semibold uppercase tracking-wider text-text-muted mb-1">
-                        {editMode === 'fixed'
-                          ? t('activeWorkout.progression.targetRepsPerSet', {
-                              defaultValue: 'Target Reps / Set',
+                        {isDoubleProgression
+                          ? t('activeWorkout.progression.repRange', {
+                              defaultValue: 'Rep Range / Set',
                             })
-                          : t('activeWorkout.progression.targetRepsTotal', {
-                              defaultValue: 'Target Reps (Total)',
-                            })}
+                          : editMode === 'fixed'
+                            ? t('activeWorkout.progression.targetRepsPerSet', {
+                                defaultValue: 'Target Reps / Set',
+                              })
+                            : t('activeWorkout.progression.targetRepsTotal', {
+                                defaultValue: 'Target Reps (Total)',
+                              })}
                       </Text>
-                      <FormInput
-                        value={editRepGoal}
-                        onChangeText={(val) => {
-                          setEditRepGoal(val);
-                          const num = parseInt(val, 10);
-                          handleCommitProgression({
-                            rep_goal: isNaN(num) ? null : num,
-                          });
-                        }}
-                        keyboardType="number-pad"
-                        placeholder={editMode === 'fixed' ? '8' : '75'}
-                        style={{
-                          height: 38,
-                          fontSize: 14,
-                          paddingHorizontal: 10,
-                        }}
-                      />
+                      <View className="flex-row items-center gap-1">
+                        {isDoubleProgression && (
+                          <>
+                            <View className="flex-1">
+                              <FormInput
+                                value={editRepRangeMin}
+                                onChangeText={(val) => {
+                                  setEditRepRangeMin(val);
+                                  commitRepRangeMin(val, parsedRepGoal());
+                                }}
+                                onBlur={() =>
+                                  setEditRepRangeMin(
+                                    optionalText(
+                                      commitRepRangeMin(
+                                        editRepRangeMin,
+                                        parsedRepGoal()
+                                      )
+                                    )
+                                  )
+                                }
+                                keyboardType="number-pad"
+                                accessibilityLabel={t(
+                                  'activeWorkout.progression.repRangeMin',
+                                  { defaultValue: 'Bottom of the range' }
+                                )}
+                                placeholder={String(
+                                  doubleProgressionBottom(parsedRepGoal(), null)
+                                )}
+                                style={{
+                                  height: 38,
+                                  fontSize: 14,
+                                  paddingHorizontal: 10,
+                                }}
+                              />
+                            </View>
+                            <Text className="text-xs text-text-muted">–</Text>
+                          </>
+                        )}
+                        <View className="flex-1">
+                          <FormInput
+                            value={editRepGoal}
+                            onChangeText={(val) => {
+                              setEditRepGoal(val);
+                              const num = parseInt(val, 10);
+                              handleCommitProgression({
+                                repGoal: isNaN(num) ? null : num,
+                              });
+                            }}
+                            onBlur={() => {
+                              if (!isDoubleProgression) return;
+                              // The top needs room for a range (2 or more);
+                              // a bottom set above the new top goes with it.
+                              const typed = parsedRepGoal();
+                              const top = boundedDoubleProgressionTop(typed);
+                              if (top !== typed) {
+                                setEditRepGoal(optionalText(top));
+                                handleCommitProgression({ repGoal: top });
+                              }
+                              if (editRepRangeMin.trim()) {
+                                setEditRepRangeMin(
+                                  optionalText(
+                                    commitRepRangeMin(editRepRangeMin, top)
+                                  )
+                                );
+                              }
+                            }}
+                            keyboardType="number-pad"
+                            accessibilityLabel={
+                              isDoubleProgression
+                                ? t('activeWorkout.progression.repRangeMax', {
+                                    defaultValue: 'Top of the range',
+                                  })
+                                : undefined
+                            }
+                            placeholder={
+                              isDoubleProgression
+                                ? String(
+                                    DEFAULT_DOUBLE_PROGRESSION_REP_RANGE.max
+                                  )
+                                : editMode === 'fixed'
+                                  ? '8'
+                                  : '75'
+                            }
+                            style={{
+                              height: 38,
+                              fontSize: 14,
+                              paddingHorizontal: 10,
+                            }}
+                          />
+                        </View>
+                      </View>
                     </View>
 
                     <View className="flex-1">
                       <Text className="text-[10px] font-semibold uppercase tracking-wider text-text-muted mb-1">
                         {editMode === 'step_load' ||
-                        editIncrementType === 'reps'
+                        (editIncrementType === 'reps' && !isDoubleProgression)
                           ? t('activeWorkout.progression.incrementReps', {
                               defaultValue: 'Increment (Reps)',
                             })
@@ -968,16 +1455,11 @@ function ActiveWorkoutExerciseCard({
                         value={editIncrementValue}
                         onChangeText={(val) => {
                           setEditIncrementValue(val);
-                          const num = parseFloat(val);
-                          const incrementInKg =
-                            editIncrementType === 'weight' &&
-                            weightUnit === 'lbs' &&
-                            !isNaN(num)
-                              ? weightToKg(num, 'lbs')
-                              : num;
-                          handleCommitProgression({
-                            increment_value: isNaN(num) ? 2.5 : incrementInKg,
-                          });
+                          commitIncrementValue(
+                            val,
+                            editMode,
+                            editIncrementType
+                          );
                         }}
                         keyboardType="decimal-pad"
                         placeholder={weightUnit === 'lbs' ? '5' : '2.5'}
@@ -988,6 +1470,263 @@ function ActiveWorkoutExerciseCard({
                         }}
                       />
                     </View>
+                  </View>
+                )}
+
+                {isDoubleProgression && (
+                  <View>
+                    <Text className="text-[10px] font-semibold uppercase tracking-wider text-text-muted mb-1">
+                      {t('activeWorkout.progression.repStep', {
+                        defaultValue: 'Rep step / session',
+                      })}
+                    </Text>
+                    <FormInput
+                      {...failureSettingInput(
+                        'repStep',
+                        editRepStep,
+                        setEditRepStep
+                      )}
+                      keyboardType="number-pad"
+                      accessibilityLabel={t(
+                        'activeWorkout.progression.repStep',
+                        { defaultValue: 'Rep step / session' }
+                      )}
+                      placeholder={String(DEFAULT_DOUBLE_PROGRESSION_REP_STEP)}
+                      style={{
+                        height: 38,
+                        fontSize: 14,
+                        paddingHorizontal: 10,
+                      }}
+                    />
+                    <Text className="mt-1 text-[11px] text-text-muted">
+                      {t('activeWorkout.progression.repStepHint', {
+                        defaultValue:
+                          'Reps go up at most to the top of the range. RPE and RIR are saved for your reports but do not change these suggestions.',
+                      })}
+                    </Text>
+                  </View>
+                )}
+
+                {/* Failure handling and AMRAP bonus (#3834): weight
+                    progression only; empty is off */}
+                {isWeightProgression && (
+                  <View className="gap-2">
+                    <View className="flex-row items-end gap-3">
+                      <View className="flex-1">
+                        <Text className="text-[10px] font-semibold uppercase tracking-wider text-text-muted mb-1">
+                          {t('activeWorkout.progression.deloadAfterMisses', {
+                            defaultValue: 'Misses before deload',
+                          })}
+                        </Text>
+                        <FormInput
+                          {...failureSettingInput(
+                            'failuresAllowed',
+                            editFailuresAllowed,
+                            setEditFailuresAllowed
+                          )}
+                          keyboardType="number-pad"
+                          accessibilityLabel={t(
+                            'activeWorkout.progression.deloadAfterMisses',
+                            {
+                              defaultValue: 'Misses before deload',
+                            }
+                          )}
+                          placeholder={offPlaceholder}
+                          style={{
+                            height: 38,
+                            fontSize: 14,
+                            paddingHorizontal: 10,
+                          }}
+                        />
+                      </View>
+                      <View className="flex-1">
+                        <Text className="text-[10px] font-semibold uppercase tracking-wider text-text-muted mb-1">
+                          {t('activeWorkout.progression.deloadPercent', {
+                            defaultValue: 'Deload %',
+                          })}
+                        </Text>
+                        <FormInput
+                          {...failureSettingInput(
+                            'deloadPercent',
+                            editDeloadPercent,
+                            setEditDeloadPercent
+                          )}
+                          keyboardType="decimal-pad"
+                          accessibilityLabel={t(
+                            'activeWorkout.progression.deloadPercent',
+                            {
+                              defaultValue: 'Deload %',
+                            }
+                          )}
+                          placeholder={String(
+                            defaultDeloadPercentFor(editMode)
+                          )}
+                          style={{
+                            height: 38,
+                            fontSize: 14,
+                            paddingHorizontal: 10,
+                          }}
+                        />
+                      </View>
+                    </View>
+                    <View className="flex-row items-end gap-3">
+                      <View className="flex-1">
+                        <Text className="text-[10px] font-semibold uppercase tracking-wider text-text-muted mb-1">
+                          {t('activeWorkout.progression.amrapBonusReps', {
+                            defaultValue: 'AMRAP bonus at reps',
+                          })}
+                        </Text>
+                        <FormInput
+                          {...failureSettingInput(
+                            'amrapBonusReps',
+                            editAmrapBonusReps,
+                            setEditAmrapBonusReps
+                          )}
+                          keyboardType="number-pad"
+                          accessibilityLabel={t(
+                            'activeWorkout.progression.amrapBonusReps',
+                            {
+                              defaultValue: 'AMRAP bonus at reps',
+                            }
+                          )}
+                          placeholder={offPlaceholder}
+                          style={{
+                            height: 38,
+                            fontSize: 14,
+                            paddingHorizontal: 10,
+                          }}
+                        />
+                      </View>
+                      <View className="flex-1">
+                        <Text className="text-[10px] font-semibold uppercase tracking-wider text-text-muted mb-1">
+                          {t('activeWorkout.progression.amrapBonusMultiplier', {
+                            defaultValue: 'Increment multiple',
+                          })}
+                        </Text>
+                        <FormInput
+                          {...failureSettingInput(
+                            'amrapBonusMultiplier',
+                            editAmrapBonusMultiplier,
+                            setEditAmrapBonusMultiplier
+                          )}
+                          keyboardType="decimal-pad"
+                          accessibilityLabel={t(
+                            'activeWorkout.progression.amrapBonusMultiplier',
+                            {
+                              defaultValue: 'Increment multiple',
+                            }
+                          )}
+                          placeholder={String(DEFAULT_AMRAP_BONUS_MULTIPLIER)}
+                          style={{
+                            height: 38,
+                            fontSize: 14,
+                            paddingHorizontal: 10,
+                          }}
+                        />
+                      </View>
+                    </View>
+                    <Text className="text-[11px] text-text-muted">
+                      {isDoubleProgression
+                        ? t('activeWorkout.progression.failureHintDouble', {
+                            defaultValue:
+                              'Missed: a set below the bottom, or no more reps than last time at this weight. After more misses in a row than allowed, the next session drops by the deload % (5% if empty) and the reps keep climbing. An AMRAP (or failure) last set reaching the bonus reps multiplies the next increase (2× if empty).',
+                          })
+                        : t('activeWorkout.progression.failureHint', {
+                            defaultValue:
+                              'A missed session holds the weight; once more sessions in a row miss than allowed, the next one drops by the deload % (10% if empty). An AMRAP (or failure) last set reaching the bonus reps multiplies the next increase (2× if empty).',
+                          })}
+                    </Text>
+                  </View>
+                )}
+
+                {weightRampApplies && (
+                  <View>
+                    <Text className="text-[10px] font-semibold uppercase tracking-wider text-text-muted mb-1">
+                      {t('activeWorkout.progression.rampTitle', {
+                        defaultValue: 'Add per set (this workout)',
+                      })}
+                    </Text>
+                    <View className="flex-row items-center gap-2">
+                      <View className="flex-row bg-raised rounded-lg p-0.5 border border-border-subtle">
+                        {(
+                          [
+                            {
+                              down: false,
+                              label: t('activeWorkout.progression.rampUp', {
+                                defaultValue: 'Up',
+                              }),
+                            },
+                            {
+                              down: true,
+                              label: t('activeWorkout.progression.rampDown', {
+                                defaultValue: 'Down',
+                              }),
+                            },
+                          ] as const
+                        ).map((option) => {
+                          const isActive = editRampDown === option.down;
+                          return (
+                            <Pressable
+                              key={option.label}
+                              onPress={() => {
+                                setEditRampDown(option.down);
+                                commitRamp(editRampIncrement, option.down);
+                              }}
+                              accessibilityRole="button"
+                              accessibilityState={{ selected: isActive }}
+                              className={`px-3 py-1.5 rounded-md items-center justify-center ${
+                                isActive ? 'bg-surface shadow-sm' : ''
+                              }`}
+                            >
+                              <Text
+                                className={`text-xs font-medium ${
+                                  isActive
+                                    ? 'text-text-primary font-semibold'
+                                    : 'text-text-muted'
+                                }`}
+                              >
+                                {option.label}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                      <View className="flex-1">
+                        <FormInput
+                          value={editRampIncrement}
+                          onChangeText={(val) => {
+                            setEditRampIncrement(val);
+                            commitRamp(val, editRampDown);
+                          }}
+                          keyboardType="decimal-pad"
+                          accessibilityLabel={t(
+                            'activeWorkout.progression.rampAmountLabel',
+                            {
+                              defaultValue: 'Weight added per set ({{unit}})',
+                              unit: weightUnit,
+                            }
+                          )}
+                          placeholder={t(
+                            'activeWorkout.progression.rampPlaceholder',
+                            {
+                              defaultValue: 'Off ({{unit}})',
+                              unit: weightUnit,
+                            }
+                          )}
+                          style={{
+                            height: 38,
+                            fontSize: 14,
+                            paddingHorizontal: 10,
+                          }}
+                        />
+                      </View>
+                    </View>
+                    <Text className="text-[11px] text-text-muted mt-1">
+                      {t('activeWorkout.progression.rampHint', {
+                        defaultValue:
+                          'Each working set after the first pre-fills this much heavier (or lighter) in the same workout. Warm-up and drop sets are skipped.',
+                      })}
+                    </Text>
                   </View>
                 )}
 
@@ -1002,7 +1741,7 @@ function ActiveWorkoutExerciseCard({
                     onChangeText={(val) => {
                       setEditEquipmentBrand(val);
                       handleCommitProgression({
-                        equipment_brand: val.trim() || null,
+                        equipmentBrand: val.trim() || null,
                       });
                     }}
                     autoCapitalize="words"
@@ -1018,39 +1757,37 @@ function ActiveWorkoutExerciseCard({
           </View>
         )}
 
-        {/* Live Progression Overload Banner */}
-        {isLive && progressionResult && (
-          <View className="mt-2.5 mb-1 px-2.5 py-1.5 rounded-lg bg-raised flex-row items-center justify-between border border-border-subtle">
-            <View className="flex-row items-center gap-1.5 flex-1 mr-2">
-              <Icon
-                name={
-                  progressionResult.goalAchieved
-                    ? 'trophy-outline'
-                    : 'exercise-weights'
-                }
-                size={16}
-                color={
-                  progressionResult.goalAchieved ? accentPrimary : textSecondary
-                }
-              />
-              <Text
-                className="text-xs font-medium text-text-primary flex-1"
-                numberOfLines={2}
-              >
-                {progressionResult.message}
-              </Text>
-            </View>
-            {progressionResult.suggestedWeight > 0 && (
-              <View className="px-2 py-0.5 rounded bg-surface">
-                <Text
-                  className="text-xs font-bold"
-                  style={{ color: accentPrimary }}
-                >
-                  {progressionResult.suggestedWeight} {unitLabel}
-                </Text>
-              </View>
-            )}
-          </View>
+        {/* Adaptive coaching (#1560): why today's suggestion changed */}
+        {isLive && (
+          <AdaptiveSuggestionBanner
+            adjustment={adaptiveAdjustment}
+            declined={adaptiveDeclined}
+            suggestVariation={suggestVariation}
+            onDecline={() =>
+              useActiveWorkoutStore
+                .getState()
+                .setAdaptiveDeclined(String(exercise.id), true)
+            }
+            onRestore={() =>
+              useActiveWorkoutStore
+                .getState()
+                .setAdaptiveDeclined(String(exercise.id), false)
+            }
+            onSeeAlternatives={
+              onSeeAlternatives
+                ? () => onSeeAlternatives(String(exercise.id))
+                : undefined
+            }
+          />
+        )}
+
+        {/* Live Progression Overload Banner — replaced by the adaptive one
+            when feedback cancelled or changed the increase it describes */}
+        {isLive && progressionResult && !adaptiveOverridesProgression && (
+          <ProgressionHintBanner
+            result={progressionResult}
+            unitLabel={unitLabel}
+          />
         )}
 
         {!readOnly &&
@@ -1086,9 +1823,11 @@ function ActiveWorkoutExerciseCard({
         )}
 
         {((showRestChip && !cardioForm) ||
+          showPlates ||
           bestDisplay != null ||
           caloriesField ||
-          caloriesText != null) && (
+          caloriesText != null ||
+          heartRateText != null) && (
           <View className="flex-row flex-wrap items-center gap-x-4 gap-y-1 mt-2 mb-1 px-1">
             {showRestChip && !cardioForm && (
               <RestPeriodChip
@@ -1111,10 +1850,8 @@ function ActiveWorkoutExerciseCard({
                 <View className="flex-row items-center gap-1">
                   <Icon name="flame" size={14} color={accentPrimary} />
                   <FormInput
-                    value={exercise.editCaloriesText ?? ''}
-                    onChangeText={(text) =>
-                      onChangeCalories?.(exercise.id, text)
-                    }
+                    value={caloriesInput.text}
+                    onChangeText={caloriesInput.onChangeText}
                     onBlur={() => setCaloriesEditing(false)}
                     keyboardType="decimal-pad"
                     autoFocus
@@ -1136,9 +1873,7 @@ function ActiveWorkoutExerciseCard({
                     }}
                   />
                   <Text className="text-sm text-text-secondary">
-                    {t('activeWorkout.exercise.caloriesUnit', {
-                      defaultValue: 'kcal',
-                    })}
+                    {energyUnitLabel(energyUnit, t)}
                   </Text>
                 </View>
               ) : (
@@ -1154,26 +1889,52 @@ function ActiveWorkoutExerciseCard({
                 >
                   <Icon name="flame" size={14} color={accentPrimary} />
                   <Text className="text-sm" style={{ color: accentPrimary }}>
-                    {(exercise.editCaloriesText ?? '') !== ''
-                      ? exercise.editCaloriesText
-                      : '–'}{' '}
-                    {t('activeWorkout.exercise.caloriesUnit', {
-                      defaultValue: 'kcal',
-                    })}
+                    {caloriesInput.text !== '' ? caloriesInput.text : '–'}{' '}
+                    {energyUnitLabel(energyUnit, t)}
                   </Text>
                   <Icon name="chevron-down" size={10} color={accentPrimary} />
                 </Pressable>
               ))}
             {caloriesText != null && (
               <View className="flex-row items-center">
-                <Icon name="flame" size={14} color={textMuted} />
+                <Icon name="flame" size={14} color={activeEnergyColor} />
                 <Text className="text-sm text-text-secondary ml-1">
-                  {caloriesText}{' '}
-                  {t('activeWorkout.exercise.caloriesUnit', {
-                    defaultValue: 'kcal',
-                  })}
+                  {caloriesText} {energyUnitLabel(energyUnit, t)}
                 </Text>
               </View>
+            )}
+            {heartRateText != null && (
+              <ExerciseHeartRateChip
+                text={heartRateText}
+                color={
+                  !readOnly ? (liveZoneColor ?? heartRateColor) : heartRateColor
+                }
+                valueColor={
+                  !readOnly ? (liveZoneColor ?? undefined) : undefined
+                }
+                sourceLabel={heartRateSourceLabel}
+                accessibilityLabel={
+                  readOnly
+                    ? t('activeWorkout.exercise.heartRateFor', {
+                        defaultValue: 'Average heart rate for {{name}}',
+                        name,
+                      })
+                    : t('activeWorkout.exercise.liveHeartRateFor', {
+                        defaultValue: 'Current heart rate for {{name}}',
+                        name,
+                      })
+                }
+              />
+            )}
+            {showPlates && plateTargetKgValue != null && (
+              <PlateBarGraphic
+                targetWeight={storedWeightInUnit(
+                  plateTargetKgValue,
+                  weightUnit
+                )}
+                weightUnit={weightUnit}
+                equipment={plateEquipment}
+              />
             )}
             {bestDisplay != null && (
               <View
@@ -1208,6 +1969,8 @@ function ActiveWorkoutExerciseCard({
             exerciseName={name}
             mode={mode}
             distanceUnit={distanceUnit}
+            onSwitchUnit={readOnly ? undefined : onSwitchUnit}
+            unitSwitched={unitSwitched?.distance}
             assumed={assumedSetValues?.[0] ?? null}
             state={((): SetRowState => {
               const set = exercise.sets[0];
@@ -1225,6 +1988,13 @@ function ActiveWorkoutExerciseCard({
             onUncomplete={isLive ? onUncomplete : undefined}
             onActivateSet={onActivateSetKeyed}
             onRegisterAccessoryHandle={onRegisterAccessoryHandle}
+          />
+        )}
+
+        {!cardioForm && isBodyweightModality(modality) && (
+          <BodyweightBanner
+            bodyWeightKg={bodyWeightKg}
+            weightUnit={weightUnit}
           />
         )}
 
@@ -1247,7 +2017,7 @@ function ActiveWorkoutExerciseCard({
                 <Text className="flex-1 text-center text-xs font-semibold uppercase text-text-muted">
                   {t('workout.sec', { defaultValue: 'Sec' })}
                 </Text>
-                {readOnly && modality === 'duration_distance' && (
+                {(readOnly || isLive) && modality === 'duration_distance' && (
                   <Text className="flex-1 text-center text-xs font-semibold uppercase text-text-muted">
                     {distanceUnit === 'miles'
                       ? t('workout.mi', { defaultValue: 'mi' })
@@ -1257,14 +2027,41 @@ function ActiveWorkoutExerciseCard({
               </>
             ) : (
               <>
-                {modality !== 'reps_only' && (
+                {modality !== 'reps_only' &&
+                  (onSwitchUnit && !readOnly ? (
+                    <UnitChip
+                      kind="weight"
+                      weightUnit={weightUnit}
+                      distanceUnit={distanceUnit}
+                      carry={weightDistance}
+                      switched={unitSwitched?.weight ?? false}
+                      onPress={() => onSwitchUnit('weight')}
+                      className="flex-1"
+                    />
+                  ) : (
+                    <Text className="flex-1 text-center text-xs font-semibold uppercase text-text-muted">
+                      {unitLabel}
+                    </Text>
+                  ))}
+                {weightDistance && onSwitchUnit && !readOnly ? (
+                  <UnitChip
+                    kind="distance"
+                    weightUnit={weightUnit}
+                    distanceUnit={distanceUnit}
+                    carry
+                    switched={unitSwitched?.distance ?? false}
+                    onPress={() => onSwitchUnit('distance')}
+                    className="flex-1"
+                  />
+                ) : (
                   <Text className="flex-1 text-center text-xs font-semibold uppercase text-text-muted">
-                    {unitLabel}
+                    {weightDuration
+                      ? t('workout.sec', { defaultValue: 'Sec' })
+                      : weightDistance
+                        ? setDistanceUnitLabel(distanceUnit, modality)
+                        : t('workout.reps', { defaultValue: 'Reps' })}
                   </Text>
                 )}
-                <Text className="flex-1 text-center text-xs font-semibold uppercase text-text-muted">
-                  {t('workout.reps', { defaultValue: 'Reps' })}
-                </Text>
               </>
             )}
             <View
@@ -1285,7 +2082,7 @@ function ActiveWorkoutExerciseCard({
                   className="text-xs font-semibold uppercase"
                   style={{ color: accentPrimary }}
                 >
-                  {metricColumnLabel(effectiveMetricColumn)}
+                  {metricColumnLabel(effectiveColumn)}
                 </Text>
                 <Icon name="chevron-down" size={10} color={accentPrimary} />
               </Pressable>
@@ -1308,6 +2105,13 @@ function ActiveWorkoutExerciseCard({
                   ? 'current'
                   : 'upcoming';
             const nextSet = exercise.sets[index + 1];
+            const isFocusedRow = isLive && focusedSetKey === renderKey;
+            // Only the row holding the keyboard reads activeField (the edit
+            // cursor row, or live's tap-focused row); the rest get a stable
+            // undefined so a field move does not re-render them.
+            const ownsActiveField = isEdit
+              ? setId === activeSetId
+              : isFocusedRow;
 
             // In preview mode ('view'), display the calculated progression weight if goal was hit
             const effectiveSet = set;
@@ -1317,16 +2121,19 @@ function ActiveWorkoutExerciseCard({
                 <ActiveWorkoutSetRow
                   set={effectiveSet}
                   modality={modality}
+                  loadConvention={exercise.exercise_snapshot?.load_convention}
+                  bodyweightPercentage={
+                    exercise.exercise_snapshot?.bodyweight_percentage
+                  }
+                  bodyWeightKg={bodyWeightKg}
                   distanceUnit={distanceUnit}
                   renderKey={renderKey}
                   displayNumber={workingSetNumbers[index]}
                   state={state}
-                  metricColumn={effectiveMetricColumn}
+                  metricColumn={effectiveColumn}
                   weightUnit={weightUnit}
                   previousSet={
-                    readOnly
-                      ? undefined
-                      : (previousSessionSets?.[index] ?? null)
+                    readOnly ? undefined : (alignedPreviousSets[index] ?? null)
                   }
                   assumed={assumedSetValues?.[index] ?? null}
                   mode={mode}
@@ -1336,8 +2143,8 @@ function ActiveWorkoutExerciseCard({
                   onDelete={onDeleteSet}
                   onLongPress={onLongPressSetKeyed}
                   onPressSetType={onPressSetType}
-                  activeField={activeField}
-                  isFocused={isLive && focusedSetKey === renderKey}
+                  activeField={ownsActiveField ? activeField : undefined}
+                  isFocused={isFocusedRow}
                   nextSetId={nextSet != null ? String(nextSet.id) : null}
                   entryId={exercise.id}
                   rpeEditable={rpeEditable}

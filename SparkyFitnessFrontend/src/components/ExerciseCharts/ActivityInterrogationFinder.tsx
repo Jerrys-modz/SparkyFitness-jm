@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useOnChange } from '@/hooks/useOnChange';
 import { error } from '@/utils/logging';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -30,7 +31,13 @@ interface ActivityInterrogationFinderProps {
 export const ActivityInterrogationFinder = ({
   onQueryFetch,
 }: ActivityInterrogationFinderProps) => {
-  const { distanceUnit, loggingLevel } = usePreferences();
+  const {
+    distanceUnit,
+    loggingLevel,
+    energyUnit,
+    convertEnergy,
+    getEnergyUnitString,
+  } = usePreferences();
   const { t } = useTranslation();
   const isMiles = distanceUnit === 'miles';
 
@@ -41,36 +48,48 @@ export const ActivityInterrogationFinder = ({
   const [queryResult, setQueryResult] =
     useState<ExerciseActivityQueryResponse | null>(null);
 
-  const executeSearch = useCallback(
-    async (preset?: string, kw?: string) => {
+  // Fetches and stores the result; `loading` is switched on by the caller.
+  const runSearch = useCallback(
+    (preset?: string, kw?: string) => {
       if (!onQueryFetch) return;
-      setLoading(true);
-      try {
-        const res = await onQueryFetch({
-          distanceStandard: preset,
-          searchKeyword: kw,
+      onQueryFetch({
+        distanceStandard: preset,
+        searchKeyword: kw,
+      })
+        .then((res) => {
+          setQueryResult(res);
+          setQueryError(null);
+        })
+        .catch((err: unknown) => {
+          error(loggingLevel, 'Failed to query activities:', err);
+          setQueryError(
+            t(
+              'exerciseAnalytics.finder.loadError',
+              'Failed to load activities. Please try again.'
+            )
+          );
+          setQueryResult(null);
+        })
+        .finally(() => {
+          setLoading(false);
         });
-        setQueryResult(res);
-        setQueryError(null);
-      } catch (err) {
-        error(loggingLevel, 'Failed to query activities:', err);
-        setQueryError(
-          t(
-            'exerciseAnalytics.finder.loadError',
-            'Failed to load activities. Please try again.'
-          )
-        );
-        setQueryResult(null);
-      } finally {
-        setLoading(false);
-      }
     },
     [onQueryFetch, loggingLevel, t]
   );
 
+  const executeSearch = (preset?: string, kw?: string) => {
+    if (!onQueryFetch) return;
+    setLoading(true);
+    runSearch(preset, kw);
+  };
+
+  useOnChange([runSearch], () => {
+    if (onQueryFetch) setLoading(true);
+  });
+
   useEffect(() => {
-    executeSearch('half_marathon', '');
-  }, [executeSearch]);
+    runSearch('half_marathon', '');
+  }, [runSearch]);
 
   return (
     <Card className="shadow-sm border">
@@ -222,7 +241,7 @@ export const ActivityInterrogationFinder = ({
                       <Calendar className="w-3 h-3" />
                       {item.entryDate}
                     </span>
-                    {item.distanceFormatted && (
+                    {!!item.distanceFormatted && (
                       <span className="flex items-center gap-1 font-medium text-foreground">
                         <MapPin className="w-3 h-3 text-blue-500" />
                         {item.distanceFormatted} {isMiles ? 'mi' : 'km'}
@@ -230,10 +249,16 @@ export const ActivityInterrogationFinder = ({
                     )}
                     <span className="flex items-center gap-1">
                       <Clock className="w-3 h-3" />
-                      {item.durationMinutes >= 10
-                        ? Math.round(item.durationMinutes)
-                        : Math.round(item.durationMinutes * 10) / 10}{' '}
-                      {t('common.min', 'min')}
+                      {t(
+                        'exerciseAnalytics.finder.min',
+                        '{{durationMinutes}} min',
+                        {
+                          durationMinutes:
+                            item.durationMinutes >= 10
+                              ? Math.round(item.durationMinutes)
+                              : Math.round(item.durationMinutes * 10) / 10,
+                        }
+                      )}
                     </span>
                   </div>
                 </div>
@@ -247,7 +272,7 @@ export const ActivityInterrogationFinder = ({
                       <div className="font-semibold">{item.formattedPace}</div>
                     </div>
                   )}
-                  {item.avgHeartRate && (
+                  {!!item.avgHeartRate && (
                     <div>
                       <div className="text-[10px] text-muted-foreground">
                         {t('exerciseAnalytics.finder.avgHeartRate', 'Avg HR')}
@@ -263,7 +288,10 @@ export const ActivityInterrogationFinder = ({
                         {t('exerciseAnalytics.volume.calories', 'Calories')}
                       </div>
                       <div className="font-semibold text-amber-600">
-                        {Math.round(item.caloriesBurned)} kcal
+                        {Math.round(
+                          convertEnergy(item.caloriesBurned, 'kcal', energyUnit)
+                        )}{' '}
+                        {getEnergyUnitString(energyUnit)}
                       </div>
                     </div>
                   )}

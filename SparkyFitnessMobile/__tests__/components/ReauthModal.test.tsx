@@ -5,6 +5,7 @@ import {
   fetchAuthSettings,
   loginWithOidc,
   notifyIdentityChanged,
+  requestPasswordReset,
   type AuthSettings,
 } from '../../src/services/api/authService';
 import {
@@ -28,6 +29,7 @@ jest.mock('../../src/services/api/authService', () => ({
   loginWithOidc: jest.fn(),
   loginWithPasskey: jest.fn(),
   notifyIdentityChanged: jest.fn(),
+  requestPasswordReset: jest.fn(),
 }));
 
 jest.mock('../../src/services/storage', () => ({
@@ -126,6 +128,18 @@ describe('ReauthModal', () => {
     expect(result.queryByText('Or sign in with')).toBeNull();
   });
 
+  it('hides passkey sign-in when the server disables passkey login', async () => {
+    mockFetchAuthSettings.mockResolvedValue({
+      ...emailAuthSettings,
+      passkey: { enabled: false },
+    });
+    const result = renderModal();
+    await flushAsync();
+
+    expect(result.getByText('Sign In')).toBeTruthy();
+    expect(result.queryByText('Sign in with Passkey')).toBeNull();
+  });
+
   it('shows only the expired server when other session configs exist', async () => {
     const otherConfig: ServerConfig = {
       id: 'config-2',
@@ -201,6 +215,46 @@ describe('ReauthModal', () => {
     expect(result.queryByText('Sign In')).toBeNull();
     expect(result.getByText('Sign in with Google')).toBeTruthy();
     expect(result.getByText('Sign in with Passkey')).toBeTruthy();
+  });
+
+  it('offers Forgot password? and sends the reset request from its screen', async () => {
+    const mockRequestPasswordReset =
+      requestPasswordReset as jest.MockedFunction<typeof requestPasswordReset>;
+    mockRequestPasswordReset.mockResolvedValue(undefined);
+    const result = renderModal();
+    await flushAsync();
+
+    fireEvent.changeText(
+      result.getByPlaceholderText('email@example.com'),
+      'me@example.com'
+    );
+    fireEvent.press(result.getByText('Forgot password?'));
+    await act(async () => {
+      fireEvent.press(result.getByText('Send reset link'));
+    });
+
+    expect(mockRequestPasswordReset).toHaveBeenCalledWith(
+      'https://my-server.com',
+      'me@example.com',
+      {}
+    );
+    expect(
+      result.getByText(
+        'If an account exists for me@example.com, we sent a link to reset the password. Open it, set a new password, then sign in here with it.'
+      )
+    ).toBeTruthy();
+  });
+
+  it('leaves out Forgot password? when the server disables email auth', async () => {
+    mockFetchAuthSettings.mockResolvedValue({
+      ...oidcAuthSettings,
+      email: { enabled: false },
+    });
+
+    const result = renderModal();
+    await flushAsync();
+
+    expect(result.queryByText('Forgot password?')).toBeNull();
   });
 
   it('falls back to email fields when the settings fetch fails', async () => {

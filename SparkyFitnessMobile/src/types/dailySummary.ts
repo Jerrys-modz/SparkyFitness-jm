@@ -1,6 +1,9 @@
 import type {
   ExerciseSessionResponse,
   CalorieBalance,
+  CalorieCyclingDay,
+  LactationEnergy,
+  MacroGrams,
   SupplementTotals,
 } from '@workspace/shared';
 import type { FoodEntry } from './foodEntries';
@@ -14,6 +17,12 @@ export interface MacroSummary {
 export interface DailySummary {
   date: string;
   calorieGoal: number;
+  /** How calorie cycling (#2327) set this day's goal; absent when off. */
+  calorieCycling?: CalorieCyclingDay;
+  /** Extra calories while breastfeeding (#1929); absent when off. */
+  breastfeeding?: LactationEnergy;
+  /** Macro grams that came from exercise (#1955); absent when none. */
+  exerciseMacroAdded?: MacroGrams;
   caloriesConsumed: number;
   caloriesBurned: number;
   activeCalories: number; // From "Active Calories" exercises (watch/tracker)
@@ -28,6 +37,8 @@ export interface DailySummary {
   exerciseMinutes: number;
   exerciseMinutesGoal: number;
   exerciseCaloriesGoal: number;
+  /** The user's daily steps goal; 0 when none is set. */
+  stepsGoal: number;
   waterConsumed: number;
   waterGoal: number;
   /**
@@ -36,6 +47,11 @@ export interface DailySummary {
    * or on a server that predates the breakdown.
    */
   waterFromFood: number;
+  /**
+   * The portion of `waterConsumed` logged by hand, which is all a "remove a
+   * drink" can take off; null on a server that predates the breakdown.
+   */
+  waterManual: number | null;
   foodEntries: FoodEntry[];
   /**
    * The day's supplement contribution, already folded into the macro and calorie figures

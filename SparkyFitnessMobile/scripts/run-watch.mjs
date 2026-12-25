@@ -7,9 +7,16 @@ const bundleId = process.env.EXPO_DEV_BUNDLE_IDENTIFIER
   ? `${process.env.EXPO_DEV_BUNDLE_IDENTIFIER}.watchkitapp`
   : 'org.SparkyApps.SparkyFitnessMobile1.dev.watchkitapp';
 
-console.log('› Building SparkyFitness Watch scheme...');
+// Scheme and product name both come from `name` in
+// targets/watch/expo-target.config.js. They are one word — an earlier
+// "SparkyFitness Watch" (with a space) here matched no scheme at all, so this
+// script and `pnpm run watch:device` both failed with "the workspace does not
+// contain a scheme named ...".
+const SCHEME = 'SparkyFitnessWatch';
+
+console.log(`› Building ${SCHEME} scheme...`);
 execSync(
-  "xcodebuild -workspace ios/SparkyFitness.xcworkspace -scheme 'SparkyFitness Watch' -destination 'generic/platform=watchOS Simulator' build -quiet",
+  `xcodebuild -workspace ios/SparkyFitness.xcworkspace -scheme '${SCHEME}' -destination 'generic/platform=watchOS Simulator' build -quiet`,
   { stdio: 'inherit' }
 );
 
@@ -25,7 +32,7 @@ if (existsSync(derivedDataPath)) {
     const candidate = join(
       derivedDataPath,
       folder,
-      'Build/Products/Debug-watchsimulator/SparkyFitness Watch.app'
+      `Build/Products/Debug-watchsimulator/${SCHEME}.app`
     );
     if (existsSync(candidate)) {
       builtAppPath = candidate;
@@ -35,28 +42,31 @@ if (existsSync(derivedDataPath)) {
 }
 
 if (!builtAppPath) {
-  console.error(
-    '❌ Could not find built SparkyFitness Watch.app in DerivedData'
-  );
+  console.error(`❌ Could not find built ${SCHEME}.app in DerivedData`);
   process.exit(1);
 }
 
-// Find an available watchOS simulator
+// Find an available watchOS simulator across all runtimes
 console.log('› Finding available Apple Watch simulator...');
 const deviceListJson = execSync('xcrun simctl list devices available -j', {
   encoding: 'utf-8',
 });
 const { devices } = JSON.parse(deviceListJson);
 
-let watchDevice = null;
-for (const [runtime, list] of Object.entries(devices)) {
-  if (runtime.includes('watchOS')) {
-    watchDevice =
-      list.find((d) => d.name.includes('Apple Watch Series 11 (46mm)')) ||
-      list[0];
-    if (watchDevice) break;
-  }
-}
+const allWatchDevices = Object.entries(devices)
+  .filter(([runtime]) => runtime.includes('watchOS'))
+  .flatMap(([_, list]) => list);
+
+const watchDevice =
+  allWatchDevices.find(
+    (d) => d.state === 'Booted' && d.name.includes('Apple Watch Series 11')
+  ) ||
+  allWatchDevices.find((d) =>
+    d.name.includes('Apple Watch Series 11 (46mm)')
+  ) ||
+  allWatchDevices.find((d) => d.name.includes('Apple Watch Series 11')) ||
+  allWatchDevices.find((d) => d.state === 'Booted') ||
+  allWatchDevices[0];
 
 if (!watchDevice) {
   console.error('❌ No available watchOS simulator found.');
@@ -66,7 +76,11 @@ if (!watchDevice) {
 console.log(
   `› Booting Apple Watch Simulator: ${watchDevice.name} (${watchDevice.udid})...`
 );
-execSync('open -a Simulator', { stdio: 'ignore' });
+try {
+  execSync('open -a Simulator', { stdio: 'ignore' });
+} catch {
+  // Simulator GUI app might not be installed or running headlessly
+}
 try {
   execSync(`xcrun simctl boot "${watchDevice.udid}"`, { stdio: 'ignore' });
 } catch {

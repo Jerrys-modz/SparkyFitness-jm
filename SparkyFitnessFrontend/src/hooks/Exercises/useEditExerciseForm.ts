@@ -1,15 +1,24 @@
 // hooks/Exercises/useEditExerciseForm.ts
+import {
+  AUTOMATIC_HEALTH_ACTIVITY_TYPE,
+  healthActivityTypeSelectValue,
+} from '@/utils/healthActivityType';
 import { useState } from 'react';
+import { exerciseCategorySelectValue } from '@/constants/exercises';
 import { error } from '@/utils/logging';
 import type { Exercise as ExerciseInterface } from '@/types/exercises';
 import {
+  useCreateExerciseMutation,
   useUpdateExerciseMutation,
   useUpdateExerciseEntriesSnapshotMutation,
 } from '@/hooks/Exercises/useExercises';
 import { usePreferences } from '@/contexts/PreferencesContext';
 import { useAuth } from '@/hooks/useAuth';
 import {
+  isExerciseLoadConvention,
+  loadConventionForModality,
   resolveExerciseModality,
+  type ExerciseLoadConvention,
   type ExerciseModality,
 } from '@workspace/shared';
 
@@ -18,11 +27,14 @@ export function useEditExerciseForm() {
   const { loggingLevel, energyUnit, convertEnergy } = usePreferences();
 
   const { mutateAsync: updateExercise } = useUpdateExerciseMutation();
+  const { mutateAsync: createExercise } = useCreateExerciseMutation();
   const { mutateAsync: updateExerciseEntriesSnapshot } =
     useUpdateExerciseEntriesSnapshotMutation();
 
-  // Dialog open state
+  // Dialog open state. 'duplicate' reuses the edit form, seeded from an
+  // existing exercise, but saves a new custom exercise instead of updating.
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+  const [dialogMode, setDialogMode] = useState<'edit' | 'duplicate'>('edit');
   const [selectedExercise, setSelectedExercise] =
     useState<ExerciseInterface | null>(null);
 
@@ -35,6 +47,15 @@ export function useEditExerciseForm() {
   const [editExerciseCategory, setEditExerciseCategory] = useState('general');
   const [editExerciseModality, setEditExerciseModality] =
     useState<ExerciseModality>('weight_reps');
+  // 'automatic' (no override) or a health activity type key (#1750).
+  const [editExerciseHealthActivityType, setEditExerciseHealthActivityType] =
+    useState(AUTOMATIC_HEALTH_ACTIVITY_TYPE);
+  const [editExerciseLoadConvention, setEditExerciseLoadConvention] =
+    useState<ExerciseLoadConvention>('total');
+  const [
+    editExerciseBodyweightPercentage,
+    setEditExerciseBodyweightPercentage,
+  ] = useState<number>(100);
   const [editExerciseCalories, setEditExerciseCalories] = useState(300);
   const [editExerciseDescription, setEditExerciseDescription] = useState('');
   const [editExerciseLevel, setEditExerciseLevel] = useState('');
@@ -63,6 +84,7 @@ export function useEditExerciseForm() {
   );
 
   const openEditDialog = (exercise: ExerciseInterface) => {
+    setDialogMode('edit');
     setSelectedExercise(exercise);
     setEditExerciseName(exercise.name);
     setEditExerciseCategory(exercise.category || 'general');
@@ -70,6 +92,20 @@ export function useEditExerciseForm() {
     // silently retrack an exercise the user already logged against.
     setEditExerciseModality(
       resolveExerciseModality(exercise.modality, exercise.category)
+    );
+    setEditExerciseHealthActivityType(
+      healthActivityTypeSelectValue(exercise.health_activity_type)
+    );
+    setEditExerciseLoadConvention(
+      isExerciseLoadConvention(exercise.load_convention)
+        ? exercise.load_convention
+        : 'total'
+    );
+    setEditExerciseBodyweightPercentage(
+      typeof exercise.bodyweight_percentage === 'number' &&
+        exercise.bodyweight_percentage > 0
+        ? exercise.bodyweight_percentage
+        : 100
     );
     setEditExerciseCalories(
       Math.round(
@@ -102,14 +138,34 @@ export function useEditExerciseForm() {
     setIsEditDialogOpen(true);
   };
 
+  /**
+   * Open the form pre-filled from any exercise (own, System or public) to
+   * save a copy as a new custom exercise. Images carry over by reference.
+   */
+  const openDuplicateDialog = (
+    exercise: ExerciseInterface,
+    copySuffix: string
+  ) => {
+    openEditDialog(exercise);
+    setDialogMode('duplicate');
+    setEditExerciseName(`${exercise.name} ${copySuffix}`.trim());
+  };
+
   const handleEditExercise = async () => {
     if (!selectedExercise) return;
     try {
       const formData = new FormData();
       const updatedExerciseData: Partial<ExerciseInterface> = {
         name: editExerciseName,
-        category: editExerciseCategory,
+        category: exerciseCategorySelectValue(editExerciseCategory),
         modality: editExerciseModality,
+        // 'automatic' clears the override server-side.
+        health_activity_type: editExerciseHealthActivityType,
+        load_convention: loadConventionForModality(
+          editExerciseLoadConvention,
+          editExerciseModality
+        ),
+        bodyweight_percentage: editExerciseBodyweightPercentage,
         calories_per_hour: convertEnergy(
           editExerciseCalories,
           energyUnit,
@@ -125,6 +181,31 @@ export function useEditExerciseForm() {
         instructions: editExerciseInstructions,
         images: editExerciseImages,
       };
+      if (dialogMode === 'duplicate') {
+        // A copy is always the user's own private custom exercise: never
+        // inherit the original's provider source ids or public sharing.
+        formData.append(
+          'exerciseData',
+          JSON.stringify({
+            ...updatedExerciseData,
+            user_id: user?.id,
+            source: 'custom',
+            source_id: null,
+            is_custom: true,
+            shared_with_public: false,
+          })
+        );
+        newExerciseImageFiles.forEach((file) =>
+          formData.append('images', file)
+        );
+        await createExercise(formData);
+        setIsEditDialogOpen(false);
+        setSelectedExercise(null);
+        setNewExerciseImageFiles([]);
+        setNewExerciseImageUrls([]);
+        return;
+      }
+
       formData.append('exerciseData', JSON.stringify(updatedExerciseData));
       newExerciseImageFiles.forEach((file) => formData.append('images', file));
 
@@ -206,7 +287,9 @@ export function useEditExerciseForm() {
     isEditDialogOpen,
     setIsEditDialogOpen,
     selectedExercise,
+    dialogMode,
     openEditDialog,
+    openDuplicateDialog,
     showSyncConfirmation,
     setShowSyncConfirmation,
     handleSyncConfirmation,
@@ -216,6 +299,12 @@ export function useEditExerciseForm() {
     setEditExerciseCategory,
     editExerciseModality,
     setEditExerciseModality,
+    editExerciseHealthActivityType,
+    setEditExerciseHealthActivityType,
+    editExerciseLoadConvention,
+    setEditExerciseLoadConvention,
+    editExerciseBodyweightPercentage,
+    setEditExerciseBodyweightPercentage,
     editExerciseCalories,
     setEditExerciseCalories,
     editExerciseDescription,

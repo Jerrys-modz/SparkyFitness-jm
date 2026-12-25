@@ -2,25 +2,46 @@ import { betterAuth } from 'better-auth';
 import { APIError } from 'better-auth/api';
 import pg from 'pg';
 import { log } from './config/logging.js';
+import { handleConnectionLoss } from './db/poolManager.js';
+import { retryPoolConnects } from './db/connectRetry.js';
+import { applicationName } from './db/applicationName.js';
+import { isPoolBusy, trackPoolProgress } from './db/poolBusy.js';
 import bcrypt from 'bcryptjs';
-import { syncUserGroups } from './utils/oidcGroupSync.js';
+import {
+  syncUserGroups,
+  type ProviderAdminCheck,
+} from './utils/oidcGroupSync.js';
 import userRepository from './models/userRepository.js';
 import { resolveTwoFactorDisableUserUpdate } from './utils/twoFactorState.js';
+import { putNewSessionTokenInTotpAnswer } from './utils/totpSetupSessionToken.js';
 import {
+  isSmtpConfigured,
   sendPasswordResetEmail,
   sendMagicLinkEmail,
   sendEmailMfaCode,
+  sendVerificationEmail,
 } from './services/emailService.js';
+import { resolveEmailLanguage } from './services/emailTranslations.js';
 import { createDefaultNutrientPreferencesForUser } from './services/nutrientDisplayPreferenceService.js';
 import { isPrivateNetworkAddress } from './utils/corsHelper.js';
 import { apiKey } from '@better-auth/api-key';
 import { v4 } from 'uuid';
-import { emailOTP, magicLink, admin, twoFactor } from 'better-auth/plugins';
+import { magicLink, admin, twoFactor, jwt } from 'better-auth/plugins';
 import { sso } from '@better-auth/sso';
 import { expo } from '@better-auth/expo';
 import { expoSsoCookieRelay } from './utils/expoSsoCookieRelay.js';
 import { passkey } from '@better-auth/passkey';
 import { isDemoMode } from './middleware/demoGuardMiddleware.js';
+import { isEmailLoginDisabled } from './utils/emailLogin.js';
+import { mcp } from '@better-auth/mcp';
+import {
+  createMcpOAuthAuthorizationRedirectValidator,
+  getMcpOAuthAvailability,
+  getMcpResourceUrl,
+  MCP_OAUTH_SCOPE,
+} from './utils/mcpOAuth.js';
+import { jwtSchema, mcpOAuthSchema } from './utils/mcpOAuthSchema.js';
+import { getMcpOAuthAllowedRedirectUris } from './models/globalSettingsRepository.js';
 
 const { Pool } = pg;
 /**
@@ -76,6 +97,19 @@ const authPool = new Pool({
   password: process.env.SPARKY_FITNESS_DB_PASSWORD,
   // @ts-expect-error
   port: process.env.SPARKY_FITNESS_DB_PORT || 5432,
+  application_name: applicationName('auth'),
+  // Without it a connect to an unreachable host waits for the operating
+  // system's TCP timeout, which the connect retry below cannot bound.
+  connectionTimeoutMillis: 5000,
+  // pg returns bigint columns as strings, but Better Auth does arithmetic on
+  // them as numbers (rate_limit.last_request, epoch milliseconds); a string
+  // there turns the 429 retry-after into concatenated digits.
+  types: {
+    getTypeParser: (oid: number, format?: 'text' | 'binary') =>
+      oid === pg.types.builtins.INT8
+        ? Number
+        : pg.types.getTypeParser(oid, format),
+  },
 });
 // Better Auth holds this pool instance for the process lifetime, so it cannot be
 // swapped or ended the way poolManager's pools are during a restore. Without a
@@ -85,6 +119,10 @@ const authPool = new Pool({
 authPool.on('error', (err) => {
   log('error', 'Unexpected error on idle Better Auth client', err);
 });
+handleConnectionLoss(authPool, 'Better Auth');
+trackPoolProgress(authPool);
+// Better Auth acquires its own connections, so the retry has to live on the pool.
+const connectAuthPoolOnce = retryPoolConnects(authPool);
 // Persistent array reference for trusted providers
 // Mutation of this array will be visible to Better Auth since it holds the reference
 // @ts-expect-error
@@ -98,9 +136,8 @@ const dynamicTrustedProviders = [];
  * whole list is rejected with `discovery_untrusted_origin` and SSO sign-in
  * fails with a 400.
  *
- * Kept in the same persistent-reference style as dynamicTrustedProviders, and
- * refreshed by the same syncTrustedProviders() call, so the getter Better Auth
- * holds always sees current data.
+ * Used when Better Auth resolves options without an HTTP request, including
+ * during initialization. HTTP requests load their own current origin snapshot.
  */
 const dynamicTrustedSsoOrigins: string[] = [];
 /**
@@ -115,6 +152,47 @@ function originOf(url: unknown): string | null {
     return null;
   }
 }
+/** Load provider origins used to validate OIDC discovery and endpoint requests. */
+async function loadTrustedSsoOrigins(): Promise<string[]> {
+  const repoPath = './models/oidcProviderRepository.js';
+  const { default: oidcProviderRepository } = await import(repoPath);
+  // Collect each provider's own origin so 1.7's discovery SSRF guard allows
+  // fetching its well-known document and the endpoints that document names.
+  const rows = await oidcProviderRepository.getOidcProviders();
+  const ssoOrigins = new Set<string>();
+  for (const row of rows ?? []) {
+    // getOidcProviders() renames the columns on the way out: the issuer is
+    // `issuer_url` and the endpoints are camelCase. Reading the raw column
+    // names here would silently collect nothing but the discovery origin,
+    // which only happens to work while every endpoint shares one host.
+    for (const candidate of [
+      row?.issuer_url,
+      row?.discoveryEndpoint,
+      row?.authorizationEndpoint,
+      row?.tokenEndpoint,
+      row?.userInfoEndpoint,
+      row?.jwksEndpoint,
+    ]) {
+      const origin = originOf(candidate);
+      if (origin) ssoOrigins.add(origin);
+    }
+  }
+  return [...ssoOrigins];
+}
+
+const requestSsoOrigins = new WeakMap<Request, Promise<string[]>>();
+
+/** Share one origin snapshot across repeated checks of the same request. */
+async function getTrustedSsoOrigins(request?: Request): Promise<string[]> {
+  if (!request) return dynamicTrustedSsoOrigins;
+  let origins = requestSsoOrigins.get(request);
+  if (!origins) {
+    origins = loadTrustedSsoOrigins();
+    requestSsoOrigins.set(request, origins);
+  }
+  return origins;
+}
+
 // Function to sync trusted providers from database
 async function syncTrustedProviders() {
   try {
@@ -129,27 +207,7 @@ async function syncTrustedProviders() {
       // @ts-expect-error
       dynamicTrustedProviders
     );
-    // Collect each provider's own origin so 1.7's discovery SSRF guard allows
-    // fetching its well-known document and the endpoints that document names.
-    const rows = await oidcProviderRepository.getOidcProviders();
-    const ssoOrigins = new Set<string>();
-    for (const row of rows ?? []) {
-      // getOidcProviders() renames the columns on the way out: the issuer is
-      // `issuer_url` and the endpoints are camelCase. Reading the raw column
-      // names here would silently collect nothing but the discovery origin,
-      // which only happens to work while every endpoint shares one host.
-      for (const candidate of [
-        row?.issuer_url,
-        row?.discoveryEndpoint,
-        row?.authorizationEndpoint,
-        row?.tokenEndpoint,
-        row?.userInfoEndpoint,
-        row?.jwksEndpoint,
-      ]) {
-        const origin = originOf(candidate);
-        if (origin) ssoOrigins.add(origin);
-      }
-    }
+    const ssoOrigins = await loadTrustedSsoOrigins();
     dynamicTrustedSsoOrigins.length = 0;
     dynamicTrustedSsoOrigins.push(...ssoOrigins);
     log(
@@ -157,6 +215,17 @@ async function syncTrustedProviders() {
       '[AUTH] Synced trusted SSO provider origins:',
       dynamicTrustedSsoOrigins
     );
+    if (
+      providers.length > 0 &&
+      process.env.SPARKY_FITNESS_DISABLE_SIGNUP !== 'true'
+    ) {
+      log(
+        'warn',
+        '[SECURITY WARN] SSO/OIDC providers are active while public signup is open (SPARKY_FITNESS_DISABLE_SIGNUP is not true). ' +
+          'Without local email verification, an attacker could pre-register an account with a victim email and capture their SSO identity upon first login. ' +
+          'It is strongly recommended to set SPARKY_FITNESS_DISABLE_SIGNUP=true when SSO is configured.'
+      );
+    }
     // @ts-expect-error
     return dynamicTrustedProviders;
   } catch (error) {
@@ -165,8 +234,8 @@ async function syncTrustedProviders() {
     return dynamicTrustedProviders;
   }
 }
-// Initial sync on startup - deferred to SparkyFitnessServer.js after migrations
-// syncTrustedProviders().catch(err => console.error('[AUTH] Startup sync failed:', err));
+// startServer.ts syncs trusted providers after migrations and the OIDC upsert.
+
 /**
  * Window and attempt cap for the credential-checking auth endpoints.
  *
@@ -258,8 +327,73 @@ try {
   // Fall back to default
 }
 
+// OAuth resource configuration is seeded asynchronously when Better Auth is
+// constructed. Unit tests deliberately run without PostgreSQL, so keep these
+// database-backed plugins out unless the database-backed schema/startup test
+// explicitly enables them. The MCP plugin also rejects non-HTTPS public URLs
+// (except loopback), so an API-key-only LAN install must skip it rather than
+// crashing at module load.
+const shouldInstallMcpOAuthPlugins =
+  process.env.NODE_ENV !== 'test' ||
+  process.env.SPARKY_FITNESS_TEST_MCP_OAUTH_PLUGINS === 'true';
+const mcpOAuthAvailability = getMcpOAuthAvailability();
+const installMcpOAuthPlugins =
+  shouldInstallMcpOAuthPlugins && mcpOAuthAvailability.available;
+if (shouldInstallMcpOAuthPlugins && !mcpOAuthAvailability.available) {
+  log(
+    'warn',
+    `[MCP OAuth] OAuth endpoints are unavailable: ${mcpOAuthAvailability.reason}`
+  );
+}
+const mcpOAuthPlugins = installMcpOAuthPlugins
+  ? (() => {
+      const mcpResourceUrl = getMcpResourceUrl();
+      return [
+        jwt({ schema: jwtSchema, disableSettingJwtHeader: true }),
+        mcp({
+          loginPage: '/login',
+          consentPage: '/oauth/consent',
+          resource: mcpResourceUrl,
+          resources: [
+            {
+              identifier: mcpResourceUrl,
+              name: 'SparkyFitness MCP',
+              allowedScopes: [MCP_OAUTH_SCOPE],
+            },
+          ],
+          scopes: [MCP_OAUTH_SCOPE, 'offline_access'],
+          clientRegistrationDefaultScopes: [MCP_OAUTH_SCOPE, 'offline_access'],
+          allowDynamicClientRegistration: true,
+          allowUnauthenticatedClientRegistration: true,
+          clientRegistrationDefaultApplicationType: 'infer',
+          validateRedirectUri: createMcpOAuthAuthorizationRedirectValidator(
+            getMcpOAuthAllowedRedirectUris
+          ),
+          clientPrivileges: ({ user }) => user?.role === 'admin',
+          resourcePrivileges: ({ user }) => user?.role === 'admin',
+          schema: mcpOAuthSchema,
+        }),
+      ];
+    })()
+  : [];
+
 const auth = betterAuth({
   database: authPool,
+  // The JWT plugin's generic /token endpoint overlaps the OAuth provider's
+  // standards-compliant /oauth2/token endpoint, and the SSO registration and
+  // management paths are unused because providers are managed through
+  // /api/admin/oidc-settings.
+  disabledPaths: [
+    '/token',
+    '/sso/callback',
+    '/sso/register',
+    '/sso/update-provider',
+    '/sso/delete-provider',
+    '/sso/get-provider',
+    '/sso/providers',
+    '/sso/request-domain-verification',
+    '/sso/verify-domain',
+  ],
   // @ts-expect-error
   secret: Buffer.from(process.env.BETTER_AUTH_SECRET, 'base64'),
   secrets: [
@@ -289,6 +423,11 @@ const auth = betterAuth({
   // Rate limiting for auth endpoints
   rateLimit: {
     enabled: true,
+    // Counted in the database rather than in memory so that every server
+    // instance enforces one shared limit per client address.
+    storage: 'database',
+    modelName: 'rate_limit',
+    fields: { lastRequest: 'last_request' },
     window: 60,
     max: 100,
     // Credential checks answer 401, which intrusion-detection tooling reads as
@@ -309,7 +448,6 @@ const auth = betterAuth({
     customRules: {
       '/sign-in/email': { window: SIGN_IN_WINDOW, max: SIGN_IN_MAX },
       '/two-factor/*': { window: SIGN_IN_WINDOW, max: SIGN_IN_MAX },
-      '/email-otp/verify-email': { window: SIGN_IN_WINDOW, max: SIGN_IN_MAX },
     },
   },
   // Email/Password authentication
@@ -322,18 +460,26 @@ const auth = betterAuth({
     // the *public* route instead; SparkyFitnessServer.ts refuses
     // /api/auth/sign-in/email and /sign-up/email with the identical response
     // Better Auth would have sent, so nothing outside can tell the difference.
-    enabled:
-      isDemoMode() || process.env.SPARKY_FITNESS_DISABLE_EMAIL_LOGIN !== 'true',
-    requireEmailVerification: false,
+    enabled: isDemoMode() || !isEmailLoginDisabled(),
+    requireEmailVerification: isSmtpConfigured(),
     minPasswordLength: 8,
+    // A reset signs the account out everywhere else; API keys are separate.
+    revokeSessionsOnPasswordReset: true,
     sendResetPassword: async ({ user, url }) => {
-      await sendPasswordResetEmail(user.email, url);
+      await sendPasswordResetEmail(
+        user.email,
+        url,
+        await resolveEmailLanguage({ userId: user.id })
+      );
     },
     password: {
       // Use bcrypt for compatibility with existing hashes
       hash: (password) => bcrypt.hash(password, 10),
       verify: ({ password, hash }) => bcrypt.compare(password, hash),
     },
+  },
+  hooks: {
+    after: putNewSessionTokenInTotpAnswer,
   },
   // Session configuration
   session: {
@@ -376,6 +522,34 @@ const auth = betterAuth({
     // sitting behind nginx (i.e. the default docker-compose setup).
     // Supersedes the old `trustProxy: true`, which was never a real option.
     trustedProxyHeaders: true,
+    // Client IP detection for Better Auth rate limiting and audit logging.
+    // Better Auth resolves client IP from `ipAddressHeaders`. We prioritize
+    // `x-client-ip` (injected by Express middleware from getClientIp(req),
+    // which honours SPARKY_FITNESS_TRUSTED_PROXY_HOPS and SPARKY_FITNESS_REAL_IP_HEADER).
+    // If SPARKY_FITNESS_TRUSTED_PROXIES is specified, Better Auth also trusts
+    // those CIDR ranges when inspecting multi-hop X-Forwarded-For chains directly.
+    ipAddress: {
+      ipAddressHeaders: [
+        'x-client-ip',
+        ...(process.env.SPARKY_FITNESS_REAL_IP_HEADER?.trim() &&
+        process.env.SPARKY_FITNESS_REAL_IP_HEADER.trim().toLowerCase() !==
+          'x-forwarded-for' &&
+        process.env.SPARKY_FITNESS_REAL_IP_HEADER.trim().toLowerCase() !==
+          'x-client-ip'
+          ? [process.env.SPARKY_FITNESS_REAL_IP_HEADER.trim().toLowerCase()]
+          : []),
+        'x-forwarded-for',
+      ],
+      ...(process.env.SPARKY_FITNESS_TRUSTED_PROXIES?.trim()
+        ? {
+            trustedProxies: process.env.SPARKY_FITNESS_TRUSTED_PROXIES.split(
+              ','
+            )
+              .map((p) => p.trim())
+              .filter(Boolean),
+          }
+        : {}),
+    },
     crossSubDomainCookies: {
       enabled: false,
     },
@@ -407,6 +581,8 @@ const auth = betterAuth({
         required: false,
         defaultValue: false,
         returned: true,
+        // Written only by the server; never accepted from update-user.
+        input: false,
       },
       mfaEmailEnabled: {
         type: 'boolean',
@@ -414,39 +590,36 @@ const auth = betterAuth({
         required: false,
         defaultValue: false,
         returned: true,
+        // Written only by the server; never accepted from update-user.
+        input: false,
       },
       lastLoginAt: {
         type: 'date',
         fieldName: 'last_login_at',
         required: false,
         returned: true,
+        // Written only by the server; never accepted from update-user.
+        input: false,
       },
+    },
+  },
+  emailVerification: {
+    sendOnSignUp: isSmtpConfigured(),
+    sendOnSignIn: isSmtpConfigured(),
+    autoSignInAfterVerification: true,
+    expiresIn: 900, // 15 minutes, matching magicLink.expiresIn
+    sendVerificationEmail: async ({ user, url }) => {
+      const lang = await resolveEmailLanguage({
+        userId: user.id,
+        email: user.email,
+      });
+      await sendVerificationEmail(user.email, url, lang);
     },
   },
   account: {
     accountLinking: {
       enabled: true,
-      // Better Auth 1.7 refuses to link an SSO identity to an existing user
-      // unless that user's email is already verified locally (it guards against
-      // an attacker pre-registering an unverified account at a victim's address
-      // and capturing their first SSO sign-in).
-      //
-      // SparkyFitness has no email-verification flow to satisfy that gate:
-      // `requireEmailVerification` is false, no verification email is ever sent,
-      // and there is no verify route -- so nothing sets email_verified except
-      // an incidental magic-link or email-OTP sign-in, which itself needs SMTP
-      // that many self-hosted instances never configure. Leaving the gate on
-      // therefore breaks SSO permanently for every existing account rather than
-      // prompting anyone to verify anything.
-      //
-      // The residual risk needs signup to be open on this instance AND the
-      // attacker to register the victim's address before the victim's first SSO
-      // login; SPARKY_FITNESS_DISABLE_SIGNUP closes that off entirely.
-      //
-      // NOTE: deprecated upstream -- the gate becomes unconditional in the next
-      // minor, so real email verification (or auto-verifying on a trusted IdP
-      // assertion) has to land before that upgrade.
-      requireLocalEmailVerified: false,
+      requireLocalEmailVerified: isSmtpConfigured(),
       // Use a getter to ensure Better Auth always checks the current state of our dynamic list
       get trustedProviders() {
         log(
@@ -487,13 +660,13 @@ const auth = betterAuth({
   },
   // Trust proxy (for Docker/Nginx deployments)
   // NOTE: Better Auth calls this with the raw Request object directly (not a context wrapper)
-  trustedOrigins: (request) => {
+  trustedOrigins: async (request) => {
     const cleanOrigins = [
       ...getBaseTrustedOrigins(),
       'sparkyfitnessmobile://',
       // IdP origins -- required since 1.7 validates OIDC discovery URLs against
       // this list before fetching them.
-      ...dynamicTrustedSsoOrigins,
+      ...(await getTrustedSsoOrigins(request)),
     ];
     const { origin: originHeader, referer: refererHeader } =
       extractRequestHeaders(request);
@@ -622,6 +795,9 @@ const auth = betterAuth({
                     'New account registration is disabled for this login provider.',
                 });
               }
+              if (provider && provider.trust_email_verified === true) {
+                user = { ...user, emailVerified: true };
+              }
             } catch (error) {
               // Re-throw APIErrors, log others
               if (error instanceof APIError) throw error;
@@ -741,23 +917,38 @@ const auth = betterAuth({
               }
               query += ')';
               const { rows: accounts } = await client.query(query, queryParams);
+              // Each provider's admin group is checked against that provider's
+              // own linked account (its provider_id as stored on the account,
+              // which may differ from the provider row's by the oidc- prefix).
+              const checks: ProviderAdminCheck[] = [];
               for (const acc of accounts) {
-                const providerId = acc.provider_id;
+                const accountProviderId = acc.provider_id;
                 const provider =
-                  await oidcProviderRepository.getOidcProviderById(providerId);
-                if (provider && provider.admin_group) {
+                  await oidcProviderRepository.getOidcProviderById(
+                    accountProviderId
+                  );
+                // A switched-off provider grants nothing, even if its account
+                // still holds an old group claim.
+                if (
+                  provider &&
+                  provider.is_active !== false &&
+                  provider.admin_group
+                ) {
                   log(
                     'info',
-                    `[AUTH] Syncing groups for user ${session.userId} using provider ${providerId} (Admin Group: ${provider.admin_group})`
+                    `[AUTH] Syncing groups for user ${session.userId} using provider ${accountProviderId} (Admin Group: ${provider.admin_group})`
                   );
-                  await syncUserGroups(
-                    { pool: authPool, userRepository, oidcProviderRepository },
-                    session.userId,
-                    provider.admin_group,
-                    provider.provider_id
-                  );
+                  checks.push({
+                    accountProviderId,
+                    adminGroup: provider.admin_group,
+                  });
                 }
               }
+              await syncUserGroups(
+                { pool: authPool, userRepository, oidcProviderRepository },
+                session.userId,
+                checks
+              );
             } finally {
               client.release();
             }
@@ -773,22 +964,24 @@ const auth = betterAuth({
     },
   },
   plugins: [
+    // OAuth 2.1 authorization for the top-level /mcp protected resource.
+    // API-key and session authentication remain available on /mcp; these
+    // plugins own discovery, authorization, DCR, token issuance, and JWT keys.
+    ...mcpOAuthPlugins,
     // Expo mobile app support: maps the app's expo-origin header to origin and
     // serves /expo-authorization-proxy so the system browser carries the OAuth
     // state cookie. The relay plugin forwards the session cookie to the app on
     // /sso/callback redirects (the official plugin only covers /callback paths).
     expo(),
     expoSsoCookieRelay(),
-    emailOTP({
-      // @ts-expect-error
-      async sendVerificationOTP({ user, otp }) {
-        await sendEmailMfaCode(user.email, otp);
-      },
-    }),
     magicLink({
       expiresIn: 900, // 15 minutes (matches email template)
       sendMagicLink: async ({ email, url }) => {
-        await sendMagicLinkEmail(email, url);
+        await sendMagicLinkEmail(
+          email,
+          url,
+          await resolveEmailLanguage({ email })
+        );
       },
     }),
     // The admin plugin contributes its own user/session columns, and those are
@@ -842,13 +1035,19 @@ const auth = betterAuth({
       },
       otpOptions: {
         async sendOTP({ user, otp }) {
-          await sendEmailMfaCode(user.email, otp);
+          await sendEmailMfaCode(
+            user.email,
+            otp,
+            await resolveEmailLanguage({ userId: user.id })
+          );
         },
       },
     }),
     sso({
       modelName: 'sso_provider', // Map to my snake_case table
-      trustEmailVerified: true, // Trust that OIDC provider emails are verified
+      providersLimit: 0, // Providers are managed via /api/admin/oidc-settings
+      // Providers are configured by administrators; their email_verified claim is trusted.
+      trustEmailVerified: true,
       disableImplicitSignUp: false, // Allow implicit sign-up for OIDC users
       fields: {
         id: 'id',
@@ -917,11 +1116,34 @@ async function cleanupSessions() {
     client.release();
   }
 }
+/**
+ * For the readiness check: a connection from the Better Auth pool without the
+ * connect retry, so a probe reports what a request would see now.
+ */
+function connectAuthPoolForProbe(): Promise<pg.PoolClient> {
+  return connectAuthPoolOnce();
+}
+/**
+ * Rejects while Better Auth has a schema mismatch cached, which fails every
+ * sign-in until the process restarts.
+ */
+async function checkAuthSchema(): Promise<void> {
+  const ctx = await auth.$context;
+  await ctx.checkSchema?.();
+}
+/** Whether the Better Auth pool is full of work that is still finishing. */
+function isAuthPoolBusy(): boolean {
+  return isPoolBusy(authPool);
+}
 export { auth };
+export { checkAuthSchema };
+export { connectAuthPoolForProbe };
+export { isAuthPoolBusy };
 export { syncTrustedProviders };
 export { cleanupSessions };
 export default {
   auth,
+  checkAuthSchema,
   syncTrustedProviders,
   cleanupSessions,
 };

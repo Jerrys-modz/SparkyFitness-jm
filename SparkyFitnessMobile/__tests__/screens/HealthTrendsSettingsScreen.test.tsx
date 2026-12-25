@@ -9,6 +9,23 @@ import {
 } from '../../src/stores/appPreferencesStore';
 import { initializeI18n } from '../../src/localization/i18n';
 
+let mockBloodPressureOn = true;
+jest.mock('../../src/hooks/useMobileFeatures', () => ({
+  useMobileFeatures: () => ({
+    isEnabled: (key: string) =>
+      key === 'bloodPressure' ? mockBloodPressureOn : true,
+  }),
+}));
+
+let mockCustomReports: { id: string; name: string }[] = [];
+jest.mock('../../src/hooks/useCustomReports', () => ({
+  useCustomReportList: () => ({ reports: mockCustomReports }),
+}));
+
+jest.mock('../../src/hooks/useServerConnection', () => ({
+  useServerConnection: () => ({ isConnected: true }),
+}));
+
 jest.mock('../../src/hooks/useScreenHeader', () => ({
   useScreenHeader: () => null,
 }));
@@ -54,6 +71,8 @@ describe('HealthTrendsSettingsScreen', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockBloodPressureOn = true;
+    mockCustomReports = [];
     __resetAppPreferencesStoreForTests();
   });
 
@@ -66,55 +85,57 @@ describe('HealthTrendsSettingsScreen', () => {
 
   test('lists every registered trend in the saved order', () => {
     useAppPreferencesStore.setState({
-      healthTrendOrder: ['sleep', 'steps', 'weight', 'hydration'],
+      healthTrendOrder: [
+        'sleep',
+        'steps',
+        'weight',
+        'hydration',
+        'calories',
+        'heartRate',
+        'vo2max',
+        'mood',
+        'bloodPressure',
+        'expenditure',
+      ],
     });
 
     renderScreen();
 
-    expect(orderedRowKeys()).toEqual(['sleep', 'steps', 'weight', 'hydration']);
+    expect(orderedRowKeys()).toEqual([
+      'sleep',
+      'steps',
+      'weight',
+      'hydration',
+      'calories',
+      'heartRate',
+      'vo2max',
+      'mood',
+      'bloodPressure',
+      'expenditure',
+    ]);
     expect(orderedRowKeys()).toHaveLength(HEALTH_TREND_KEYS.length);
   });
 
-  test('renders hidden trends below the divider', () => {
-    useAppPreferencesStore.setState({ hiddenHealthTrends: ['weight'] });
-
+  test('toggling a trend switch updates hiddenHealthTrends in the store', () => {
     renderScreen();
 
-    expect(orderedRowKeys()).toEqual(['steps', 'sleep', 'hydration', 'weight']);
-    expect(screen.getByTestId('health-trend-divider')).toBeTruthy();
-  });
+    const stepsSwitch = screen.getByTestId('health-trend-switch-steps');
+    expect(stepsSwitch.props.value).toBe(true);
 
-  test('dragging the last shown trend past the divider hides it', () => {
-    useAppPreferencesStore.setState({
-      healthTrendOrder: ['steps', 'weight', 'sleep', 'hydration'],
-      hiddenHealthTrends: ['weight', 'sleep', 'hydration'],
-    });
-
-    renderScreen();
-    // Steps is the only shown row, so moving it down crosses the divider.
-    moveRow('steps', 'increment');
-
+    // Toggle off
+    fireEvent(stepsSwitch, 'valueChange', false);
     expect(useAppPreferencesStore.getState().hiddenHealthTrends).toContain(
       'steps'
     );
-  });
 
-  test('dragging a hidden trend above the divider shows it again', () => {
-    useAppPreferencesStore.setState({
-      healthTrendOrder: ['steps', 'weight', 'sleep', 'hydration'],
-      hiddenHealthTrends: ['steps'],
-    });
-
-    renderScreen();
-    // Steps sits directly below the divider, so moving it up crosses back.
-    moveRow('steps', 'decrement');
-
+    // Toggle on
+    fireEvent(stepsSwitch, 'valueChange', true);
     expect(useAppPreferencesStore.getState().hiddenHealthTrends).not.toContain(
       'steps'
     );
   });
 
-  test('reordering above the divider does not change visibility', () => {
+  test('reordering rows updates healthTrendOrder', () => {
     renderScreen();
 
     moveRow('steps', 'increment');
@@ -125,8 +146,13 @@ describe('HealthTrendsSettingsScreen', () => {
       'steps',
       'sleep',
       'hydration',
+      'calories',
+      'heartRate',
+      'vo2max',
+      'mood',
+      'bloodPressure',
+      'expenditure',
     ]);
-    expect(state.hiddenHealthTrends).toEqual([]);
   });
 
   test('the decrement action on the first row is a no-op', () => {
@@ -139,21 +165,137 @@ describe('HealthTrendsSettingsScreen', () => {
     ]);
   });
 
-  test('prompts when nothing is hidden yet', () => {
+  test('leaves the blood pressure graph out while its feature is off, with a notice', () => {
+    mockBloodPressureOn = false;
     renderScreen();
 
-    expect(screen.getByTestId('health-trend-empty-hidden')).toBeTruthy();
-    expect(screen.queryByTestId('health-trend-empty-shown')).toBeNull();
+    expect(orderedRowKeys()).not.toContain('bloodPressure');
+    expect(orderedRowKeys()).toHaveLength(HEALTH_TREND_KEYS.length - 1);
+    expect(screen.getByTestId('features-off-notice')).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId('features-off-manage'));
+    expect(navigation.navigate).toHaveBeenCalledWith('FeatureSettings');
   });
 
-  test('prompts when every trend is hidden', () => {
-    useAppPreferencesStore.setState({
-      hiddenHealthTrends: [...HEALTH_TREND_KEYS],
-    });
-
+  test('shows no notice while every feature is on', () => {
     renderScreen();
 
-    expect(screen.getByTestId('health-trend-empty-shown')).toBeTruthy();
-    expect(screen.queryByTestId('health-trend-empty-hidden')).toBeNull();
+    expect(orderedRowKeys()).toContain('bloodPressure');
+    expect(screen.queryByTestId('features-off-notice')).toBeNull();
+  });
+
+  test('a drag in the shortened list keeps the hidden graph where it was', () => {
+    mockBloodPressureOn = false;
+    useAppPreferencesStore.setState({
+      healthTrendOrder: [
+        'steps',
+        'bloodPressure',
+        'weight',
+        'sleep',
+        'hydration',
+        'calories',
+        'heartRate',
+        'vo2max',
+        'mood',
+        'expenditure',
+      ],
+    });
+    renderScreen();
+
+    moveRow('steps', 'increment');
+
+    // Steps and weight swap; blood pressure keeps its place between them.
+    expect(useAppPreferencesStore.getState().healthTrendOrder).toEqual([
+      'weight',
+      'bloodPressure',
+      'steps',
+      'sleep',
+      'hydration',
+      'calories',
+      'heartRate',
+      'vo2max',
+      'mood',
+      'expenditure',
+    ]);
+  });
+
+  describe('custom charts', () => {
+    const reports = [
+      { id: 'a', name: 'Weekly steps' },
+      { id: 'b', name: 'Mood vs sleep' },
+      { id: 'c', name: 'Protein' },
+      { id: 'd', name: 'Weight' },
+    ];
+
+    test('lists nothing when there are no saved reports', () => {
+      renderScreen();
+      expect(screen.queryByTestId('custom-report-pin-a')).toBeNull();
+    });
+
+    test('pins and unpins a saved report', () => {
+      mockCustomReports = reports;
+      renderScreen();
+
+      fireEvent(screen.getByTestId('custom-report-pin-a'), 'valueChange', true);
+      expect(useAppPreferencesStore.getState().pinnedCustomReportIds).toEqual([
+        'a',
+      ]);
+
+      fireEvent(
+        screen.getByTestId('custom-report-pin-a'),
+        'valueChange',
+        false
+      );
+      expect(useAppPreferencesStore.getState().pinnedCustomReportIds).toEqual(
+        []
+      );
+    });
+
+    test('turns the other switches off once three are pinned', () => {
+      mockCustomReports = reports;
+      useAppPreferencesStore.setState({
+        pinnedCustomReportIds: ['a', 'b', 'c'],
+      });
+      renderScreen();
+
+      expect(screen.getByTestId('custom-report-pin-d').props.disabled).toBe(
+        true
+      );
+      // A pinned one can still be switched off.
+      expect(screen.getByTestId('custom-report-pin-a').props.disabled).toBe(
+        false
+      );
+    });
+
+    test('moves a pinned report earlier or later', () => {
+      mockCustomReports = reports;
+      useAppPreferencesStore.setState({ pinnedCustomReportIds: ['a', 'b'] });
+      renderScreen();
+
+      fireEvent.press(screen.getByTestId('custom-report-down-a'));
+      expect(useAppPreferencesStore.getState().pinnedCustomReportIds).toEqual([
+        'b',
+        'a',
+      ]);
+      fireEvent.press(screen.getByTestId('custom-report-up-a'));
+      expect(useAppPreferencesStore.getState().pinnedCustomReportIds).toEqual([
+        'a',
+        'b',
+      ]);
+    });
+
+    test('offers no move buttons for a report that is not pinned, or past either end', () => {
+      mockCustomReports = reports;
+      useAppPreferencesStore.setState({ pinnedCustomReportIds: ['a', 'b'] });
+      renderScreen();
+
+      expect(screen.queryByTestId('custom-report-up-c')).toBeNull();
+      expect(
+        screen.getByTestId('custom-report-up-a').props.accessibilityState
+      ).toMatchObject({ disabled: true });
+      expect(
+        screen.getByTestId('custom-report-down-b').props.accessibilityState
+      ).toMatchObject({ disabled: true });
+    });
   });
 });

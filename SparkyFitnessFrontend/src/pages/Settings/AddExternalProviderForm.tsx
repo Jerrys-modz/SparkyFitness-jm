@@ -16,11 +16,16 @@ import { useAuth } from '@/hooks/useAuth';
 import {
   useConnectFitbitMutation,
   useConnectOuraMutation,
+  useConnectHuaweiMutation,
   useConnectPolarMutation,
+  useConnectCorosMutation,
   useConnectStravaMutation,
   useConnectWithingsMutation,
   useLoginGarminMutation,
   useSyncHevyMutation,
+  useSyncLiftosaurMutation,
+  useSyncIntervalsMutation,
+  useSyncZeppBridgeMutation,
 } from '@/hooks/Integrations/useIntegrations';
 import {
   useCreateExternalProviderMutation,
@@ -30,11 +35,15 @@ import {
 import {
   encodeYazioAppId,
   encodeYazioAppKey,
+  isProviderTypeOffered,
   validateProvider,
 } from '@/utils/settings';
+import { MCP_SERVER_PROVIDER_TYPE } from '@workspace/shared';
 import { ProviderSpecificFields } from './ProviderSpecificFields';
+import { ProviderSyncFrequencyFields } from './ProviderSyncFrequencyFields';
 import { useToast } from '@/hooks/use-toast';
 
+import { useTranslation } from 'react-i18next';
 interface AddExternalProviderFormProps {
   showAddForm: boolean;
   setShowAddForm: (show: boolean) => void;
@@ -50,11 +59,18 @@ const AddExternalProviderForm = ({
   onGarminMfaRequired = () => {},
   isAdminMode = false,
 }: AddExternalProviderFormProps) => {
+  const { t } = useTranslation();
   const { user } = useAuth();
   const { toast } = useToast();
   const { data: providerTypes } = useExternalProviderTypesQuery();
   const { mutateAsync: syncHevyData, isPending: isSyncingHevy } =
     useSyncHevyMutation();
+  const { mutateAsync: syncLiftosaurData, isPending: isSyncingLiftosaur } =
+    useSyncLiftosaurMutation();
+  const { mutateAsync: syncIntervalsData, isPending: isSyncingIntervals } =
+    useSyncIntervalsMutation();
+  const { mutateAsync: syncZeppBridgeData, isPending: isSyncingZeppBridge } =
+    useSyncZeppBridgeMutation();
   const { mutateAsync: loginGarmin, isPending: isLoggingInGarmin } =
     useLoginGarminMutation();
   const { mutateAsync: createExternalProvider, isPending: isCreatingProvider } =
@@ -66,8 +82,12 @@ const AddExternalProviderForm = ({
     useConnectFitbitMutation();
   const { mutateAsync: handleConnectOura, isPending: isConnectingOura } =
     useConnectOuraMutation();
+  const { mutateAsync: handleConnectHuawei, isPending: isConnectingHuawei } =
+    useConnectHuaweiMutation();
   const { mutateAsync: handleConnectPolar, isPending: isConnectingPolar } =
     useConnectPolarMutation();
+  const { mutateAsync: handleConnectCoros, isPending: isConnectingCoros } =
+    useConnectCorosMutation();
   const { mutateAsync: handleConnectStrava, isPending: isConnectingStrava } =
     useConnectStravaMutation();
   const {
@@ -77,12 +97,17 @@ const AddExternalProviderForm = ({
 
   const isAnyIntegrationPending =
     isSyncingHevy ||
+    isSyncingLiftosaur ||
+    isSyncingIntervals ||
+    isSyncingZeppBridge ||
     isLoggingInGarmin ||
     isCreatingProvider ||
     isCreatingGlobal ||
     isConnectingFitbit ||
     isConnectingOura ||
+    isConnectingHuawei ||
     isConnectingPolar ||
+    isConnectingCoros ||
     isConnectingStrava ||
     isConnectingWithings;
 
@@ -108,14 +133,19 @@ const AddExternalProviderForm = ({
     withings: () => handleConnectWithings(),
     fitbit: () => handleConnectFitbit(),
     oura: () => handleConnectOura(),
+    huawei: () => handleConnectHuawei(),
     polar: (id) => handleConnectPolar(id),
+    coros_mcp: (id) => handleConnectCoros(id),
     strava: () => handleConnectStrava(),
   };
   const handleAddProvider = async () => {
     if (!user) {
       toast({
-        title: 'Error',
-        description: 'User not authenticated. Please log in again.',
+        title: t('common.error', 'Error'),
+        description: t(
+          'settings.addExternalProviderForm.userNotAuthenticatedPleaseLog',
+          'User not authenticated. Please log in again.'
+        ),
         variant: 'destructive',
       });
       return;
@@ -124,7 +154,7 @@ const AddExternalProviderForm = ({
     const validationError = validateProvider(newProvider, providerTypes);
     if (validationError) {
       toast({
-        title: 'Error',
+        title: t('common.error', 'Error'),
         description: validationError,
         variant: 'destructive',
       });
@@ -149,9 +179,14 @@ const AddExternalProviderForm = ({
         if (garminData?.status === 'needs_mfa' && garminData?.client_state) {
           onGarminMfaRequired(garminData.client_state);
           toast({
-            title: 'Garmin MFA Required',
-            description:
-              'Please complete Multi-Factor Authentication for Garmin.',
+            title: t(
+              'settings.addExternalProviderForm.garminMFARequired',
+              'Garmin MFA Required'
+            ),
+            description: t(
+              'settings.addExternalProviderForm.pleaseCompleteMultiFactorAuthentication',
+              'Please complete Multi-Factor Authentication for Garmin.'
+            ),
           });
           setShowAddForm(false);
           return;
@@ -183,6 +218,10 @@ const AddExternalProviderForm = ({
             app_key: appKey,
             base_url: newProvider.base_url || null,
             is_active: newProvider.is_active || false,
+            provider_options:
+              newProvider.provider_type === MCP_SERVER_PROVIDER_TYPE
+                ? (newProvider.provider_options ?? undefined)
+                : undefined,
           });
         } else {
           createdProvider = await createExternalProvider({
@@ -211,9 +250,44 @@ const AddExternalProviderForm = ({
         }
       }
 
+      if (newProvider.provider_type === 'liftosaur' && newProvider.is_active) {
+        try {
+          await syncLiftosaurData({
+            fullSync: fullSyncOnConnect,
+            providerId: createdProvider.id,
+          });
+        } catch (error: unknown) {
+          if (error instanceof Error) {
+            console.error(error);
+          }
+        }
+      }
+
+      if (newProvider.provider_type === 'intervals' && newProvider.is_active) {
+        try {
+          await syncIntervalsData({ providerId: createdProvider.id });
+        } catch (error: unknown) {
+          if (error instanceof Error) {
+            console.error(error);
+          }
+        }
+      }
+
+      if (newProvider.provider_type === 'zeppbridge' && newProvider.is_active) {
+        try {
+          await syncZeppBridgeData({ providerId: createdProvider.id });
+        } catch {
+          // The provider is saved. The sync mutation has already shown its own
+          // error, and the person can sync again from the provider card.
+        }
+      }
+
       toast({
-        title: 'Success',
-        description: 'External data provider added successfully',
+        title: t('common.success', 'Success'),
+        description: t(
+          'settings.addExternalProviderForm.externalDataProviderAddedSuccessfully',
+          'External data provider added successfully'
+        ),
       });
 
       setNewProvider({
@@ -241,8 +315,12 @@ const AddExternalProviderForm = ({
       if (error instanceof Error) {
         console.error(error);
         toast({
-          title: 'Error',
-          description: `Failed to add external data provider: ${error.message}`,
+          title: t('common.error', 'Error'),
+          description: t(
+            'settings.addExternalProviderForm.failedToAddExternalData',
+            'Failed to add external data provider: {{message}}',
+            { message: error.message }
+          ),
           variant: 'destructive',
         });
       }
@@ -254,7 +332,10 @@ const AddExternalProviderForm = ({
       {!showAddForm && (
         <Button onClick={() => setShowAddForm(true)} variant="outline">
           <Plus className="h-4 w-4 mr-2" />
-          Add New Data Provider
+          {t(
+            'settings.addExternalProviderForm.addNewDataProvider',
+            'Add New Data Provider'
+          )}
         </Button>
       )}
 
@@ -266,11 +347,21 @@ const AddExternalProviderForm = ({
           }}
           className="border rounded-lg p-4 space-y-4"
         >
-          <h3 className="text-lg font-medium">Add New Data Provider</h3>
+          <h3 className="text-lg font-medium">
+            {t(
+              'settings.addExternalProviderForm.addNewDataProvider',
+              'Add New Data Provider'
+            )}
+          </h3>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <Label htmlFor="new_provider_name">Provider Name</Label>
+              <Label htmlFor="new_provider_name">
+                {t(
+                  'settings.addExternalProviderForm.providerName',
+                  'Provider Name'
+                )}
+              </Label>
               <Input
                 id="new_provider_name"
                 value={newProvider.provider_name}
@@ -280,11 +371,19 @@ const AddExternalProviderForm = ({
                     provider_name: e.target.value,
                   }))
                 }
-                placeholder="My Provider name"
+                placeholder={t(
+                  'settings.addExternalProviderForm.myProviderName',
+                  'My Provider name'
+                )}
               />
             </div>
             <div>
-              <Label htmlFor="new_provider_type">Provider Type</Label>
+              <Label htmlFor="new_provider_type">
+                {t(
+                  'settings.addExternalProviderForm.providerType',
+                  'Provider Type'
+                )}
+              </Label>
               <Select
                 value={newProvider.provider_type}
                 onValueChange={(value) =>
@@ -294,10 +393,17 @@ const AddExternalProviderForm = ({
                       value as ExternalDataProvider['provider_type'],
                     app_id: '',
                     app_key: '',
-                    base_url: '',
+                    base_url:
+                      value === 'coros_mcp'
+                        ? 'https://mcpus.coros.com/mcp'
+                        : '',
                     garmin_connect_status: 'disconnected',
                     garmin_last_status_check: '',
                     garmin_token_expires: '',
+                    provider_options:
+                      value === MCP_SERVER_PROVIDER_TYPE
+                        ? { allowed_tools: [], send_user_id: false }
+                        : undefined,
                   }))
                 }
               >
@@ -306,12 +412,11 @@ const AddExternalProviderForm = ({
                 </SelectTrigger>
                 <SelectContent>
                   {(providerTypes || [])
+                    .filter((type) => isProviderTypeOffered(type, isAdminMode))
                     .map((type) => ({
                       value: type.id,
                       label: type.display_name,
-                      is_strictly_private: type.is_strictly_private,
                     }))
-                    .filter((type) => !isAdminMode || !type.is_strictly_private)
                     .map((type) => (
                       <SelectItem key={type.value} value={type.value}>
                         {type.label}
@@ -326,14 +431,37 @@ const AddExternalProviderForm = ({
             setProvider={setNewProvider}
             fullSyncOnConnect={fullSyncOnConnect}
             setFullSyncOnConnect={setFullSyncOnConnect}
-            onCopy={(text) => {
-              navigator.clipboard.writeText(text);
-              toast({
-                title: 'Copied!',
-                description: 'URL copied to clipboard.',
-              });
+            onCopy={async (text) => {
+              try {
+                await navigator.clipboard.writeText(text);
+                toast({
+                  title: t('common.copied', 'Copied!'),
+                  description: t(
+                    'settings.addExternalProviderForm.urlCopiedToClipboard',
+                    'URL copied to clipboard.'
+                  ),
+                });
+              } catch {
+                toast({
+                  title: t(
+                    'settings.editProviderForm.copyFailed',
+                    'Copy Failed'
+                  ),
+                  variant: 'destructive',
+                });
+              }
             }}
           />
+          {!isAdminMode && newProvider.provider_type === 'hevy' && (
+            <ProviderSyncFrequencyFields
+              idPrefix="new"
+              providerType={newProvider.provider_type}
+              frequency={newProvider.sync_frequency}
+              onFrequencyChange={(value) =>
+                setNewProvider((prev) => ({ ...prev, sync_frequency: value }))
+              }
+            />
+          )}
           <div className="flex items-center space-x-2">
             <Switch
               id="new_is_active"
@@ -342,7 +470,12 @@ const AddExternalProviderForm = ({
                 setNewProvider((prev) => ({ ...prev, is_active: checked }))
               }
             />
-            <Label htmlFor="new_is_active">Activate this provider</Label>
+            <Label htmlFor="new_is_active">
+              {t(
+                'settings.addExternalProviderForm.activateThisProvider',
+                'Activate this provider'
+              )}
+            </Label>
           </div>
 
           {/* Public sharing switch removed */}
@@ -350,7 +483,15 @@ const AddExternalProviderForm = ({
           <div className="flex gap-2">
             <Button disabled={isAnyIntegrationPending} type="submit">
               <Save className="h-4 w-4 mr-2" />
-              {isAnyIntegrationPending ? 'Connecting...' : 'Add Provider'}
+              {isAnyIntegrationPending
+                ? t(
+                    'settings.addExternalProviderForm.connecting',
+                    'Connecting...'
+                  )
+                : t(
+                    'settings.addExternalProviderForm.addProvider',
+                    'Add Provider'
+                  )}
             </Button>
             <Button
               type="button"
@@ -358,7 +499,7 @@ const AddExternalProviderForm = ({
               onClick={() => setShowAddForm(false)}
             >
               <X className="h-4 w-4 mr-2" />
-              Cancel
+              {t('common.cancel', 'Cancel')}
             </Button>
           </div>
         </form>

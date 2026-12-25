@@ -1,5 +1,6 @@
-import { useState, useEffect, useMemo } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useState, useMemo } from 'react';
+import { useOnChange } from '@/hooks/useOnChange';
+import { Trans, useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import DayNavigator from '@/components/DayNavigator';
 import {
@@ -18,8 +19,13 @@ import {
   todayInZone,
   addDays,
   getDueDosesForDate,
-  formatDose,
+  formatDoseWithTotal,
   formatStrengthPerUnit,
+  getStockStatus,
+  isStockTrackable,
+  filterEntriesBySubtype,
+  filterMedsBySubtype,
+  type MedSubtype,
 } from '@workspace/shared';
 import { Button } from '@/components/ui/button';
 import {
@@ -36,24 +42,30 @@ import {
   useMedicationEntries,
 } from '@/hooks/useMedications';
 import { useSymptomEntries } from '@/hooks/useSymptoms';
+import { useWebFeatures } from '@/hooks/Settings/useWebFeatures';
+import { FeatureRoute } from '@/components/FeatureRoute';
 import { usePreferences } from '@/contexts/PreferencesContext';
 import type { MedicationDetail } from '@/types/medications';
 import Glp1Coach from './Glp1Coach';
 import AddMedicationDialog, { MedTypeIcon } from './AddMedicationDialog';
 import {
   countMedicationNutrients,
-  filterEntriesBySubtype,
-  filterMedsBySubtype,
-  type MedSubtype,
+  formatAllSchedulesSummary,
 } from './medicationUtils';
 import ScheduleManager from './ScheduleManager';
 import TodayMedications from './TodayMedications';
-import SymptomDashboard from './SymptomDashboard';
+import SymptomsHub from '../Symptoms/SymptomsHub';
 import MedicationDisclaimer from './MedicationDisclaimer';
-import { formatScheduleDescription } from './medicationUtils';
+import StockBadge from './StockBadge';
+import StockCard from './StockCard';
 
 export default function Medications() {
   const { t } = useTranslation();
+  // The Symptoms tab is an entry point to Symptoms (Settings > Features): it
+  // leaves while that is off for the owner, and stays while the choices load
+  // and for someone acting on the owner's behalf.
+  const { isShown } = useWebFeatures();
+  const showSymptomsTab = isShown('symptoms');
   const [disclaimerAccepted, setDisclaimerAccepted] = useState(false);
   const [activeTab, setActiveTab] = useState<'today' | 'cabinet' | 'symptoms'>(
     'today'
@@ -90,12 +102,12 @@ export default function Medications() {
     () => dateParam || today
   );
 
-  useEffect(() => {
+  useOnChange([dateParam, today, selectedDate], () => {
     const targetDate = dateParam || today;
     if (targetDate !== selectedDate) {
       setSelectedDate(targetDate);
     }
-  }, [dateParam, today, selectedDate]);
+  });
 
   const thirtyDaysAgo = useMemo(
     () => addDays(selectedDate, -30),
@@ -108,7 +120,9 @@ export default function Medications() {
   });
 
   // Also check if any symptom entries exist — either meds or symptoms means
-  // the user has already accepted the disclaimer.
+  // the user has already accepted the disclaimer. This counts them whatever
+  // the Symptoms switch says: it hides screens only, so turning it off must
+  // not bring the disclaimer back.
   const { data: anySymptoms = [], isLoading: loadingSymptoms } =
     useSymptomEntries();
 
@@ -159,17 +173,18 @@ export default function Medications() {
   // Supplement-only users land on the Supplements view — but only as a one-time soft
   // default that never overrides a filter the user has already chosen and saved.
   const [autoDefaulted, setAutoDefaulted] = useState(false);
-  useEffect(() => {
+  const supplementsOnly =
+    !loadingMeds && meds.length > 0 && meds.every((m) => m.is_supplement);
+  useOnChange([autoDefaulted, loadingMeds, supplementsOnly], () => {
     if (autoDefaulted || loadingMeds) return;
     setAutoDefaulted(true);
     if (
       localStorage.getItem('medications.subtypeFilter') === null &&
-      meds.length > 0 &&
-      meds.every((m) => m.is_supplement)
+      supplementsOnly
     ) {
       setSubtype('supplements');
     }
-  }, [autoDefaulted, loadingMeds, meds]);
+  });
 
   // Mutations
   const removeMedMutation = useDeleteMedicationMutation();
@@ -245,21 +260,23 @@ export default function Medications() {
               {t('medications.tabs.cabinet', 'Cabinet')}
             </span>
           </Button>
-          <Button
-            variant={activeTab === 'symptoms' ? 'secondary' : 'ghost'}
-            size="sm"
-            onClick={() => setActiveTab('symptoms')}
-            className={`rounded-full px-4 h-9 gap-2 transition-all ${
-              activeTab === 'symptoms'
-                ? 'bg-slate-200/60 dark:bg-muted shadow-sm text-foreground'
-                : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
-            }`}
-          >
-            <Activity className="w-4 h-4" />
-            <span className="text-xs font-semibold">
-              {t('medications.tabs.symptoms', 'Symptoms')}
-            </span>
-          </Button>
+          {showSymptomsTab && (
+            <Button
+              variant={activeTab === 'symptoms' ? 'secondary' : 'ghost'}
+              size="sm"
+              onClick={() => setActiveTab('symptoms')}
+              className={`rounded-full px-4 h-9 gap-2 transition-all ${
+                activeTab === 'symptoms'
+                  ? 'bg-slate-200/60 dark:bg-muted shadow-sm text-foreground'
+                  : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
+              }`}
+            >
+              <Activity className="w-4 h-4" />
+              <span className="text-xs font-semibold">
+                {t('medications.tabs.symptoms', 'Symptoms')}
+              </span>
+            </Button>
+          )}
           <span className="mx-2 text-muted-foreground/30 hidden sm:inline">
             |
           </span>
@@ -429,25 +446,25 @@ export default function Medications() {
                       : ''
                   }`}
                 >
-                  <CardContent className="flex items-center justify-between p-4">
-                    <div className="flex items-center gap-3">
+                  <CardContent className="flex items-center justify-between gap-2 p-4">
+                    <div className="flex min-w-0 flex-1 items-center gap-3">
                       <MedTypeIcon
                         typeId={med.type_id}
                         isGlp1={med.is_glp1}
-                        className="h-5 w-5"
+                        className="h-5 w-5 shrink-0"
                       />
                       <div className="min-w-0">
                         <p className="font-medium truncate">
                           {med.display_name || med.name}
                         </p>
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-                          <span>{formatDose(med) ?? med.type_id}</span>
-                          {med.schedules?.[0] && (
+                          <span>{formatDoseWithTotal(med) ?? med.type_id}</span>
+                          {med.schedules && med.schedules.length > 0 && (
                             <>
                               <span>·</span>
                               <span>
-                                {formatScheduleDescription(
-                                  med.schedules[0],
+                                {formatAllSchedulesSummary(
+                                  med.schedules,
                                   timeFormat
                                 )}
                               </span>
@@ -457,8 +474,11 @@ export default function Medications() {
                             <>
                               <span>·</span>
                               <span className="truncate">
-                                {t('medications.cabinet.doctorPrefix', 'Dr.')}{' '}
-                                {med.prescriber}
+                                {t(
+                                  'medications.cabinet.drPrescriber',
+                                  'Dr. {{prescriber}}',
+                                  { prescriber: med.prescriber }
+                                )}
                               </span>
                             </>
                           )}
@@ -466,8 +486,28 @@ export default function Medications() {
                       </div>
                     </div>
 
+                    <StockBadge
+                      level={
+                        getStockStatus(med, today, timezone)?.level ?? 'ok'
+                      }
+                    />
+                    {med.source_id && (
+                      <Badge
+                        variant="outline"
+                        className="shrink-0 text-[10px]"
+                        title={t(
+                          'medications.common.appleHealthHint',
+                          'Imported from Apple Health. Changes here do not update Apple Health.'
+                        )}
+                      >
+                        {t('medications.common.appleHealth', 'Apple Health')}
+                      </Badge>
+                    )}
                     {!med.is_active && (
-                      <Badge variant="secondary" className="text-[10px]">
+                      <Badge
+                        variant="secondary"
+                        className="shrink-0 text-[10px]"
+                      >
                         {t('medications.common.inactive', 'Inactive')}
                       </Badge>
                     )}
@@ -500,14 +540,14 @@ export default function Medications() {
                 <div className="space-y-4">
                   <Card>
                     <CardHeader className="pb-3 flex flex-row items-start justify-between gap-4">
-                      <div>
+                      <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <CardTitle className="text-base font-bold">
+                          <CardTitle className="text-base font-bold break-words">
                             {selected.display_name || selected.name}
                           </CardTitle>
                           {selected.is_glp1 && (
                             <Badge className="bg-blue-600 hover:bg-blue-700 text-white text-[10px] px-1.5 py-0">
-                              GLP-1
+                              {t('medications.glp1Name', 'GLP-1')}
                             </Badge>
                           )}
                           {selected.is_supplement &&
@@ -529,14 +569,14 @@ export default function Medications() {
                         </div>
                         <CardDescription className="text-xs mt-0.5">
                           {[
-                            formatDose(selected),
+                            formatDoseWithTotal(selected),
                             formatStrengthPerUnit(selected),
                           ]
                             .filter(Boolean)
                             .join(' · ') || selected.type_id}
                         </CardDescription>
                       </div>
-                      <div className="flex items-center gap-1">
+                      <div className="flex shrink-0 items-center gap-1">
                         <AddMedicationDialog
                           key={selected.id}
                           editMed={selected}
@@ -677,6 +717,10 @@ export default function Medications() {
                     </CardContent>
                   </Card>
 
+                  {isStockTrackable(selected) && (
+                    <StockCard key={selected.id} med={selected} />
+                  )}
+
                   {selected.is_glp1 ? (
                     <div className="space-y-4">
                       <Glp1Coach med={selected} />
@@ -695,17 +739,13 @@ export default function Medications() {
                           </CardTitle>
                         </CardHeader>
                         <CardContent className="text-sm text-muted-foreground">
-                          {t(
-                            'medications.cabinet.adherenceDescriptionBefore',
-                            'Schedules and daily checklists for non-GLP-1 medications are fully active. Manage schedule rules below, and log daily intake from the'
-                          )}{' '}
-                          <strong>
-                            {t('medications.cabinet.todayTab', 'Today')}
-                          </strong>{' '}
-                          {t(
-                            'medications.cabinet.adherenceDescriptionAfter',
-                            'tab.'
-                          )}
+                          <Trans
+                            i18nKey="medications.cabinet.schedulesAndDailyChecklistsFor"
+                            defaults={
+                              'Schedules and daily checklists for non-GLP-1 medications are fully active. Manage schedule rules below, and log daily intake from the <strong>Today</strong> tab.'
+                            }
+                            components={{ strong: <strong /> }}
+                          />
                         </CardContent>
                       </Card>
                       <ScheduleManager med={selected} />
@@ -719,12 +759,16 @@ export default function Medications() {
       )}
 
       {activeTab === 'symptoms' && (
-        <SymptomDashboard
-          selectedDate={selectedDate}
-          today={today}
-          meds={meds as MedicationDetail[]}
-          recentEntries={recentEntries}
-        />
+        // Open when Symptoms was turned off, it says so instead of the hub.
+        <FeatureRoute feature="symptoms">
+          <SymptomsHub
+            variant="medications"
+            selectedDate={selectedDate}
+            onDateChange={(d) => setSearchParams({ date: d })}
+            meds={meds as MedicationDetail[]}
+            recentMedicationEntries={recentEntries}
+          />
+        </FeatureRoute>
       )}
     </div>
   );

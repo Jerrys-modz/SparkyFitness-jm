@@ -1,6 +1,13 @@
 import React, { useCallback, useState } from 'react';
+import { useCoachesAvailable } from '../hooks/useCoaches';
 import { useTranslation } from 'react-i18next';
-import { View, Text, ScrollView, ActivityIndicator } from 'react-native';
+import {
+  View,
+  Text,
+  ScrollView,
+  ActivityIndicator,
+  Platform,
+} from 'react-native';
 import Toast from 'react-native-toast-message';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -24,11 +31,15 @@ import {
 } from '../services/diagnosticReportService';
 import { useActiveWorkoutBarPadding } from '../components/ActiveWorkoutBar';
 import { useNativeIOSTabsActive } from '../services/nativeTabBarPreference';
+import { useVerticalBar } from '../hooks/useVerticalBar';
 import { loadLastSyncedTime } from '../services/storage';
 import { formatRelativeTime } from '../utils/dateUtils';
 import type { DiagnosticQueryState } from '../types/diagnosticReport';
 import Constants from 'expo-constants';
 import { useDiscreetMode } from '../hooks/useDiscreetMode';
+import { useMobileFeatures } from '../hooks/useMobileFeatures';
+import WatchConnectivity from '../../modules/watch-connectivity';
+import { useNfcSupport } from '../hooks/useNfcSupport';
 
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -47,10 +58,20 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation }) => {
   const insets = useSafeAreaInsets();
   const activeWorkoutBarPadding = useActiveWorkoutBarPadding();
   const usesNativeTabs = useNativeIOSTabsActive();
+  const verticalBar = useVerticalBar();
+
+  // Only offered with a watch paired: the settings do nothing without one.
+  const { supported: nfcSupported } = useNfcSupport();
+  const hasPairedWatch =
+    WatchConnectivity?.isSupported() === true &&
+    WatchConnectivity.isPaired() === true;
 
   const [showPrivacyModal, setShowPrivacyModal] = useState<boolean>(false);
 
   const { isConnected } = useServerConnection();
+  const coachesOn = useCoachesAvailable();
+  // Fasting's settings row leaves while fasting is off in Settings → Features.
+  const fastingOn = useMobileFeatures().isEnabled('fasting');
   const { activeConfig } = useServerConfigs();
   const { preferences: userPreferences } = usePreferences({
     enabled: isConnected,
@@ -189,6 +210,8 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation }) => {
         ]}
         contentContainerStyle={{
           ...(!usesNativeTabs ? { paddingTop: 0 } : null),
+          // Room under the large title beside a vertical bar.
+          ...(usesNativeTabs && verticalBar ? { paddingTop: 12 } : null),
           paddingBottom: 80 + activeWorkoutBarPadding,
         }}
         scrollEventThrottle={16}
@@ -225,6 +248,15 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation }) => {
             }
           />
 
+          {activeConfig && (
+            <SettingsRow
+              icon="cloud-offline"
+              title={t('settings.rows.offline', { defaultValue: 'Offline' })}
+              onPress={() => navigation.navigate('OfflineSettings')}
+              iconColor={catSlate}
+            />
+          )}
+
           <SectionErrorBoundary
             sectionName={t('settings.title', { defaultValue: 'Settings' })}
           >
@@ -258,11 +290,39 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation }) => {
               {isConnected && (
                 <SettingsRow
                   icon="calorie-settings"
+                  title={t('settings.rows.goals', { defaultValue: 'Goals' })}
+                  onPress={() => navigation.navigate('Goals')}
+                  iconColor={catCalories}
+                />
+              )}
+              {isConnected && (
+                <SettingsRow
+                  icon="calorie-settings"
                   title={t('settings.rows.calories', {
                     defaultValue: 'Calories & BMR',
                   })}
                   onPress={() => navigation.navigate('CalorieSettings')}
                   iconColor={catCalories}
+                />
+              )}
+              {isConnected && coachesOn && (
+                <SettingsRow
+                  icon="sparkles"
+                  title={t('coaches.settings.title', {
+                    defaultValue: 'Coaches',
+                  })}
+                  onPress={() => navigation.navigate('CoachSettings')}
+                  iconColor={catBlue}
+                />
+              )}
+              {isConnected && (
+                <SettingsRow
+                  icon="microphone"
+                  title={t('voiceSettings.open', {
+                    defaultValue: 'Voice settings',
+                  })}
+                  onPress={() => navigation.navigate('ChatSettings')}
+                  iconColor={catBlue}
                 />
               )}
               {isConnected && (
@@ -271,6 +331,24 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation }) => {
                   title={t('settings.rows.food', { defaultValue: 'Food' })}
                   onPress={() => navigation.navigate('FoodSettings')}
                   iconColor={catOrange}
+                />
+              )}
+              {isConnected && (
+                <SettingsRow
+                  icon="sparkles"
+                  title={t('settings.rows.ai', { defaultValue: 'AI' })}
+                  onPress={() => navigation.navigate('AiSettings')}
+                  iconColor={catTeal}
+                />
+              )}
+              {isConnected && (
+                <SettingsRow
+                  icon="feature-settings"
+                  title={t('settings.rows.features', {
+                    defaultValue: 'Features',
+                  })}
+                  onPress={() => navigation.navigate('FeatureSettings')}
+                  iconColor={catViolet}
                 />
               )}
               {isConnected && (
@@ -293,6 +371,26 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation }) => {
               )}
               {isConnected && (
                 <SettingsRow
+                  icon="measurements-settings"
+                  title={t('settings.rows.customMeasurements', {
+                    defaultValue: 'Custom Measurements',
+                  })}
+                  onPress={() => navigation.navigate('CustomCategories')}
+                  iconColor={catBlue}
+                />
+              )}
+              {isConnected && (
+                <SettingsRow
+                  icon="chart-bar"
+                  title={t('settings.rows.reports', {
+                    defaultValue: 'Reports',
+                  })}
+                  onPress={() => navigation.navigate('ReportsSettings')}
+                  iconColor={catBlue}
+                />
+              )}
+              {isConnected && (
+                <SettingsRow
                   icon="wellness"
                   title={
                     discreetMode
@@ -307,12 +405,56 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation }) => {
                   iconColor={catPink}
                 />
               )}
+              {isConnected && fastingOn && (
+                <SettingsRow
+                  icon="timer"
+                  title={t('settings.rows.fasting', {
+                    defaultValue: 'Fasting',
+                  })}
+                  onPress={() => navigation.navigate('FastingSettings')}
+                  iconColor={catOrange}
+                />
+              )}
+              <SettingsRow
+                icon="add-circle"
+                title={t('settings.rows.addMenu', {
+                  defaultValue: 'Quick Actions',
+                })}
+                onPress={() => navigation.navigate('AddMenuSettings')}
+                iconColor={catBlue}
+              />
               <SettingsRow
                 icon="workout-settings"
                 title={t('settings.rows.workout', { defaultValue: 'Workout' })}
                 onPress={() => navigation.navigate('WorkoutSettings')}
                 iconColor={catBlue}
               />
+              {nfcSupported && (
+                <SettingsRow
+                  icon="nfc"
+                  title={t('settings.rows.nfcTags', {
+                    defaultValue: 'NFC tags',
+                  })}
+                  onPress={() => navigation.navigate('ActionTags')}
+                  iconColor={catBlue}
+                />
+              )}
+              {hasPairedWatch && (
+                <SettingsRow
+                  icon="watch-settings"
+                  title={
+                    Platform.OS === 'android'
+                      ? t('settings.rows.wearOs', {
+                          defaultValue: 'Wear OS',
+                        })
+                      : t('settings.rows.watch', {
+                          defaultValue: 'Apple Watch',
+                        })
+                  }
+                  onPress={() => navigation.navigate('WatchSettings')}
+                  iconColor={catSlate}
+                />
+              )}
             </SettingsRowGroup>
 
             <SettingsRowGroup>

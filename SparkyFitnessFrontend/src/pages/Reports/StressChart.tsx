@@ -1,4 +1,3 @@
-import React from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   BarChart,
@@ -11,6 +10,10 @@ import {
 } from 'recharts';
 import { usePreferences } from '@/contexts/PreferencesContext';
 
+import { useTranslation } from 'react-i18next';
+import { useIsMounted } from '@/hooks/useIsMounted';
+import { YearBoundaryLines } from '@/components/YearBoundaryLines';
+import { dateAxisPoints } from '@/utils/yearBoundaryLines';
 interface StressDataPoint {
   time: string;
   stress_level: number;
@@ -22,21 +25,20 @@ interface StressChartProps {
 }
 
 const StressChart = ({ data, title }: StressChartProps) => {
-  const { formatTime } = usePreferences();
-  const [isMounted, setIsMounted] = React.useState(false);
-
-  React.useEffect(() => {
-    setIsMounted(true);
-  }, []);
+  const { t } = useTranslation();
+  const { formatTime, formatDateInUserTimezone, timezone } = usePreferences();
+  const isMounted = useIsMounted();
 
   // Filter out data points where 'data' is -1 or -2 (Garmin's way of indicating no data)
   const filteredData = data.filter((point) => point.stress_level >= 0);
 
   // Format data for recharts
   const formattedData = filteredData.map((point) => ({
-    name: formatTime(point.time),
+    time: point.time,
     Stress: point.stress_level,
   }));
+  const formatTimestamp = (time: string) =>
+    `${formatDateInUserTimezone(time, 'MMM dd, yyyy', { asInstant: true })} ${formatTime(time, { asInstant: true })}`;
 
   if (!isMounted) {
     return (
@@ -47,7 +49,10 @@ const StressChart = ({ data, title }: StressChartProps) => {
         <CardContent>
           <div className="h-[300px] flex items-center justify-center bg-gray-50 dark:bg-gray-900 rounded-md">
             <span className="text-xs text-muted-foreground">
-              Loading stress data...
+              {t(
+                'reports.stressChart.loadingStressData',
+                'Loading stress data...'
+              )}
             </span>
           </div>
         </CardContent>
@@ -74,14 +79,34 @@ const StressChart = ({ data, title }: StressChartProps) => {
               margin={{ top: 5, right: 20, left: 10, bottom: 5 }}
             >
               <CartesianGrid strokeDasharray="3 3" />
-              <XAxis dataKey="name" />
+              <YearBoundaryLines
+                points={dateAxisPoints(
+                  formattedData.map((point) => point.time)
+                )}
+                mode="point"
+                timezone={timezone}
+              />
+              <XAxis
+                dataKey="time"
+                tickFormatter={(time: string) =>
+                  `${formatDateInUserTimezone(time, 'MMM dd', { asInstant: true })} ${formatTime(time, { asInstant: true })}`
+                }
+                minTickGap={24}
+              />
               <YAxis />
-              <Tooltip />
+              <Tooltip
+                labelFormatter={(value) => formatTimestamp(String(value))}
+              />
               <Bar dataKey="Stress" fill="#FC8A15" isAnimationActive={false} />
             </BarChart>
           </ResponsiveContainer>
         ) : (
-          <p>No stress data available for this period.</p>
+          <p>
+            {t(
+              'reports.stressChart.noStressDataAvailableFor',
+              'No stress data available for this period.'
+            )}
+          </p>
         )}
       </CardContent>
     </Card>

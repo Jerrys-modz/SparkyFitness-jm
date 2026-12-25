@@ -1,30 +1,30 @@
+import { setMockDataContext } from '../utils/mockDataContext.js';
 import { log } from '../config/logging.js';
 import stravaIntegrationService from '../integrations/strava/stravaService.js';
 import stravaDataProcessor from '../integrations/strava/stravaDataProcessor.js';
+import { isPermissionRejection } from './providerFetchResult.js';
 import { getSystemClient } from '../db/poolManager.js';
 import { loadRawBundle } from '../utils/diagnosticLogger.js';
 import { loadUserTimezone } from '../utils/timezoneLoader.js';
 import { todayInZone, addDays, dayRangeToUtcRange } from '@workspace/shared';
-// Configuration for data mocking/caching
-const STRAVA_DATA_SOURCE =
-  process.env.SPARKY_FITNESS_STRAVA_DATA_SOURCE || 'strava';
-log(
-  'info',
-  `[stravaService] Strava data source configured to: ${STRAVA_DATA_SOURCE}`
-);
+
 /**
  * Orchestrate a full Strava data sync for a user
  * @param {number} userId - The ID of the user to sync data for
  * @param {string} syncType - 'manual' or 'scheduled'
  * @param {string} [customStartDate] - Optional start date (YYYY-MM-DD)
  * @param {string} [customEndDate] - Optional end date (YYYY-MM-DD)
+ * @param {string} [dataSource] - Optional data source ('local' vs 'strava')
+ * @param {boolean} [saveMockData] - Optional flag to capture raw API responses
  */
 async function syncStravaData(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   userId: any,
   syncType = 'manual',
   customStartDate = null,
-  customEndDate = null
+  customEndDate = null,
+  dataSource: string | null = null,
+  saveMockData = false
 ) {
   let startDate, endDate;
   const tz = await loadUserTimezone(userId);
@@ -36,8 +36,11 @@ async function syncStravaData(
     endDate = today;
     startDate = addDays(today, -7);
   } else if (syncType === 'scheduled') {
+    // Include yesterday b/c a daily sync would otherwise miss anything recorded
+    // after that day's sync ran. Re-fetching a day is safe: entries are matched
+    // by source_id and daily values are upserted.
     endDate = today;
-    startDate = today;
+    startDate = addDays(today, -1);
   } else {
     throw new Error("Invalid syncType. Must be 'manual' or 'scheduled'.");
   }
@@ -45,11 +48,13 @@ async function syncStravaData(
   const { start, end } = dayRangeToUtcRange(startDate, endDate, tz);
   const afterEpoch = Math.floor(start.valueOf() / 1000);
   const beforeEpoch = Math.floor(end.valueOf() / 1000);
+  const stravaDataSource = dataSource || 'strava';
+  setMockDataContext({ dataSource, saveMockData });
   log(
     'info',
-    `[stravaService] Starting Strava sync (${syncType}) for user ${userId} from ${startDate} to ${endDate}. ENV_SAVE_MOCK_DATA=${process.env.SPARKY_FITNESS_SAVE_MOCK_DATA}`
+    `[stravaService] Starting Strava sync (${syncType}) for user ${userId} from ${startDate} to ${endDate}. Loading from: ${stravaDataSource}`
   );
-  if (STRAVA_DATA_SOURCE === 'local') {
+  if (stravaDataSource === 'local') {
     log(
       'info',
       `[stravaService] Replaying Strava sync from raw diagnostic bundle for user ${userId}`
@@ -57,8 +62,8 @@ async function syncStravaData(
     const bundle = loadRawBundle('strava');
     if (!bundle || !bundle.responses) {
       throw new Error(
-        'Raw diagnostic bundle not found. Please run a sync with SPARKY_FITNESS_STRAVA_DATA_SOURCE unset (or set to "strava") ' +
-          'and SPARKY_FITNESS_SAVE_MOCK_DATA=true to capture raw API responses first.'
+        'Raw diagnostic bundle not found. Run a sync with "Sync and save ' +
+          'this sync\'s raw responses" selected first to capture one.'
       );
     }
     const responses = bundle.responses;
@@ -93,16 +98,8 @@ async function syncStravaData(
           tz
         );
       }
-      // Update last_sync_at
-      const client = await getSystemClient();
-      try {
-        await client.query(
-          "UPDATE external_data_providers SET last_sync_at = NOW() WHERE user_id = $1 AND provider_type = 'strava'",
-          [userId]
-        );
-      } finally {
-        client.release();
-      }
+      // A replay fetches nothing new, so it leaves last_sync_at alone: moving it
+      // would make the scheduler skip the next live daily sync.
       log(
         'info',
         `[stravaService] Strava sync from raw bundle completed for user ${userId}.`
@@ -111,6 +108,7 @@ async function syncStravaData(
         success: true,
         source: 'local_raw_replay',
         bundle_updated: bundle.last_updated,
+        failedRequiredFetches: [],
       };
     } catch (error) {
       log(
@@ -131,12 +129,19 @@ async function syncStravaData(
         'No valid Strava access token. Please re-authorize Strava.'
       );
     }
+    const failedRequiredFetches: string[] = [];
     // Helper to safely fetch raw data (logging is handled inside the integration methods)
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    async function safeFetch(dataType: any, fetchFn: any) {
+    async function safeFetch<T>(
+      dataType: string,
+      fetchFn: () => Promise<T>,
+      required = false
+    ): Promise<T | null> {
       try {
         return await fetchFn();
       } catch (error) {
+        if (required && !isPermissionRejection(error)) {
+          failedRequiredFetches.push(dataType);
+        }
         log(
           'warn',
           // @ts-expect-error TS(2571): Object is of type 'unknown'.
@@ -151,12 +156,15 @@ async function syncStravaData(
       stravaIntegrationService.fetchAthlete(accessToken)
     );
     const activities =
-      (await safeFetch('raw_activities_list', () =>
-        stravaIntegrationService.fetchAllActivitiesInRange(
-          accessToken,
-          afterEpoch,
-          beforeEpoch
-        )
+      (await safeFetch(
+        'raw_activities_list',
+        () =>
+          stravaIntegrationService.fetchAllActivitiesInRange(
+            accessToken,
+            afterEpoch,
+            beforeEpoch
+          ),
+        true
       )) || [];
     const detailedActivities = {};
     if (activities.length > 0) {
@@ -180,15 +188,20 @@ async function syncStravaData(
     }
     // 2. Process EVERYTHING second (The Action Phase)
     log('debug', '[stravaService] Phase 2: Processing captured data...');
+    let activitiesProcessed = 0;
+    let activitiesFailed = 0;
     if (activities.length > 0) {
-      await stravaDataProcessor.processStravaActivities(
-        userId,
-        userId,
-        activities,
-        detailedActivities,
-        startDate,
-        tz
-      );
+      const { processed, failed } =
+        await stravaDataProcessor.processStravaActivities(
+          userId,
+          userId,
+          activities,
+          detailedActivities,
+          startDate,
+          tz
+        );
+      activitiesProcessed = processed;
+      activitiesFailed = failed;
     }
     if (athleteData) {
       await stravaDataProcessor.processStravaAthleteWeight(
@@ -198,24 +211,33 @@ async function syncStravaData(
         tz
       );
     }
-    // 6. Update last_sync_at
-    const client = await getSystemClient();
-    try {
-      await client.query(
-        "UPDATE external_data_providers SET last_sync_at = NOW() WHERE user_id = $1 AND provider_type = 'strava'",
-        [userId]
+    // 6. Update last_sync_at, unless a required fetch or an activity failed
+    if (failedRequiredFetches.length === 0 && activitiesFailed === 0) {
+      const client = await getSystemClient();
+      try {
+        await client.query(
+          "UPDATE external_data_providers SET last_sync_at = NOW() WHERE user_id = $1 AND provider_type = 'strava'",
+          [userId]
+        );
+      } finally {
+        client.release();
+      }
+    } else {
+      log(
+        'warn',
+        `[stravaService] Strava sync for user ${userId} is incomplete (failed required fetches: ${failedRequiredFetches.join(', ') || 'none'}; failed activities: ${activitiesFailed}); last_sync_at not updated.`
       );
-    } finally {
-      client.release();
     }
     log(
       'info',
-      `[stravaService] Full Strava sync completed for user ${userId}. ${activities.length} activities processed.`
+      `[stravaService] Full Strava sync completed for user ${userId}. ${activitiesProcessed} activities processed.`
     );
     return {
       success: true,
       source: 'live_api',
-      activitiesProcessed: activities.length,
+      activitiesProcessed,
+      activitiesFailed,
+      failedRequiredFetches,
     };
   } catch (error) {
     log(

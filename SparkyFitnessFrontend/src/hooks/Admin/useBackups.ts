@@ -11,6 +11,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BackupSettingsMutator } from '@workspace/shared';
 import { useTranslation } from 'react-i18next';
 
+import i18n from 'i18next';
 export const useBackupSettings = () => {
   const { t } = useTranslation();
 
@@ -67,11 +68,16 @@ export const useTriggerManualBackup = () => {
   });
 };
 
-export const useRestoreBackup = () => {
+export const useRestoreBackup = (onSuccess: () => Promise<void>) => {
   return useMutation({
     mutationFn: restoreBackup,
+    onSuccess,
+    retry: false,
     meta: {
-      successMessage: 'Restored. Logging out..',
+      successMessage: i18n.t(
+        'hooks.useBackups.restoredLoggingOut',
+        'Restored. Logging out..'
+      ),
     },
   });
 };

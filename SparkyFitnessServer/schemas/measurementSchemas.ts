@@ -1,8 +1,11 @@
 import { z } from 'zod/v4';
 import {
+  clientRequestIdSchema,
   isDayString,
   MIN_MEASURED_BMR_KCAL,
   MAX_MEASURED_BMR_KCAL,
+  routineFieldsShape,
+  routineFieldsSchema,
 } from '@workspace/shared';
 
 const coerceLegacyNumber = (value: unknown) => {
@@ -23,6 +26,14 @@ const requiredLegacyString = (fieldName: string) =>
   z.preprocess(
     (value) => (typeof value === 'string' ? value.trim() : value),
     z.string().min(1, `${fieldName} is required`)
+  );
+
+const requiredDayString = (fieldName: string) =>
+  z.preprocess(
+    (value) => (typeof value === 'string' ? value.trim() : value),
+    z
+      .string()
+      .refine(isDayString, `${fieldName} must be a YYYY-MM-DD calendar date`)
   );
 
 const optionalLegacyString = z.preprocess(
@@ -117,8 +128,15 @@ export const UpsertWaterIntakeBodySchema = z
     ),
     container_id: nullableOptionalLegacyNumber,
     user_id: optionalLegacyString,
+    // Replay key from the mobile offline queue. One key names one drink, so it
+    // is only accepted with a single "+" press.
+    client_id: clientRequestIdSchema.optional(),
   })
-  .loose();
+  .loose()
+  .refine((body) => body.client_id === undefined || body.change_drinks === 1, {
+    path: ['client_id'],
+    message: 'client_id is only valid when change_drinks is 1',
+  });
 
 export type UpsertWaterIntakeBody = z.infer<typeof UpsertWaterIntakeBodySchema>;
 
@@ -131,6 +149,27 @@ export const UpdateWaterIntakeBodySchema = z
   .loose();
 
 export type UpdateWaterIntakeBody = z.infer<typeof UpdateWaterIntakeBodySchema>;
+
+// A one-off amount with no container (#3734): the same client_id replay-key
+// contract as UpsertWaterIntakeBodySchema, carrying the millilitre amount
+// directly instead of a container-derived press count.
+export const LogWaterIntakeAmountBodySchema = z
+  .object({
+    entry_date: requiredLegacyString('entry_date'),
+    // water_intake_entries.water_ml is numeric(10,3); without the max an
+    // oversized amount reaches the database as a 500 overflow instead of a
+    // 400 here.
+    water_ml: z.preprocess(
+      coerceLegacyNumber,
+      z.number().positive().max(9999999.999)
+    ),
+    client_id: clientRequestIdSchema.optional(),
+  })
+  .loose();
+
+export type LogWaterIntakeAmountBody = z.infer<
+  typeof LogWaterIntakeAmountBodySchema
+>;
 
 export const UpsertCheckInBodySchema = z
   .object({
@@ -174,15 +213,66 @@ export const UpdateCheckInBodySchema = z
 
 export type UpdateCheckInBody = z.infer<typeof UpdateCheckInBodySchema>;
 
+// Matches custom_categories_frequency_check; 'All' is shown as "Unlimited" in the apps.
+export const CUSTOM_CATEGORY_FREQUENCIES = ['All', 'Daily', 'Hourly'] as const;
+
+const customCategoryFrequency = z.preprocess(
+  (value) => (typeof value === 'string' ? value.trim() : value),
+  z.enum(CUSTOM_CATEGORY_FREQUENCIES, {
+    error: `Invalid frequency. Allowed: ${CUSTOM_CATEGORY_FREQUENCIES.join(', ')}`,
+  })
+);
+
+function addRoutineFieldIssues(
+  value: {
+    is_routine?: boolean;
+    data_type?: string | null;
+  } & Record<string, unknown>,
+  ctx: z.RefinementCtx
+) {
+  const routineResult = routineFieldsSchema.safeParse(value);
+  if (!routineResult.success) {
+    for (const issue of routineResult.error.issues) {
+      ctx.addIssue({
+        code: 'custom',
+        path: issue.path,
+        message: issue.message,
+      });
+    }
+  }
+  if (
+    value.is_routine === true &&
+    value.data_type &&
+    value.data_type !== 'boolean'
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['is_routine'],
+      message: 'Only yes/no categories can be routines',
+    });
+  }
+}
+
 export const CreateCustomCategoryBodySchema = z
   .object({
     name: requiredLegacyString('name'),
     display_name: nullableOptionalLegacyString,
-    frequency: requiredLegacyString('frequency'),
+    frequency: customCategoryFrequency,
     measurement_type: requiredLegacyString('measurement_type'),
     data_type: nullableOptionalLegacyString,
+    ...routineFieldsShape,
   })
-  .loose();
+  .loose()
+  .superRefine((value, ctx) => {
+    addRoutineFieldIssues(value, ctx);
+    if (value.is_routine === true && value.data_type !== 'boolean') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['is_routine'],
+        message: 'Only yes/no categories can be routines',
+      });
+    }
+  });
 
 export type CreateCustomCategoryBody = z.infer<
   typeof CreateCustomCategoryBodySchema
@@ -192,11 +282,32 @@ export const UpdateCustomCategoryBodySchema = z
   .object({
     name: optionalLegacyString,
     display_name: nullableOptionalLegacyString,
-    frequency: optionalLegacyString,
+    frequency: z.preprocess(
+      (value) =>
+        typeof value === 'string' && value.trim() === '' ? undefined : value,
+      customCategoryFrequency.optional()
+    ),
     measurement_type: optionalLegacyString,
     data_type: nullableOptionalLegacyString,
+    ...routineFieldsShape,
   })
-  .loose();
+  .loose()
+  // Field formats come from routineFieldsShape above. Whether the schedule is
+  // complete depends on the saved row (an update keeps the fields it omits),
+  // so the service checks that against the category as it will be saved.
+  .superRefine((value, ctx) => {
+    if (
+      value.is_routine === true &&
+      value.data_type &&
+      value.data_type !== 'boolean'
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['is_routine'],
+        message: 'Only yes/no categories can be routines',
+      });
+    }
+  });
 
 export type UpdateCustomCategoryBody = z.infer<
   typeof UpdateCustomCategoryBodySchema
@@ -222,7 +333,7 @@ export type UpsertCustomEntryBody = z.infer<typeof UpsertCustomEntryBodySchema>;
 
 export const DateParamSchema = z
   .object({
-    date: requiredLegacyString('date'),
+    date: requiredDayString('date'),
   })
   .loose();
 
@@ -238,43 +349,18 @@ export type UuidParam = z.infer<typeof UuidParamSchema>;
 
 export const DateRangeParamSchema = z
   .object({
-    startDate: requiredLegacyString('startDate'),
-    endDate: requiredLegacyString('endDate'),
-  })
-  .loose();
-
-export type DateRangeParam = z.infer<typeof DateRangeParamSchema>;
-
-const requiredDayString = (fieldName: string) =>
-  z.preprocess(
-    (value) => (typeof value === 'string' ? value.trim() : value),
-    z
-      .string()
-      .refine(isDayString, `${fieldName} must be a YYYY-MM-DD calendar date`)
-  );
-
-/**
- * Date-range params that are actually validated as calendar days.
- *
- * `DateRangeParamSchema` only asserts a non-empty string, so a malformed date reaches the
- * repository and surfaces as a database error rather than a 400. Fixing that schema in
- * place would change the contract of the endpoints already using it, so new routes adopt
- * this one instead and the older routes are migrated separately.
- */
-export const StrictDateRangeParamSchema = z
-  .object({
     startDate: requiredDayString('startDate'),
     endDate: requiredDayString('endDate'),
   })
   .loose();
 
-export type StrictDateRangeParam = z.infer<typeof StrictDateRangeParamSchema>;
+export type DateRangeParam = z.infer<typeof DateRangeParamSchema>;
 
 export const CustomMeasurementsRangeParamSchema = z
   .object({
     categoryId: requiredLegacyString('categoryId'),
-    startDate: requiredLegacyString('startDate'),
-    endDate: requiredLegacyString('endDate'),
+    startDate: requiredDayString('startDate'),
+    endDate: requiredDayString('endDate'),
   })
   .loose();
 
@@ -284,9 +370,7 @@ export type CustomMeasurementsRangeParam = z.infer<
 
 /**
  * Query params for the "latest manual custom value per category on or before a
- * date" lookup. The day is validated as a real calendar day rather than only a
- * non-empty string (as `DateParamSchema` does), so a malformed value is a 400
- * here instead of a database error surfacing as a 500.
+ * date" lookup.
  */
 export const LatestCustomEntryQuerySchema = z
   .object({
@@ -326,6 +410,7 @@ export const ImportHealthDataItemSchema = z
     timestamp: optionalLegacyString,
     source: optionalLegacyString,
     source_id: optionalLegacyString,
+    exercise_source_id: optionalLegacyString,
     record_timezone: nullableOptionalLegacyString,
     record_utc_offset_minutes: nullableOptionalLegacyInteger,
     // Sleep session fields (only present on SleepSession rows).

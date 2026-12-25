@@ -1,17 +1,21 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import i18n from 'i18next';
+import type { FastingOutcomeFields } from '@workspace/shared';
 import {
   startFast,
   endFast,
+  addManualFast,
   getCurrentFast,
   getFastingHistory,
   getFastingStats,
   getFastingDataRange,
   updateFast,
   deleteFast,
+  getFastingPreferences,
+  updateFastingPreferences,
 } from '@/api/Fasting/fastingService';
 import { fastingKeys } from '@/api/keys/fasting';
-import { FastingLog } from '@/types/fasting';
+import { FastingLog, UserFastingPreferences } from '@/types/fasting';
 
 export const useCurrentFast = () => {
   return useQuery({
@@ -26,10 +30,15 @@ export const useCurrentFast = () => {
   });
 };
 
-export const useFastingHistory = (limit: number = 20, offset: number = 0) => {
+export const useFastingHistory = (
+  limit: number = 20,
+  offset: number = 0,
+  options?: { enabled?: boolean }
+) => {
   return useQuery({
     queryKey: fastingKeys.list(limit, offset),
     queryFn: () => getFastingHistory(limit, offset),
+    enabled: options?.enabled ?? true,
     meta: {
       errorMessage: i18n.t(
         'fasting.failedToLoadHistory',
@@ -99,13 +108,15 @@ export const useEndFastMutation = () => {
       endTime,
       weight,
       mood,
+      outcome,
     }: {
       id: string;
       startTime: Date;
       endTime: Date;
       weight?: number;
       mood?: { value: number; notes: string };
-    }) => endFast(id, startTime, endTime, weight, mood),
+      outcome?: FastingOutcomeFields;
+    }) => endFast(id, startTime, endTime, weight, mood, outcome),
     onSuccess: () => {
       return queryClient.invalidateQueries({ queryKey: fastingKeys.all });
     },
@@ -115,6 +126,32 @@ export const useEndFastMutation = () => {
         'fasting.endedSuccessfully',
         'Fast ended successfully.'
       ),
+    },
+  });
+};
+
+/** Adds a fast that already happened (#2502). */
+export const useAddManualFastMutation = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      startTime,
+      endTime,
+      fastingType,
+      outcome,
+    }: {
+      startTime: Date;
+      endTime: Date;
+      fastingType: string;
+      outcome?: FastingOutcomeFields;
+    }) => addManualFast(startTime, endTime, fastingType, outcome),
+    onSuccess: () => {
+      return queryClient.invalidateQueries({ queryKey: fastingKeys.all });
+    },
+    // The dialog shows the failure (an overlap names the problem) next to the form.
+    meta: {
+      silentError: true,
+      successMessage: i18n.t('fasting.addedPastFast', 'Past fast added.'),
     },
   });
 };
@@ -155,6 +192,24 @@ export const useDeleteFastMutation = () => {
         'fasting.deletedSuccessfully',
         'Fast deleted successfully.'
       ),
+    },
+  });
+};
+
+export const useFastingPreferences = () => {
+  return useQuery<UserFastingPreferences>({
+    queryKey: fastingKeys.preferences(),
+    queryFn: getFastingPreferences,
+  });
+};
+
+export const useUpdateFastingPreferencesMutation = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (updates: Partial<UserFastingPreferences>) =>
+      updateFastingPreferences(updates as Record<string, unknown>),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: fastingKeys.all });
     },
   });
 };

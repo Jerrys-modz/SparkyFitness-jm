@@ -11,18 +11,25 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
 import { useCSSVariable } from 'uniwind';
-import type { CompositeScreenProps } from '@react-navigation/native';
-import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
-import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useActiveWorkoutBarPadding } from '../components/ActiveWorkoutBar';
-import { useNativeIOSTabsActive } from '../services/nativeTabBarPreference';
+import {
+  useNativeIOSHeadersActive,
+  useNativeIOSTabsActive,
+} from '../services/nativeTabBarPreference';
+import { useVerticalBar } from '../hooks/useVerticalBar';
 import { useNavigationActionGuard } from '../hooks/useNavigationActionGuard';
+import { useMobileFeatures } from '../hooks/useMobileFeatures';
 import Button from '../components/ui/Button';
 import CreateTile from '../components/CreateTile';
 import FoodLibraryRow from '../components/FoodLibraryRow';
 import Icon from '../components/Icon';
+import { programTitle } from '../components/recording/RunProgramCard';
+import { useRunProgram } from '../services/runProgramService';
 import MealLibraryRow from '../components/MealLibraryRow';
 import StatusView from '../components/StatusView';
+import { ServerStatusView } from '../components/ServerGate';
+import OfflineLibrary from '../components/OfflineLibrary';
 import {
   useFavorites,
   useFoods,
@@ -40,12 +47,15 @@ import type { Exercise } from '../types/exercise';
 import { foodItemToFoodInfo } from '../types/foodInfo';
 import type { FoodItem } from '../types/foods';
 import type { Meal } from '../types/meals';
-import type { RootStackParamList, TabParamList } from '../types/navigation';
+import type { RootStackParamList } from '../types/navigation';
 
-type LibraryScreenProps = CompositeScreenProps<
-  BottomTabScreenProps<TabParamList, 'Library'>,
-  NativeStackScreenProps<RootStackParamList>
->;
+type LibraryScreenProps = {
+  navigation: NativeStackNavigationProp<RootStackParamList>;
+  /** Opened as a pushed screen (from the Recipes tab, which takes this tab's
+   * place) rather than as the tab itself: no status-bar room or big title,
+   * since the pushed screen has its own header. */
+  pushed?: boolean;
+};
 
 const RECENT_LIMIT = 4;
 
@@ -54,16 +64,33 @@ type RecentItem =
   | { type: 'food'; data: FoodItem }
   | { type: 'exercise'; data: Exercise };
 
-const LibraryScreen: React.FC<LibraryScreenProps> = ({ navigation }) => {
+const LibraryScreen: React.FC<LibraryScreenProps> = ({
+  navigation,
+  pushed = false,
+}) => {
   const { t } = useTranslation();
+  const { status: storedProgram, enabled: programEnabled } = useRunProgram();
+  const activeProgram = programEnabled ? storedProgram : null;
+  const { isEnabled: isFeatureOn } = useMobileFeatures();
   const insets = useSafeAreaInsets();
   const activeWorkoutBarPadding = useActiveWorkoutBarPadding();
   const usesNativeTabs = useNativeIOSTabsActive();
+  const usesNativeHeader = useNativeIOSHeadersActive();
+  // Only the tab itself pads for the status bar; a pushed screen's header has.
+  const ownsTopInset = !pushed && !usesNativeTabs;
+  // The system adjusts the scroll insets under a native bar.
+  const nativeChrome = pushed ? usesNativeHeader : usesNativeTabs;
+  const verticalBar = useVerticalBar();
   const accentColor = useCSSVariable('--color-accent-primary') as string;
+  const mutedColor = useCSSVariable('--color-text-muted') as string;
   const [isRefreshing, setIsRefreshing] = useState(false);
   const { isNavigationLocked, runNavigationAction } =
     useNavigationActionGuard(navigation);
-  const { isConnected, isLoading: isConnectionLoading } = useServerConnection();
+  const {
+    isConnected,
+    isLoading: isConnectionLoading,
+    status: connectionStatus,
+  } = useServerConnection();
   const { favoriteFoods, favoriteMeals } = useFavorites({
     enabled: isConnected,
   });
@@ -88,8 +115,9 @@ const LibraryScreen: React.FC<LibraryScreenProps> = ({ navigation }) => {
     refetch: refetchRecentMeals,
   } = useRecentMeals({ enabled: isConnected, limit: RECENT_LIMIT });
   const { meals, refetch: refetchMeals } = useMeals({ enabled: isConnected });
+  const medicationsOn = isFeatureOn('medications');
   const { data: medications, refetch: refetchMedications } = useMedications({
-    enabled: isConnected,
+    enabled: isConnected && medicationsOn,
   });
   const { containers: waterContainers } = useWaterContainersQuery({
     enabled: isConnected,
@@ -139,7 +167,7 @@ const LibraryScreen: React.FC<LibraryScreenProps> = ({ navigation }) => {
         refetchExercisesCount(),
         refetchPresetsCount(),
         refetchRecentExercises(),
-        refetchMedications(),
+        ...(medicationsOn ? [refetchMedications()] : []),
       ]);
     } finally {
       setIsRefreshing(false);
@@ -153,6 +181,7 @@ const LibraryScreen: React.FC<LibraryScreenProps> = ({ navigation }) => {
     refetchExercisesCount,
     refetchPresetsCount,
     refetchRecentExercises,
+    medicationsOn,
     refetchMedications,
   ]);
 
@@ -193,31 +222,49 @@ const LibraryScreen: React.FC<LibraryScreenProps> = ({ navigation }) => {
     void refetchRecentExercises();
   };
 
+  // A server that is set up but not answering: offer what the phone has saved.
+  if (connectionStatus === 'unreachable') {
+    return (
+      <View
+        className="flex-1 bg-background"
+        style={ownsTopInset ? { paddingTop: insets.top } : undefined}
+      >
+        <OfflineLibrary
+          onOpenWorkoutPresets={() =>
+            runNavigationAction(() =>
+              navigation.navigate('WorkoutPresetsLibrary')
+            )
+          }
+          onOpenExercises={() =>
+            runNavigationAction(() => navigation.navigate('ExercisesLibrary'))
+          }
+          onOpenFoods={() =>
+            runNavigationAction(() => navigation.navigate('FoodsLibrary'))
+          }
+          onOpenTrainingCalendar={() =>
+            runNavigationAction(() => navigation.navigate('TrainingCalendar'))
+          }
+          onOpenTrainingPrograms={() =>
+            runNavigationAction(() => navigation.navigate('RunPrograms'))
+          }
+          onOpenMeals={() =>
+            runNavigationAction(() => navigation.navigate('MealsLibrary'))
+          }
+          onOpenShoppingList={() =>
+            runNavigationAction(() => navigation.navigate('ShoppingList'))
+          }
+        />
+      </View>
+    );
+  }
+
   if (!isConnectionLoading && !isConnected) {
     return (
       <View
         className="flex-1 bg-background"
-        style={usesNativeTabs ? undefined : { paddingTop: insets.top }}
+        style={ownsTopInset ? { paddingTop: insets.top } : undefined}
       >
-        <StatusView
-          icon="cloud-offline"
-          iconTone="muted"
-          iconSize={64}
-          title={t('screens.library.noServerConfigured', {
-            defaultValue: 'No server configured',
-          })}
-          subtitle={t('screens.library.configureServer', {
-            defaultValue:
-              'Configure your server connection in Settings to view your library.',
-          })}
-          action={{
-            label: t('screens.library.goToSettings', {
-              defaultValue: 'Go to Settings',
-            }),
-            onPress: () => navigation.navigate('Settings'),
-            variant: 'primary',
-          }}
-        />
+        <ServerStatusView />
       </View>
     );
   }
@@ -226,7 +273,7 @@ const LibraryScreen: React.FC<LibraryScreenProps> = ({ navigation }) => {
     return (
       <View
         className="flex-1 bg-background"
-        style={usesNativeTabs ? undefined : { paddingTop: insets.top }}
+        style={ownsTopInset ? { paddingTop: insets.top } : undefined}
       >
         <StatusView
           loading
@@ -243,16 +290,20 @@ const LibraryScreen: React.FC<LibraryScreenProps> = ({ navigation }) => {
       className="flex-1 bg-background"
       style={[
         { flex: 1 },
-        usesNativeTabs ? undefined : { paddingTop: insets.top },
+        ownsTopInset ? { paddingTop: insets.top } : undefined,
       ]}
       contentContainerStyle={{
         paddingHorizontal: 16,
         ...(!usesNativeTabs ? { paddingTop: 16 } : null),
+        // Room under the large title beside a vertical bar.
+        ...(usesNativeTabs && !pushed && verticalBar
+          ? { paddingTop: 12 }
+          : null),
         paddingBottom: insets.bottom + activeWorkoutBarPadding + 16,
       }}
       scrollEventThrottle={16}
-      contentInsetAdjustmentBehavior={usesNativeTabs ? 'automatic' : 'never'}
-      automaticallyAdjustsScrollIndicatorInsets={usesNativeTabs}
+      contentInsetAdjustmentBehavior={nativeChrome ? 'automatic' : 'never'}
+      automaticallyAdjustsScrollIndicatorInsets={nativeChrome}
       refreshControl={
         <RefreshControl
           refreshing={isRefreshing}
@@ -261,7 +312,7 @@ const LibraryScreen: React.FC<LibraryScreenProps> = ({ navigation }) => {
         />
       }
     >
-      {!usesNativeTabs && (
+      {!usesNativeTabs && !pushed && (
         <View className="mb-6">
           <Text className="text-2xl font-bold text-text-primary">
             {t('screens.library.title', { defaultValue: 'Library' })}
@@ -379,6 +430,25 @@ const LibraryScreen: React.FC<LibraryScreenProps> = ({ navigation }) => {
         </Pressable>
         <Pressable
           className="px-4 py-4 flex-row items-center justify-between border-b border-border-subtle"
+          onPress={() => navigation.navigate('ShoppingList')}
+          style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}
+        >
+          <View className="flex-1 mr-3">
+            <Text className="text-base font-semibold text-text-primary">
+              {t('screens.library.shoppingList', {
+                defaultValue: 'Shopping list',
+              })}
+            </Text>
+            <Text className="text-sm text-text-secondary mt-0.5">
+              {t('screens.library.shoppingListSubtitle', {
+                defaultValue: 'What to buy for your recipes',
+              })}
+            </Text>
+          </View>
+          <Icon name="chevron-forward" size={20} color="#999" />
+        </Pressable>
+        <Pressable
+          className="px-4 py-4 flex-row items-center justify-between border-b border-border-subtle"
           onPress={() => navigation.navigate('MealPlans')}
           style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}
         >
@@ -389,6 +459,237 @@ const LibraryScreen: React.FC<LibraryScreenProps> = ({ navigation }) => {
             <Text className="text-sm text-text-secondary mt-0.5">
               {t('screens.library.mealPlansSubtitle', {
                 defaultValue: 'Repeat meals on selected days',
+              })}
+            </Text>
+          </View>
+          <Icon name="chevron-forward" size={20} color="#999" />
+        </Pressable>
+        <Pressable
+          className="px-4 py-4 flex-row items-center justify-between border-b border-border-subtle"
+          onPress={() => navigation.navigate('WorkoutPlans')}
+          style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}
+        >
+          <View className="flex-1 mr-3">
+            <Text className="text-base font-semibold text-text-primary">
+              {t('screens.library.workoutPlans', {
+                defaultValue: 'Workout plans',
+              })}
+            </Text>
+            <Text className="text-sm text-text-secondary mt-0.5">
+              {t('screens.library.workoutPlansSubtitle', {
+                defaultValue: 'Schedule workouts across the week',
+              })}
+            </Text>
+          </View>
+          <Icon name="chevron-forward" size={20} color="#999" />
+        </Pressable>
+        <Pressable
+          className="px-4 py-4 flex-row items-center justify-between border-b border-border-subtle"
+          onPress={() => navigation.navigate('FuelingPlan')}
+          style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}
+        >
+          <View className="flex-1 mr-3">
+            <Text className="text-base font-semibold text-text-primary">
+              {t('screens.library.fuelingPlan', {
+                defaultValue: 'Fueling plan',
+              })}
+            </Text>
+            <Text className="text-sm text-text-secondary mt-0.5">
+              {t('screens.library.fuelingPlanSubtitle', {
+                defaultValue: 'Carbs and reminders for long runs and races',
+              })}
+            </Text>
+          </View>
+          <Icon name="chevron-forward" size={20} color="#999" />
+        </Pressable>
+        <Pressable
+          className="px-4 py-4 flex-row items-center justify-between border-b border-border-subtle"
+          onPress={() => navigation.navigate('WorkoutSplits')}
+          style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}
+        >
+          <View className="flex-1 mr-3">
+            <Text className="text-base font-semibold text-text-primary">
+              {t('screens.library.workoutSplits', {
+                defaultValue: 'Workout programs',
+              })}
+            </Text>
+            <Text className="text-sm text-text-secondary mt-0.5">
+              {t('screens.library.workoutSplitsSubtitle', {
+                defaultValue:
+                  'Ready-made splits like full body, upper/lower and push/pull/legs',
+              })}
+            </Text>
+          </View>
+          <Icon name="chevron-forward" size={20} color={mutedColor} />
+        </Pressable>
+        <Pressable
+          className="px-4 py-4 flex-row items-center justify-between border-b border-border-subtle"
+          onPress={() => navigation.navigate('TrainingCalendar')}
+          style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}
+        >
+          <View className="flex-1 mr-3">
+            <Text className="text-base font-semibold text-text-primary">
+              {t('screens.library.trainingCalendar', {
+                defaultValue: 'Training calendar',
+              })}
+            </Text>
+            <Text className="text-sm text-text-secondary mt-0.5">
+              {t('screens.library.trainingCalendarSubtitle', {
+                defaultValue:
+                  'Planned and completed workouts, and load by sport',
+              })}
+            </Text>
+          </View>
+          <Icon name="chevron-forward" size={20} color={mutedColor} />
+        </Pressable>
+        <Pressable
+          className="px-4 py-4 flex-row items-center justify-between border-b border-border-subtle"
+          onPress={() => navigation.navigate('RunPrograms')}
+          style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}
+        >
+          <View className="flex-1 mr-3">
+            <Text className="text-base font-semibold text-text-primary">
+              {t('screens.library.runPrograms', {
+                defaultValue: 'Training programs',
+              })}
+            </Text>
+            <Text className="text-sm text-text-secondary mt-0.5">
+              {activeProgram
+                ? t('screens.library.runProgramsActive', {
+                    name: programTitle(t, activeProgram.program),
+                    progress: t('recordActivity.program.workoutsDone', {
+                      done: activeProgram.done,
+                      total: activeProgram.total,
+                      defaultValue: '{{done}} of {{total}} workouts',
+                    }),
+                    defaultValue: '{{name}} · {{progress}}',
+                  })
+                : t('screens.library.runProgramsSubtitle', {
+                    defaultValue:
+                      'Run and walk plans from Beginner 5K to marathon',
+                  })}
+            </Text>
+          </View>
+          <Icon name="chevron-forward" size={20} color="#999" />
+        </Pressable>
+        <Pressable
+          className="px-4 py-4 flex-row items-center justify-between border-b border-border-subtle"
+          onPress={() => navigation.navigate('Challenges')}
+          style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}
+        >
+          <View className="flex-1 mr-3">
+            <Text className="text-base font-semibold text-text-primary">
+              {t('screens.library.challenges', {
+                defaultValue: 'Challenges',
+              })}
+            </Text>
+            <Text className="text-sm text-text-secondary mt-0.5">
+              {t('screens.library.challengesSubtitle', {
+                defaultValue: 'Group leaderboards with friends and family',
+              })}
+            </Text>
+          </View>
+          <Icon name="chevron-forward" size={20} color="#999" />
+        </Pressable>
+        {isFeatureOn('bloodPressure') && (
+          <Pressable
+            className="px-4 py-4 flex-row items-center justify-between border-b border-border-subtle"
+            onPress={() => navigation.navigate('BloodPressure')}
+            style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}
+            accessibilityRole="button"
+            accessibilityLabel={t('screens.library.bloodPressure', {
+              defaultValue: 'Blood pressure',
+            })}
+          >
+            <View className="flex-1 mr-3">
+              <Text className="text-base font-semibold text-text-primary">
+                {t('screens.library.bloodPressure', {
+                  defaultValue: 'Blood pressure',
+                })}
+              </Text>
+              <Text className="text-sm text-text-secondary mt-0.5">
+                {t('screens.library.bloodPressureSubtitle', {
+                  defaultValue: 'Readings, averages and trend',
+                })}
+              </Text>
+            </View>
+            <Icon name="chevron-forward" size={20} color="#999" />
+          </Pressable>
+        )}
+        {isFeatureOn('labResults') && (
+          <Pressable
+            className="px-4 py-4 flex-row items-center justify-between border-b border-border-subtle"
+            onPress={() => navigation.navigate('LabResults')}
+            style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}
+          >
+            <View className="flex-1 mr-3">
+              <Text className="text-base font-semibold text-text-primary">
+                {t('screens.library.labResults', {
+                  defaultValue: 'Lab results',
+                })}
+              </Text>
+              <Text className="text-sm text-text-secondary mt-0.5">
+                {t('screens.library.labResultsSubtitle', {
+                  defaultValue: 'Blood tests and other markers over time',
+                })}
+              </Text>
+            </View>
+            <Icon name="chevron-forward" size={20} color="#999" />
+          </Pressable>
+        )}
+        {isFeatureOn('immunizations') && (
+          <Pressable
+            className="px-4 py-4 flex-row items-center justify-between border-b border-border-subtle"
+            onPress={() => navigation.navigate('Immunizations')}
+            style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}
+          >
+            <View className="flex-1 mr-3">
+              <Text className="text-base font-semibold text-text-primary">
+                {t('screens.library.immunizations', {
+                  defaultValue: 'Immunizations',
+                })}
+              </Text>
+              <Text className="text-sm text-text-secondary mt-0.5">
+                {t('screens.library.immunizationsSubtitle', {
+                  defaultValue:
+                    'Vaccines you have had and when the next is due',
+                })}
+              </Text>
+            </View>
+            <Icon name="chevron-forward" size={20} color="#999" />
+          </Pressable>
+        )}
+        <Pressable
+          className="px-4 py-4 flex-row items-center justify-between border-b border-border-subtle"
+          onPress={() => navigation.navigate('Routes')}
+          style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}
+        >
+          <View className="flex-1 mr-3">
+            <Text className="text-base font-semibold text-text-primary">
+              {t('screens.library.routes', { defaultValue: 'Routes' })}
+            </Text>
+            <Text className="text-sm text-text-secondary mt-0.5">
+              {t('screens.library.routesSubtitle', {
+                defaultValue: 'Draw, import and save routes to follow',
+              })}
+            </Text>
+          </View>
+          <Icon name="chevron-forward" size={20} color="#999" />
+        </Pressable>
+        <Pressable
+          className="px-4 py-4 flex-row items-center justify-between border-b border-border-subtle"
+          onPress={() => navigation.navigate('PersonalRecords')}
+          style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}
+        >
+          <View className="flex-1 mr-3">
+            <Text className="text-base font-semibold text-text-primary">
+              {t('screens.library.personalRecords', {
+                defaultValue: 'Personal records',
+              })}
+            </Text>
+            <Text className="text-sm text-text-secondary mt-0.5">
+              {t('screens.library.personalRecordsSubtitle', {
+                defaultValue: 'Your best 1 km, 5 km, 10 km and more',
               })}
             </Text>
           </View>
@@ -428,6 +729,41 @@ const LibraryScreen: React.FC<LibraryScreenProps> = ({ navigation }) => {
         </Pressable>
         <Pressable
           className="px-4 py-4 flex-row items-center justify-between border-b border-border-subtle"
+          onPress={() => navigation.navigate('Equipment')}
+          style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}
+        >
+          <View className="flex-1 mr-3">
+            <Text className="text-base font-semibold text-text-primary">
+              {t('screens.library.equipment', { defaultValue: 'Equipment' })}
+            </Text>
+            <Text className="text-sm text-text-secondary mt-0.5">
+              {t('screens.library.equipmentSubtitle', {
+                defaultValue: 'Shoes and other gear',
+              })}
+            </Text>
+          </View>
+          <Icon name="chevron-forward" size={20} color="#999" />
+        </Pressable>
+        <Pressable
+          className="px-4 py-4 flex-row items-center justify-between border-b border-border-subtle"
+          onPress={() => navigation.navigate('Reports')}
+          style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}
+        >
+          <View className="flex-1 mr-3">
+            <Text className="text-base font-semibold text-text-primary">
+              {t('screens.library.reports', { defaultValue: 'Reports' })}
+            </Text>
+            <Text className="text-sm text-text-secondary mt-0.5">
+              {t('screens.library.reportsSubtitle', {
+                defaultValue: 'Nutrition, sleep, mood and exercise trends',
+              })}
+            </Text>
+          </View>
+          <Icon name="chevron-forward" size={20} color="#999" />
+        </Pressable>
+        {/* The last row has no divider: this one, while Medications is off. */}
+        <Pressable
+          className={`px-4 py-4 flex-row items-center justify-between ${medicationsOn ? 'border-b border-border-subtle' : ''}`}
           onPress={() => navigation.navigate('WaterContainers')}
           style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}
         >
@@ -450,21 +786,25 @@ const LibraryScreen: React.FC<LibraryScreenProps> = ({ navigation }) => {
             <Icon name="chevron-forward" size={20} color="#999" />
           </View>
         </Pressable>
-        <Pressable
-          className="px-4 py-4 flex-row items-center justify-between"
-          onPress={() => navigation.navigate('MedicationsList')}
-          style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}
-        >
-          <Text className="text-base font-semibold text-text-primary">
-            {t('screens.library.medications', { defaultValue: 'Medications' })}
-          </Text>
-          <View className="flex-row items-center">
-            <Text className="text-text-secondary text-base mr-2">
-              {medications?.length ?? '-'}
+        {medicationsOn && (
+          <Pressable
+            className="px-4 py-4 flex-row items-center justify-between"
+            onPress={() => navigation.navigate('MedicationsList')}
+            style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}
+          >
+            <Text className="text-base font-semibold text-text-primary">
+              {t('screens.library.medications', {
+                defaultValue: 'Medications',
+              })}
             </Text>
-            <Icon name="chevron-forward" size={20} color="#999" />
-          </View>
-        </Pressable>
+            <View className="flex-row items-center">
+              <Text className="text-text-secondary text-base mr-2">
+                {medications?.length ?? '-'}
+              </Text>
+              <Icon name="chevron-forward" size={20} color="#999" />
+            </View>
+          </Pressable>
+        )}
       </View>
 
       <View className="mb-3">

@@ -5,10 +5,15 @@ import {
 } from '@/components/attachment';
 import { MarkdownText } from '@/components/markdown-text';
 import { Reasoning } from '@/components/reasoning';
-import { ASK_USER_TOOL_NAME } from '@workspace/shared';
+import { ASK_USER_TOOL_NAME, readChatCoachMessage } from '@workspace/shared';
 import { AskUserToolUI } from '@/components/ai/AskUserToolUI';
 import { FoodPhotoEstimateToolUI } from '@/components/ai/FoodPhotoEstimateToolUI';
 import { ToolFallback } from '@/components/tool-fallback';
+import { ApprovalCard } from '@/components/ai/ApprovalCard';
+import { OutsideSourceLine } from '@/components/ai/OutsideSourceLine';
+import { CoachMessageHeader } from '@/components/ai/CoachMessageHeader';
+import { CoachMessageFooter } from '@/components/ai/CoachMessageFooter';
+import { useCoachTemplateText } from '@/hooks/Coaches/useCoachTemplateText';
 import { TooltipIconButton } from '@/components/tooltip-icon-button';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -23,8 +28,13 @@ import {
   MessagePrimitive,
   ThreadPrimitive,
   useAuiState,
+  useAui,
 } from '@assistant-ui/react';
-import type { AssistantRuntime } from '@assistant-ui/react';
+import type {
+  AssistantRuntime,
+  SourceMessagePartProps,
+  ToolCallMessagePartComponent,
+} from '@assistant-ui/react';
 import { getThreadMessageTokenUsage } from '@assistant-ui/react-ai-sdk';
 import { useChatbotVisibility } from '@/contexts/ChatbotVisibilityContext';
 import { ChatToolCategoriesSelector } from '@/components/ai/ChatToolCategoriesSelector';
@@ -41,25 +51,36 @@ import {
   RefreshCwIcon,
   SquareIcon,
 } from 'lucide-react';
-import type { FC } from 'react';
+import { Fragment, useRef, type FC } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useUserAIPreferences } from '@/hooks/AI/useAIServiceSettings';
+import { useVoiceInput } from '@/hooks/AI/useVoiceInput';
+import { VoiceInputControl } from '@/components/ai/VoiceInputControl';
 
 interface ThreadProps {
   runtime?: AssistantRuntime;
+  onClearChat?: () => void;
   welcome?: { message?: string };
+  /** Shows the messages without a composer (no AI provider to answer with). */
+  readOnly?: boolean;
 }
 
-export const Thread: FC<ThreadProps> = ({ runtime }) => {
+export const Thread: FC<ThreadProps> = ({ runtime, onClearChat, readOnly }) => {
   if (runtime) {
     return (
       <AssistantRuntimeProvider runtime={runtime}>
-        <ThreadInner />
+        <ThreadInner onClearChat={onClearChat} readOnly={readOnly} />
       </AssistantRuntimeProvider>
     );
   }
-  return <ThreadInner />;
+  return <ThreadInner onClearChat={onClearChat} readOnly={readOnly} />;
 };
 
-const ThreadInner: FC = () => {
+const ThreadInner: FC<{ onClearChat?: () => void; readOnly?: boolean }> = ({
+  onClearChat,
+  readOnly,
+}) => {
+  const { t } = useTranslation();
   return (
     <ThreadPrimitive.Root
       className="aui-root aui-thread-root bg-background @container flex h-full flex-col"
@@ -84,14 +105,23 @@ const ThreadInner: FC = () => {
             className="mb-10 flex flex-col gap-y-8 empty:hidden"
           >
             <ThreadPrimitive.Messages>
-              {() => <ThreadMessage />}
+              {() => <ThreadMessage onClearChat={onClearChat} />}
             </ThreadPrimitive.Messages>
           </div>
 
           <ThreadPrimitive.ViewportFooter className="aui-thread-viewport-footer bg-background sticky bottom-0 mt-auto flex flex-col gap-4 overflow-visible pb-4 md:pb-6">
             <ThreadScrollToBottom />
             <SessionTokenUsage />
-            <Composer />
+            {readOnly ? (
+              <p className="rounded-md border p-3 text-sm text-muted-foreground">
+                {t(
+                  'coaches.thread.readOnly',
+                  'Add an AI provider in Settings to reply to your coaches.'
+                )}
+              </p>
+            ) : (
+              <Composer />
+            )}
           </ThreadPrimitive.ViewportFooter>
         </div>
       </ThreadPrimitive.Viewport>
@@ -99,20 +129,21 @@ const ThreadInner: FC = () => {
   );
 };
 
-const ThreadMessage: FC = () => {
+const ThreadMessage: FC<{ onClearChat?: () => void }> = ({ onClearChat }) => {
   const role = useAuiState((s) => s.message.role);
   const isEditing = useAuiState((s) => s.message.composer.isEditing);
 
   if (isEditing) return <EditComposer />;
   if (role === 'user') return <UserMessage />;
-  return <AssistantMessage />;
+  return <AssistantMessage onClearChat={onClearChat} />;
 };
 
 const ThreadScrollToBottom: FC = () => {
+  const { t } = useTranslation();
   return (
     <ThreadPrimitive.ScrollToBottom asChild>
       <TooltipIconButton
-        tooltip="Scroll to bottom"
+        tooltip={t('thread.scrollToBottom', 'Scroll to bottom')}
         variant="outline"
         className="aui-thread-scroll-to-bottom dark:border-border dark:bg-background dark:hover:bg-accent absolute -top-12 z-10 self-center rounded-full p-4 disabled:invisible"
       >
@@ -123,15 +154,16 @@ const ThreadScrollToBottom: FC = () => {
 };
 
 const ThreadWelcome: FC = () => {
+  const { t } = useTranslation();
   return (
     <div className="aui-thread-welcome-root my-auto flex grow flex-col">
       <div className="aui-thread-welcome-center flex w-full grow flex-col items-center justify-center">
         <div className="aui-thread-welcome-message flex size-full flex-col justify-center px-4">
           <h1 className="aui-thread-welcome-message-inner fade-in slide-in-from-bottom-1 animate-in fill-mode-both text-2xl font-semibold duration-200">
-            Hello there!
+            {t('thread.helloThere', 'Hello there!')}
           </h1>
           <p className="aui-thread-welcome-message-inner fade-in slide-in-from-bottom-1 animate-in fill-mode-both text-muted-foreground text-xl delay-75 duration-200">
-            How can I help you today?
+            {t('thread.howCanIHelpYou', 'How can I help you today?')}
           </p>
         </div>
       </div>
@@ -174,8 +206,49 @@ const ThreadSuggestionItem: FC<{ prompt: string }> = ({ prompt }) => {
 };
 
 const Composer: FC = () => {
+  const { t, i18n } = useTranslation();
+  const aui = useAui();
+  const pendingApproval = useAuiState(
+    (state) =>
+      state.thread.messages
+        .at(-1)
+        ?.content.some(
+          (part) =>
+            part.type === 'tool-call' &&
+            part.approval &&
+            part.approval.approved === undefined &&
+            !part.approval.resolution
+        ) ?? false
+  );
+  const running = useAuiState((state) => state.thread.isRunning);
+  const { data: preferences } = useUserAIPreferences();
+  const voiceEnabled =
+    !!preferences && preferences.voice_input_enabled !== false;
+  const waveformRef = useRef<HTMLDivElement>(null);
+  const voice = useVoiceInput({
+    enabled: voiceEnabled && !running,
+    serviceId: preferences?.active_voice_ai_service_id ?? null,
+    language: i18n.language,
+    getText: () => aui.composer().getState().text,
+    setText: (text) => aui.composer().setText(text),
+    onLevel: (level) =>
+      waveformRef.current?.style.setProperty('--voice-level', String(level)),
+  });
   return (
-    <ComposerPrimitive.Root className="aui-composer-root relative flex w-full flex-col">
+    <ComposerPrimitive.Root
+      className="aui-composer-root relative flex w-full flex-col"
+      onSubmitCapture={(event) => {
+        if (voice.busy) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}
+    >
+      {pendingApproval && (
+        <p className="text-sm text-muted-foreground px-3">
+          {t('chat.approval.composerHint')}
+        </p>
+      )}
       <ComposerPrimitive.AttachmentDropzone asChild>
         <div
           data-slot="aui_composer-shell"
@@ -183,36 +256,54 @@ const Composer: FC = () => {
         >
           <ComposerAttachments />
           <ComposerPrimitive.Input
-            placeholder="Send a message..."
+            disabled={voice.busy}
+            placeholder={t('thread.sendAMessage', 'Send a message...')}
             className="aui-composer-input placeholder:text-muted-foreground/80 max-h-32 min-h-10 w-full resize-none bg-transparent px-1.75 py-1 text-sm outline-none"
             rows={1}
             autoFocus
-            aria-label="Message input"
+            aria-label={t('thread.messageInput', 'Message input')}
           />
-          <ComposerAction />
+          <div className="aui-composer-action-wrapper relative flex items-start justify-between gap-2">
+            <div
+              className={cn(
+                'flex items-center gap-1',
+                voice.busy && 'pointer-events-none opacity-50'
+              )}
+              inert={voice.busy}
+            >
+              <ComposerAddAttachment />
+              <ChatToolCategoriesSelector />
+            </div>
+            <div className="flex flex-col items-end gap-2">
+              {voiceEnabled && !running ? (
+                <VoiceInputControl {...voice} waveformRef={waveformRef}>
+                  <ComposerAction disabled={voice.busy} />
+                </VoiceInputControl>
+              ) : (
+                <ComposerAction disabled={voice.busy} />
+              )}
+            </div>
+          </div>
         </div>
       </ComposerPrimitive.AttachmentDropzone>
     </ComposerPrimitive.Root>
   );
 };
 
-const ComposerAction: FC = () => {
+const ComposerAction: FC<{ disabled: boolean }> = ({ disabled }) => {
+  const { t } = useTranslation();
   return (
-    <div className="aui-composer-action-wrapper relative flex items-center justify-between">
-      <div className="flex items-center gap-1">
-        <ComposerAddAttachment />
-        <ChatToolCategoriesSelector />
-      </div>
+    <>
       <AuiIf condition={(s) => !s.thread.isRunning}>
-        <ComposerPrimitive.Send asChild>
+        <ComposerPrimitive.Send asChild disabled={disabled}>
           <TooltipIconButton
-            tooltip="Send message"
+            tooltip={t('thread.sendMessage', 'Send message')}
             side="bottom"
             type="button"
             variant="default"
             size="icon"
             className="aui-composer-send size-8 rounded-full"
-            aria-label="Send message"
+            aria-label={t('thread.sendMessage', 'Send message')}
           >
             <ArrowUpIcon className="aui-composer-send-icon size-4" />
           </TooltipIconButton>
@@ -225,13 +316,13 @@ const ComposerAction: FC = () => {
             variant="default"
             size="icon"
             className="aui-composer-cancel size-8 rounded-full"
-            aria-label="Stop generating"
+            aria-label={t('thread.stopGenerating', 'Stop generating')}
           >
             <SquareIcon className="aui-composer-cancel-icon size-3 fill-current" />
           </Button>
         </ComposerPrimitive.Cancel>
       </AuiIf>
-    </div>
+    </>
   );
 };
 
@@ -245,18 +336,23 @@ const MessageError: FC = () => {
   );
 };
 
-// Purely presentational muted/small token-usage line. With `label` set (the
-// session running total) it reads "label: N tokens"; otherwise it renders the
-// per-message breakdown, dropping the cached segment when 0/absent. Numbers are
-// localized so large counts read with thousands separators.
-export const TokenUsageLine: FC<{
+type TokenUsageCounts = {
   inputTokens?: number;
   outputTokens?: number;
   totalTokens?: number;
   cachedInputTokens?: number;
-  label?: string;
-  className?: string;
-}> = ({
+};
+
+// Muted/small token-usage line. Cache reads cost a fraction of fresh input, so
+// a turn that is mostly cache reads looks far costlier as one big total than it
+// is. Input is split into cached and uncached, so cached + uncached + out add
+// up to the total. Without a cached figure (provider reports none, or 0) input
+// stays a single "in" segment. Counts are compact ("66.9K") so the line fits
+// beside the action bar on phones; the title carries the exact numbers. With
+// `label` set (the session running total) the line is prefixed "label: ".
+export const TokenUsageLine: FC<
+  TokenUsageCounts & { label?: string; className?: string }
+> = ({
   inputTokens,
   outputTokens,
   totalTokens,
@@ -264,25 +360,66 @@ export const TokenUsageLine: FC<{
   label,
   className,
 }) => {
-  const text = label
-    ? `${label}: ${(totalTokens ?? 0).toLocaleString()} tokens`
-    : [
-        inputTokens !== undefined && `${inputTokens.toLocaleString()} in`,
-        outputTokens !== undefined && `${outputTokens.toLocaleString()} out`,
-        totalTokens !== undefined && `${totalTokens.toLocaleString()} total`,
-        cachedInputTokens
-          ? `${cachedInputTokens.toLocaleString()} cached`
-          : null,
-      ]
-        .filter(Boolean)
-        .join(' · ');
+  const { t, i18n } = useTranslation();
+  const locale = i18n.resolvedLanguage ?? i18n.language;
+  const compact = new Intl.NumberFormat(locale, {
+    notation: 'compact',
+    maximumFractionDigits: 1,
+  });
+  const exact = new Intl.NumberFormat(locale);
 
+  const total =
+    totalTokens ??
+    (inputTokens !== undefined && outputTokens !== undefined
+      ? inputTokens + outputTokens
+      : undefined);
+  const cached = cachedInputTokens || undefined;
+  const uncached =
+    cached !== undefined && inputTokens !== undefined
+      ? Math.max(inputTokens - cached, 0)
+      : undefined;
+
+  const segments = (format: (n: number) => string) =>
+    [
+      total !== undefined &&
+        t('thread.tokenUsage.total', '{{value}} total', {
+          value: format(total),
+        }),
+      cached !== undefined &&
+        t('thread.tokenUsage.cached', '{{value}} cached', {
+          value: format(cached),
+        }),
+      uncached !== undefined &&
+        t('thread.tokenUsage.uncached', '{{value}} uncached', {
+          value: format(uncached),
+        }),
+      cached === undefined &&
+        inputTokens !== undefined &&
+        t('thread.tokenUsage.input', '{{value}} in', {
+          value: format(inputTokens),
+        }),
+      outputTokens !== undefined &&
+        t('thread.tokenUsage.output', '{{value}} out', {
+          value: format(outputTokens),
+        }),
+    ].filter((s): s is string => Boolean(s));
+
+  const prefix = label ? `${label}: ` : '';
+  // Each segment stays on one line, so a narrow panel wraps between segments
+  // rather than splitting "1.3K uncached" across lines.
   return (
     <span
       data-slot="aui_token-usage-line"
+      title={prefix + segments((n) => exact.format(n)).join(' · ')}
       className={cn('text-muted-foreground text-xs', className)}
     >
-      {text}
+      {prefix}
+      {segments((n) => compact.format(n)).map((segment, i) => (
+        <Fragment key={segment}>
+          {i > 0 && ' · '}
+          <span className="whitespace-nowrap">{segment}</span>
+        </Fragment>
+      ))}
     </span>
   );
 };
@@ -307,26 +444,106 @@ export const MessageTokenUsage: FC = () => {
   );
 };
 
+// Add up the session's usage over the messages that reported a total (derived
+// from input + output when the provider sent no total). A breakdown field is
+// shown only when every counted message reported it, so the segments always
+// cover the same messages as the total. A missing cached count means none.
+const sumSessionUsage = (
+  usages: TokenUsageCounts[]
+): TokenUsageCounts | undefined => {
+  const counted = usages.flatMap((u) => {
+    const totalTokens =
+      u.totalTokens ??
+      (u.inputTokens !== undefined && u.outputTokens !== undefined
+        ? u.inputTokens + u.outputTokens
+        : undefined);
+    return totalTokens === undefined ? [] : [{ ...u, totalTokens }];
+  });
+  if (counted.length === 0) return undefined;
+  const sum = (key: keyof TokenUsageCounts) =>
+    counted.every((u) => u[key] !== undefined)
+      ? counted.reduce((total, u) => total + (u[key] ?? 0), 0)
+      : undefined;
+  const inputTokens = sum('inputTokens');
+  return {
+    totalTokens: sum('totalTokens'),
+    inputTokens,
+    outputTokens: sum('outputTokens'),
+    cachedInputTokens:
+      inputTokens === undefined
+        ? undefined
+        : counted.reduce((total, u) => total + (u.cachedInputTokens ?? 0), 0),
+  };
+};
+
 // Session running total near the composer. The adapter helpers give
-// latest-or-single, not a sum, so add up every message's total. The `?? 0`
-// matters: history messages restored without metadata return undefined usage,
-// so a bare `.totalTokens` would throw. "this session" signals the count is
-// current-session-only — it resets on reload (see known limitations).
+// latest-or-single, not a sum, so add up every message's usage. History
+// messages restored without metadata return undefined usage and are skipped.
+// "this session" signals the count is current-session-only — it resets on
+// reload (see known limitations).
 export const SessionTokenUsage: FC = () => {
+  const { t } = useTranslation();
   const { showTokenStats } = useChatbotVisibility();
   const messages = useAuiState((s) => s.thread.messages);
   if (!showTokenStats) return null;
-  const total = messages.reduce(
-    (sum, m) => sum + (getThreadMessageTokenUsage(m)?.totalTokens ?? 0),
-    0
+  const usage = sumSessionUsage(
+    messages
+      .map((m) => getThreadMessageTokenUsage(m))
+      .filter((u): u is TokenUsageCounts => u !== undefined)
   );
-  if (total === 0) return null;
+  if (!usage?.totalTokens) return null;
   return (
-    <TokenUsageLine className="px-1" label="this session" totalTokens={total} />
+    <TokenUsageLine
+      className="px-1"
+      label={t('thread.thisSession', 'this session')}
+      {...usage}
+    />
   );
 };
 
-const AssistantMessage: FC = () => {
+const FoodResearchSource: FC<SourceMessagePartProps> = ({ url, title }) => {
+  if (!url || !/^https?:\/\//i.test(url)) return null;
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="block text-sm text-primary underline"
+    >
+      {title || url}
+    </a>
+  );
+};
+
+const ApprovalToolFallback: ToolCallMessagePartComponent = (props) =>
+  props.approval ? <ApprovalCard {...props} /> : <ToolFallback {...props} />;
+
+// Declared here, not inline in the parts map: an inline one is a new component
+// on every render of the message, which remounts the card and drops what the
+// person chose on it.
+const FoodPhotoToolPart: ToolCallMessagePartComponent = (props) =>
+  props.approval ? (
+    <ApprovalCard {...props} />
+  ) : (
+    <FoodPhotoEstimateToolUI {...props} />
+  );
+
+// The tools that render their own card in the thread. A meal described in
+// words uses the same review card as a photo estimate (#1703).
+// eslint-disable-next-line react-refresh/only-export-components -- the component test imports this map
+export const assistantToolComponents: Record<
+  string,
+  ToolCallMessagePartComponent
+> = {
+  [ASK_USER_TOOL_NAME]: AskUserToolUI,
+  sparky_analyze_food_image: FoodPhotoToolPart,
+  sparky_estimate_meal_description: FoodPhotoToolPart,
+};
+
+const AssistantMessage: FC<{ onClearChat?: () => void }> = ({
+  onClearChat,
+}) => {
+  const templateText = useCoachTemplateText();
   return (
     <MessagePrimitive.Root
       data-slot="aui_assistant-message-root"
@@ -337,19 +554,24 @@ const AssistantMessage: FC = () => {
         data-slot="aui_assistant-message-content"
         className="text-foreground px-2 leading-relaxed wrap-break-word"
       >
-        <MessagePrimitive.Parts
-          components={{
-            Text: MarkdownText,
-            Reasoning: Reasoning,
-            tools: {
-              by_name: {
-                [ASK_USER_TOOL_NAME]: AskUserToolUI,
-                sparky_analyze_food_image: FoodPhotoEstimateToolUI,
+        <CoachMessageHeader />
+        {templateText ? (
+          <p>{templateText}</p>
+        ) : (
+          <MessagePrimitive.Parts
+            components={{
+              Text: MarkdownText,
+              Reasoning: Reasoning,
+              Source: FoodResearchSource,
+              tools: {
+                by_name: assistantToolComponents,
+                Fallback: ApprovalToolFallback,
               },
-              Fallback: ToolFallback,
-            },
-          }}
-        />
+            }}
+          />
+        )}
+        <CoachMessageFooter />
+        <OutsideSourceLine onClearChat={onClearChat} />
         <MessageError />
       </div>
 
@@ -366,6 +588,11 @@ const AssistantMessage: FC = () => {
 };
 
 const AssistantActionBar: FC = () => {
+  const { t } = useTranslation();
+  // A coach's message answers a check-in, so asking the model to redo it makes no sense.
+  const isCoachMessage = useAuiState(
+    (s) => readChatCoachMessage(s.message.metadata) !== null
+  );
   return (
     <ActionBarPrimitive.Root
       hideWhenRunning
@@ -373,7 +600,7 @@ const AssistantActionBar: FC = () => {
       className="aui-assistant-action-bar-root text-muted-foreground col-start-3 row-start-2 -ms-1 flex gap-1"
     >
       <ActionBarPrimitive.Copy asChild>
-        <TooltipIconButton tooltip="Copy">
+        <TooltipIconButton tooltip={t('thread.copy', 'Copy')}>
           <AuiIf condition={(s) => s.message.isCopied}>
             <CheckIcon />
           </AuiIf>
@@ -382,15 +609,17 @@ const AssistantActionBar: FC = () => {
           </AuiIf>
         </TooltipIconButton>
       </ActionBarPrimitive.Copy>
-      <ActionBarPrimitive.Reload asChild>
-        <TooltipIconButton tooltip="Refresh">
-          <RefreshCwIcon />
-        </TooltipIconButton>
-      </ActionBarPrimitive.Reload>
+      {!isCoachMessage && (
+        <ActionBarPrimitive.Reload asChild>
+          <TooltipIconButton tooltip={t('thread.refresh', 'Refresh')}>
+            <RefreshCwIcon />
+          </TooltipIconButton>
+        </ActionBarPrimitive.Reload>
+      )}
       <ActionBarMorePrimitive.Root>
         <ActionBarMorePrimitive.Trigger asChild>
           <TooltipIconButton
-            tooltip="More"
+            tooltip={t('thread.more', 'More')}
             className="data-[state=open]:bg-accent"
           >
             <MoreHorizontalIcon />
@@ -404,7 +633,7 @@ const AssistantActionBar: FC = () => {
           <ActionBarPrimitive.ExportMarkdown asChild>
             <ActionBarMorePrimitive.Item className="aui-action-bar-more-item hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none select-none">
               <DownloadIcon className="size-4" />
-              Export as Markdown
+              {t('thread.exportAsMarkdown', 'Export as Markdown')}
             </ActionBarMorePrimitive.Item>
           </ActionBarPrimitive.ExportMarkdown>
         </ActionBarMorePrimitive.Content>
@@ -440,6 +669,7 @@ const UserMessage: FC = () => {
 };
 
 const UserActionBar: FC = () => {
+  const { t } = useTranslation();
   return (
     <ActionBarPrimitive.Root
       hideWhenRunning
@@ -447,7 +677,10 @@ const UserActionBar: FC = () => {
       className="aui-user-action-bar-root flex flex-col items-end"
     >
       <ActionBarPrimitive.Edit asChild>
-        <TooltipIconButton tooltip="Edit" className="aui-user-action-edit p-4">
+        <TooltipIconButton
+          tooltip={t('common.edit', 'Edit')}
+          className="aui-user-action-edit p-4"
+        >
           <PencilIcon />
         </TooltipIconButton>
       </ActionBarPrimitive.Edit>
@@ -456,6 +689,7 @@ const UserActionBar: FC = () => {
 };
 
 const EditComposer: FC = () => {
+  const { t } = useTranslation();
   return (
     <MessagePrimitive.Root
       data-slot="aui_edit-composer-wrapper"
@@ -469,11 +703,11 @@ const EditComposer: FC = () => {
         <div className="aui-edit-composer-footer mx-3 mb-3 flex items-center gap-2 self-end">
           <ComposerPrimitive.Cancel asChild>
             <Button variant="ghost" size="sm">
-              Cancel
+              {t('common.cancel', 'Cancel')}
             </Button>
           </ComposerPrimitive.Cancel>
           <ComposerPrimitive.Send asChild>
-            <Button size="sm">Update</Button>
+            <Button size="sm">{t('thread.update', 'Update')}</Button>
           </ComposerPrimitive.Send>
         </div>
       </ComposerPrimitive.Root>
@@ -485,6 +719,7 @@ const BranchPicker: FC<BranchPickerPrimitive.Root.Props> = ({
   className,
   ...rest
 }) => {
+  const { t } = useTranslation();
   return (
     <BranchPickerPrimitive.Root
       hideWhenSingleBranch
@@ -495,7 +730,7 @@ const BranchPicker: FC<BranchPickerPrimitive.Root.Props> = ({
       {...rest}
     >
       <BranchPickerPrimitive.Previous asChild>
-        <TooltipIconButton tooltip="Previous">
+        <TooltipIconButton tooltip={t('common.previous', 'Previous')}>
           <ChevronLeftIcon />
         </TooltipIconButton>
       </BranchPickerPrimitive.Previous>
@@ -503,7 +738,7 @@ const BranchPicker: FC<BranchPickerPrimitive.Root.Props> = ({
         <BranchPickerPrimitive.Number /> / <BranchPickerPrimitive.Count />
       </span>
       <BranchPickerPrimitive.Next asChild>
-        <TooltipIconButton tooltip="Next">
+        <TooltipIconButton tooltip={t('common.next', 'Next')}>
           <ChevronRightIcon />
         </TooltipIconButton>
       </BranchPickerPrimitive.Next>

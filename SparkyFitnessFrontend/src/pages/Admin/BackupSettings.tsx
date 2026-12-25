@@ -27,7 +27,15 @@ const BackupSettings: React.FC = () => {
     useUpdateBackupSettings();
   const { mutate: runManualBackup, isPending: isRunningBackup } =
     useTriggerManualBackup();
-  const { mutate: restoreBackup, isPending: isRestoring } = useRestoreBackup();
+  const {
+    mutate: restoreBackup,
+    isPending: isRestoring,
+    variables: restoreSource,
+  } = useRestoreBackup(signOut);
+  const restoringFileName =
+    isRestoring && typeof restoreSource === 'string'
+      ? restoreSource
+      : undefined;
 
   const handleRestore = (file: File) => {
     if (
@@ -42,11 +50,7 @@ const BackupSettings: React.FC = () => {
 
     debug(loggingLevel, 'Restoring...');
 
-    restoreBackup(formData, {
-      onSuccess: async () => {
-        await signOut();
-      },
-    });
+    restoreBackup(formData);
   };
 
   return (
@@ -73,13 +77,20 @@ const BackupSettings: React.FC = () => {
               onSave={saveSettings}
               onManualBackup={runManualBackup}
               onRestore={handleRestore}
+              onRestoreStoredBackup={restoreBackup}
               isSaving={isSaving}
               isRunningBackup={isRunningBackup}
               isRestoring={isRestoring}
+              restoringFileName={restoringFileName}
               backupLocation={'/app/SparkyFitnessServer/backup'}
             />
           ) : (
-            <div className="p-4 text-red-500">Failed to load settings.</div>
+            <div className="p-4 text-red-500">
+              {t(
+                'admin.backupSettings.failedToLoadSettings',
+                'Failed to load settings.'
+              )}
+            </div>
           )}
         </AccordionContent>
       </AccordionItem>

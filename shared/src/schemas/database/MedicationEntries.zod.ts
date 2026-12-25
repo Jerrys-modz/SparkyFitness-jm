@@ -1,5 +1,5 @@
-import { z } from "zod";
-import { medicationNutrientsSchema } from "./Medications.zod.ts";
+import { z } from 'zod';
+import { medicationNutrientsSchema } from './Medications.zod.ts';
 
 // Branded so a public.medication_entries id cannot be passed where another table's id belongs.
 // z.string().and(z.object(...)) was the shape here, but an intersection of a
@@ -8,7 +8,7 @@ import { medicationNutrientsSchema } from "./Medications.zod.ts";
 export const medicationEntriesIdSchema = z
   .string()
   .uuid()
-  .brand<"public.medication_entries">();
+  .brand<'public.medication_entries'>();
 
 // A user id is a UUID string. z.any() accepted anything and inferred as any,
 // which erased the contract for every consumer of these types.
@@ -33,9 +33,16 @@ const medicationEntriesFieldsSchema = z.object({
   nutrients_snapshot: medicationNutrientsSchema.nullable(),
   notes: z.string().nullable(),
   source: z.string(),
+  /**
+   * Provider-stable record id for an imported dose (Apple Health's dose sample
+   * uuid), so re-syncing the same sample updates its row instead of adding it
+   * again. NULL for a dose logged by hand or by an API client.
+   */
+  source_id: z.string().nullable(),
   custom_fields: z.unknown(),
   created_at: z.date(),
   updated_at: z.date(),
+  client_id: z.string().nullable(),
 });
 
 export const medicationEntriesSchema = medicationEntriesFieldsSchema.extend({

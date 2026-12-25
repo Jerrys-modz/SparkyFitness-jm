@@ -11,8 +11,14 @@ import {
   Expand,
   Pause,
 } from 'lucide-react';
-import type { ExerciseModality } from '@workspace/shared';
+import {
+  setTypeKind,
+  type ExerciseLoadConvention,
+  type ExerciseModality,
+  type SetTypeKind,
+} from '@workspace/shared';
 import type { WorkoutPresetSet } from '@/types/workout';
+import i18n from 'i18next';
 export const EXERCISE_CATEGORIES = [
   {
     value: 'general',
@@ -28,6 +34,11 @@ export const EXERCISE_CATEGORIES = [
     value: 'cardio',
     labelKey: 'exercise.addExerciseDialog.categoryCardio',
     defaultLabel: 'Cardio',
+  },
+  {
+    value: 'mobility',
+    labelKey: 'exercise.addExerciseDialog.categoryMobility',
+    defaultLabel: 'Mobility',
   },
   {
     value: 'yoga',
@@ -66,6 +77,15 @@ export const EXERCISE_CATEGORIES = [
   },
 ] as const;
 
+export function exerciseCategorySelectValue(
+  category: string | null | undefined
+) {
+  const match = EXERCISE_CATEGORIES.find(
+    ({ value }) => value === category?.trim().toLowerCase()
+  );
+  return match?.value ?? category ?? undefined;
+}
+
 export type ExerciseCategory = (typeof EXERCISE_CATEGORIES)[number]['value'];
 
 export const EXERCISE_CATEGORY_META: Record<
@@ -86,6 +106,11 @@ export const EXERCISE_CATEGORY_META: Record<
     icon: HeartPulse,
     color: 'text-rose-500',
     bg: 'bg-rose-100 dark:bg-rose-900/40',
+  },
+  mobility: {
+    icon: Expand,
+    color: 'text-teal-500',
+    bg: 'bg-teal-100 dark:bg-teal-900/40',
   },
   yoga: {
     icon: Flower2,
@@ -135,6 +160,21 @@ export const EXERCISE_MODALITY_OPTIONS = [
     defaultLabel: 'Reps',
   },
   {
+    value: 'bodyweight_reps',
+    labelKey: 'exercise.modality.bodyweightReps',
+    defaultLabel: 'Bodyweight (+/− weight)',
+  },
+  {
+    value: 'weight_distance',
+    labelKey: 'exercise.modality.weightDistance',
+    defaultLabel: 'Weight & Distance (carries)',
+  },
+  {
+    value: 'weight_duration',
+    labelKey: 'exercise.modality.weightDuration',
+    defaultLabel: 'Weight & Duration (loaded holds)',
+  },
+  {
     value: 'duration',
     labelKey: 'exercise.modality.duration',
     defaultLabel: 'Duration',
@@ -148,6 +188,38 @@ export const EXERCISE_MODALITY_OPTIONS = [
   value: ExerciseModality;
   labelKey: string;
   defaultLabel: string;
+}[];
+
+export const EXERCISE_LOAD_CONVENTION_OPTIONS = [
+  {
+    value: 'total',
+    labelKey: 'exercise.loadConvention.total',
+    defaultLabel: 'Total load',
+    hintKey: 'exercise.loadConvention.totalHint',
+    defaultHint: 'The logged weight is the whole load.',
+  },
+  {
+    value: 'per_hand',
+    labelKey: 'exercise.loadConvention.perHand',
+    defaultLabel: 'Weight per hand',
+    hintKey: 'exercise.loadConvention.perHandHint',
+    defaultHint:
+      'The logged weight is one dumbbell, so volume counts it twice.',
+  },
+  {
+    value: 'per_side',
+    labelKey: 'exercise.loadConvention.perSide',
+    defaultLabel: 'Reps per side',
+    hintKey: 'exercise.loadConvention.perSideHint',
+    defaultHint:
+      'Reps are for each side. A set with no side counts both sides.',
+  },
+] as const satisfies readonly {
+  value: ExerciseLoadConvention;
+  labelKey: string;
+  defaultLabel: string;
+  hintKey: string;
+  defaultHint: string;
 }[];
 
 /**
@@ -166,7 +238,15 @@ export const defaultSetForModality = (
         weight: null,
         duration: null,
       }
-    : { set_number: 1, set_type: 'Working Set', reps: 10, weight: null };
+    : modality === 'weight_duration' || modality === 'weight_distance'
+      ? {
+          set_number: 1,
+          set_type: 'Working Set',
+          reps: null,
+          weight: null,
+          duration: null,
+        }
+      : { set_number: 1, set_type: 'Working Set', reps: 10, weight: null };
 
 export const DAYS_OF_WEEK = [
   { id: 0, name: 'Sunday' },
@@ -307,13 +387,23 @@ export const dropdownOptions: Record<string, string[]> = {
 export const DROPDOWN_GUIDES = [
   {
     key: 'levelLabel',
-    label: 'Level:',
+    get label() {
+      return i18n.t('exercises.level', 'Level:');
+    },
     options: dropdownOptions['level'],
   },
-  { key: 'forceLabel', label: 'Force:', options: dropdownOptions['force'] },
+  {
+    key: 'forceLabel',
+    get label() {
+      return i18n.t('exercises.force', 'Force:');
+    },
+    options: dropdownOptions['force'],
+  },
   {
     key: 'mechanicLabel',
-    label: 'Mechanic:',
+    get label() {
+      return i18n.t('exercises.mechanic', 'Mechanic:');
+    },
     options: dropdownOptions['mechanic'],
   },
 ];
@@ -326,23 +416,79 @@ export type SetTableModality = Exclude<ExerciseModality, 'duration_distance'>;
 
 export const SET_TABLE_LAYOUT: Record<
   SetTableModality,
-  { gridClass: string; showReps: boolean; showWeight: boolean }
+  {
+    gridClass: string;
+    /** Same grid with one extra column for RIR (diary entries only). */
+    gridClassWithRir: string;
+    showReps: boolean;
+    showWeight: boolean;
+    /** Carries record a distance (metres/yards) in place of reps. */
+    showDistance: boolean;
+    /**
+     * The weight column is added (+) or assisting (−) weight on top of body
+     * weight, so it takes negatives and is labelled as such.
+     */
+    signedWeight: boolean;
+  }
 > = {
   weight_reps: {
     gridClass:
       'grid grid-cols-[20px_140px_1fr_1fr_1fr_1fr_1fr_72px] gap-1.5 grow',
+    gridClassWithRir:
+      'grid grid-cols-[20px_140px_1fr_1fr_1fr_1fr_1fr_1fr_72px] gap-1.5 grow',
     showReps: true,
     showWeight: true,
+    showDistance: false,
+    signedWeight: false,
+  },
+  bodyweight_reps: {
+    gridClass:
+      'grid grid-cols-[20px_140px_1fr_1fr_1fr_1fr_1fr_72px] gap-1.5 grow',
+    gridClassWithRir:
+      'grid grid-cols-[20px_140px_1fr_1fr_1fr_1fr_1fr_1fr_72px] gap-1.5 grow',
+    showReps: true,
+    showWeight: true,
+    showDistance: false,
+    signedWeight: true,
   },
   reps_only: {
     gridClass: 'grid grid-cols-[20px_140px_1fr_1fr_1fr_1fr_72px] gap-1.5 grow',
+    gridClassWithRir:
+      'grid grid-cols-[20px_140px_1fr_1fr_1fr_1fr_1fr_72px] gap-1.5 grow',
     showReps: true,
     showWeight: false,
+    showDistance: false,
+    signedWeight: false,
   },
   duration: {
     gridClass: 'grid grid-cols-[20px_140px_1fr_1fr_1fr_72px] gap-1.5 grow',
+    gridClassWithRir:
+      'grid grid-cols-[20px_140px_1fr_1fr_1fr_1fr_72px] gap-1.5 grow',
     showReps: false,
     showWeight: false,
+    showDistance: false,
+    signedWeight: false,
+  },
+  // Loaded holds: weight plus the always-present duration column.
+  weight_duration: {
+    gridClass: 'grid grid-cols-[20px_140px_1fr_1fr_1fr_1fr_72px] gap-1.5 grow',
+    gridClassWithRir:
+      'grid grid-cols-[20px_140px_1fr_1fr_1fr_1fr_1fr_72px] gap-1.5 grow',
+    showReps: false,
+    showWeight: true,
+    showDistance: false,
+    signedWeight: false,
+  },
+  // Carries: weight and distance (in the reps slot) plus optional duration.
+  weight_distance: {
+    gridClass:
+      'grid grid-cols-[20px_140px_1fr_1fr_1fr_1fr_1fr_72px] gap-1.5 grow',
+    gridClassWithRir:
+      'grid grid-cols-[20px_140px_1fr_1fr_1fr_1fr_1fr_1fr_72px] gap-1.5 grow',
+    showReps: false,
+    showWeight: true,
+    showDistance: true,
+    signedWeight: false,
   },
 };
 
@@ -368,17 +514,17 @@ export const SET_TYPE_STYLES: Record<string, string> = {
     'bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300',
 };
 
-/**
- * Maps the body-map SVG's `path[class]` names to the muscle vocabulary stored in
- * exercises.primary_muscles/secondary_muscles (the free-exercise-db muscle names, e.g.
- * "abdominals", "lower back", "quadriceps"). Shared by BodyMapFilter (exercise search
- * filter) and WorkoutSessionBodyMap (workout session muscle summary) so the SVG-to-schema
- * mapping only exists once.
- */
-export const svgClassToSchemaName: Record<string, string> = {
-  abdominal: 'abdominals',
-  lowerback: 'lower back',
-  quads: 'quadriceps',
-  obliques: 'abdominals', // Map obliques to abdominals
-  // Add other mappings if necessary, e.g. 'lats' if it appears in SVG
+const SET_TYPE_KIND_LABELS: Record<SetTypeKind, string> = {
+  warmup: 'Warm-up',
+  drop: 'Drop Set',
+  failure: 'Failure',
 };
+
+/** Badge style for a stored set_type; mobile ('warmup') and MCP ('Warmup') spellings get their web label's style. */
+export function setTypeStyle(setType: string | null | undefined): string {
+  const kind = setTypeKind(setType);
+  return (
+    SET_TYPE_STYLES[kind ? SET_TYPE_KIND_LABELS[kind] : (setType ?? '')] ??
+    'bg-muted text-muted-foreground'
+  );
+}

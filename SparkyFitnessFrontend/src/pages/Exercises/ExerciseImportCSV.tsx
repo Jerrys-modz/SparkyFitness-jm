@@ -45,9 +45,10 @@ export interface ExerciseCSVData {
 
 interface ImportFromCSVProps {
   onSave: (exerciseData: Omit<ExerciseCSVData, 'id'>[]) => Promise<void>;
+  onDirtyChange: (dirty: boolean) => void;
 }
 
-const ImportFromCSV = ({ onSave }: ImportFromCSVProps) => {
+const ImportFromCSV = ({ onSave, onDirtyChange }: ImportFromCSVProps) => {
   const { t } = useTranslation();
 
   // Exercise definitions have no date column, so this importer's format bar
@@ -74,7 +75,7 @@ const ImportFromCSV = ({ onSave }: ImportFromCSVProps) => {
     handleConfirmMapping,
     handleCancelMapping,
     handleSubmit,
-  } = useExerciseImport(onSave, csvFormat.options);
+  } = useExerciseImport(onSave, csvFormat.options, onDirtyChange);
 
   const preview = useMemo(
     () =>
@@ -116,8 +117,12 @@ const ImportFromCSV = ({ onSave }: ImportFromCSVProps) => {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="true">True</SelectItem>
-            <SelectItem value="false">False</SelectItem>
+            <SelectItem value="true">
+              {t('exercises.exerciseImportCSV.true', 'True')}
+            </SelectItem>
+            <SelectItem value="false">
+              {t('exercises.exerciseImportCSV.false', 'False')}
+            </SelectItem>
           </SelectContent>
         </Select>
       );
@@ -347,7 +352,9 @@ const ImportFromCSV = ({ onSave }: ImportFromCSVProps) => {
                         {h.replace(/_/g, ' ')}
                       </th>
                     ))}
-                    <th className="px-4 py-2 text-left font-medium">Actions</th>
+                    <th className="px-4 py-2 text-left font-medium">
+                      {t('common.actions', 'Actions')}
+                    </th>
                   </tr>
                 </thead>
                 <tbody>

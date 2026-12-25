@@ -1,7 +1,18 @@
 import { apiFetch } from './apiClient';
+import { getAppLanguageCode } from '../../localization/i18n';
+import { useAppPreferencesStore } from '../../stores/appPreferencesStore';
+import { resolveExerciseSearchLanguageCode } from '../../utils/exerciseSearchLanguage';
 import { transformExerciseRow } from './exerciseApi';
 import type { Exercise } from '../../types/exercise';
 import type { PaginatedExternalExerciseSearchResult } from '../../types/externalExercises';
+
+// Read when the request goes out, so no call site can send another language.
+function getExerciseSearchLanguageCode(): string {
+  return resolveExerciseSearchLanguageCode(
+    useAppPreferencesStore.getState().exerciseSearchLanguage,
+    getAppLanguageCode()
+  );
+}
 
 export async function searchExternalExercises(
   query: string,
@@ -10,12 +21,16 @@ export async function searchExternalExercises(
   page = 1,
   pageSize = 20
 ): Promise<PaginatedExternalExerciseSearchResult> {
+  // Resolved here rather than passed in so no call site can forget it: without
+  // `language` the server falls back to English and localized queries return
+  // nothing (searching "Beinpresse" against wger yields an empty list).
   const params = new URLSearchParams({
     query,
     providerType,
     providerId,
     page: String(page),
     pageSize: String(pageSize),
+    language: getExerciseSearchLanguageCode(),
   });
 
   return apiFetch<PaginatedExternalExerciseSearchResult>({
@@ -47,7 +62,12 @@ export async function importExercise(
         serviceName: 'External Exercise Search',
         operation: 'import wger exercise',
         method: 'POST',
-        body: { wgerExerciseId: Number(externalId) },
+        // Without `language` the server imports the English name even when the
+        // result was found in another language (`language || 'en'` server-side).
+        body: {
+          wgerExerciseId: Number(externalId),
+          language: getExerciseSearchLanguageCode(),
+        },
       });
       return transformExerciseRow(row);
     }

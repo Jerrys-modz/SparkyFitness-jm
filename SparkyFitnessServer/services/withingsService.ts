@@ -1,30 +1,30 @@
+import { setMockDataContext } from '../utils/mockDataContext.js';
 import { log } from '../config/logging.js';
 import withingsIntegrationService from '../integrations/withings/withingsService.js';
 import withingsDataProcessor from '../integrations/withings/withingsDataProcessor.js';
 import { getSystemClient } from '../db/poolManager.js';
 import { loadRawBundle } from '../utils/diagnosticLogger.js';
 import { loadUserTimezone } from '../utils/timezoneLoader.js';
+import { isPermissionRejection } from './providerFetchResult.js';
 import { todayInZone, addDays, dayRangeToUtcRange } from '@workspace/shared';
-// Configuration for data mocking/caching
-const WITHINGS_DATA_SOURCE =
-  process.env.SPARKY_FITNESS_WITHINGS_DATA_SOURCE || 'withings';
-log(
-  'info',
-  `[withingsService] Withings data source configured to: ${WITHINGS_DATA_SOURCE}`
-);
+
 /**
  * Orchestrate a full Withings data sync for a user
  * @param {number} userId - The ID of the user to sync data for
  * @param {string} syncType - 'manual' or 'scheduled'
  * @param {string} [customStartDate] - Optional start date (YYYY-MM-DD)
  * @param {string} [customEndDate] - Optional end date (YYYY-MM-DD)
+ * @param {string} [dataSource] - Optional data source ('local' vs 'withings')
+ * @param {boolean} [saveMockData] - Optional flag to capture raw API responses
  */
 async function syncWithingsData(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   userId: any,
   syncType = 'manual',
   customStartDate: string | null = null,
-  customEndDate: string | null = null
+  customEndDate: string | null = null,
+  dataSource: string | null = null,
+  saveMockData = false
 ) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let startDate: any, endDate: any;
@@ -56,11 +56,13 @@ async function syncWithingsData(
     Math.floor(endDateUtc.getTime() / 1000),
     nowUnix
   );
+  const withingsDataSource = dataSource || 'withings';
+  setMockDataContext({ dataSource, saveMockData });
   log(
     'info',
-    `[withingsService] Starting Withings sync (${syncType}) for user ${userId}. Loading from: ${WITHINGS_DATA_SOURCE}`
+    `[withingsService] Starting Withings sync (${syncType}) for user ${userId}. Loading from: ${withingsDataSource}`
   );
-  if (WITHINGS_DATA_SOURCE === 'local') {
+  if (withingsDataSource === 'local') {
     log(
       'info',
       `[withingsService] Replaying Withings sync from raw diagnostic bundle for user ${userId}`
@@ -68,8 +70,8 @@ async function syncWithingsData(
     const bundle = loadRawBundle('withings');
     if (!bundle || !bundle.responses) {
       throw new Error(
-        'Raw diagnostic bundle not found. Please run a sync with SPARKY_FITNESS_WITHINGS_DATA_SOURCE unset (or set to "withings") ' +
-          'and SPARKY_FITNESS_SAVE_MOCK_DATA=true to capture raw API responses first.'
+        'Raw diagnostic bundle not found. Run a sync with "Sync and save ' +
+          'this sync\'s raw responses" selected first to capture one.'
       );
     }
     const responses = bundle.responses;
@@ -132,6 +134,7 @@ async function syncWithingsData(
         success: true,
         source: 'local_raw_replay',
         bundle_updated: bundle.last_updated,
+        failedRequiredFetches: [],
       };
     } catch (error) {
       log(
@@ -148,12 +151,19 @@ async function syncWithingsData(
       'info',
       `[withingsService] Fetching live Withings data for user ${userId}`
     );
+    const failedRequiredFetches: string[] = [];
     // Helper to safely fetch raw data (logging is handled inside the integration methods)
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    async function safeFetch(dataType: any, fetchFn: any) {
+    async function safeFetch<T>(
+      dataType: string,
+      fetchFn: () => Promise<T>,
+      required = false
+    ): Promise<T | null> {
       try {
         return await fetchFn();
       } catch (error) {
+        if (required && !isPermissionRejection(error)) {
+          failedRequiredFetches.push(dataType);
+        }
         log(
           'warn',
           // @ts-expect-error TS(2571): Object is of type 'unknown'.
@@ -165,12 +175,15 @@ async function syncWithingsData(
     // 1. Fetch EVERYTHING first (The Safe Phase)
     log('debug', '[withingsService] Phase 1: Capturing raw API responses...');
     const bundle = {
-      measures: await safeFetch('raw_measures', () =>
-        withingsIntegrationService.fetchMeasuresData(
-          userId,
-          startDateUnix,
-          endDateUnix
-        )
+      measures: await safeFetch(
+        'raw_measures',
+        () =>
+          withingsIntegrationService.fetchMeasuresData(
+            userId,
+            startDateUnix,
+            endDateUnix
+          ),
+        true
       ),
       heart: await safeFetch('raw_heart', () =>
         withingsIntegrationService.fetchHeartData(
@@ -226,7 +239,14 @@ async function syncWithingsData(
         tz
       );
     }
-    if (bundle.sleep || bundle.sleep_summary) {
+    // The sleep processor replaces every Withings entry in the range, so a
+    // failed summary fetch would leave stage-only entries without the scores.
+    if (bundle.sleep_summary === null) {
+      log(
+        'warn',
+        `[withingsService] Sleep summary fetch failed for user ${userId}; stored Withings sleep left as it is for this run.`
+      );
+    } else if (bundle.sleep || bundle.sleep_summary) {
       await withingsDataProcessor.processWithingsSleepData(
         userId,
         userId,
@@ -249,22 +269,28 @@ async function syncWithingsData(
         bundle.activity
       );
     }
-    // Update last_sync_at (redundant if already updated, but safe)
-    // Update last_sync_at (redundant if already updated, but safe)
-    const client = await getSystemClient();
-    try {
-      await client.query(
-        "UPDATE external_data_providers SET last_sync_at = NOW() WHERE user_id = $1 AND provider_type = 'withings'",
-        [userId]
+    // Update last_sync_at, unless a required fetch failed
+    if (failedRequiredFetches.length === 0) {
+      const client = await getSystemClient();
+      try {
+        await client.query(
+          "UPDATE external_data_providers SET last_sync_at = NOW() WHERE user_id = $1 AND provider_type = 'withings'",
+          [userId]
+        );
+      } finally {
+        client.release();
+      }
+    } else {
+      log(
+        'warn',
+        `[withingsService] Withings sync for user ${userId} is incomplete (failed required fetches: ${failedRequiredFetches.join(', ')}); last_sync_at not updated.`
       );
-    } finally {
-      client.release();
     }
     log(
       'info',
       `[withingsService] Full Withings live sync completed for user ${userId}.`
     );
-    return { success: true, source: 'live_api' };
+    return { success: true, source: 'live_api', failedRequiredFetches };
   } catch (error) {
     log(
       'error',

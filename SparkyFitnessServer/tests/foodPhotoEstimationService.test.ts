@@ -1,8 +1,15 @@
 import { vi, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import chatRepository from '../models/chatRepository.js';
+import preferenceRepository from '../models/preferenceRepository.js';
 import { estimateFoodPhotoNutrition } from '../services/foodPhotoEstimationService.js';
 
 vi.mock('../models/chatRepository');
+vi.mock('../models/preferenceRepository');
+// Read by utils/outboundUrlPolicy's resolveAiNetworkPolicy. Default false
+// keeps these cases off the real database.
+vi.mock('../models/globalSettingsRepository.js', () => ({
+  isPrivateNetworkAiAllowed: vi.fn().mockResolvedValue(false),
+}));
 vi.mock('../config/logging', () => ({ log: vi.fn() }));
 // Matching is a separate service with its own tests and its own DB access;
 // this file covers prompt building and provider dispatch.
@@ -22,7 +29,16 @@ vi.mock('undici', () => {
     return { destroy: vi.fn() };
   });
   const buildConnector = vi.fn(() => vi.fn());
-  return { default: { Agent, buildConnector }, Agent, buildConnector };
+  // Pass-through, so assertions on the dispatcher still see the Agent.
+  const Dispatcher1Wrapper = vi.fn(function (inner: unknown) {
+    return inner;
+  });
+  return {
+    default: { Agent, buildConnector, Dispatcher1Wrapper },
+    Agent,
+    buildConnector,
+    Dispatcher1Wrapper,
+  };
 });
 
 // The vision features resolve through the vision pointer, which falls back to
@@ -30,8 +46,12 @@ vi.mock('undici', () => {
 const mockGetVisionSetting = vi.mocked(
   chatRepository.getActiveVisionAiServiceSetting
 );
+const mockGetChatSetting = vi.mocked(chatRepository.getActiveAiServiceSetting);
 const mockGetBackendSetting = vi.mocked(
   chatRepository.getAiServiceSettingForBackend
+);
+const mockGetUserPreferences = vi.mocked(
+  preferenceRepository.getUserPreferences
 );
 
 const TEST_USER_ID = 'user-123';
@@ -95,8 +115,8 @@ const sampleEstimate = {
 };
 
 // Per-family upstream response-body factories matching each provider's wire
-// shape. google/openai/ollama deliver the payload as a JSON *string* the helper
-// parses; anthropic returns the object directly in a tool_use block.
+// shape. Every family delivers the payload as a JSON *string* the helper
+// parses; anthropic's arrives in a text block after any thinking blocks.
 function googleBody(payload: unknown) {
   return {
     candidates: [{ content: { parts: [{ text: JSON.stringify(payload) }] } }],
@@ -109,14 +129,14 @@ function openAiBody(payload: unknown) {
     ],
   };
 }
-// The helper's extractor finds the tool block by the service's schemaName
-// ('food_photo_estimate'), so the body must emit exactly that name — any
-// other name mis-extracts → UPSTREAM_ERROR.
-function anthropicToolBody(payload: unknown) {
+// The request asks for JSON outputs (`output_config.format`), and the models
+// that think by default put a thinking block ahead of the answer.
+function anthropicJsonBody(payload: unknown) {
   return {
-    stop_reason: 'tool_use',
+    stop_reason: 'end_turn',
     content: [
-      { type: 'tool_use', name: 'food_photo_estimate', input: payload },
+      { type: 'thinking', thinking: '', signature: 'sig' },
+      { type: 'text', text: JSON.stringify(payload) },
     ],
   };
 }
@@ -144,7 +164,7 @@ function bodyFor(serviceType: string, payload: unknown) {
     case 'google':
       return googleBody(payload);
     case 'anthropic':
-      return anthropicToolBody(payload);
+      return anthropicJsonBody(payload);
     case 'ollama':
       return ollamaBody(payload);
     default:
@@ -251,6 +271,98 @@ describe('estimateFoodPhotoNutrition', () => {
     );
   });
 
+  describe('text-only mode (#1703)', () => {
+    beforeEach(() => {
+      mockGetVisionSetting.mockResolvedValue(makeSetting());
+      mockGetBackendSetting.mockResolvedValue(makeServiceDetail());
+    });
+
+    it('uses the text-only prompt, no photo wording, and sends no images', async () => {
+      const m = mockFetch(googleBody(sampleEstimate));
+      const result = await estimateFoodPhotoNutrition({
+        images: [],
+        description:
+          'half a grilled chicken breast, a handful of mixed greens, a slice of cheddar',
+        userId: TEST_USER_ID,
+      });
+      expect(result.success).toBe(true);
+      const prompt = googlePromptText(capturedBody(m));
+      expect(prompt).toContain('Parse the written or spoken meal description');
+      expect(prompt).toContain(
+        'The description is the only source of information'
+      );
+      expect(prompt).toContain(
+        'half a grilled chicken breast, a handful of mixed greens, a slice of cheddar'
+      );
+      expect(prompt).not.toContain('Analyze the meal photo');
+      expect(prompt).not.toContain('Analyze the 1 provided photos');
+      expect(prompt).not.toContain('Camera scale reference');
+      const body = capturedBody(m);
+      const parts = (
+        body.contents as Array<{ parts: Array<Record<string, unknown>> }>
+      )[0].parts;
+      expect(
+        parts.some((part) => 'inlineData' in part || 'inline_data' in part)
+      ).toBe(false);
+    });
+
+    it('returns INVALID_REQUEST when there is neither an image nor a description', async () => {
+      const result = await estimateFoodPhotoNutrition({
+        images: [],
+        description: '   ',
+        userId: TEST_USER_ID,
+      });
+      expect(result.success).toBe(false);
+      if (!result.success) expect(result.code).toBe('INVALID_REQUEST');
+    });
+
+    it('falls back to the chat AI setting when no vision setting exists', async () => {
+      mockGetVisionSetting.mockResolvedValue(null);
+      mockGetChatSetting.mockResolvedValue(
+        makeSetting({ id: 'chat-setting', service_type: 'google' })
+      );
+      mockGetBackendSetting.mockResolvedValue(
+        makeServiceDetail({ id: 'chat-setting' })
+      );
+      mockFetch(googleBody(sampleEstimate));
+      const result = await estimateFoodPhotoNutrition({
+        images: [],
+        description: 'an apple',
+        userId: TEST_USER_ID,
+      });
+      expect(result.success).toBe(true);
+      expect(mockGetChatSetting).toHaveBeenCalledWith(TEST_USER_ID);
+      expect(mockGetBackendSetting).toHaveBeenCalledWith(
+        'chat-setting',
+        TEST_USER_ID
+      );
+    });
+
+    it('returns NO_AI_CONFIGURED when neither vision nor chat setting exists', async () => {
+      mockGetVisionSetting.mockResolvedValue(null);
+      mockGetChatSetting.mockResolvedValue(null);
+      const result = await estimateFoodPhotoNutrition({
+        images: [],
+        description: 'an apple',
+        userId: TEST_USER_ID,
+      });
+      expect(result.success).toBe(false);
+      if (!result.success) expect(result.code).toBe('NO_AI_CONFIGURED');
+    });
+
+    it('does not fall back to the chat setting for a photo estimate', async () => {
+      mockGetVisionSetting.mockResolvedValue(null);
+      const result = await estimateFoodPhotoNutrition({
+        base64Image: TEST_BASE64,
+        mimeType: TEST_MIME,
+        userId: TEST_USER_ID,
+      });
+      expect(result.success).toBe(false);
+      if (!result.success) expect(result.code).toBe('NO_AI_CONFIGURED');
+      expect(mockGetChatSetting).not.toHaveBeenCalled();
+    });
+  });
+
   describe('service plumbing', () => {
     it('returns INVALID_REQUEST when no image is supplied', async () => {
       const result = await estimateFoodPhotoNutrition({
@@ -341,6 +453,91 @@ describe('estimateFoodPhotoNutrition', () => {
       );
     });
 
+    it('appends a table-plane scale reference when scaleContext is provided', async () => {
+      const m = mockFetch(googleBody(sampleEstimate));
+      await estimateFoodPhotoNutrition({
+        base64Image: TEST_BASE64,
+        mimeType: TEST_MIME,
+        userId: TEST_USER_ID,
+        scaleContext: {
+          frameWidthCm: 41.26,
+          frameHeightCm: 30.84,
+          cameraDistanceCm: 55.37,
+        },
+      });
+      const prompt = googlePromptText(capturedBody(m));
+      expect(prompt).toContain(
+        'Camera scale reference at table plane: the full image frame spans approximately 41.3 cm × 30.8 cm.'
+      );
+      expect(prompt).toContain(
+        'The table plane is approximately 55.4 cm from the camera.'
+      );
+      expect(prompt).toContain(
+        'Use it to measure the food instead of assuming a typical portion'
+      );
+      expect(prompt).toContain('cover only the part that is eaten');
+      expect(prompt).toContain('never list it as an item of its own');
+    });
+
+    it('asks for the portion size before the weight', async () => {
+      const m = mockFetch(googleBody(sampleEstimate));
+      await estimateFoodPhotoNutrition({
+        base64Image: TEST_BASE64,
+        mimeType: TEST_MIME,
+        userId: TEST_USER_ID,
+      });
+      const body = JSON.stringify(capturedBody(m));
+      const portionAt = body.indexOf('"portion_description":{');
+      expect(portionAt).toBeGreaterThan(-1);
+      expect(portionAt).toBeLessThan(body.indexOf('"estimated_grams":{'));
+    });
+
+    it('names the measured photo when several are sent', async () => {
+      const m = mockFetch(googleBody(sampleEstimate));
+      await estimateFoodPhotoNutrition({
+        images: [
+          { base64: TEST_BASE64, mimeType: TEST_MIME },
+          { base64: TEST_BASE64, mimeType: TEST_MIME },
+        ],
+        userId: TEST_USER_ID,
+        scaleContext: { frameWidthCm: 40, frameHeightCm: 30, imageNumber: 2 },
+      });
+      expect(googlePromptText(capturedBody(m))).toContain(
+        'the full frame of photo 2 (not the other photos) spans approximately 40 cm × 30 cm.'
+      );
+    });
+
+    it('omits the camera-distance sentence when cameraDistanceCm is absent', async () => {
+      const m = mockFetch(googleBody(sampleEstimate));
+      await estimateFoodPhotoNutrition({
+        base64Image: TEST_BASE64,
+        mimeType: TEST_MIME,
+        userId: TEST_USER_ID,
+        scaleContext: { frameWidthCm: 40, frameHeightCm: 30 },
+      });
+      const prompt = googlePromptText(capturedBody(m));
+      expect(prompt).toContain(
+        'Camera scale reference at table plane: the full image frame spans approximately 40 cm × 30 cm.'
+      );
+      expect(prompt).not.toContain('cm from the camera.');
+    });
+
+    it('keeps the prompt unchanged when no scaleContext is provided', async () => {
+      const m = mockFetch(googleBody(sampleEstimate));
+      await estimateFoodPhotoNutrition({
+        base64Image: TEST_BASE64,
+        mimeType: TEST_MIME,
+        userId: TEST_USER_ID,
+      });
+      const prompt = googlePromptText(capturedBody(m));
+      expect(prompt).not.toContain('Camera scale reference');
+      expect(
+        prompt.endsWith(
+          'Only ask clarifying questions that would materially change the estimate.'
+        )
+      ).toBe(true);
+    });
+
     it('keeps the singular prompt for a single image', async () => {
       const m = mockFetch(googleBody(sampleEstimate));
       await estimateFoodPhotoNutrition({
@@ -365,6 +562,81 @@ describe('estimateFoodPhotoNutrition', () => {
       expect(prompt).toContain('2 provided photos');
       expect(prompt).toContain('ONE meal');
     });
+
+    it('defaults prompt output language to English and enforces food-name-only rule when user language is unset', async () => {
+      mockGetUserPreferences.mockResolvedValue(undefined);
+      const m = mockFetch(googleBody(sampleEstimate));
+      await estimateFoodPhotoNutrition({
+        base64Image: TEST_BASE64,
+        mimeType: TEST_MIME,
+        userId: TEST_USER_ID,
+      });
+      const prompt = googlePromptText(capturedBody(m));
+      expect(mockGetUserPreferences).toHaveBeenCalledWith(TEST_USER_ID);
+      expect(prompt).toContain(
+        'The "name" field must be ONLY the food name, as it would appear on a label'
+      );
+      expect(prompt).toContain('in English,');
+    });
+
+    it('instructs the model to use the user configured language (e.g. German)', async () => {
+      mockGetUserPreferences.mockResolvedValue({ language: 'de' });
+      const m = mockFetch(googleBody(sampleEstimate));
+      await estimateFoodPhotoNutrition({
+        base64Image: TEST_BASE64,
+        mimeType: TEST_MIME,
+        userId: TEST_USER_ID,
+      });
+      const prompt = googlePromptText(capturedBody(m));
+      expect(prompt).toContain('in German (de),');
+      expect(prompt).toContain(
+        'including foods whose common name you know in English'
+      );
+      expect(prompt).toContain(
+        'Keep enum fields ("overall_confidence" and "item_confidence") in English ("high", "medium", "low").'
+      );
+    });
+
+    it('resolves regional language tags like pt-BR for the prompt', async () => {
+      mockGetUserPreferences.mockResolvedValue({ language: 'pt-BR' });
+      const m = mockFetch(googleBody(sampleEstimate));
+      await estimateFoodPhotoNutrition({
+        base64Image: TEST_BASE64,
+        mimeType: TEST_MIME,
+        userId: TEST_USER_ID,
+      });
+      const prompt = googlePromptText(capturedBody(m));
+      expect(prompt).toContain('in Brazilian Portuguese (pt-BR),');
+    });
+
+    it('falls back to English when loading user preferences rejects', async () => {
+      mockGetUserPreferences.mockRejectedValue(new Error('db unavailable'));
+      const m = mockFetch(googleBody(sampleEstimate));
+      const result = await estimateFoodPhotoNutrition({
+        base64Image: TEST_BASE64,
+        mimeType: TEST_MIME,
+        userId: TEST_USER_ID,
+      });
+      expect(result.success).toBe(true);
+      const prompt = googlePromptText(capturedBody(m));
+      expect(prompt).toContain('in English,');
+    });
+
+    it.each([['zz'], ['invalid_tag_12345']])(
+      'falls back to English when user language tag %s is unknown or invalid',
+      async (language) => {
+        mockGetUserPreferences.mockResolvedValue({ language });
+        const m = mockFetch(googleBody(sampleEstimate));
+        await estimateFoodPhotoNutrition({
+          base64Image: TEST_BASE64,
+          mimeType: TEST_MIME,
+          userId: TEST_USER_ID,
+        });
+        const prompt = googlePromptText(capturedBody(m));
+        expect(prompt).toContain('in English,');
+        expect(prompt).not.toContain(language);
+      }
+    );
   });
 
   describe('dispatch category → food-photo code mapping', () => {
@@ -407,6 +679,30 @@ describe('estimateFoodPhotoNutrition', () => {
       const result = await estimate();
       expect(result.success).toBe(false);
       if (!result.success) expect(result.code).toBe('UPSTREAM_ERROR');
+    });
+
+    it('maps an openai patch limit 400 → IMAGE_TOO_LARGE', async () => {
+      mockOpenAi();
+      mockFetch(
+        JSON.stringify({
+          error: {
+            message:
+              'The image you provided requires 48960 patches after processing, exceeding the limit of 30000. Please resize the image and try again.',
+            type: 'invalid_request_error',
+            param: 'messages',
+            code: 'invalid_value',
+          },
+        }),
+        { ok: false, status: 400 }
+      );
+      const result = await estimate();
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.code).toBe('IMAGE_TOO_LARGE');
+        expect(result.error).toBe(
+          'The image is too large for AI analysis. Please try another photo.'
+        );
+      }
     });
 
     it('maps an openai refusal → CONTENT_BLOCKED', async () => {
@@ -608,6 +904,31 @@ describe('estimateFoodPhotoNutrition', () => {
       expect(result.success).toBe(true);
       if (result.success) {
         expect(result.estimate.meal_summary).toBe('Creamy chicken and pasta');
+      }
+    });
+
+    it('title-cases food names starting with non-ASCII lowercase letters', async () => {
+      mockGetVisionSetting.mockResolvedValue(makeSetting());
+      mockGetBackendSetting.mockResolvedValue(makeServiceDetail());
+      mockFetch(
+        googleBody({
+          ...sampleEstimate,
+          items: [
+            {
+              ...sampleEstimate.items[0],
+              name: 'überbackener käse',
+            },
+          ],
+        })
+      );
+      const result = await estimateFoodPhotoNutrition({
+        base64Image: TEST_BASE64,
+        mimeType: TEST_MIME,
+        userId: TEST_USER_ID,
+      });
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.estimate.items[0].name).toBe('Überbackener Käse');
       }
     });
   });

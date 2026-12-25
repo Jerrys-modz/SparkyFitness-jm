@@ -1,4 +1,5 @@
 import React from 'react';
+import { StyleSheet } from 'react-native';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import PagerView from 'react-native-pager-view';
 import HealthTrendsPager from '../../src/components/HealthTrendsPager';
@@ -22,7 +23,8 @@ jest.mock('../../src/components/WeightLineChart', () => {
   const { View } = require('react-native');
   return {
     __esModule: true,
-    default: () => ReactModule.createElement(View, { testID: 'weight-chart' }),
+    default: (props: Record<string, unknown>) =>
+      ReactModule.createElement(View, { testID: 'weight-chart', ...props }),
   };
 });
 
@@ -40,8 +42,68 @@ jest.mock('../../src/components/HydrationBarChart', () => {
   const { View } = require('react-native');
   return {
     __esModule: true,
+    default: (props: Record<string, unknown>) =>
+      ReactModule.createElement(View, { testID: 'hydration-chart', ...props }),
+  };
+});
+
+jest.mock('../../src/components/CaloriesBarChart', () => {
+  const ReactModule = require('react');
+  const { View } = require('react-native');
+  return {
+    __esModule: true,
+    default: (props: Record<string, unknown>) =>
+      ReactModule.createElement(View, { testID: 'calories-chart', ...props }),
+  };
+});
+
+jest.mock('../../src/components/Vo2MaxLineChart', () => {
+  const ReactModule = require('react');
+  const { View } = require('react-native');
+  return {
+    __esModule: true,
+    default: () => ReactModule.createElement(View, { testID: 'vo2max-chart' }),
+  };
+});
+
+jest.mock('../../src/components/BloodPressureLineChart', () => {
+  const ReactModule = require('react');
+  const { View } = require('react-native');
+  return {
+    __esModule: true,
     default: () =>
-      ReactModule.createElement(View, { testID: 'hydration-chart' }),
+      ReactModule.createElement(View, { testID: 'blood-pressure-chart' }),
+  };
+});
+
+jest.mock('../../src/components/ExpenditureLineChart', () => {
+  const ReactModule = require('react');
+  const { View } = require('react-native');
+  return {
+    __esModule: true,
+    default: () =>
+      ReactModule.createElement(View, { testID: 'expenditure-chart' }),
+  };
+});
+
+jest.mock('../../src/components/MoodLineChart', () => {
+  const ReactModule = require('react');
+  const { View } = require('react-native');
+  return {
+    __esModule: true,
+    default: () => ReactModule.createElement(View, { testID: 'mood-chart' }),
+  };
+});
+
+jest.mock('../../src/components/reports/CustomReportTrendPage', () => {
+  const ReactModule = require('react');
+  const { View } = require('react-native');
+  return {
+    __esModule: true,
+    default: ({ report }: { report: { id: string } }) =>
+      ReactModule.createElement(View, {
+        testID: `custom-${report.id}-chart`,
+      }),
   };
 });
 
@@ -104,11 +166,20 @@ const sleepSeries = sleepTrend({
 
 const hydrationSeries = populated({ day: '2026-06-03', milliliters: 1500 });
 
+const caloriesSeries = populated({
+  day: '2026-06-03',
+  calories: 1850,
+  protein: 100,
+  carbs: 200,
+  fat: 60,
+});
+
 const baseProps = (): PagerProps => ({
   steps: stepsSeries,
   weight: emptySeries(),
   sleep: sleepTrend(),
   hydration: emptySeries(),
+  calories: emptySeries(),
   range: '7d',
   weightUnit: 'kg',
   waterUnit: 'ml',
@@ -463,6 +534,62 @@ describe('HealthTrendsPager', () => {
     expect(onPageSelected).toHaveBeenCalledWith(0);
   });
 
+  test('renders calories when the window has a logged day', () => {
+    renderPager({
+      calories: caloriesSeries,
+      visibleTrends: ['steps', 'calories'],
+    });
+
+    expect(chartOrder()).toEqual(['steps-chart', 'calories-chart']);
+  });
+
+  // `useCaloriesRange` zero-fills every day in the window, so calories' `data` is never
+  // empty and a `data.length` check would show the page to someone who has never logged
+  // food — the same trap hydration's zero-fill gating already sidesteps.
+  test('hides calories when every day in the window is a zero fill', () => {
+    renderPager({
+      calories: {
+        data: [
+          {
+            day: '2026-06-01',
+            calories: 0,
+            protein: 0,
+            carbs: 0,
+            fat: 0,
+          },
+        ],
+        isLoading: false,
+        isError: false,
+      },
+      visibleTrends: ['steps', 'calories'],
+    });
+
+    expect(chartOrder()).toEqual(['steps-chart']);
+  });
+
+  // `buildCaloriesStackDays` draws a neutral `other` segment for logged calories with no
+  // macro breakdown (see caloriesStackLayout.ts), so this page should show rather than hide.
+  test('shows calories when a day has calories but no macros', () => {
+    renderPager({
+      calories: {
+        data: [
+          {
+            day: '2026-06-01',
+            calories: 120,
+            protein: 0,
+            carbs: 0,
+            fat: 0,
+          },
+        ],
+        isLoading: false,
+        isError: false,
+      },
+      visibleTrends: ['steps', 'calories'],
+    });
+
+    expect(chartOrder()).toEqual(['steps-chart', 'calories-chart']);
+  });
+
   test('forwards the selected page position', () => {
     const onPageSelected = jest.fn();
     renderPager({ weight: weightSeries, sleep: sleepSeries, onPageSelected });
@@ -472,5 +599,219 @@ describe('HealthTrendsPager', () => {
     });
 
     expect(onPageSelected).toHaveBeenCalledWith(2);
+  });
+
+  test('passes hydrationGoals only to the hydration page', () => {
+    renderPager({
+      weight: weightSeries,
+      hydration: hydrationSeries,
+      visibleTrends: ['steps', 'weight', 'hydration'],
+      hydrationGoals: [2500],
+    });
+
+    expect(screen.getByTestId('hydration-chart').props.goals).toEqual([2500]);
+    expect(screen.getByTestId('weight-chart').props.goal).toBeUndefined();
+  });
+
+  test('passes weightGoal only to the weight page', () => {
+    renderPager({
+      weight: weightSeries,
+      hydration: hydrationSeries,
+      visibleTrends: ['steps', 'weight', 'hydration'],
+      weightGoal: 70,
+    });
+
+    expect(screen.getByTestId('weight-chart').props.goal).toBe(70);
+    expect(screen.getByTestId('hydration-chart').props.goals).toBeUndefined();
+  });
+
+  test('passes calorieGoals only to the calories page', () => {
+    renderPager({
+      weight: weightSeries,
+      calories: caloriesSeries,
+      visibleTrends: ['steps', 'weight', 'calories'],
+      calorieGoals: [1800, 2000],
+    });
+
+    expect(screen.getByTestId('calories-chart').props.goals).toEqual([
+      1800, 2000,
+    ]);
+    expect(screen.getByTestId('weight-chart').props.goal).toBeUndefined();
+  });
+});
+
+describe('VO2 max page', () => {
+  test('shows once readings exist', () => {
+    renderPager({
+      visibleTrends: ['steps', 'vo2max'],
+      vo2max: populated({ day: '2026-06-03', vo2max: 44.2 }),
+    });
+    expect(screen.getByTestId('vo2max-chart')).toBeTruthy();
+  });
+
+  test('hides itself for someone who never syncs VO2 max', () => {
+    renderPager({ visibleTrends: ['steps', 'vo2max'] });
+    expect(screen.queryByTestId('vo2max-chart')).toBeNull();
+    expect(screen.getByTestId('steps-chart')).toBeTruthy();
+  });
+});
+
+describe('Mood page', () => {
+  test('shows once a mood is logged', () => {
+    renderPager({
+      visibleTrends: ['steps', 'mood'],
+      mood: populated({ day: '2026-06-03', mood: 60 }),
+    });
+    expect(screen.getByTestId('mood-chart')).toBeTruthy();
+  });
+
+  test('hides itself for someone who has never logged a mood', () => {
+    renderPager({ visibleTrends: ['steps', 'mood'] });
+    expect(screen.queryByTestId('mood-chart')).toBeNull();
+    expect(screen.getByTestId('steps-chart')).toBeTruthy();
+  });
+});
+
+describe('Blood pressure page', () => {
+  test('shows once readings exist', () => {
+    renderPager({
+      visibleTrends: ['steps', 'bloodPressure'],
+      bloodPressure: populated({
+        day: '2026-06-03',
+        systolic: 128,
+        diastolic: 82,
+        readings: 1,
+      }),
+    });
+    expect(screen.getByTestId('blood-pressure-chart')).toBeTruthy();
+  });
+
+  test('hides itself for someone who never logs a reading', () => {
+    renderPager({ visibleTrends: ['steps', 'bloodPressure'] });
+    expect(screen.queryByTestId('blood-pressure-chart')).toBeNull();
+    expect(screen.getByTestId('steps-chart')).toBeTruthy();
+  });
+
+  test('is never the fallback page when nothing else has data', () => {
+    renderPager({ visibleTrends: ['bloodPressure'] });
+    expect(screen.queryByTestId('blood-pressure-chart')).toBeNull();
+  });
+});
+
+describe('Expenditure page', () => {
+  const measured = {
+    date: '2026-06-03',
+    tdee: 2500,
+    confidence: 'HIGH' as const,
+    isFallback: false,
+    daysOfData: 40,
+    estimateStatus: 'adaptive' as const,
+  };
+  const fallback = {
+    ...measured,
+    isFallback: true,
+    estimateStatus: 'fallback' as const,
+  };
+
+  test('shows once the estimate has learned something from the person own logs', () => {
+    renderPager({
+      visibleTrends: ['steps', 'expenditure'],
+      expenditure: populated(measured),
+    });
+    expect(screen.getByTestId('expenditure-chart')).toBeTruthy();
+  });
+
+  test('stays away while every day is only the formula baseline', () => {
+    renderPager({
+      visibleTrends: ['steps', 'expenditure'],
+      expenditure: populated(fallback),
+    });
+    expect(screen.queryByTestId('expenditure-chart')).toBeNull();
+    expect(screen.getByTestId('steps-chart')).toBeTruthy();
+  });
+
+  test('hides itself for someone with no estimate at all, and on a failed read', () => {
+    renderPager({ visibleTrends: ['steps', 'expenditure'] });
+    expect(screen.queryByTestId('expenditure-chart')).toBeNull();
+    expect(screen.getByTestId('steps-chart')).toBeTruthy();
+  });
+
+  test('never becomes the page shown when it is all there is', () => {
+    renderPager({
+      visibleTrends: ['expenditure'],
+      expenditure: populated(fallback),
+    });
+    expect(screen.queryByTestId('expenditure-chart')).toBeNull();
+  });
+
+  test('passes the weight trend smoothing on to the weight chart', () => {
+    renderPager({
+      visibleTrends: ['weight'],
+      weight: weightSeries,
+      weightTrendOptions: { method: 'ema', alpha: 0.2 },
+    });
+    expect(screen.getByTestId('weight-chart').props.trendOptions).toEqual({
+      method: 'ema',
+      alpha: 0.2,
+    });
+  });
+
+  describe('pinned custom reports', () => {
+    const reports = [
+      { id: 'a', name: 'A' },
+      { id: 'b', name: 'B' },
+    ] as unknown as PagerProps['customReports'];
+
+    test('adds one page per pinned report after the built-in graphs', () => {
+      renderPager({
+        visibleTrends: ['steps', 'sleep'],
+        sleep: sleepSeries,
+        customReports: reports,
+      });
+      expect(chartOrder()).toEqual([
+        'steps-chart',
+        'sleep-chart',
+        'custom-a-chart',
+        'custom-b-chart',
+      ]);
+      expect(dots()).toHaveLength(4);
+    });
+
+    test('shows a pinned report when no built-in graph has data', () => {
+      renderPager({
+        steps: emptySeries(),
+        visibleTrends: ['steps'],
+        customReports: reports,
+      });
+      expect(chartOrder()).toEqual(['custom-a-chart', 'custom-b-chart']);
+    });
+
+    test('shows a pinned report even with every built-in graph hidden', () => {
+      renderPager({ visibleTrends: [], customReports: reports });
+      expect(chartOrder()).toEqual(['custom-a-chart', 'custom-b-chart']);
+    });
+
+    test('gives a pager with a pinned report the taller height', () => {
+      renderPager({
+        visibleTrends: ['steps', 'sleep'],
+        sleep: sleepSeries,
+        customReports: reports,
+      });
+      expect(
+        StyleSheet.flatten(screen.getByTestId('pager-view').props.style).height
+      ).toBe(480);
+    });
+
+    test('keeps the standard height with nothing pinned', () => {
+      renderPager({ visibleTrends: ['steps', 'sleep'], sleep: sleepSeries });
+      expect(
+        StyleSheet.flatten(screen.getByTestId('pager-view').props.style).height
+      ).toBe(350);
+    });
+
+    test('is unchanged with nothing pinned', () => {
+      renderPager({ visibleTrends: ['steps'] });
+      expect(chartOrder()).toEqual(['steps-chart']);
+    });
   });
 });

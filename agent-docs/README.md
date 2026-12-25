@@ -13,6 +13,8 @@ This folder contains runbooks and architectural docs designed to answer complex 
 **About to write code and want to avoid common pitfalls?** → [`anti-patterns.md`](anti-patterns.md) (10 min)
 - getSystemClient() vs getClient(), cache invalidation, timezone bugs, cross-package contract mistakes
 
+**Changing a server database operation?** → [Database connections](database-connections.md) covers client ownership, transaction boundaries and one-connection tests.
+
 **Understanding permissions and RLS?** → [`architecture-permissions.md`](architecture-permissions.md) (5 min)
 - Delegatable permissions (diary, checkin, medications, reports), owner-only domains (cycle/pregnancy), RLS patterns, domain → permission mapping
 
@@ -35,11 +37,16 @@ This folder contains runbooks and architectural docs designed to answer complex 
 - Supply-chain/trust pass first, then architecture alignment, logic, existing review threads, and how much to verify locally
 - Also wired up as the `pr-review` skill, so agents load it on their own (see Notes on Conventions)
 
+**Planning a bug-fix issue or a new feature?** → [`planning-ground-rules.md`](planning-ground-rules.md) (3 min) then [`impact-analysis-checklist.md`](impact-analysis-checklist.md) (2 min)
+- Existing-user, old-mobile, integration, deployment, and rollout questions every plan must answer
+- Also wired up as the `issue-plan` (bugs) and `enhancement-plan` (features) skills
+
 ## Docs at a Glance
 
 | Doc | Duration | When to Read | Key Takeaway |
 |-----|----------|--------------|--------------|
 | `file-and-domain-reference.md` | 5 min | Finding code by feature or domain | Most features touch Backend routes/services/repos, Frontend pages/api/hooks, Mobile screens/api/hooks, and Shared schemas — but naming is **not** uniform and some layers are absent per domain. Grep the feature name to find the real files. |
+| `database-connections.md` | 2 min | Changing a query or awaited helper | Trace checkouts, pass borrowed clients and test pool pressure |
 | `architecture-permissions.md` | 5 min | Starting new feature or fixing auth bug | Logical permissions (diary, checkin, medications, reports) map onto `family_access` JSONB keys; cycle/pregnancy are owner-only; RLS enforces it |
 | `data-flow-patterns.md` | 5 min | Understanding how packages talk | Frontend → Server → RLS-gated database; shared schemas are the contract |
 | `testing-patterns.md` | 15 min | Writing tests for any layer | Server = Vitest (route tests mount a local app + mock repos); frontend/mobile = Jest; most repository tests mock `poolManager`, one real-DB RLS integration test. Illustrative examples per layer. |
@@ -60,7 +67,7 @@ This folder contains runbooks and architectural docs designed to answer complex 
 ## Notes on Conventions
 
 - **Schema location isn't uniform** — most tables map to `shared/src/schemas/database/<Table>.zod.ts`, but some don't (medications live in `shared/src/medications/`). Follow the closest domain.
-- **Skills point here; they don't duplicate here** — `agent-docs/` holds the knowledge, and the skill files are just triggers that say "go read this doc." Canonical skill bodies live in `.agents/skills/<name>/SKILL.md` (the Agent Skills standard, read natively by Antigravity/Gemini); `.claude/skills/<name>/SKILL.md` is a stub pointing at it, the same way `CLAUDE.md` points at `AGENTS.md`. Only the frontmatter `description` is duplicated, because each tool routes on its own file — keep the two copies identical. Current skills: `pr-review`, `new-migration`.
+- **Skills point here; they don't duplicate here** — `agent-docs/` holds the knowledge, and the skill files are just triggers that say "go read this doc." Canonical skill bodies live in `.agents/skills/<name>/SKILL.md` (the Agent Skills standard, read natively by Antigravity/Gemini); `.claude/skills/<name>/SKILL.md` is a stub pointing at it, the same way `CLAUDE.md` points at `AGENTS.md`. Only the frontmatter (`name` and `description`) is duplicated, because each tool routes on its own file — keep the two copies identical. Current skills: `pr-review`, `new-migration`, `pr-submission`, `issue-plan`, `enhancement-plan`.
 - **Permissions** — delegatable: `diary`, `checkin`, `medications`, `reports` (+ `*_read`); `goals`/`exercise`/`water`/`mood`/`fasting`/`sleep`/`symptoms` map onto diary/reports; cycle/pregnancy are owner-only. See [`architecture-permissions.md`](architecture-permissions.md).
 
 If you spot a discrepancy between a doc and the code, fix the doc as part of your change.

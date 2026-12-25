@@ -1,4 +1,12 @@
+import type { DatabaseClient } from '../db/clientScope.js';
 import { getClient } from '../db/poolManager.js';
+import {
+  MAX_FEATURE_CHOICES,
+  type FeatureChoices,
+  type FeatureChoicesPatch,
+  type UserPreferencesInitializer,
+  type UserPreferencesMutator,
+} from '@workspace/shared';
 
 export interface OpenFoodFactsContributionPreferences {
   enabled: boolean;
@@ -77,8 +85,11 @@ async function setOpenFoodFactsContributionPreferences(
   }
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function updateUserPreferences(userId: any, preferenceData: any) {
+/** Applies partial account preferences; omitted units are preserved atomically by COALESCE. */
+async function updateUserPreferences(
+  userId: string,
+  preferenceData: UserPreferencesMutator
+) {
   const client = await getClient(userId); // User-specific operation
   try {
     const result = await client.query(
@@ -122,16 +133,47 @@ async function updateUserPreferences(userId: any, preferenceData: any) {
         goal_mode = COALESCE($33, goal_mode),
         goal_mode_calculation_method = COALESCE($34, goal_mode_calculation_method),
         goal_mode_custom_percentage = COALESCE($35, goal_mode_custom_percentage),
+        goal_mode_weekly_change_kg = COALESCE($58, goal_mode_weekly_change_kg),
         use_external_bmr = COALESCE($36, use_external_bmr),
         add_exercise_water_to_goal = COALESCE($39, add_exercise_water_to_goal),
         default_barcode_provider_id = CASE WHEN $27 THEN $26 ELSE default_barcode_provider_id END,
         active_ai_service_id = CASE WHEN $38 THEN $37 ELSE active_ai_service_id END,
         active_vision_ai_service_id = CASE WHEN $42 THEN $41 ELSE active_vision_ai_service_id END,
+        active_voice_ai_service_id = CASE WHEN $55 THEN $54 ELSE active_voice_ai_service_id END,
+        voice_input_enabled = COALESCE($56, voice_input_enabled),
+        adaptive_activity_separate = COALESCE($57, adaptive_activity_separate),
+        use_move_ring_active_calories = COALESCE($59, use_move_ring_active_calories),
+        adjust_macros_with_exercise = COALESCE($60, adjust_macros_with_exercise),
+        default_temperature_unit = COALESCE($61, default_temperature_unit),
+        default_glucose_unit = COALESCE($62, default_glucose_unit),
+        calorie_cycling_mode = COALESCE($63, calorie_cycling_mode),
+        calorie_cycling_offsets = COALESCE($64::smallint[], calorie_cycling_offsets),
+        bac_distribution_formula = COALESCE($65, bac_distribution_formula),
+        bac_elimination_rate = COALESCE($66, bac_elimination_rate),
+        bac_display_unit = COALESCE($67, bac_display_unit),
+        weight_trend_smoothing = COALESCE($68, weight_trend_smoothing),
+        weight_trend_ema_alpha = COALESCE($69, weight_trend_ema_alpha),
         measurement_decimal_places = COALESCE($40, measurement_decimal_places),
         added_sugar_algorithm = COALESCE($43, added_sugar_algorithm),
         calorie_safety_floor_mode = COALESCE($45, calorie_safety_floor_mode),
         calorie_safety_floor_value = COALESCE($46, calorie_safety_floor_value),
         chart_scale_mode = COALESCE($53, chart_scale_mode),
+        auto_update_macros_with_weigh_in = COALESCE($70, auto_update_macros_with_weigh_in),
+        default_food_quantity_mode = COALESCE($71, default_food_quantity_mode),
+        nutrient_display_mode = COALESCE($72, nutrient_display_mode),
+        default_food_share_public = COALESCE($73, default_food_share_public),
+        default_exercise_share_public = COALESCE($74, default_exercise_share_public),
+        variation_suggestions_enabled = COALESCE($75, variation_suggestions_enabled),
+        carb_display_basis = COALESCE($76, carb_display_basis),
+        default_food_serving_unit = COALESCE($77, default_food_serving_unit),
+        exercise_macro_split_mode = COALESCE($78, exercise_macro_split_mode),
+        exercise_macro_split = COALESCE($79::smallint[], exercise_macro_split),
+        breastfeeding_mode = COALESCE($80, breastfeeding_mode),
+        breastfeeding_baby_birth_date = CASE WHEN $82 THEN $81::date ELSE breastfeeding_baby_birth_date END,
+        breastfeeding_kcal_override = CASE WHEN $84 THEN $83::smallint ELSE breastfeeding_kcal_override END,
+        front_of_pack_region = COALESCE($85, front_of_pack_region),
+        calorie_burn_dedup_mode = COALESCE($86, calorie_burn_dedup_mode),
+        running_critical_power_watts = CASE WHEN $88 THEN $87::integer ELSE running_critical_power_watts END,
         updated_at = now()
       WHERE user_id = $28
       RETURNING *`,
@@ -189,6 +231,41 @@ async function updateUserPreferences(userId: any, preferenceData: any) {
         preferenceData.caffeine_half_life_hours,
         preferenceData.target_bedtime,
         preferenceData.chart_scale_mode,
+        preferenceData.active_voice_ai_service_id,
+        'active_voice_ai_service_id' in preferenceData,
+        preferenceData.voice_input_enabled,
+        preferenceData.adaptive_activity_separate,
+        preferenceData.goal_mode_weekly_change_kg,
+        preferenceData.use_move_ring_active_calories,
+        preferenceData.adjust_macros_with_exercise,
+        preferenceData.default_temperature_unit,
+        preferenceData.default_glucose_unit,
+        preferenceData.calorie_cycling_mode,
+        preferenceData.calorie_cycling_offsets,
+        preferenceData.bac_distribution_formula,
+        preferenceData.bac_elimination_rate,
+        preferenceData.bac_display_unit,
+        preferenceData.weight_trend_smoothing,
+        preferenceData.weight_trend_ema_alpha,
+        preferenceData.auto_update_macros_with_weigh_in,
+        preferenceData.default_food_quantity_mode,
+        preferenceData.nutrient_display_mode,
+        preferenceData.default_food_share_public,
+        preferenceData.default_exercise_share_public,
+        preferenceData.variation_suggestions_enabled,
+        preferenceData.carb_display_basis,
+        preferenceData.default_food_serving_unit,
+        preferenceData.exercise_macro_split_mode,
+        preferenceData.exercise_macro_split,
+        preferenceData.breastfeeding_mode,
+        preferenceData.breastfeeding_baby_birth_date,
+        preferenceData.breastfeeding_baby_birth_date !== undefined,
+        preferenceData.breastfeeding_kcal_override,
+        preferenceData.breastfeeding_kcal_override !== undefined,
+        preferenceData.front_of_pack_region,
+        preferenceData.calorie_burn_dedup_mode,
+        preferenceData.running_critical_power_watts ?? null,
+        'running_critical_power_watts' in preferenceData,
       ]
     );
     return result.rows[0];
@@ -209,6 +286,17 @@ async function deleteUserPreferences(userId: any) {
     client.release();
   }
 }
+export async function getUserTimezoneWithClient(
+  client: DatabaseClient,
+  userId: string
+) {
+  const { rows } = await client.query<{ timezone: string | null }>(
+    'SELECT timezone FROM user_preferences WHERE user_id = $1',
+    [userId]
+  );
+  return rows[0]?.timezone;
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function getUserPreferences(userId: any) {
   const client = await getClient(userId); // User-specific operation
@@ -249,8 +337,10 @@ async function bootstrapUserTimezoneIfUnset(userId: any, timezone: any) {
     client.release();
   }
 }
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function upsertUserPreferences(preferenceData: any) {
+/** Creates defaults for new accounts and preserves omitted preference fields on conflict. */
+async function upsertUserPreferences(
+  preferenceData: UserPreferencesInitializer
+) {
   const client = await getClient(preferenceData.user_id); // User-specific operation
   try {
     const result = await client.query(
@@ -270,11 +360,14 @@ async function upsertUserPreferences(preferenceData: any) {
        goal_mode,
        goal_mode_calculation_method,
        goal_mode_custom_percentage,
+       goal_mode_weekly_change_kg,
        use_external_bmr,
        add_exercise_water_to_goal,
        active_ai_service_id,
        measurement_decimal_places,
        active_vision_ai_service_id,
+       active_voice_ai_service_id,
+       voice_input_enabled,
        added_sugar_algorithm,
        calorie_safety_floor_mode,
        calorie_safety_floor_value,
@@ -284,6 +377,34 @@ async function upsertUserPreferences(preferenceData: any) {
        caffeine_half_life_hours,
        target_bedtime,
        chart_scale_mode,
+       adaptive_activity_separate,
+       use_move_ring_active_calories,
+       adjust_macros_with_exercise,
+       default_temperature_unit,
+       default_glucose_unit,
+       calorie_cycling_mode,
+       calorie_cycling_offsets,
+       bac_distribution_formula,
+       bac_elimination_rate,
+       bac_display_unit,
+       weight_trend_smoothing,
+       weight_trend_ema_alpha,
+       auto_update_macros_with_weigh_in,
+       default_food_quantity_mode,
+       nutrient_display_mode,
+       default_food_share_public,
+       default_exercise_share_public,
+       variation_suggestions_enabled,
+       carb_display_basis,
+       default_food_serving_unit,
+       exercise_macro_split_mode,
+       exercise_macro_split,
+       breastfeeding_mode,
+       breastfeeding_baby_birth_date,
+       breastfeeding_kcal_override,
+       front_of_pack_region,
+       calorie_burn_dedup_mode,
+        running_critical_power_watts,
        created_at, updated_at
      ) VALUES (
        $1, COALESCE($2, 'yyyy-MM-dd'), COALESCE($44, 'HH:mm'), COALESCE($3, 'lbs'), COALESCE($4, 'in'), COALESCE($5, 'km'),
@@ -304,11 +425,14 @@ async function upsertUserPreferences(preferenceData: any) {
        COALESCE($33, 'maintain'),
        COALESCE($34, 'manual'),
        COALESCE($35, 0),
+       COALESCE($58::double precision, 0),
        COALESCE($36, false),
        COALESCE($39, false),
        $37,
        COALESCE($40, 0),
        $41,
+       $54,
+       COALESCE($56, TRUE),
        COALESCE($43, 'WHO_IDEAL'),
        COALESCE($45, 'standard'),
        COALESCE($46, 1200),
@@ -322,6 +446,34 @@ async function upsertUserPreferences(preferenceData: any) {
        -- is why only this INSERT arm failed.
        COALESCE($52::time without time zone, '22:30'),
        COALESCE($53, 'time'),
+       COALESCE($57, FALSE),
+       COALESCE($59, FALSE),
+       COALESCE($60, FALSE),
+       COALESCE($61, 'celsius'),
+       COALESCE($62, 'mmol/L'),
+       COALESCE($63, 'off'),
+       COALESCE($64::smallint[], '{0,0,0,0,0,0,0}'),
+       COALESCE($65, 'watson'),
+       COALESCE($66, 0.150),
+       COALESCE($67, 'permille'),
+       COALESCE($68, 'sma'),
+       COALESCE($69, 0.25),
+       COALESCE($70, FALSE),
+       COALESCE($71, 'current'),
+       COALESCE($72, 'consumed'),
+       COALESCE($73, FALSE),
+       COALESCE($74, FALSE),
+       COALESCE($75, TRUE),
+       COALESCE($76, 'total'),
+       COALESCE($77, 'metric'),
+       COALESCE($78, 'goal'),
+       COALESCE($79::smallint[], '{0,100,0}'),
+       COALESCE($80, 'off'),
+       $81::date,
+       $83::smallint,
+       COALESCE($85, 'none'),
+       COALESCE($86, 'off'),
+        $87::integer,
        now(), now()
      )
      ON CONFLICT (user_id) DO UPDATE SET
@@ -354,14 +506,31 @@ async function upsertUserPreferences(preferenceData: any) {
        barcode_fallback_open_food_facts = COALESCE(EXCLUDED.barcode_fallback_open_food_facts, user_preferences.barcode_fallback_open_food_facts),
        show_net_carbs = COALESCE(EXCLUDED.show_net_carbs, user_preferences.show_net_carbs),
        ai_assisted_conversions = COALESCE(EXCLUDED.ai_assisted_conversions, user_preferences.ai_assisted_conversions),
-       goal_mode = COALESCE(EXCLUDED.goal_mode, user_preferences.goal_mode),
-       goal_mode_calculation_method = COALESCE(EXCLUDED.goal_mode_calculation_method, user_preferences.goal_mode_calculation_method),
-       goal_mode_custom_percentage = COALESCE(EXCLUDED.goal_mode_custom_percentage, user_preferences.goal_mode_custom_percentage),
+       goal_mode = COALESCE($33, user_preferences.goal_mode),
+       goal_mode_calculation_method = COALESCE($34, user_preferences.goal_mode_calculation_method),
+       goal_mode_custom_percentage = COALESCE($35, user_preferences.goal_mode_custom_percentage),
+       goal_mode_weekly_change_kg = COALESCE($58, user_preferences.goal_mode_weekly_change_kg),
        use_external_bmr = COALESCE(EXCLUDED.use_external_bmr, user_preferences.use_external_bmr),
        add_exercise_water_to_goal = COALESCE(EXCLUDED.add_exercise_water_to_goal, user_preferences.add_exercise_water_to_goal),
        default_barcode_provider_id = CASE WHEN $28 THEN EXCLUDED.default_barcode_provider_id ELSE user_preferences.default_barcode_provider_id END,
        active_ai_service_id = CASE WHEN $38 THEN EXCLUDED.active_ai_service_id ELSE user_preferences.active_ai_service_id END,
        active_vision_ai_service_id = CASE WHEN $42 THEN EXCLUDED.active_vision_ai_service_id ELSE user_preferences.active_vision_ai_service_id END,
+       active_voice_ai_service_id = CASE WHEN $55 THEN EXCLUDED.active_voice_ai_service_id ELSE user_preferences.active_voice_ai_service_id END,
+       voice_input_enabled = COALESCE($56, user_preferences.voice_input_enabled),
+       adaptive_activity_separate = COALESCE($57, user_preferences.adaptive_activity_separate),
+       use_move_ring_active_calories = COALESCE($59, user_preferences.use_move_ring_active_calories),
+       adjust_macros_with_exercise = COALESCE($60, user_preferences.adjust_macros_with_exercise),
+       -- Read $61 directly rather than EXCLUDED, for the same reason as $47.
+       default_temperature_unit = COALESCE($61, user_preferences.default_temperature_unit),
+       default_glucose_unit = COALESCE($62, user_preferences.default_glucose_unit),
+       calorie_cycling_mode = COALESCE($63, user_preferences.calorie_cycling_mode),
+       calorie_cycling_offsets = COALESCE($64::smallint[], user_preferences.calorie_cycling_offsets),
+       -- Read $65-$67 directly rather than EXCLUDED, for the same reason as $47.
+       bac_distribution_formula = COALESCE($65, user_preferences.bac_distribution_formula),
+       bac_elimination_rate = COALESCE($66, user_preferences.bac_elimination_rate),
+       bac_display_unit = COALESCE($67, user_preferences.bac_display_unit),
+       weight_trend_smoothing = COALESCE($68, user_preferences.weight_trend_smoothing),
+       weight_trend_ema_alpha = COALESCE($69, user_preferences.weight_trend_ema_alpha),
        measurement_decimal_places = COALESCE(EXCLUDED.measurement_decimal_places, user_preferences.measurement_decimal_places),
        added_sugar_algorithm = COALESCE(EXCLUDED.added_sugar_algorithm, user_preferences.added_sugar_algorithm),
        calorie_safety_floor_mode = COALESCE($45, user_preferences.calorie_safety_floor_mode),
@@ -379,6 +548,23 @@ async function upsertUserPreferences(preferenceData: any) {
        time_format = COALESCE($44, user_preferences.time_format),
        -- Read $53 directly rather than EXCLUDED, for the same reason as $47.
        chart_scale_mode = COALESCE($53, user_preferences.chart_scale_mode),
+       auto_update_macros_with_weigh_in = COALESCE($70, user_preferences.auto_update_macros_with_weigh_in),
+       default_food_quantity_mode = COALESCE($71, user_preferences.default_food_quantity_mode),
+       nutrient_display_mode = COALESCE($72, user_preferences.nutrient_display_mode),
+       default_food_share_public = COALESCE($73, user_preferences.default_food_share_public),
+       default_exercise_share_public = COALESCE($74, user_preferences.default_exercise_share_public),
+       -- Read $75 directly rather than EXCLUDED, for the same reason as $53.
+       variation_suggestions_enabled = COALESCE($75, user_preferences.variation_suggestions_enabled),
+       carb_display_basis = COALESCE($76, user_preferences.carb_display_basis),
+       default_food_serving_unit = COALESCE($77, user_preferences.default_food_serving_unit),
+       exercise_macro_split_mode = COALESCE($78, user_preferences.exercise_macro_split_mode),
+       exercise_macro_split = COALESCE($79::smallint[], user_preferences.exercise_macro_split),
+       breastfeeding_mode = COALESCE($80, user_preferences.breastfeeding_mode),
+       breastfeeding_baby_birth_date = CASE WHEN $82 THEN EXCLUDED.breastfeeding_baby_birth_date ELSE user_preferences.breastfeeding_baby_birth_date END,
+       breastfeeding_kcal_override = CASE WHEN $84 THEN EXCLUDED.breastfeeding_kcal_override ELSE user_preferences.breastfeeding_kcal_override END,
+       front_of_pack_region = COALESCE($85, user_preferences.front_of_pack_region),
+       calorie_burn_dedup_mode = COALESCE($86, user_preferences.calorie_burn_dedup_mode),
+        running_critical_power_watts = CASE WHEN $88 THEN $87::integer ELSE user_preferences.running_critical_power_watts END,
        updated_at = now()
      RETURNING *`,
       [
@@ -435,6 +621,41 @@ async function upsertUserPreferences(preferenceData: any) {
         preferenceData.caffeine_half_life_hours,
         preferenceData.target_bedtime,
         preferenceData.chart_scale_mode,
+        preferenceData.active_voice_ai_service_id,
+        'active_voice_ai_service_id' in preferenceData,
+        preferenceData.voice_input_enabled,
+        preferenceData.adaptive_activity_separate,
+        preferenceData.goal_mode_weekly_change_kg,
+        preferenceData.use_move_ring_active_calories,
+        preferenceData.adjust_macros_with_exercise,
+        preferenceData.default_temperature_unit,
+        preferenceData.default_glucose_unit,
+        preferenceData.calorie_cycling_mode,
+        preferenceData.calorie_cycling_offsets,
+        preferenceData.bac_distribution_formula,
+        preferenceData.bac_elimination_rate,
+        preferenceData.bac_display_unit,
+        preferenceData.weight_trend_smoothing,
+        preferenceData.weight_trend_ema_alpha,
+        preferenceData.auto_update_macros_with_weigh_in,
+        preferenceData.default_food_quantity_mode,
+        preferenceData.nutrient_display_mode,
+        preferenceData.default_food_share_public,
+        preferenceData.default_exercise_share_public,
+        preferenceData.variation_suggestions_enabled,
+        preferenceData.carb_display_basis,
+        preferenceData.default_food_serving_unit,
+        preferenceData.exercise_macro_split_mode,
+        preferenceData.exercise_macro_split,
+        preferenceData.breastfeeding_mode,
+        preferenceData.breastfeeding_baby_birth_date,
+        preferenceData.breastfeeding_baby_birth_date !== undefined,
+        preferenceData.breastfeeding_kcal_override,
+        preferenceData.breastfeeding_kcal_override !== undefined,
+        preferenceData.front_of_pack_region,
+        preferenceData.calorie_burn_dedup_mode,
+        preferenceData.running_critical_power_watts ?? null,
+        'running_critical_power_watts' in preferenceData,
       ]
     );
     return result.rows[0];
@@ -442,6 +663,97 @@ async function upsertUserPreferences(preferenceData: any) {
     client.release();
   }
 }
+export type FeatureChoicesMergeResult =
+  | { status: 'ok'; choices: FeatureChoices }
+  | { status: 'tooMany' }
+  | { status: 'noRow' };
+
+/**
+ * Merges a feature-switch patch into `feature_choices` in one statement, per
+ * platform: keys set to null are removed (back to their default), the others
+ * are set, and keys not in the patch are kept, so two devices changing
+ * different features, or different platforms, never overwrite each other. A
+ * platform left with more than MAX_FEATURE_CHOICES keys is refused, not just a
+ * patch that size, so repeated patches cannot grow the stored object without
+ * limit.
+ */
+async function mergeFeatureChoices(
+  userId: string,
+  patch: FeatureChoicesPatch
+): Promise<FeatureChoicesMergeResult> {
+  const client = await getClient(userId);
+  try {
+    const result = await client.query(
+      // Both sides are worked out from the row being updated, not a separate
+      // read, so a concurrent change that commits first is merged into, never
+      // overwritten.
+      `UPDATE user_preferences
+          SET feature_choices = jsonb_build_object(
+                'web',
+                jsonb_strip_nulls(
+                  COALESCE(feature_choices -> 'web', '{}'::jsonb) || $2::jsonb
+                ),
+                'mobile',
+                jsonb_strip_nulls(
+                  COALESCE(feature_choices -> 'mobile', '{}'::jsonb) || $3::jsonb
+                )
+              ),
+              updated_at = now()
+        WHERE user_id = $1
+          AND (SELECT count(*)
+                 FROM jsonb_object_keys(jsonb_strip_nulls(
+                   COALESCE(feature_choices -> 'web', '{}'::jsonb) || $2::jsonb
+                 ))) <= $4
+          AND (SELECT count(*)
+                 FROM jsonb_object_keys(jsonb_strip_nulls(
+                   COALESCE(feature_choices -> 'mobile', '{}'::jsonb) || $3::jsonb
+                 ))) <= $4
+        RETURNING feature_choices`,
+      [
+        userId,
+        JSON.stringify(patch.web ?? {}),
+        JSON.stringify(patch.mobile ?? {}),
+        MAX_FEATURE_CHOICES,
+      ]
+    );
+    const row = result.rows[0] as
+      { feature_choices: FeatureChoices } | undefined;
+    if (row) {
+      return { status: 'ok', choices: row.feature_choices };
+    }
+    const existing = await client.query(
+      'SELECT 1 FROM user_preferences WHERE user_id = $1',
+      [userId]
+    );
+    return existing.rowCount ? { status: 'tooMany' } : { status: 'noRow' };
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * The person's stored feature choices, per platform, or null when they have
+ * no preferences row. `actorUserId` is who is asking, so row-level security
+ * lets someone acting for the person read them.
+ */
+async function getFeatureChoices(
+  userId: string,
+  actorUserId: string
+): Promise<FeatureChoices | null> {
+  const client = await getClient(userId, actorUserId);
+  try {
+    const result = await client.query(
+      'SELECT feature_choices FROM user_preferences WHERE user_id = $1',
+      [userId]
+    );
+    const row = result.rows[0] as
+      { feature_choices: FeatureChoices } | undefined;
+    return row ? row.feature_choices : null;
+  } finally {
+    client.release();
+  }
+}
+
 export { updateUserPreferences };
 export { deleteUserPreferences };
 export { getUserPreferences };
@@ -449,6 +761,8 @@ export { bootstrapUserTimezoneIfUnset };
 export { upsertUserPreferences };
 export { getOpenFoodFactsContributionPreferences };
 export { setOpenFoodFactsContributionPreferences };
+export { mergeFeatureChoices };
+export { getFeatureChoices };
 export default {
   updateUserPreferences,
   deleteUserPreferences,
@@ -457,4 +771,6 @@ export default {
   upsertUserPreferences,
   getOpenFoodFactsContributionPreferences,
   setOpenFoodFactsContributionPreferences,
+  mergeFeatureChoices,
+  getFeatureChoices,
 };
