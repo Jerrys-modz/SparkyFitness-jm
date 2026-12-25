@@ -49,10 +49,15 @@ export const DESTRUCTIVE_ACTIONS: Readonly<Record<string, readonly string[]>> =
       'delete_schedule',
     ],
     sparky_manage_progress_photos: ['delete_photo'],
-    sparky_manage_run_program: ['start_run_program', 'realign_run_program'],
+    sparky_manage_run_program: [
+      'start_run_program',
+      'realign_run_program',
+      'update_own_run_program',
+      'delete_own_run_program',
+    ],
     sparky_manage_symptoms: ['delete_definition'],
     sparky_manage_water_containers: ['delete_water_container'],
-    sparky_plan_training_week: ['apply_training_week'],
+    sparky_plan_training_week: ['apply_training_week', 'undo_training_week'],
     sparky_plan_season: [
       'create_season_plan',
       'change_season_blocks',
@@ -61,6 +66,23 @@ export const DESTRUCTIVE_ACTIONS: Readonly<Record<string, readonly string[]>> =
     ],
     sparky_manage_workout_plans: ['delete_workout_plan'],
   };
+
+/** set_running_goals with a null: it clears the race or the weekly distance. */
+export function clearsRunningGoals(
+  name: string,
+  args: Record<string, unknown>
+): boolean {
+  return (
+    name === 'sparky_manage_run_program' &&
+    args.action === 'set_running_goals' &&
+    [
+      args.weekly_distance_km,
+      args.race_date,
+      args.race_name,
+      args.race_distance_km,
+    ].includes(null)
+  );
+}
 
 export function isDestructiveToolCall(name: string, input: unknown): boolean {
   if (resetsGoalDirection(name, input)) return true;
@@ -88,6 +110,7 @@ export function isDestructiveToolCall(name: string, input: unknown): boolean {
           'update_entry',
           'update_medication',
           'set_run_program_schedule',
+          'set_running_goals',
           'update_food_variant',
         ].includes(key)
       ) {
@@ -113,6 +136,7 @@ export function isDestructiveToolCall(name: string, input: unknown): boolean {
     (name === 'sparky_manage_run_program' &&
       args.action === 'set_run_program_schedule' &&
       args.end_date === null) ||
+    clearsRunningGoals(name, args) ||
     isEntryRewrite(name, args)
   );
 }
