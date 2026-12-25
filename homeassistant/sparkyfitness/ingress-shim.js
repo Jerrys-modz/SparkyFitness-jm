@@ -2,7 +2,7 @@
 //
 // Loaded as a classic (blocking) script from index.html, so it runs before
 // any of the app's module scripts. patch-ingress-paths.sh copies it into the
-// add-on image; the SparkyFitnessFrontend source never ships it.
+// app image; the SparkyFitnessFrontend source never ships it.
 //
 // Under Ingress the page lives at /api/hassio_ingress/<token>/ on Home
 // Assistant's origin, and nginx rewrites index.html's <base href> to that

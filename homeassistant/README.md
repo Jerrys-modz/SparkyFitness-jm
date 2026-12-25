@@ -1,10 +1,10 @@
-# Home Assistant add-ons
+# Home Assistant apps
 
-This directory is a Home Assistant add-on repository. Add
-`https://github.com/CodeWithCJ/SparkyFitness` under **Settings → Add-ons →
-Add-on Store → ⋮ → Repositories**, then install **SparkyFitness**.
+This directory is a Home Assistant app repository. Add
+`https://github.com/CodeWithCJ/SparkyFitness` under **Settings → Apps →
+app store → ⋮ → Repositories**, then install **SparkyFitness**.
 
-The add-on runs the published `codewithcj/sparkyfitness` and
+The app runs the published `codewithcj/sparkyfitness` and
 `codewithcj/sparkyfitness_server` images plus a bundled PostgreSQL in a
 single Supervisor container — the same stack as Docker Compose, without a
 second machine.

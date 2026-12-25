@@ -1,5 +1,22 @@
 # Changelog
 
+Changes to the Home Assistant packaging. For SparkyFitness itself, see its
+[releases](https://github.com/CodeWithCJ/SparkyFitness/releases).
+
+## 1.14.1
+
+- The app version now matches the SparkyFitness release it runs, and Home
+  Assistant offers an update for each release. Before, it stayed on whatever
+  was newest on the day it was installed.
+- Stopping the app while it was still starting no longer shows it as failed.
+- The database and server are shut down in order, and the app is stopped
+  during a Home Assistant backup, so the backed-up database is complete.
+- A first start that is interrupted is retried instead of failing every time.
+- If the server cannot start, the app stops with the reason in its log instead
+  of showing a page that does not work.
+- Backup restores up to 500 MB and food database imports work.
+- Documentation: the mobile app needs an HTTPS address.
+
 ## 1.3.1
 
 - Fix the Ingress sidebar panel, which showed "Unable to preload CSS" and

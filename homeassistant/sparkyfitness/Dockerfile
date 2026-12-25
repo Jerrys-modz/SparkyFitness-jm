@@ -1,12 +1,16 @@
-# Home Assistant add-on image: official SparkyFitness server + frontend
+# Home Assistant app image: official SparkyFitness server + frontend
 # layers, with PostgreSQL and Nginx in the same container. Garmin is
 # copied from the official microservice image and started only when enabled.
-ARG SPARKY_TAG=latest
+# Pinned, not "latest": the app version in config.yaml then says what is inside,
+# and Home Assistant offers an update for every release.
+# x-release-please-start-version
+ARG SPARKY_TAG=v1.14.1
+# x-release-please-end
 FROM codewithcj/sparkyfitness:${SPARKY_TAG} AS frontend
 FROM codewithcj/sparkyfitness_garmin:${SPARKY_TAG} AS garmin
 FROM codewithcj/sparkyfitness_server:${SPARKY_TAG}
 
-# postgres + nginx + tools. The server image is node:24-alpine and already
+# postgres + nginx + tools. The server image is node on Alpine and already
 # ships postgresql18-client (used for migrations).
 RUN apk add --no-cache \
       postgresql18 \

@@ -2,7 +2,7 @@
 configuration:
   frontend_url:
     name: Public URL
-    description: URL you (and the mobile app) use to open SparkyFitness, including the port. Example http://homeassistant.local:3004
+    description: URL you use to open SparkyFitness, including the port. Example http://homeassistant.local:3004. The mobile app needs an https:// address (see the documentation).
   timezone:
     name: Timezone
     description: TZ database name such as America/New_York or Europe/Brussels
@@ -32,7 +32,7 @@ configuration:
     description: Hide email/password on the login page (use with OIDC)
   enable_garmin:
     name: Enable Garmin
-    description: Start the Garmin Connect microservice in this add-on (link your account in SparkyFitness after it is up)
+    description: Start the Garmin Connect microservice in this app (link your account in SparkyFitness after it is up)
   garmin_china:
     name: Garmin China region
     description: Use Garmin Connect China (garmin.cn) instead of the global service

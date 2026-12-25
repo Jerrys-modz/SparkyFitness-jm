@@ -61,6 +61,7 @@ export default defineConfig({
           { text: 'Coolify', link: '/install/coolify' },
           { text: 'TrueNAS', link: '/install/truenas' },
           { text: 'Umbrel', link: '/install/umbrel' },
+          { text: 'Home Assistant', link: '/install/home-assistant' },
         ],
       },
       {
@@ -135,6 +136,7 @@ export default defineConfig({
             { text: 'Coolify', link: '/install/coolify' },
             { text: 'TrueNAS', link: '/install/truenas' },
             { text: 'Umbrel', link: '/install/umbrel' },
+            { text: 'Home Assistant', link: '/install/home-assistant' },
           ],
         },
       ],

@@ -107,6 +107,23 @@ if (fs.existsSync(chartYamlPath)) {
   updatedCount++;
 }
 
+// Also update the Home Assistant app: its version, and the image tag it runs
+const haAppDir = path.join(rootDir, "homeassistant/sparkyfitness");
+for (const [file, pattern, line] of [
+  ["config.yaml", /^version: ".*"/m, `version: "${cleanVersion}"`],
+  ["Dockerfile", /^ARG SPARKY_TAG=.*$/m, `ARG SPARKY_TAG=v${cleanVersion}`],
+]) {
+  const fullPath = path.join(haAppDir, file);
+  if (fs.existsSync(fullPath)) {
+    const content = fs.readFileSync(fullPath, "utf8");
+    fs.writeFileSync(fullPath, content.replace(pattern, line), "utf8");
+    console.log(
+      `✓ Updated homeassistant/sparkyfitness/${file} -> ${cleanVersion}`,
+    );
+    updatedCount++;
+  }
+}
+
 console.log(
   `\nSuccessfully updated ${updatedCount} file(s) to version v${cleanVersion}!`,
 );

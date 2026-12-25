@@ -55,7 +55,15 @@
           "path": "custom_components/sparkyfitness/manifest.json",
           "jsonpath": "$.version"
         },
-        { "type": "generic", "path": "helm/chart/Chart.yaml" }
+        { "type": "generic", "path": "helm/chart/Chart.yaml" },
+        {
+          "type": "generic",
+          "path": "homeassistant/sparkyfitness/config.yaml"
+        },
+        {
+          "type": "generic",
+          "path": "homeassistant/sparkyfitness/Dockerfile"
+        }
       ]
     }
   }

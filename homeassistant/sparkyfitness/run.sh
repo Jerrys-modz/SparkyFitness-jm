@@ -1,5 +1,5 @@
 #!/bin/sh
-# Start bundled PostgreSQL, the SparkyFitness API, and Nginx in one add-on
+# Start bundled PostgreSQL, the SparkyFitness API, and Nginx in one app
 # container. Secrets are generated once and persisted under /data.
 set -eu
 
@@ -19,6 +19,28 @@ die() {
   log "ERROR: $*"
   exit 1
 }
+
+# Stop in dependency order and wait for each step, so the API can finish running
+# work and PostgreSQL closes its files cleanly. SIGINT is PostgreSQL's "fast"
+# shutdown; SIGTERM would wait for every client to leave first.
+stop_and_wait() {
+  if [ -n "$2" ] && kill -"$1" "$2" 2>/dev/null; then
+    wait "$2" 2>/dev/null || true
+  fi
+}
+
+cleanup() {
+  trap '' INT TERM
+  log "Stopping SparkyFitness"
+  stop_and_wait TERM "${NGINX_PID:-}"
+  stop_and_wait TERM "${SERVER_PID:-}"
+  stop_and_wait TERM "${GARMIN_PID:-}"
+  stop_and_wait INT "${PG_PID:-}"
+}
+
+# Set before anything starts: a stop during startup must also exit 0, or Home
+# Assistant shows the app in its error state.
+trap 'cleanup; exit 0' INT TERM
 
 for bindir in /usr/libexec/postgresql18 /usr/lib/postgresql/18/bin /usr/bin; do
   if [ -x "${bindir}/initdb" ]; then
@@ -42,7 +64,8 @@ opt() {
     'if .[$key] == null then $default else .[$key] end' "${OPTIONS_FILE}"
 }
 
-FRONTEND_URL=$(opt frontend_url "http://homeassistant.local:3004")
+FRONTEND_URL=$(opt frontend_url "")
+FRONTEND_URL="${FRONTEND_URL:-http://homeassistant.local:3004}"
 TIMEZONE=$(opt timezone "Etc/UTC")
 DISABLE_SIGNUP=$(opt disable_signup "false")
 ADMIN_EMAIL=$(opt admin_email "")
@@ -142,12 +165,17 @@ chown -R postgres:postgres "${PGDATA}" "${SOCKET_DIR}"
 
 if [ ! -s "${PGDATA}/PG_VERSION" ]; then
   log "Initializing PostgreSQL cluster"
+  # Built beside the real directory and moved in when complete, so a first start
+  # that is killed halfway is retried instead of failing on every later start.
+  PGDATA_NEW="${PGDATA}.new"
+  rm -rf "${PGDATA_NEW}"
+  install -d -m 700 -o postgres -g postgres "${PGDATA_NEW}"
   PWFILE=$(mktemp)
   chmod 600 "${PWFILE}"
   printf '%s\n' "${SPARKY_FITNESS_DB_PASSWORD}" > "${PWFILE}"
   chown postgres:postgres "${PWFILE}"
   su-exec postgres initdb \
-    --pgdata="${PGDATA}" \
+    --pgdata="${PGDATA_NEW}" \
     --username="${SPARKY_FITNESS_DB_USER}" \
     --pwfile="${PWFILE}" \
     --auth-host=scram-sha-256 \
@@ -155,6 +183,8 @@ if [ ! -s "${PGDATA}/PG_VERSION" ]; then
     --encoding=UTF8 \
     --locale=C
   rm -f "${PWFILE}"
+  rmdir "${PGDATA}"
+  mv "${PGDATA_NEW}" "${PGDATA}"
 fi
 
 log "Starting PostgreSQL"
@@ -171,13 +201,13 @@ PG_PID=$!
 
 i=0
 while [ "${i}" -lt 60 ]; do
-  if pg_isready -h "${SOCKET_DIR}" -p 5432 -U "${SPARKY_FITNESS_DB_USER}" >/dev/null 2>&1; then
+  if pg_isready -h "${SOCKET_DIR}" -p 5432 -d postgres -U "${SPARKY_FITNESS_DB_USER}" >/dev/null 2>&1; then
     break
   fi
   i=$((i + 1))
   sleep 1
 done
-pg_isready -h "${SOCKET_DIR}" -p 5432 -U "${SPARKY_FITNESS_DB_USER}" >/dev/null 2>&1 \
+pg_isready -h "${SOCKET_DIR}" -p 5432 -d postgres -U "${SPARKY_FITNESS_DB_USER}" >/dev/null 2>&1 \
   || die "PostgreSQL did not become ready"
 
 DB_EXISTS=$(psql -h "${SOCKET_DIR}" -U "${SPARKY_FITNESS_DB_USER}" -d postgres -tAc \
@@ -190,7 +220,7 @@ fi
 
 if [ "${ENABLE_GARMIN}" = "true" ]; then
   if [ ! -f /opt/garmin/main.py ]; then
-    die "Garmin is enabled but /opt/garmin/main.py is missing from the add-on image"
+    die "Garmin is enabled but /opt/garmin/main.py is missing from the app image"
   fi
   export GARMIN_SERVICE_PORT=8000
   export GARMIN_SERVICE_IS_CN="${GARMIN_CHINA}"
@@ -205,13 +235,18 @@ fi
 
 log "Starting SparkyFitness server"
 cd /app/SparkyFitnessServer
-./node_modules/.bin/tsx index.ts &
+# Not the tsx CLI: it kills the server before it can shut down gracefully.
+node --import tsx index.ts &
 SERVER_PID=$!
 
 i=0
 while [ "${i}" -lt 90 ]; do
   if curl -fsS "http://127.0.0.1:3010/api/health" >/dev/null 2>&1; then
     break
+  fi
+  if ! kill -0 "${SERVER_PID}" 2>/dev/null; then
+    cleanup
+    die "The SparkyFitness server stopped while starting; see its messages above"
   fi
   i=$((i + 1))
   sleep 1
@@ -227,36 +262,17 @@ envsubst \
   > /etc/nginx/http.d/default.conf
 nginx -t || die "Invalid Nginx configuration"
 
-cleanup() {
-  log "Stopping SparkyFitness"
-  if [ -n "${NGINX_PID:-}" ]; then
-    kill "${NGINX_PID}" 2>/dev/null || true
-  fi
-  if [ -n "${GARMIN_PID:-}" ]; then
-    kill "${GARMIN_PID}" 2>/dev/null || true
-  fi
-  if [ -n "${SERVER_PID:-}" ]; then
-    kill "${SERVER_PID}" 2>/dev/null || true
-  fi
-  if [ -n "${PG_PID:-}" ]; then
-    kill "${PG_PID}" 2>/dev/null || true
-    wait "${PG_PID}" 2>/dev/null || true
-  fi
-}
-
-trap 'cleanup; exit 0' INT TERM
-
 log "SparkyFitness is up at ${FRONTEND_URL}"
 nginx -g "daemon off;" &
 NGINX_PID=$!
 
 # Exit as soon as any service dies so the Supervisor watchdog restarts the
-# add-on. Waiting on Nginx alone would leave it answering /addon-health (and
+# app. Waiting on Nginx alone would leave it answering /addon-health (and
 # serving the UI) with the API or database gone.
 while :; do
   for pid in "${NGINX_PID}" "${SERVER_PID}" "${PG_PID}" ${GARMIN_PID}; do
     if ! kill -0 "${pid}" 2>/dev/null; then
-      log "ERROR: a service exited (pid ${pid}); stopping add-on"
+      log "ERROR: a service exited (pid ${pid}); stopping the app"
       cleanup
       exit 1
     fi
