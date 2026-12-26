@@ -50,16 +50,26 @@ export type PushNextRunWorkoutResult =
       steps: number;
     };
 
+/** A Zone 2 step that falls back to the person's range: a work or recovery
+ * step with no band of its own. */
+function usesZone2Fallback(step: ProgramStep): boolean {
+  return (
+    step.effort === 'zone2' &&
+    !step.heartRate &&
+    (step.kind === 'work' || step.kind === 'recovery')
+  );
+}
+
 /**
- * The person's Zone 2 range when a workout has a Zone 2 step, otherwise null
- * without reading their zones.
+ * The person's Zone 2 range when a workout has a step that falls back to it,
+ * otherwise null without reading their zones.
  */
 async function loadZone2Band(
   userId: string,
   workouts: readonly { plan: { steps: ProgramStep[] } }[]
 ): Promise<HeartRateBand | null> {
   const needed = workouts.some((workout) =>
-    workout.plan.steps.some((step) => step.effort === 'zone2')
+    workout.plan.steps.some(usesZone2Fallback)
   );
   if (!needed) return null;
   return zone2TargetBand(
@@ -69,7 +79,8 @@ async function loadZone2Band(
 
 /**
  * The person's own paces and heart-rate bands travel as watch targets, and a
- * Zone 2 step without its own band is held to their Zone 2 range. A step with
+ * Zone 2 work or recovery step without its own band is held to their Zone 2
+ * range. A step with
  * any other effort (the built-in programs) goes up as time only. The Garmin
  * service uses a pace before a heart rate, except indoors.
  */
@@ -79,7 +90,7 @@ export function toGarminRunSteps(
 ): GarminRunStep[] {
   return steps.map((step) => {
     const heartRate =
-      step.heartRate ?? (step.effort === 'zone2' ? zone2 : null);
+      step.heartRate ?? (usesZone2Fallback(step) ? zone2 : null);
     return {
       kind: step.kind,
       seconds: step.seconds,
