@@ -2063,6 +2063,15 @@ export function buildSettingsSearchIndex(
       route: 'AddMenuSettings',
       settingId: 'quickActionTiles',
     },
+    a.connected && {
+      id: 'weeklyBudget',
+      title: t('calorieSettings.weeklyBudget.title', {
+        defaultValue: 'Weekly calorie budget',
+      }),
+      path: t('settings.rows.calories', { defaultValue: 'Calories & BMR' }),
+      route: 'CalorieSettings',
+      settingId: 'weeklyBudget',
+    },
     ...FEATURE_KEYS.filter(
       (key) => a.connected && isFeatureOffered(key, 'mobile')
     ).map((key) => ({

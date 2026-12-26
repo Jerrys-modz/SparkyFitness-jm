@@ -5,6 +5,7 @@ import type {
   LactationEnergy,
   MacroGrams,
   SupplementTotals,
+  WeeklyCalorieBudgetDay,
 } from '@workspace/shared';
 import type { FoodEntry } from './foodEntries';
 import type { DailyGoals } from './goals';
@@ -19,6 +20,8 @@ export interface DailySummary {
   calorieGoal: number;
   /** How calorie cycling (#2327) set this day's goal; absent when off. */
   calorieCycling?: CalorieCyclingDay;
+  /** The weekly calorie budget on this day; absent when off or on older servers. */
+  weeklyCalorieBudget?: WeeklyCalorieBudgetDay;
   /** Extra calories while breastfeeding (#1929); absent when off. */
   breastfeeding?: LactationEnergy;
   /** Macro grams that came from exercise (#1955); absent when none. */

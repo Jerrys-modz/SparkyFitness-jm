@@ -66,6 +66,9 @@ const before: CalorieRules = {
   auto_update_macros_with_weigh_in: false,
   calorie_cycling_mode: 'off',
   calorie_cycling_offsets: [0, 0, 0, 0, 0, 0, 0],
+  weekly_calorie_budget_enabled: false,
+  weekly_calorie_budget_max_shift_percent: 20,
+  first_day_of_week: 0,
   exercise_macro_split_mode: 'goal',
   exercise_macro_split: [0, 100, 0],
   breastfeeding_mode: 'off',
@@ -94,6 +97,9 @@ const changed: Record<CalorieRuleField, CalorieRules[CalorieRuleField]> = {
   auto_update_macros_with_weigh_in: true,
   calorie_cycling_mode: 'custom',
   calorie_cycling_offsets: [-10, 10, -10, 10, -10, 10, 0],
+  weekly_calorie_budget_enabled: true,
+  weekly_calorie_budget_max_shift_percent: 30,
+  first_day_of_week: 1,
   exercise_macro_split_mode: 'custom',
   exercise_macro_split: [0, 50, 50],
   breastfeeding_mode: 'exclusive',
@@ -248,6 +254,41 @@ describe.runIf(RUN)('calorie rule history', () => {
     ]);
   });
 
+  const MACRO_MIGRATION = '20261024170000_add_exercise_macro_adjustment.sql';
+  const migrationsDir = new URL('../db/migrations/', import.meta.url);
+
+  /**
+   * Re-running the macro migration puts back its own version of the
+   * record_calorie_rule_change trigger and function, which predates later
+   * calorie rules such as calorie cycling. Re-apply, in order, every later
+   * migration that redefines them, so the database is left as the migrations
+   * leave it and a second run of this file (or a later file) still records
+   * every rule.
+   */
+  const restoreLaterRuleTriggers = async () => {
+    const names = (await readdir(migrationsDir))
+      .filter((name) => name.endsWith('.sql') && name > MACRO_MIGRATION)
+      .sort();
+    for (const name of names) {
+      const sql = await readFile(new URL(name, migrationsDir), 'utf8');
+      if (sql.includes('record_calorie_rule_change')) await db.query(sql);
+    }
+  };
+
+  it('restoring later migrations brings back every rule in the trigger', async () => {
+    await db.query(
+      await readFile(new URL(MACRO_MIGRATION, migrationsDir), 'utf8')
+    );
+    await restoreLaterRuleTriggers();
+    const trigger = await db.query(
+      `SELECT pg_get_triggerdef(oid) AS def FROM pg_trigger
+       WHERE tgname = 'record_calorie_rule_change'`
+    );
+    for (const field of CALORIE_RULE_FIELDS) {
+      expect(trigger.rows[0].def, field).toContain(field);
+    }
+  });
+
   it.each([true, false])(
     'reapplies the macro migration with existing history %s without changing past opt-ins',
     async (hasHistory) => {
@@ -262,10 +303,7 @@ describe.runIf(RUN)('calorie rule history', () => {
         [userId]
       );
       const migration = await readFile(
-        new URL(
-          '../db/migrations/20261024170000_add_exercise_macro_adjustment.sql',
-          import.meta.url
-        ),
+        new URL(MACRO_MIGRATION, migrationsDir),
         'utf8'
       );
       const enabledHistory = [
@@ -279,8 +317,11 @@ describe.runIf(RUN)('calorie rule history', () => {
 
       try {
         await db.query(migration);
+        // Fills the rules added since, which this older migration cannot know.
+        await reapplyLatestTriggerMigration(db);
         expect(await history()).toEqual(enabledHistory);
         await db.query(migration);
+        await reapplyLatestTriggerMigration(db);
         expect(await history()).toEqual(enabledHistory);
 
         await preferenceRepository.updateUserPreferences(userId, {
@@ -292,6 +333,7 @@ describe.runIf(RUN)('calorie rule history', () => {
           { ...before, effective_date: todayInZone('UTC') },
         ]);
       } finally {
+        await restoreLaterRuleTriggers();
         await reapplyLatestTriggerMigration(db);
       }
     }

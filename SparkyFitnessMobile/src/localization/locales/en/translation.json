@@ -1950,6 +1950,12 @@
       "howText": "Milk takes about 500 kcal a day in the first 6 months and about 400 from 6 to 12 months; half that with other food or formula. Weight loss is not subtracted, because your weight goal already covers it. When your goal comes from measured expenditure, milk is already counted. An estimate, not medical advice. Ask your midwife or doctor.",
       "override": "Use my own number ({{unit}} per day)",
       "overrideHint": "Leave empty to use the worked-out value. Up to 1500 kcal."
+    },
+    "weeklyBudget": {
+      "title": "Weekly calorie budget",
+      "description": "Carry what you ate above or below your targets earlier in the week over the days left. Your week's budget is the sum of its daily targets. Only finished days count, a day with nothing logged counts as on target, and turning it on starts from today.",
+      "maxShift": "Largest daily change",
+      "maxShiftHint": "A day's target never moves by more than this share of its own target, and never goes below your safety floor. The week starts on your first day of the week."
     }
   },
   "dashboardSettings": {
@@ -3699,7 +3705,8 @@
     "setup": {
       "action": "Set up",
       "hint": "Answer a few questions to finish setting it up."
-    }
+    },
+    "enable": {}
   },
   "featureSettings": {
     "title": "Features",
@@ -11552,7 +11559,8 @@
       "week": "Week {{week}}",
       "workoutRun": "Run {{number}} · {{total}} min, {{effort}} min of effort",
       "workoutWalk": "Walk {{number}} · {{total}} min, {{effort}} min brisk"
-    }
+    },
+    "monthGrid": {}
   },
   "speechVoice": {
     "automatic": "Automatic (best installed)",
@@ -15201,5 +15209,17 @@
     "noPosts": "No posts to show.",
     "noLiked": "Posts you like appear here.",
     "noCommented": "Posts you comment on appear here."
+  },
+  "weeklyBudget": {
+    "title": "Weekly budget",
+    "used": "Used of {{total}}",
+    "remaining": "Remaining",
+    "todayTarget": "Today's target",
+    "reasonNoDays": "No finished days counted yet this week, so today keeps its own target.",
+    "reasonOnTrack": "You are on track for the week, so today keeps its own target.",
+    "reasonUnder": "{{amount}} {{unit}} under so far, spread over {{days}} days left: +{{shift}} {{unit}} today.",
+    "reasonOver": "{{amount}} {{unit}} over so far, spread over {{days}} days left: −{{shift}} {{unit}} today.",
+    "limitedByCap": "Limited to ±{{percent}}% of your daily target.",
+    "limitedByFloor": "Held at your safety floor."
   }
 }

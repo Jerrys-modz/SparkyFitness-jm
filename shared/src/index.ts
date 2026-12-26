@@ -252,6 +252,7 @@ export * from './utils/calorieRuleDefaults.ts';
 export * from './utils/exerciseMacroSplit.ts';
 export * from './utils/lactationEnergy.ts';
 export * from './utils/calorieCycling.ts';
+export * from './utils/weeklyCalorieBudget.ts';
 export * from './utils/exerciseCalorieLink.ts';
 export * from './utils/calorieBurnDeduplication.ts';
 export * from './utils/servingSizeConversions.ts';

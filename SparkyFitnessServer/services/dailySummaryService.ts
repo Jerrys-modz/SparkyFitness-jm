@@ -27,6 +27,7 @@ import {
 import type {
   CalorieCyclingDay,
   ExerciseSessionResponse,
+  WeeklyCalorieBudgetDay,
   LactationEnergy,
   MacroGrams,
 } from '@workspace/shared';
@@ -293,6 +294,13 @@ export async function getDailySummary({
     ...(adjustedGoalData?.calorie_cycling
       ? {
           calorieCycling: adjustedGoalData.calorie_cycling as CalorieCyclingDay,
+        }
+      : {}),
+    // The weekly calorie budget on this day, when switched on for it.
+    ...(adjustedGoalData?.weekly_calorie_budget
+      ? {
+          weeklyCalorieBudget:
+            adjustedGoalData.weekly_calorie_budget as WeeklyCalorieBudgetDay,
         }
       : {}),
     // Extra calories while breastfeeding (#1929); no birth date in it.

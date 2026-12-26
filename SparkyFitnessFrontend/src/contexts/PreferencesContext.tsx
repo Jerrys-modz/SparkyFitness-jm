@@ -69,6 +69,8 @@ import {
   type ExerciseMacroSplitMode,
   type CalorieBurnDedupMode,
   parseCalorieCyclingOffsets,
+  normalizeWeeklyBudgetShiftPercent,
+  WEEKLY_CALORIE_BUDGET_DEFAULT_SHIFT_PERCENT,
   type CalorieCyclingMode,
   type GlucoseUnit,
   type ChartScaleMode,
@@ -182,6 +184,8 @@ interface PreferencesContextType {
   autoUpdateMacrosWithWeighIn: boolean;
   calorieCyclingMode: CalorieCyclingMode;
   calorieCyclingOffsets: number[];
+  weeklyCalorieBudgetEnabled: boolean;
+  weeklyCalorieBudgetMaxShiftPercent: number;
   exerciseMacroSplitMode: ExerciseMacroSplitMode;
   exerciseMacroSplit: number[];
   /** How overlapping logged and synced workouts count toward the daily burn (#2613). */
@@ -351,6 +355,8 @@ export interface DefaultPreferences {
   auto_update_macros_with_weigh_in?: boolean;
   calorie_cycling_mode?: CalorieCyclingMode;
   calorie_cycling_offsets?: number[];
+  weekly_calorie_budget_enabled?: boolean;
+  weekly_calorie_budget_max_shift_percent?: number;
   exercise_macro_split_mode?: ExerciseMacroSplitMode;
   exercise_macro_split?: number[];
   calorie_burn_dedup_mode?: CalorieBurnDedupMode;
@@ -513,6 +519,12 @@ export const PreferencesProvider: React.FC<{ children: React.ReactNode }> = ({
   const [calorieCyclingOffsets, setCalorieCyclingOffsetsState] = useState<
     number[]
   >([...CALORIE_CYCLING_DEFAULT_OFFSETS]);
+  const [weeklyCalorieBudgetEnabled, setWeeklyCalorieBudgetEnabledState] =
+    useState(false);
+  const [
+    weeklyCalorieBudgetMaxShiftPercent,
+    setWeeklyCalorieBudgetMaxShiftPercentState,
+  ] = useState<number>(WEEKLY_CALORIE_BUDGET_DEFAULT_SHIFT_PERCENT);
   const [exerciseMacroSplitMode, setExerciseMacroSplitModeState] =
     useState<ExerciseMacroSplitMode>('goal');
   const [exerciseMacroSplit, setExerciseMacroSplitState] = useState<number[]>([
@@ -1036,6 +1048,14 @@ export const PreferencesProvider: React.FC<{ children: React.ReactNode }> = ({
                 ...CALORIE_CYCLING_DEFAULT_OFFSETS,
               ]
             );
+            setWeeklyCalorieBudgetEnabledState(
+              data.weekly_calorie_budget_enabled ?? false
+            );
+            setWeeklyCalorieBudgetMaxShiftPercentState(
+              normalizeWeeklyBudgetShiftPercent(
+                data.weekly_calorie_budget_max_shift_percent
+              )
+            );
             setExerciseMacroSplitModeState(
               data.exercise_macro_split_mode ?? 'goal'
             );
@@ -1330,6 +1350,11 @@ export const PreferencesProvider: React.FC<{ children: React.ReactNode }> = ({
         calorie_cycling_mode: edits.calorieCyclingMode ?? calorieCyclingMode,
         calorie_cycling_offsets:
           edits.calorieCyclingOffsets ?? calorieCyclingOffsets,
+        weekly_calorie_budget_enabled:
+          edits.weeklyCalorieBudgetEnabled ?? weeklyCalorieBudgetEnabled,
+        weekly_calorie_budget_max_shift_percent:
+          edits.weeklyCalorieBudgetMaxShiftPercent ??
+          weeklyCalorieBudgetMaxShiftPercent,
         exercise_macro_split_mode:
           edits.exerciseMacroSplitMode ?? exerciseMacroSplitMode,
         exercise_macro_split: edits.exerciseMacroSplit ?? exerciseMacroSplit,
@@ -1479,6 +1504,8 @@ export const PreferencesProvider: React.FC<{ children: React.ReactNode }> = ({
       autoUpdateMacrosWithWeighIn,
       calorieCyclingMode,
       calorieCyclingOffsets,
+      weeklyCalorieBudgetEnabled,
+      weeklyCalorieBudgetMaxShiftPercent,
       exerciseMacroSplitMode,
       exerciseMacroSplit,
       calorieBurnDedupMode,
@@ -1859,6 +1886,8 @@ export const PreferencesProvider: React.FC<{ children: React.ReactNode }> = ({
       autoUpdateMacrosWithWeighIn,
       calorieCyclingMode,
       calorieCyclingOffsets,
+      weeklyCalorieBudgetEnabled,
+      weeklyCalorieBudgetMaxShiftPercent,
       exerciseMacroSplitMode,
       exerciseMacroSplit,
       calorieBurnDedupMode,
@@ -1998,6 +2027,8 @@ export const PreferencesProvider: React.FC<{ children: React.ReactNode }> = ({
       autoUpdateMacrosWithWeighIn,
       calorieCyclingMode,
       calorieCyclingOffsets,
+      weeklyCalorieBudgetEnabled,
+      weeklyCalorieBudgetMaxShiftPercent,
       exerciseMacroSplitMode,
       exerciseMacroSplit,
       calorieBurnDedupMode,
