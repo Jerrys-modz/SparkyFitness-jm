@@ -11,7 +11,6 @@ import { useCSSVariable } from 'uniwind';
 
 import { useActiveWorkoutBarPadding } from '../components/ActiveWorkoutBar';
 import FormInput from '../components/FormInput';
-import GarminTreadmillPaceSetting from '../components/GarminTreadmillPaceSetting';
 import Icon from '../components/Icon';
 import SegmentedControl from '../components/SegmentedControl';
 import SettingsRow, { SettingsRowGroup } from '../components/SettingsRow';
@@ -881,10 +880,6 @@ const TreadmillSettingsScreen: React.FC<Props> = () => {
             </SettingsRowGroup>
           </SettingsTarget>
         </View>
-
-        <SettingsTarget id="garminTreadmillPace" spaced>
-          <GarminTreadmillPaceSetting unit={unit} unitLabel={unitLabel} />
-        </SettingsTarget>
       </SettingsTargetScrollView>
     </View>
   );

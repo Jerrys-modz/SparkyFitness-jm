@@ -8,12 +8,12 @@ import { usePreferences } from '@/contexts/PreferencesContext';
 import {
   useRunTreadmillPace,
   useSetRunTreadmillPaceMutation,
-} from '@/hooks/Settings/useGarminTreadmillPace';
+} from '@/hooks/Reports/useRunTreadmillPace';
 
-/** The belt pace of one synced treadmill run, for a day it was not the usual. */
+/** The belt pace of one synced treadmill run. */
 export const RunBeltPace = ({ entryId }: { entryId: string }) => {
   const { t } = useTranslation();
-  // Owner-only, like the setting.
+  // Owner-only.
   const { isActingOnBehalf } = useActiveUser();
   const { distanceUnit } = usePreferences();
   const { data } = useRunTreadmillPace(entryId, !isActingOnBehalf);
@@ -69,7 +69,7 @@ export const RunBeltPace = ({ entryId }: { entryId: string }) => {
       {invalid && (
         <p role="alert" className="text-xs text-destructive">
           {t(
-            'integrations.garminTreadmillPaceInvalid',
+            'reports.activityReport.beltPaceInvalid',
             'Enter a pace as minutes and seconds, such as 9:30.'
           )}
         </p>

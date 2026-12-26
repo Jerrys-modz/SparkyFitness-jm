@@ -17,7 +17,7 @@ jest.mock('@/contexts/PreferencesContext', () => ({
 }));
 const mockPace = jest.fn();
 const mockSet = jest.fn();
-jest.mock('@/hooks/Settings/useGarminTreadmillPace', () => ({
+jest.mock('@/hooks/Reports/useRunTreadmillPace', () => ({
   useRunTreadmillPace: () => mockPace(),
   useSetRunTreadmillPaceMutation: () => ({ mutate: mockSet, isPending: false }),
 }));

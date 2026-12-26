@@ -18,8 +18,7 @@ interface Props {
 }
 
 /**
- * The belt pace of one treadmill run synced from Garmin, for a day it was not
- * the usual one. Shows nothing for any other activity.
+ * The belt pace of one treadmill run synced from Garmin. Shows nothing for any other activity.
  */
 const RunBeltPace: React.FC<Props> = ({ entryId, unit }) => {
   const { t } = useTranslation();
@@ -88,7 +87,7 @@ const RunBeltPace: React.FC<Props> = ({ entryId, unit }) => {
       {invalid || save.isError ? (
         <Text className="text-text-danger-subtle text-sm mt-2">
           {invalid
-            ? t('treadmillSettings.garminPaceInvalid', {
+            ? t('exerciseStatistics.cardio.beltPaceInvalid', {
                 defaultValue:
                   'Enter a pace as minutes and seconds, such as 9:30.',
               })

@@ -185,7 +185,6 @@ export const userPreferencesSchema = z.object({
   intervals_push_nutrition: z.boolean(),
   garmin_push_weight: z.boolean(),
   garmin_push_water: z.boolean(),
-  garmin_treadmill_pace_sec_per_km: z.number().nullable(),
   measurement_decimal_places: z.number().int().min(0),
   // Manually added (file is ts-to-zod generated; precedent: MealFoods.zod.ts). Keep on regen.
   use_external_bmr: z.boolean(),
@@ -333,7 +332,6 @@ export const userPreferencesInitializerSchema = z.object({
   intervals_push_nutrition: z.boolean().optional(),
   garmin_push_weight: z.boolean().optional(),
   garmin_push_water: z.boolean().optional(),
-  garmin_treadmill_pace_sec_per_km: z.number().nullable().optional(),
   front_of_pack_region: z.enum(FRONT_OF_PACK_REGIONS).optional(),
   nutrient_level_thresholds: nutrientLevelThresholdOverridesSchema.optional(),
   measurement_decimal_places: z.number().int().min(0).optional(),
@@ -473,7 +471,6 @@ export const userPreferencesMutatorSchema = z.object({
   intervals_push_nutrition: z.boolean().optional(),
   garmin_push_weight: z.boolean().optional(),
   garmin_push_water: z.boolean().optional(),
-  garmin_treadmill_pace_sec_per_km: z.number().nullable().optional(),
   front_of_pack_region: z.enum(FRONT_OF_PACK_REGIONS).optional(),
   nutrient_level_thresholds: nutrientLevelThresholdOverridesSchema.optional(),
   measurement_decimal_places: z.number().int().min(0).optional(),

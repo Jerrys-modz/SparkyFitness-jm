@@ -1,8 +1,5 @@
 import {
   GARMIN_PERSONAL_PROVIDER_TYPE,
-  type FixPastTreadmillRunsRequest,
-  type GarminTreadmillPace,
-  type PastTreadmillRuns,
   type RunTreadmillPace,
 } from '@workspace/shared';
 
@@ -80,33 +77,6 @@ export const fetchGarminLinked = async (): Promise<boolean> => {
   );
 };
 
-/** The belt pace used for synced treadmill runs; null when it is off. */
-export const fetchGarminTreadmillPace = (): Promise<GarminTreadmillPace> =>
-  apiFetch<GarminTreadmillPace>({
-    endpoint: '/api/integrations/garmin/treadmill-pace',
-    serviceName: SERVICE,
-    operation: 'fetch treadmill pace',
-  });
-
-/** Treadmill runs in the diary that the belt pace would change. */
-export const fetchPastTreadmillRuns = (): Promise<PastTreadmillRuns> =>
-  apiFetch<PastTreadmillRuns>({
-    endpoint: '/api/integrations/garmin/treadmill-pace/past-runs',
-    serviceName: SERVICE,
-    operation: 'fetch past treadmill runs',
-  });
-
-export const fixPastTreadmillRuns = (
-  body: FixPastTreadmillRunsRequest
-): Promise<{ fixed: number }> =>
-  apiFetch<{ fixed: number }>({
-    endpoint: '/api/integrations/garmin/treadmill-pace/past-runs',
-    serviceName: SERVICE,
-    operation: 'fix past treadmill runs',
-    method: 'POST',
-    body,
-  });
-
 /** The belt pace one treadmill run was worked out with. */
 export const fetchRunTreadmillPace = (
   entryId: string
@@ -125,17 +95,6 @@ export const saveRunTreadmillPace = (
     endpoint: `/api/integrations/garmin/treadmill-pace/runs/${encodeURIComponent(entryId)}`,
     serviceName: SERVICE,
     operation: 'save the belt pace of a run',
-    method: 'PUT',
-    body: { secPerKm },
-  });
-
-export const saveGarminTreadmillPace = (
-  secPerKm: number | null
-): Promise<GarminTreadmillPace> =>
-  apiFetch<GarminTreadmillPace>({
-    endpoint: '/api/integrations/garmin/treadmill-pace',
-    serviceName: SERVICE,
-    operation: 'save treadmill pace',
     method: 'PUT',
     body: { secPerKm },
   });

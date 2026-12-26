@@ -2191,17 +2191,6 @@ export function buildSettingsSearchIndex(
       route: 'NotificationSettings',
       settingId: a.alerts ? 'milestoneAlerts' : 'allowNotifications',
     },
-    {
-      id: 'garminTreadmillPace',
-      title: t('treadmillSettings.garminSection', {
-        defaultValue: 'Garmin treadmill runs',
-      }),
-      path: t('workoutSettings.treadmillStride', {
-        defaultValue: 'Treadmill & stride',
-      }),
-      route: 'TreadmillSettings',
-      settingId: 'garminTreadmillPace',
-    },
     a.connected && {
       id: 'weeklyBudget',
       title: t('calorieSettings.weeklyBudget.title', {
