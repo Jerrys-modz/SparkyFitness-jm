@@ -93,6 +93,7 @@ import StatusView from '../components/StatusView';
 import { ServerStatusView } from '../components/ServerGate';
 import { useVersionWarning } from '../hooks/useVersionWarning';
 import VersionWarningBanner from '../components/VersionWarningBanner';
+import AccountNoticeCard from '../components/AccountNoticeCard';
 import OfflineBanner from '../components/OfflineBanner';
 import type { DailySummary } from '../types/dailySummary';
 import { NUTRIENT_META, getNutrientLabel } from '../constants/nutrients';
@@ -132,6 +133,7 @@ import {
   customReportDataQueryKeyRoot,
   externalProvidersQueryKey,
   familyUsersQueryKey,
+  accountRequestsQueryKey,
 } from '../hooks/queryKeys';
 import { refreshCycleSettings } from '../hooks/useCycleSettings';
 import { useDateColumnCollapsed } from '../hooks/useDateColumnCollapsed';
@@ -734,6 +736,8 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
       queryClient.invalidateQueries({ queryKey: waterContainersQueryKey }),
       // Sharing can be granted on the website: rediscover family members.
       queryClient.invalidateQueries({ queryKey: familyUsersQueryKey }),
+      // A reset warning or a request can arrive while the dashboard is open.
+      queryClient.invalidateQueries({ queryKey: accountRequestsQueryKey }),
       // Pinned custom charts read saved reports and their data, which can change on the web.
       queryClient.invalidateQueries({ queryKey: customReportsQueryKey }),
       queryClient.invalidateQueries({ queryKey: customReportDataQueryKeyRoot }),
@@ -978,6 +982,7 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
               }}
             />
           </View>
+          <AccountNoticeCard />
           {versionNotice && <VersionWarningBanner warning={versionNotice} />}
           <YearInReviewCard />
         </ScrollView>
@@ -1018,6 +1023,7 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
           />
         }
       >
+        <AccountNoticeCard />
         {versionNotice && <VersionWarningBanner warning={versionNotice} />}
         <YearInReviewCard />
         {renderDashboardCardColumns(

@@ -78,6 +78,7 @@ export default defineConfig({
           { text: 'Lab Results', link: '/features/lab-results' },
           { text: 'Immunizations', link: '/features/immunizations' },
           { text: 'Challenges', link: '/features/challenges' },
+          { text: 'Social', link: '/features/social' },
           { text: 'AI Nutrition Assistant', link: '/features/ai-assistant' },
           { text: 'AI Coaches', link: '/features/ai-coaches' },
           { text: 'Daily Scores', link: '/features/daily-scores' },
@@ -87,6 +88,8 @@ export default defineConfig({
             link: '/features/holidays-and-year-in-review',
           },
           { text: 'Family & Friends Sharing', link: '/features/family-friends-sharing' },
+          { text: 'Account Recovery and History', link: '/features/account-recovery' },
+          { text: 'Child Accounts', link: '/features/child-accounts' },
           { text: 'MCP Server', link: '/features/mcp-server' },
           { text: 'Home Assistant', link: '/features/home-assistant' },
           { text: 'Settings', link: '/features/user-settings' },
@@ -290,6 +293,7 @@ export default defineConfig({
           collapsed: true,
           items: [
             { text: 'Challenges', link: '/features/challenges' },
+            { text: 'Social', link: '/features/social' },
           ],
         },
         {
@@ -297,6 +301,8 @@ export default defineConfig({
           collapsed: true,
           items: [
             { text: 'Family & Friends Sharing', link: '/features/family-friends-sharing' },
+            { text: 'Account Recovery and History', link: '/features/account-recovery' },
+            { text: 'Child Accounts', link: '/features/child-accounts' },
             { text: 'Sharing', link: '/features/sharing' },
             { text: 'Importing your data', link: '/features/data-import' },
             { text: 'Searching', link: '/features/searching' },
