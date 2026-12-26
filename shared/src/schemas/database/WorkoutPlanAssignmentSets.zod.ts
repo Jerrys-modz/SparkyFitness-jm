@@ -36,7 +36,7 @@ export const workoutPlanAssignmentSetsInitializerSchema = z.object({
   // Per-set duration is integer SECONDS.
   duration: z.number().int().optional().nullable(),
   // Km, meaningful on duration_distance sets.
-  distance: z.number().optional().nullable(),
+  distance: z.number().min(0).max(10000).optional().nullable(),
   rest_time: z.number().optional().nullable(),
   notes: z.string().optional().nullable(),
   created_at: z.date().optional().nullable(),
@@ -53,7 +53,7 @@ export const workoutPlanAssignmentSetsMutatorSchema = z.object({
   // Per-set duration is integer SECONDS.
   duration: z.number().int().optional().nullable(),
   // Km, meaningful on duration_distance sets.
-  distance: z.number().optional().nullable(),
+  distance: z.number().min(0).max(10000).optional().nullable(),
   rest_time: z.number().optional().nullable(),
   notes: z.string().optional().nullable(),
   created_at: z.date().optional().nullable(),

@@ -464,6 +464,9 @@ function ActiveWorkoutSetRow({
       ? formatDistanceDraft(set.distance, distanceUnit, modality)
       : '';
   const [distanceDraft, setDistanceDraft] = useState(distanceSeedText);
+  // The unit the distance draft is written in. A late settings response can
+  // change the display unit under a pending edit, which must keep its meaning.
+  const [distanceDraftUnit, setDistanceDraftUnit] = useState(distanceUnit);
   // Whether the user typed in each value draft since it was last committed or
   // re-seeded. Only an edited draft is ever written back: while the row was
   // focused a value may have changed under it (a set edited on the watch), and
@@ -489,10 +492,14 @@ function ActiveWorkoutSetRow({
     setDurationDraft(text);
     setEdited((previous) => ({ ...previous, duration: true }));
   }, []);
-  const handleDistanceTyped = useCallback((text: string) => {
-    setDistanceDraft(text);
-    setEdited((previous) => ({ ...previous, distance: true }));
-  }, []);
+  const handleDistanceTyped = useCallback(
+    (text: string) => {
+      setDistanceDraft(text);
+      setDistanceDraftUnit(distanceUnit);
+      setEdited((previous) => ({ ...previous, distance: true }));
+    },
+    [distanceUnit]
+  );
   // The per-set effort input edits whichever effort metric the column shows:
   // RIR when the RIR column is picked, otherwise RPE. The draft, ref, focus
   // field ('rpe') and accessory-bar wiring are shared between the two.
@@ -576,7 +583,22 @@ function ActiveWorkoutSetRow({
     if (!kept.weight) setWeightDraft(fromStore.weight);
     if (!kept.reps) setRepsDraft(fromStore.reps);
     if (!kept.duration) setDurationDraft(fromStore.duration);
-    if (!kept.distance) setDistanceDraft(fromStore.distance);
+    if (!kept.distance) {
+      setDistanceDraft(fromStore.distance);
+    } else if (distanceDraftUnit !== distanceUnit) {
+      // Keep a pending edit's meaning when the display unit changed under it.
+      const typed = parseDecimalInput(distanceDraft);
+      if (!Number.isNaN(typed)) {
+        setDistanceDraft(
+          formatDistanceDraft(
+            setDistanceToKm(typed, distanceDraftUnit, modality),
+            distanceUnit,
+            modality
+          )
+        );
+      }
+    }
+    setDistanceDraftUnit(distanceUnit);
     setEdited({
       weight: kept.weight,
       reps: kept.reps,
