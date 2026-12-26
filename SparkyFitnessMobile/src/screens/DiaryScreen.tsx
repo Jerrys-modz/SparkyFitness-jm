@@ -10,6 +10,7 @@ import {
   hasSupplementNutrition,
   isCardioModality,
   isRawSeriesCategory,
+  plannedTargetsFromTemplate,
   resolveExerciseModality,
   type ExerciseSessionResponse,
   type PresetSessionExerciseRequest,
@@ -577,6 +578,7 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ navigation }) => {
                           : (set.rest_time ?? null),
                         notes: set.notes ?? null,
                         rpe: null,
+                        planned: plannedTargetsFromTemplate(set, modality),
                         completed_at: null,
                       })),
               });
@@ -609,6 +611,7 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ navigation }) => {
                       : (set.rest_time ?? null),
                     notes: set.notes ?? null,
                     rpe: null,
+                    planned: plannedTargetsFromTemplate(set, modality),
                     completed_at: null,
                   })),
           });

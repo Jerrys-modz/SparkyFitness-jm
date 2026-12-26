@@ -77,6 +77,9 @@ export function createWorkoutPlanDraft(
       workout_preset_name: assignment.workout_preset_name ?? null,
       exercise_id: assignment.exercise_id ?? null,
       exercise_name: assignment.exercise_name ?? null,
+      category: assignment.category ?? null,
+      modality: assignment.modality ?? null,
+      distance_unit: assignment.distance_unit ?? null,
       sets: assignment.sets ?? [],
     };
   });
@@ -218,7 +221,13 @@ function nextDraftSet(setNumber: number): WorkoutPresetSet {
 
 /** A single-exercise assignment with its own sets, editable in the form. */
 export function createExerciseAssignment(
-  exercise: { id: string | number; name: string },
+  exercise: {
+    id: string | number;
+    name: string;
+  } & Pick<
+    WorkoutPlanDraftAssignment,
+    'category' | 'modality' | 'distance_unit'
+  >,
   slot: { dayOfWeek: number | null; sessionIndex: number | null }
 ): WorkoutPlanDraftAssignment {
   return {
@@ -229,12 +238,24 @@ export function createExerciseAssignment(
     workout_preset_name: null,
     exercise_id: String(exercise.id),
     exercise_name: exercise.name,
+    category: exercise.category ?? null,
+    modality: exercise.modality ?? null,
+    distance_unit: exercise.distance_unit ?? null,
     sets: [nextDraftSet(1)],
   };
 }
 
 export type DraftSetPatch = Partial<
-  Pick<WorkoutPresetSet, 'reps' | 'weight' | 'duration' | 'rest_time'>
+  Pick<
+    WorkoutPresetSet,
+    | 'reps'
+    | 'weight'
+    | 'duration'
+    | 'distance'
+    | 'rest_time'
+    | 'target_pace'
+    | 'target_rpe'
+  >
 >;
 
 function withAssignment(

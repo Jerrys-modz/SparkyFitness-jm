@@ -487,6 +487,7 @@ const AddWorkoutPlanDialog = ({
                                   exerciseIndex={originalIndex}
                                   weightUnit={weightUnit}
                                   workoutPresets={workoutPresets}
+                                  simplified
                                   onRemoveExercise={handleRemoveAssignment}
                                   onSetChange={handleSetChangeInPlan}
                                   onDuplicateSet={handleDuplicateSetInPlan}
@@ -663,6 +664,7 @@ const AddWorkoutPlanDialog = ({
                                       exerciseIndex={originalIndex}
                                       weightUnit={weightUnit}
                                       workoutPresets={workoutPresets}
+                                      simplified
                                       onRemoveExercise={handleRemoveAssignment}
                                       onSetChange={handleSetChangeInPlan}
                                       onDuplicateSet={handleDuplicateSetInPlan}

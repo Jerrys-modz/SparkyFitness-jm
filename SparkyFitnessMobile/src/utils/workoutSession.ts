@@ -17,6 +17,7 @@ import type {
   LiveAssumeSources,
   LiveExerciseConfig,
   PlannedSetValues,
+  PlannedSetTargets,
   ExerciseDistanceUnit,
 } from '@workspace/shared';
 import {
@@ -605,6 +606,7 @@ export function buildExercisesPayload(
         rpe: set.rpe ?? null,
         rir: set.rir ?? null,
         side: set.side ?? null,
+        ...(set.planned ? { planned: set.planned } : {}),
         completed_at: set.completedAt ?? null,
         is_pr: set.isPr ?? false,
       };
@@ -973,6 +975,11 @@ export interface WorkoutCardSet {
   duration?: number | null;
   /** ALWAYS km — display conversion happens in the cardio form. */
   distance?: number | null;
+  /** What the preset or plan asked of this set (#4344). */
+  planned?: PlannedSetTargets | null;
+  /** Preset sets only: target pace in seconds per km, and target RPE. */
+  target_pace?: number | null;
+  target_rpe?: number | null;
   /** Raw draft strings backing the edit-mode controlled inputs (draft mapper only). */
   editWeightText?: string;
   editRepsText?: string;
@@ -1113,6 +1120,9 @@ export function draftExerciseToCardExercise(
         distance: isNaN(distance)
           ? null
           : setDistanceToKm(distance, ownUnit, modality),
+        planned: set.planned ?? null,
+        target_pace: set.targetPace ?? null,
+        target_rpe: set.targetRpe ?? null,
         editWeightText: set.weight,
         editRepsText: set.reps,
         editDistanceText: set.distance ?? '',
@@ -1160,6 +1170,8 @@ export function presetExerciseToCardExercise(
       notes: set.notes ?? null,
       duration: set.duration ?? null,
       distance: set.distance ?? null,
+      target_pace: set.target_pace ?? null,
+      target_rpe: set.target_rpe ?? null,
     })),
   };
 }
@@ -1562,6 +1574,7 @@ export function buildSessionExercisesPayload(
         notes: set.notes ?? null,
         rpe: set.rpe ?? null,
         rir: set.rir ?? null,
+        ...(set.planned ? { planned: set.planned } : {}),
         ...(storesSide || set.side != null ? { side: set.side ?? null } : {}),
         completed_at:
           completedMs != null ? new Date(completedMs).toISOString() : null,
@@ -2390,6 +2403,13 @@ export function buildPresetExercisesPayload(
               modalityStoresDistance(modality) && !isNaN(distance)
                 ? setDistanceToKm(distance, exerciseDistanceUnit, modality)
                 : null,
+            // Left out when never set, for a server that has no targets yet.
+            ...(isCardioModality(modality) && set.targetPace !== undefined
+              ? { target_pace: set.targetPace }
+              : {}),
+            ...(isCardioModality(modality) && set.targetRpe !== undefined
+              ? { target_rpe: set.targetRpe }
+              : {}),
             rest_time: set.restTime ?? null,
             notes: set.notes ?? null,
           };
@@ -2407,6 +2427,9 @@ interface CanonicalPresetSet {
   distance: number | null;
   rest_time: number | null;
   notes: string | null;
+  /** Carried through, never compared: a workout cannot change them. */
+  target_pace?: number | null;
+  target_rpe?: number | null;
 }
 
 interface CanonicalPresetExercise {
@@ -2487,13 +2510,29 @@ function autoAppliedSetValues(
   });
 }
 
+/**
+ * A cardio set's target pace and RPE, so saving a workout back to its preset
+ * keeps them. Empty for a server that has no targets.
+ */
+function canonicalTargets(
+  modality: ExerciseModality,
+  set: Pick<WorkoutPresetSet, 'target_pace' | 'target_rpe'> | undefined
+): Pick<CanonicalPresetSet, 'target_pace' | 'target_rpe'> {
+  if (!isCardioModality(modality) || set?.target_pace === undefined) return {};
+  return {
+    target_pace: set.target_pace,
+    target_rpe: set.target_rpe ?? null,
+  };
+}
+
 function canonicalizeSessionSet(
   set: ExerciseEntrySetResponse,
   setNumber: number,
   modality: ExerciseModality,
   completed: boolean,
   plannedValues: AssumedSetValues | undefined,
-  autoApplied?: AutoAppliedSetValues
+  autoApplied?: AutoAppliedSetValues,
+  presetSet?: WorkoutPresetSet
 ): CanonicalPresetSet {
   const planned = completed ? undefined : plannedValues;
   // Logged exactly as the ramp or progression pre-filled it: not a change
@@ -2520,6 +2559,12 @@ function canonicalizeSessionSet(
       : null,
     rest_time: isCardioModality(modality) ? 0 : (set.rest_time ?? null),
     notes: set.notes ?? null,
+    ...canonicalTargets(
+      modality,
+      set.planned
+        ? { target_pace: set.planned.pace, target_rpe: set.planned.rpe }
+        : presetSet
+    ),
   };
 }
 
@@ -2539,6 +2584,7 @@ function canonicalizePresetSet(
       : null,
     rest_time: isCardioModality(modality) ? 0 : (set.rest_time ?? null),
     notes: set.notes ?? null,
+    ...canonicalTargets(modality, set),
   };
 }
 
@@ -2847,7 +2893,8 @@ export function buildPresetUpdateExercises(
                   modality,
                   opts.completedSetIds[String(set.id)] != null,
                   opts.plannedSetValues[String(set.id)],
-                  autoApplied?.[setIndex]
+                  autoApplied?.[setIndex],
+                  matched?.sets[setIndex]
                 )
               ),
               opts
