@@ -626,7 +626,7 @@ describe('activityFormReducer', () => {
         exerciseName: 'Cycling',
         exerciseCategory: 'Cardio',
         caloriesPerHour: 500,
-        duration: '60',
+        duration: '45:00',
         distance: '20',
         calories: '500',
         caloriesManuallySet: true,
@@ -641,6 +641,15 @@ describe('activityFormReducer', () => {
       });
 
       expect(result).toEqual({ ...restoredDraft, nameManuallySet: true });
+    });
+
+    it('converts a legacy decimal-minutes duration to m:ss', () => {
+      const result = activityFormReducer(makeEmptyDraft(), {
+        type: 'RESTORE_DRAFT',
+        draft: { ...makeEmptyDraft(), duration: '30' },
+      });
+
+      expect(result.duration).toBe('30:00');
     });
 
     it('defaults nameManuallySet to true when not present in draft', () => {

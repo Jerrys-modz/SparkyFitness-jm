@@ -243,6 +243,10 @@ export const calculateEstimated1RMTrendData = (
         comparisonEstimated1RM: number;
       }[]
     )
+    // A period with only long sets has no estimate; leave it off the chart.
+    .filter(
+      (point) => point.estimated1RM > 0 || point.comparisonEstimated1RM > 0
+    )
     .sort((a, b) => a.bucketDate.localeCompare(b.bucketDate));
 };
 

@@ -1732,6 +1732,11 @@ export function createWorkoutPlaybackDraftFromSession(
     image_url: firstExerciseImage(
       (exercise as { image_url?: string | null }).image_url
     ),
+    // Without it a resumed cardio session loses its distance and m:ss inputs.
+    modality: resolveExerciseModality(
+      exercise.exercise_snapshot?.modality,
+      exercise.exercise_snapshot?.category
+    ),
     load_convention: exercise.exercise_snapshot?.load_convention ?? null,
     distance_unit: exercise.exercise_snapshot?.distance_unit ?? null,
     notes: exercise.notes ?? null,

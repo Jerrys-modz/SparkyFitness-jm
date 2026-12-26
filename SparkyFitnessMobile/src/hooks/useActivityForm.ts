@@ -62,6 +62,18 @@ function activityDurationMinutes(text: string): number {
   return seconds == null ? NaN : seconds / 60;
 }
 
+/**
+ * A restored draft's duration as `m:ss`. One saved by an older version holds
+ * decimal minutes ('30'); left as is, the blur normalization would read it as
+ * 30 seconds.
+ */
+function restoredDuration(text: string): string {
+  if (text === '' || text.includes(':')) return text;
+  const minutes = parseDecimalInput(text);
+  if (Number.isNaN(minutes) || minutes <= 0) return text;
+  return formatRaceTime(Math.round(minutes * 60));
+}
+
 function calculateCalories(
   caloriesPerHour: number,
   durationStr: string
@@ -167,6 +179,7 @@ export function activityFormReducer(
     case 'RESTORE_DRAFT':
       return {
         ...action.draft,
+        duration: restoredDuration(action.draft.duration),
         nameManuallySet: action.draft.nameManuallySet ?? true,
       };
 

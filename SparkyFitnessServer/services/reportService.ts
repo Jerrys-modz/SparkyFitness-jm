@@ -909,7 +909,11 @@ async function getExerciseDashboardData(
             const oneRM = epleyOneRepMaxKg(weight, reps);
             if (
               !prData[entry.exercise_name] ||
-              oneRM > prData[entry.exercise_name].oneRM
+              oneRM > prData[entry.exercise_name].oneRM ||
+              // Long sets have no estimate (0), so the heavier set stands in.
+              (oneRM === 0 &&
+                prData[entry.exercise_name].oneRM === 0 &&
+                weight > prData[entry.exercise_name].weight)
             ) {
               prData[entry.exercise_name] = {
                 oneRM,

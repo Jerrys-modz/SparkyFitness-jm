@@ -175,8 +175,20 @@ export default function CardioEffortForm({
     setPrevSignature(signature);
     if (focusedField !== 'duration')
       setDurationDraft(durationDisplayText(set?.duration));
-    if (focusedField !== 'distance' || unitChanged) {
+    if (focusedField !== 'distance') {
       setDistanceDraft(distanceDisplayText(set?.distance, distanceUnit));
+    } else if (unitChanged) {
+      // The unit changed under pending text (a late settings response):
+      // convert it so the typed value keeps its meaning instead of losing it.
+      const typed = parseDecimalInput(distanceDraft);
+      setDistanceDraft(
+        Number.isNaN(typed)
+          ? distanceDisplayText(set?.distance, distanceUnit)
+          : distanceDisplayText(
+              setDistanceToKm(typed, prevDistanceUnit),
+              distanceUnit
+            )
+      );
     }
   }
 
