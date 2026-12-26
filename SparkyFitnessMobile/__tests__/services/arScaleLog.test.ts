@@ -70,7 +70,7 @@ describe('arScaleLog', () => {
     ).toBe('no scale | tilt ?°');
   });
 
-  it('logs the judged sizes and weights without food names', () => {
+  it('logs only the item count, nothing from the meal', () => {
     logArEstimate({
       items: [
         {
@@ -82,10 +82,6 @@ describe('arScaleLog', () => {
         },
       ],
     } as FoodPhotoEstimateResponse);
-    expect(addLog).toHaveBeenCalledWith(
-      '[AR Scale] AI result: 1 items',
-      'INFO',
-      ['Item 1: 12 x 8 x ? cm, 180 g, medium confidence']
-    );
+    expect(addLog).toHaveBeenCalledWith('[AR Scale] AI result: 1 items', 'INFO');
   });
 });

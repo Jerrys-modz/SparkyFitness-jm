@@ -53,6 +53,9 @@ const ArPhotoModal: React.FC<Props> = ({
   const failed = useRef(false);
   // A capture still running when the camera is closed must not add a photo.
   const closed = useRef(false);
+  // Counts camera openings, so a capture started in an earlier one is dropped
+  // even if the modal has been reopened since.
+  const opening = useRef(0);
 
   const close = () => {
     closed.current = true;
@@ -67,9 +70,10 @@ const ArPhotoModal: React.FC<Props> = ({
   const capture = async () => {
     if (capturing.current) return;
     capturing.current = true;
+    const startedIn = opening.current;
     try {
       const photo = await captureArFoodPhoto(logArCaptureError);
-      if (closed.current) return;
+      if (closed.current || opening.current !== startedIn) return;
       if (photo) {
         logArCapture(photo.scaleMetadata);
         onCapture(photo);
@@ -86,6 +90,7 @@ const ArPhotoModal: React.FC<Props> = ({
       onShow={() => {
         failed.current = false;
         closed.current = false;
+        opening.current += 1;
       }}
       onRequestClose={close}
       onDismiss={() => {
