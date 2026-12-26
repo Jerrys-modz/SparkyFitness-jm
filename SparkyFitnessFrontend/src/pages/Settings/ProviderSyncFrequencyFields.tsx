@@ -23,6 +23,8 @@ const SCHEDULED_PROVIDER_TYPES = new Set([
   'garmin',
   'fitbit',
   'oura',
+  'huawei',
+  'dexcom',
   'googlehealth',
   'strava',
   'polar',
@@ -30,6 +32,7 @@ const SCHEDULED_PROVIDER_TYPES = new Set([
   'hevy',
   'liftosaur',
   'intervals',
+  'zeppbridge',
 ]);
 
 export function ProviderSyncFrequencyFields({

@@ -1,6 +1,19 @@
+import { withClient } from '../db/clientScope.js';
 import { getClient } from '../db/poolManager.js';
+import type { ExerciseEntryActivityDetails } from '@workspace/shared';
 import { log } from '../config/logging.js';
 import type { PoolClient } from 'pg';
+function parseActivityDetailData(detail_data: unknown): unknown {
+  if (typeof detail_data === 'string') {
+    try {
+      return JSON.parse(detail_data);
+    } catch {
+      return JSON.stringify(detail_data);
+    }
+  }
+  return detail_data;
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function _createActivityDetailWithClient(client: any, detail: any) {
   const {
@@ -12,16 +25,7 @@ async function _createActivityDetailWithClient(client: any, detail: any) {
     created_by_user_id,
     updated_by_user_id,
   } = detail;
-  let processedDetailData;
-  if (typeof detail_data === 'string') {
-    try {
-      processedDetailData = JSON.parse(detail_data);
-    } catch {
-      processedDetailData = JSON.stringify(detail_data);
-    }
-  } else {
-    processedDetailData = detail_data;
-  }
+  const processedDetailData = parseActivityDetailData(detail_data);
   const query = `
         INSERT INTO exercise_entry_activity_details (
             exercise_entry_id,
@@ -73,15 +77,161 @@ async function createActivityDetail(userId: any, detail: any) {
     client.release();
   }
 }
-async function getActivityDetailsByEntryOrPresetId(
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function createActivityDetails(userId: any, details: any[]) {
+  if (details.length === 0) return [];
+  const client = await getClient(userId);
+  try {
+    const rows = [];
+    const batchSize = 500;
+    for (let offset = 0; offset < details.length; offset += batchSize) {
+      const batch = details.slice(offset, offset + batchSize);
+      const values: unknown[] = [];
+      const placeholders = batch.map((detail, index) => {
+        const base = index * 7;
+        values.push(
+          detail.exercise_entry_id ?? null,
+          detail.exercise_preset_entry_id ?? null,
+          detail.provider_name,
+          detail.detail_type,
+          parseActivityDetailData(detail.detail_data),
+          detail.created_by_user_id ?? null,
+          detail.updated_by_user_id ?? null
+        );
+        return `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $${base + 5}, $${base + 6}, $${base + 7})`;
+      });
+      const result = await client.query(
+        `INSERT INTO exercise_entry_activity_details (
+            exercise_entry_id,
+            exercise_preset_entry_id,
+            provider_name,
+            detail_type,
+            detail_data,
+            created_by_user_id,
+            updated_by_user_id
+        )
+        VALUES ${placeholders.join(', ')}
+        RETURNING *`,
+        values
+      );
+      rows.push(...result.rows);
+    }
+    return rows;
+  } finally {
+    client.release();
+  }
+}
+/**
+ * Replaces the CSV-imported detail rows for an entry. A failed import can be
+ * retried, and createExerciseEntry may update the same entry in place, so
+ * deleting each incoming detail type before inserting keeps retries from
+ * stacking duplicate rows. The delete and inserts share one transaction.
+ */
+async function replaceActivityDetailsForEntry(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   userId: any,
-  entryId = null,
-  presetEntryId = null
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  entryId: any,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  providerName: any,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  details: any[]
+) {
+  if (details.length === 0) return [];
+  const client = await getClient(userId);
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
+      `activity-details:${entryId}:${providerName}`,
+    ]);
+    const detailTypes = Array.from(
+      new Set(details.map((detail) => detail.detail_type))
+    );
+    for (const detailType of detailTypes) {
+      await _deleteActivityDetailsByEntryIdAndProviderWithClient(
+        client,
+        userId,
+        entryId,
+        providerName,
+        detailType
+      );
+    }
+    const rows = [];
+    for (const detail of details) {
+      rows.push(await _createActivityDetailWithClient(client, detail));
+    }
+    await client.query('COMMIT');
+    return rows;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+/** One provider detail of a synced workout entry, as a sync writes it. */
+interface SyncedActivityDetail {
+  exercise_entry_id: string;
+  provider_name: string;
+  detail_type: string;
+  detail_data: unknown;
+  created_by_user_id: string;
+}
+/**
+ * Writes a sync's detail row for an entry, replacing the row of the same
+ * provider and type it wrote last time. A re-sent workout is now updated in
+ * place (so the person's edits survive, #3467) rather than deleted and
+ * inserted again, and a plain insert would add another copy on every sync.
+ * The delete and the insert share one transaction.
+ */
+async function replaceActivityDetail(
+  userId: string,
+  detail: SyncedActivityDetail
 ) {
   const client = await getClient(userId);
-  let query;
-  let values;
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
+      `activity-detail:${detail.exercise_entry_id}:${detail.provider_name}:${detail.detail_type}`,
+    ]);
+    await _deleteActivityDetailsByEntryIdAndProviderWithClient(
+      client,
+      userId,
+      detail.exercise_entry_id,
+      detail.provider_name,
+      detail.detail_type
+    );
+    const row = await _createActivityDetailWithClient(client, detail);
+    await client.query('COMMIT');
+    return row;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+/**
+ * Some rows hold double-stringified JSON: parses `detail_data` until it is no
+ * longer a JSON string. A plain string that does not parse is left as it is.
+ */
+function parseDetailData<T extends { detail_data: unknown }>(row: T): T {
+  while (typeof row.detail_data === 'string') {
+    try {
+      row.detail_data = JSON.parse(row.detail_data);
+    } catch {
+      break;
+    }
+  }
+  return row;
+}
+async function getActivityDetailsByEntryOrPresetId(
+  userId: string,
+  entryId: string | null = null,
+  presetEntryId: string | null = null
+) {
+  let query: string;
+  let values: string[];
   if (entryId && presetEntryId) {
     throw new Error(
       'Cannot query activity details by both entryId and presetEntryId simultaneously.',
@@ -107,37 +257,63 @@ async function getActivityDetailsByEntryOrPresetId(
   } else {
     throw new Error('Either entryId or presetEntryId must be provided.');
   }
+  return withClient({ targetUserId: userId }, async (client) => {
+    try {
+      const result = await client.query<ExerciseEntryActivityDetails>(
+        query,
+        values
+      );
+      return result.rows.map((row) => parseDetailData(row));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      log('error', 'Failed to get activity details', { error });
+      throw new Error(`Failed to get activity details: ${message}`, {
+        cause: error,
+      });
+    }
+  });
+}
+/**
+ * Read-only: the `detail_data` of one detail type (e.g. `full_activity_data`)
+ * of an exercise entry that `userId` owns, whoever wrote it. A diary
+ * delegate's FIT import records the delegate as `created_by_user_id`, so the
+ * owner's file would not match that filter.
+ */
+async function getActivityDetailsForOwnedEntry(
+  userId: string,
+  entryId: string,
+  detailType: string
+): Promise<Pick<ExerciseEntryActivityDetails, 'detail_data'>[]> {
+  const client: PoolClient = await getClient(userId);
   try {
-    const result = await client.query(query, values);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    return result.rows.map((row: any) => {
-      // Recursively parse detail_data until it's not a JSON string anymore.
-      // This handles cases where data might be double-stringified.
-      while (typeof row.detail_data === 'string') {
-        try {
-          row.detail_data = JSON.parse(row.detail_data);
-        } catch {
-          // If parsing fails, it's just a plain string, so we break the loop.
-          break;
-        }
-      }
-      return row;
-    });
-  } catch (error) {
-    log(
-      'error',
-      // @ts-expect-error TS(2571): Object is of type 'unknown'.
-      `Failed to get activity details for entryId ${entryId} or presetEntryId ${presetEntryId}: ${error.message}`,
-      { error }
+    const result = await client.query<
+      Pick<ExerciseEntryActivityDetails, 'detail_data'>
+    >(
+      `SELECT eead.detail_data
+       FROM exercise_entry_activity_details eead
+       JOIN exercise_entries ee ON ee.id = eead.exercise_entry_id
+       WHERE eead.exercise_entry_id = $1
+         AND ee.user_id = $2
+         AND eead.detail_type = $3`,
+      [entryId, userId, detailType]
     );
-    // @ts-expect-error TS(2571): Object is of type 'unknown'.
-    throw new Error(`Failed to get activity details: ${error.message}`, {
-      cause: error,
-    });
+    return result.rows.map((row) => parseDetailData(row));
   } finally {
     client.release();
   }
 }
+/**
+ * The activity-details row whose `detail_data` the shared `classifyActivitySport`
+ * reads for an entry: a provider's activity data first. A LATERAL subquery over
+ * the outer `ee` (exercise_entries) row. The VO2 max report and the diary's
+ * `activity_sport` both use it, so they read an entry as the same sport.
+ */
+export const SPORT_DETAIL_LATERAL_SQL = `SELECT provider_name, detail_data
+         FROM exercise_entry_activity_details
+         WHERE exercise_entry_id = ee.id
+         ORDER BY CASE WHEN detail_type LIKE '%activity_data%' THEN 0 ELSE 1 END
+         LIMIT 1`;
+
 // Raw provider sync dumps (the JSON "backup" of everything Garmin returned for an
 // activity). These are large (can include thousands of GPS points) and are meant to be
 // fetched on demand via getActivityDetailsByEntryOrPresetId/the activity-details route,
@@ -183,13 +359,7 @@ async function getActivityDetailsSummaryForEntriesAndPresets(
     );
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     for (const row of result.rows as any[]) {
-      while (typeof row.detail_data === 'string') {
-        try {
-          row.detail_data = JSON.parse(row.detail_data);
-        } catch {
-          break;
-        }
-      }
+      parseDetailData(row);
       if (row.exercise_entry_id) {
         const list = byEntryId.get(row.exercise_entry_id) || [];
         list.push(row);
@@ -360,8 +530,12 @@ async function deleteActivityDetailsByEntryIdAndProvider(
   }
 }
 export { createActivityDetail };
+export { createActivityDetails };
+export { replaceActivityDetailsForEntry };
+export { replaceActivityDetail };
 export { _createActivityDetailWithClient };
 export { getActivityDetailsByEntryOrPresetId };
+export { getActivityDetailsForOwnedEntry };
 export { getActivityDetailsSummaryForEntriesAndPresets };
 export { updateActivityDetail };
 export { deleteActivityDetail };
@@ -369,8 +543,12 @@ export { deleteActivityDetailsByEntryIdAndProvider };
 export { _deleteActivityDetailsByEntryIdAndProviderWithClient };
 export default {
   createActivityDetail,
+  createActivityDetails,
+  replaceActivityDetailsForEntry,
+  replaceActivityDetail,
   _createActivityDetailWithClient,
   getActivityDetailsByEntryOrPresetId,
+  getActivityDetailsForOwnedEntry,
   getActivityDetailsSummaryForEntriesAndPresets,
   updateActivityDetail,
   deleteActivityDetail,

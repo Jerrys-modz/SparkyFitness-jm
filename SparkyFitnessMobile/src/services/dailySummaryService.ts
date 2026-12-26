@@ -6,12 +6,22 @@ import {
   calculateFiber,
   calculateCustomNutrientTotals,
 } from './api/foodEntriesApi';
-import { fetchDailySummary } from './api/dailySummaryApi';
+import {
+  fetchDailySummary,
+  type DailySummaryApiResponse,
+} from './api/dailySummaryApi';
+import {
+  readWaitingForDay,
+  withoutDeleted,
+  type WaitingForDay,
+} from '../offline/dailySummaryOverlay';
 import { resolveCollapsedFoodEntries } from '../utils/loggedMealCollapse';
 import { calculateExerciseStats } from '../utils/workoutSession';
 import type { DailySummary } from '../types/dailySummary';
 import type { DailyGoals } from '../types/goals';
 import type { FoodEntry } from '../types/foodEntries';
+import { serverMayBeDown } from '../utils/serverErrors';
+import { applyEntryChanges } from '../offline/foodEntryChanges';
 import type {
   ExerciseSessionResponse,
   CalorieBalance,
@@ -20,6 +30,8 @@ import type {
   AdjustedGoals,
   CalorieCyclingDay,
   WeeklyCalorieBudgetDay,
+  LactationEnergy,
+  MacroGrams,
 } from '@workspace/shared';
 import {
   resolveSupplementTotals,
@@ -42,14 +54,71 @@ export interface DailySummaryRawData {
   calorieCycling?: CalorieCyclingDay;
   /** The weekly calorie budget on this day; absent when off or on older servers. */
   weeklyCalorieBudget?: WeeklyCalorieBudgetDay;
+  breastfeeding?: LactationEnergy;
+  exerciseMacroAdded?: MacroGrams;
 }
 
-export async function loadDailySummaryRawData(
-  date: string
-): Promise<DailySummaryRawData> {
-  const data = await fetchDailySummary(date);
-  const foodEntries = await resolveCollapsedFoodEntries(date, data.foodEntries);
+/**
+ * Adds what is waiting to upload to a day's numbers. The server's summary, or
+ * the phone's copy of it, does not include those entries yet: they are listed
+ * with the day's food, counted in the calories, macros and the calorie
+ * balance, and added to the water total. Once uploaded they are in the
+ * server's numbers and no longer waiting, so nothing is counted twice.
+ */
+export function applyWaitingToRawData(
+  raw: DailySummaryRawData,
+  waiting: WaitingForDay
+): DailySummaryRawData {
+  const { deletedFoodEntryIds, deletedMealIds, changedEntries } = waiting;
+  if (
+    waiting.foodEntries.length === 0 &&
+    waiting.waterMl === 0 &&
+    deletedFoodEntryIds.length === 0 &&
+    deletedMealIds.length === 0 &&
+    Object.keys(changedEntries).length === 0
+  ) {
+    return raw;
+  }
+  // An entry the server has whose removal waits to upload is already out of
+  // the day's list and its calories are back, as they will be once it is gone.
+  const notGone = withoutDeleted(
+    raw.foodEntries,
+    deletedFoodEntryIds,
+    deletedMealIds
+  );
+  const removed = raw.foodEntries.filter((entry) => !notGone.includes(entry));
+  // A change made on the phone shows at once, as it will read once uploaded.
+  const kept = applyEntryChanges(notGone, changedEntries);
+  const addedCalories =
+    calculateCaloriesConsumed(waiting.foodEntries) -
+    calculateCaloriesConsumed(removed) +
+    (calculateCaloriesConsumed(kept) - calculateCaloriesConsumed(notGone));
+  const { calorieBalance, waterIntakeBreakdown } = raw;
+  return {
+    ...raw,
+    foodEntries: [...kept, ...waiting.foodEntries],
+    calorieBalance: calorieBalance && {
+      ...calorieBalance,
+      eaten: calorieBalance.eaten + addedCalories,
+      net: calorieBalance.net + addedCalories,
+      remaining: calorieBalance.remaining - addedCalories,
+    },
+    waterIntake: {
+      ...raw.waterIntake,
+      water_ml: Math.max(0, (raw.waterIntake.water_ml || 0) + waiting.waterMl),
+    },
+    waterIntakeBreakdown: waterIntakeBreakdown && {
+      ...waterIntakeBreakdown,
+      manual_ml:
+        (Number(waterIntakeBreakdown.manual_ml) || 0) + waiting.waterMl,
+    },
+  };
+}
 
+export function rawFromDailySummaryResponse(
+  data: DailySummaryApiResponse,
+  foodEntries: FoodEntry[] = data.foodEntries
+): DailySummaryRawData {
   return {
     goals: data.goals,
     foodEntries,
@@ -62,7 +131,29 @@ export async function loadDailySummaryRawData(
     adjustedGoals: data.adjustedGoals ?? null,
     calorieCycling: data.calorieCycling,
     weeklyCalorieBudget: data.weeklyCalorieBudget,
+    breastfeeding: data.breastfeeding,
+    exerciseMacroAdded: data.exerciseMacroAdded,
   };
+}
+
+export async function loadDailySummaryRawData(
+  date: string
+): Promise<DailySummaryRawData> {
+  const data = await fetchDailySummary(date);
+  // Collapsing logged meals asks the server for their totals. With the server
+  // away the day still shows, with a logged meal as its component entries.
+  const foodEntries = await resolveCollapsedFoodEntries(
+    date,
+    data.foodEntries
+  ).catch((error: unknown) => {
+    // Only a server that cannot be reached shows the meals as their
+    // components; any other failure is a real one.
+    if (serverMayBeDown(error)) return data.foodEntries;
+    throw error;
+  });
+
+  const raw = rawFromDailySummaryResponse(data, foodEntries);
+  return applyWaitingToRawData(raw, await readWaitingForDay(date));
 }
 
 export function buildDailySummary(
@@ -81,6 +172,8 @@ export function buildDailySummary(
     adjustedGoals,
     calorieCycling,
     weeklyCalorieBudget,
+    breastfeeding,
+    exerciseMacroAdded,
   } = raw;
 
   const calorieGoal = adjustedGoals?.calories ?? goals.calories ?? 0;
@@ -121,6 +214,8 @@ export function buildDailySummary(
     calorieGoal,
     calorieCycling,
     weeklyCalorieBudget,
+    breastfeeding,
+    exerciseMacroAdded,
     caloriesConsumed,
     caloriesBurned,
     activeCalories,

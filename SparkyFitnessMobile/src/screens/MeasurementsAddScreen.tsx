@@ -5,6 +5,8 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { toastIfKeptOnPhone } from '../offline/savedOnPhoneToast';
+import { queuedCount } from '../offline/wellnessQueue';
 import { useTranslation } from 'react-i18next';
 import i18n from '../localization/i18n';
 import {
@@ -13,11 +15,9 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Alert,
-  Platform,
 } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import Toast from 'react-native-toast-message';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCSSVariable } from 'uniwind';
 import Icon from '../components/Icon';
 import Button from '../components/ui/Button';
@@ -36,6 +36,7 @@ import {
 import { useUpsertCheckIn } from '../hooks/useUpsertCheckIn';
 import { usePreferences } from '../hooks/usePreferences';
 import { useProfile } from '../hooks/useProfile';
+import { useMobileFeatures } from '../hooks/useMobileFeatures';
 import { getTodayDate, addDays, formatDate } from '../utils/dateUtils';
 import {
   weightToKg,
@@ -47,9 +48,15 @@ import { parseDecimalInput } from '../utils/numericInput';
 import {
   MIN_MEASURED_BMR_KCAL,
   MAX_MEASURED_BMR_KCAL,
-  calculateAge,
+  ageFromDateOfBirth,
+  calculateBodyFatPercentage,
   energyFromKcal,
+  isRawSeriesCategory,
   normalizeEnergyUnit,
+  resolveBodyFatInputs,
+  withoutHiddenCategories,
+  type BodyFatCalculationFailure,
+  type BodyFatMeasurementInputs,
 } from '@workspace/shared';
 import {
   EMPTY_FORM,
@@ -71,12 +78,6 @@ import {
   shouldOfferStandardHint,
   type StandardFieldHint,
 } from '../utils/measurementHistory';
-import {
-  calculateBodyFatPercentage,
-  resolveBodyFatInputs,
-  type BodyFatCalculationFailure,
-  type BodyFatMeasurementInputs,
-} from '../utils/bodyFatCalculator';
 import {
   syncCustomForm,
   buildCustomOps,
@@ -156,11 +157,19 @@ const UseLastButton: React.FC<{
  * typed inside the collapsed "More categories" section still saves with
  * source 'manual'. Presentation (primary vs More) is partitioned separately
  * from the form model.
+ *
+ * Raw data series (`isRawSeriesCategory`: Garmin's "Raw Stress Data", or any
+ * category with the JSON unit) are left out: Garmin syncs write a whole day of
+ * readings into "Raw Stress Data" for the stress chart, a JSON unit marks a
+ * category as holding such series, and a value saved here would be a second,
+ * manual series for that day (#3848).
  */
 function isDailyCustomCategory(category: {
+  name: string;
   frequency: string | null | undefined;
+  measurement_type: string | null | undefined;
 }): boolean {
-  return category.frequency === 'Daily';
+  return category.frequency === 'Daily' && !isRawSeriesCategory(category);
 }
 
 const MeasurementsAddScreen: React.FC<Props> = ({ navigation, route }) => {
@@ -204,7 +213,6 @@ const MeasurementsAddScreen: React.FC<Props> = ({ navigation, route }) => {
     },
     [t]
   );
-  const insets = useSafeAreaInsets();
   const usesNativeHeader = useNativeIOSHeadersActive();
   const calendarSheetRef = useRef<CalendarSheetRef>(null);
 
@@ -307,16 +315,32 @@ const MeasurementsAddScreen: React.FC<Props> = ({ navigation, route }) => {
     });
 
   // Filter BEFORE presentation: the manual Daily editor only exposes eligible
-  // Daily categories. Health-sync categories (and Hourly/All/Unlimited) never
-  // reach the form state, so they cannot flood the screen. Memoized so the
+  // Daily categories. Hourly/All/Unlimited categories and raw data series never
+  // reach the form state; health-sync names do, collapsed under "More
+  // categories" so they cannot flood the screen. Memoized so the
   // reconciliation effect below has a stable identity across renders.
-  /** FORM MODEL: every Daily category (health-sync names included). Used by
-   * syncCustomForm / buildCustomOps / delete lookup / reconciliation / dirty
-   * preservation — never the presentation partition, so a value typed inside
-   * "More categories" is always part of the form regardless of expansion. */
+  /** FORM MODEL: every Daily category (health-sync names included), except
+   * raw data series (see `isDailyCustomCategory`). Used by
+   * syncCustomForm / reconciliation / dirty preservation — never the
+   * presentation partition, so a value typed inside "More categories" is
+   * always part of the form regardless of expansion. Saving goes through
+   * `shownCustomCategories` below. */
   const dailyCustomCategories = useMemo(
     () => (customCategories ?? []).filter(isDailyCustomCategory),
     [customCategories]
+  );
+
+  /** SHOWN: the form model less the categories of a feature turned off on
+   * purpose (the reproductive ones while cycle is off in Settings →
+   * Features). What is listed, checked for unsaved edits, validated and
+   * saved. A value typed before the feature's state loaded stays in the form
+   * model, so it comes back with the feature, but a hidden draft is neither
+   * saved nor allowed to block Save. Their stored data is kept. */
+  const { hiddenCustomCategories } = useMobileFeatures();
+  const shownCustomCategories = useMemo(
+    () =>
+      withoutHiddenCategories(dailyCustomCategories, hiddenCustomCategories),
+    [dailyCustomCategories, hiddenCustomCategories]
   );
 
   /**
@@ -363,12 +387,12 @@ const MeasurementsAddScreen: React.FC<Props> = ({ navigation, route }) => {
    * for the selected date. Always visible in the main custom list. */
   const primaryCustomCategories = useMemo(
     () =>
-      dailyCustomCategories.filter(
+      shownCustomCategories.filter(
         (cat) =>
           !isAutoHealthSyncCustomCategoryName(cat.name) ||
           manualCategoryIds.has(cat.id)
       ),
-    [dailyCustomCategories, manualCategoryIds]
+    [shownCustomCategories, manualCategoryIds]
   );
 
   /** More: a known health-sync name with NO manual entry for the selected
@@ -377,17 +401,29 @@ const MeasurementsAddScreen: React.FC<Props> = ({ navigation, route }) => {
    * accessible. */
   const moreCustomCategories = useMemo(
     () =>
-      dailyCustomCategories.filter(
+      shownCustomCategories.filter(
         (cat) =>
           isAutoHealthSyncCustomCategoryName(cat.name) &&
           !manualCategoryIds.has(cat.id)
       ),
-    [dailyCustomCategories, manualCategoryIds]
+    [shownCustomCategories, manualCategoryIds]
   );
 
   // Lazy "More categories" expansion state (presentation only — never owns the
   // form value; collapsing keeps typed values in customForm).
   const [showMoreCategories, setShowMoreCategories] = useState(false);
+
+  // The form starts empty whenever a day (or the preferences) is still loading.
+  const isSyncing = isLoading || isPreferencesLoading;
+  const syncKey = `${selectedDate}|${isSyncing}`;
+  const [lastSyncKey, setLastSyncKey] = useState<string | null>(null);
+  if (lastSyncKey !== syncKey) {
+    setLastSyncKey(syncKey);
+    if (isSyncing) {
+      setForm(EMPTY_FORM);
+      setPrefilledKeys(new Set());
+    }
+  }
 
   // Sync the form to the latest measurements snapshot. Re-runs on every
   // measurements change (including background refetches) so cached-then-fresh
@@ -400,13 +436,7 @@ const MeasurementsAddScreen: React.FC<Props> = ({ navigation, route }) => {
 
     const dirtyFields = new Set(dirtyFieldsRef.current);
 
-    if (isLoading || isPreferencesLoading) {
-      // Syncs the form to the latest measurements snapshot (cached-then-fresh)
-      // with dirty-field tracking; a legitimate external-data sync effect.
-      setForm(EMPTY_FORM);
-      setPrefilledKeys(new Set());
-      return;
-    }
+    if (isLoading || isPreferencesLoading) return;
 
     const { values, prefilled } = buildStandardFormFromMeasurement(
       measurements,
@@ -515,12 +545,12 @@ const MeasurementsAddScreen: React.FC<Props> = ({ navigation, route }) => {
     if (standardChanged) return true;
 
     const loadedCustom = syncCustomForm({
-      categories: dailyCustomCategories,
+      categories: shownCustomCategories,
       serverEntries: customMeasurements ?? [],
       current: {},
       dirtyKeys: new Set(),
     }).form;
-    return dailyCustomCategories.some((category) => {
+    return shownCustomCategories.some((category) => {
       const current = customForm[category.id];
       if (!current) return false;
       if (current.deleted.length > 0) return true;
@@ -534,7 +564,7 @@ const MeasurementsAddScreen: React.FC<Props> = ({ navigation, route }) => {
     isPreferencesLoading,
     measurements,
     units,
-    dailyCustomCategories,
+    shownCustomCategories,
     customMeasurements,
   ]);
 
@@ -623,12 +653,22 @@ const MeasurementsAddScreen: React.FC<Props> = ({ navigation, route }) => {
    * field — saving stays with the user, exactly like the web Calculate button.
    */
   const handleCalculateBodyFat = useCallback(() => {
+    // A field that still holds what was loaded for the day is read from the
+    // stored metric value, not its rounded display text, so the result matches
+    // web. A field the user touched is read from what they typed.
+    const calculationValue = (
+      field: 'weight' | 'height' | 'waist' | 'neck' | 'hips'
+    ): number | null =>
+      prefilledKeys.has(field) && !dirtyFieldsRef.current.has(field)
+        ? (measurements?.[field] ?? null)
+        : standardFieldMetricValue(field, form, units);
+
     const formValues: BodyFatMeasurementInputs = {
-      weightKg: standardFieldMetricValue('weight', form, units),
-      heightCm: standardFieldMetricValue('height', form, units),
-      waistCm: standardFieldMetricValue('waist', form, units),
-      neckCm: standardFieldMetricValue('neck', form, units),
-      hipsCm: standardFieldMetricValue('hips', form, units),
+      weightKg: calculationValue('weight'),
+      heightCm: calculationValue('height'),
+      waistCm: calculationValue('waist'),
+      neckCm: calculationValue('neck'),
+      hipsCm: calculationValue('hips'),
     };
 
     // `latestMeasurements` is the newest value on or before the selected day,
@@ -648,14 +688,10 @@ const MeasurementsAddScreen: React.FC<Props> = ({ navigation, route }) => {
       recentValues,
     });
 
-    const age = profile?.date_of_birth
-      ? calculateAge(profile.date_of_birth, preferences?.timezone ?? undefined)
-      : 0;
-
     const result = calculateBodyFatPercentage({
       algorithm: preferences?.body_fat_algorithm,
       gender: profile?.gender,
-      age,
+      age: ageFromDateOfBirth(profile?.date_of_birth, selectedDate),
       inputs,
     });
 
@@ -684,9 +720,12 @@ const MeasurementsAddScreen: React.FC<Props> = ({ navigation, route }) => {
   }, [
     form,
     units,
+    measurements,
+    prefilledKeys,
     latestMeasurements,
     useRecentForCalculation,
     profile,
+    selectedDate,
     preferences,
     updateField,
     t,
@@ -804,12 +843,35 @@ const MeasurementsAddScreen: React.FC<Props> = ({ navigation, route }) => {
     };
     const cleared: FieldKey[] = [];
 
+    // A field still holding what was loaded for the day is saved from the stored
+    // metric value, so saving does not round it to the text shown in the form.
+    const storedIfUntouched = (
+      key: 'weight' | 'height' | 'waist' | 'neck' | 'hips'
+    ): number | null =>
+      prefilledKeys.has(key) && !dirtyFieldsRef.current.has(key)
+        ? (measurements?.[key] ?? null)
+        : null;
+
     const apply = (
       key: FieldKey,
       result: FieldResult,
       toStorage: (n: number) => number
     ): boolean => {
       if (result.kind === 'invalid') return false;
+      if (result.kind === 'value') {
+        const stored =
+          key === 'weight' ||
+          key === 'height' ||
+          key === 'waist' ||
+          key === 'neck' ||
+          key === 'hips'
+            ? storedIfUntouched(key)
+            : null;
+        if (stored != null) {
+          payload[key] = stored;
+          return true;
+        }
+      }
       if (result.kind === 'omit') return true;
       if (result.kind === 'clear') {
         payload[key] = null;
@@ -855,7 +917,8 @@ const MeasurementsAddScreen: React.FC<Props> = ({ navigation, route }) => {
           });
           return;
         }
-        payload.weight = stonesLbsToKg(stones, lbs);
+        payload.weight =
+          storedIfUntouched('weight') ?? stonesLbsToKg(stones, lbs);
       }
     } else {
       if (
@@ -922,7 +985,8 @@ const MeasurementsAddScreen: React.FC<Props> = ({ navigation, route }) => {
           });
           return;
         }
-        payload.height = feetInchesToCm(feet, inches);
+        payload.height =
+          storedIfUntouched('height') ?? feetInchesToCm(feet, inches);
       }
     } else {
       if (
@@ -1038,7 +1102,7 @@ const MeasurementsAddScreen: React.FC<Props> = ({ navigation, route }) => {
     // means a changed row failed validation, so handleSave stops before any
     // mutation runs; untouched rows are never parsed and cannot block saves.
     const customResult = buildCustomOps({
-      categories: dailyCustomCategories,
+      categories: shownCustomCategories,
       form: customForm,
       dirtyKeys: new Set(dirtyCustomKeysRef.current),
       onInvalid: (label) => {
@@ -1081,6 +1145,7 @@ const MeasurementsAddScreen: React.FC<Props> = ({ navigation, route }) => {
       // pending set; failed and not-yet-attempted rows stay dirty so the
       // refetch keeps their typed values and a retry sends only the rest.
       const remainingDirtyCustom = new Set(dirtyCustomKeysRef.current);
+      const queuedBefore = queuedCount();
       let customSucceeded = true;
 
       try {
@@ -1090,6 +1155,7 @@ const MeasurementsAddScreen: React.FC<Props> = ({ navigation, route }) => {
               await deleteCustomMutation.mutateAsync({
                 id: op.entryId,
                 entryDate: selectedDate,
+                categoryId: op.categoryId,
               });
               // A confirmed delete must never be retried: drop its tombstone so
               // a retry after a later partial failure cannot re-send the delete
@@ -1145,10 +1211,12 @@ const MeasurementsAddScreen: React.FC<Props> = ({ navigation, route }) => {
             guidedCheckIn.advance({ saved: true });
             return;
           }
-          Toast.show({
-            type: 'success',
-            text1: t('measurements.saved', { defaultValue: 'Saved' }),
-          });
+          if (!toastIfKeptOnPhone(queuedBefore, t)) {
+            Toast.show({
+              type: 'success',
+              text1: t('measurements.saved', { defaultValue: 'Saved' }),
+            });
+          }
           navigation.goBack();
           return;
         }
@@ -1185,7 +1253,7 @@ const MeasurementsAddScreen: React.FC<Props> = ({ navigation, route }) => {
     const clearingLabels = [
       ...cleared.map((k) => fieldLabel(k, k)),
       ...customDeleteOps.map((op) => {
-        const cat = dailyCustomCategories.find((c) => c.id === op.categoryId);
+        const cat = shownCustomCategories.find((c) => c.id === op.categoryId);
         return cat ? (cat.display_name ?? cat.name) : op.categoryId;
       }),
     ];
@@ -1226,6 +1294,7 @@ const MeasurementsAddScreen: React.FC<Props> = ({ navigation, route }) => {
     doSave();
   }, [
     form,
+    measurements,
     prefilledKeys,
     selectedDate,
     weightMode,
@@ -1238,7 +1307,7 @@ const MeasurementsAddScreen: React.FC<Props> = ({ navigation, route }) => {
     saveCustomMutation,
     deleteCustomMutation,
     navigation,
-    dailyCustomCategories,
+    shownCustomCategories,
     customForm,
     refetchMeasurements,
     refetchCustomCategories,
@@ -1338,6 +1407,7 @@ const MeasurementsAddScreen: React.FC<Props> = ({ navigation, route }) => {
     : t('common.save', { defaultValue: 'Save' });
 
   const header = useScreenHeader({
+    topInset: 'android-only',
     title: t('screens.measurements', { defaultValue: 'Measurements' }),
     left: {
       kind: 'dismiss',
@@ -1362,8 +1432,8 @@ const MeasurementsAddScreen: React.FC<Props> = ({ navigation, route }) => {
     clear: t('common.clear', { defaultValue: 'Clear' }),
   };
 
-  // Daily manual editor: exactly one editable row per category. Health-sync
-  // categories and Hourly/All/Unlimited never reach this renderer.
+  // Daily manual editor: exactly one editable row per category. Hourly/All/
+  // Unlimited categories and raw data series never reach this renderer.
   const renderCustomCategory = (
     cat: NonNullable<typeof customCategories>[number]
   ) => {
@@ -1480,10 +1550,7 @@ const MeasurementsAddScreen: React.FC<Props> = ({ navigation, route }) => {
           );
 
   return (
-    <View
-      className="flex-1 bg-background"
-      style={Platform.OS === 'android' ? { paddingTop: insets.top } : undefined}
-    >
+    <View className="flex-1 bg-background">
       {header}
       {guidedCheckIn && (
         <GuidedCheckInStepIndicator
@@ -1941,7 +2008,7 @@ const MeasurementsAddScreen: React.FC<Props> = ({ navigation, route }) => {
                 <ActivityIndicator size="small" color={accentPrimary} />
               </View>
             ) : (
-              dailyCustomCategories.length > 0 && (
+              shownCustomCategories.length > 0 && (
                 <View className="mt-4 mb-2">
                   <Text className="text-text-primary text-base font-semibold mb-3">
                     {t('measurements.custom.title', {

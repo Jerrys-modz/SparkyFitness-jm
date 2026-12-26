@@ -23,6 +23,7 @@ export const calorieRulesSchema = userPreferencesSchema.pick({
   use_external_bmr: true,
   include_bmr_in_net_calories: true,
   adjust_macros_with_exercise: true,
+  auto_update_macros_with_weigh_in: true,
   calorie_cycling_mode: true,
   calorie_cycling_offsets: true,
   weekly_calorie_budget_enabled: true,
@@ -30,6 +31,12 @@ export const calorieRulesSchema = userPreferencesSchema.pick({
   // Where the weekly budget's week starts on that day, so changing it later
   // does not regroup a past week.
   first_day_of_week: true,
+  exercise_macro_split_mode: true,
+  exercise_macro_split: true,
+  breastfeeding_mode: true,
+  breastfeeding_baby_birth_date: true,
+  breastfeeding_kcal_override: true,
+  calorie_burn_dedup_mode: true,
 });
 
 export const CALORIE_RULE_FIELDS = calorieRulesSchema.keyof().options;

@@ -72,7 +72,9 @@ router.get(
 router.post(
   '/calculate-baseline',
   authenticate,
-  checkPermissionMiddleware('reports'),
+  // Writes checkin-tier tables (sleep_need_calculations, daily_sleep_need), so
+  // it must require the checkin permission, not the weaker reports tier.
+  checkPermissionMiddleware('checkin'),
   async (req, res, next) => {
     try {
       const userId = req.userId;
@@ -154,10 +156,13 @@ router.get(
   checkPermissionMiddleware('reports'),
   async (req, res, next) => {
     try {
+      const target = req.query.targetUserId;
+      if (target !== undefined && typeof target !== 'string') {
+        res.status(400).json({ error: 'Expected a single targetUserId.' });
+        return;
+      }
       const targetUserId =
-        req.query.targetUserId && req.query.targetUserId !== 'undefined'
-          ? req.query.targetUserId
-          : req.userId;
+        target && target !== 'undefined' ? target : req.userId;
       const tz = await loadUserTimezone(targetUserId);
       const date = req.query.date || todayInZone(tz);
       const data = await sleepScienceService.getDailyNeed(targetUserId, date);
