@@ -27,7 +27,10 @@ const PROVIDER_LAP_TYPES: Readonly<Record<string, LapType>> = {
  */
 export function lapTypeFromProvider(value: unknown): LapType | null {
   if (typeof value !== 'string') return null;
-  return PROVIDER_LAP_TYPES[value.toLowerCase().replace(/[\s_-]/g, '')] ?? null;
+  const key = value.toLowerCase().replace(/[\s_-]/g, '');
+  return Object.prototype.hasOwnProperty.call(PROVIDER_LAP_TYPES, key)
+    ? PROVIDER_LAP_TYPES[key]
+    : null;
 }
 
 export interface TypedLap {

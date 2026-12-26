@@ -1801,7 +1801,8 @@ function dropLinkedLoggedRuns(
   // Sport does not split a link between two synced workouts: both rows are
   // one workout, so one candidate stays, preferring the one read as running
   // (the consumers keep only runs), then the synced side. It takes the other
-  // row's VO2 exclusion and, when it has none, its heart rate.
+  // row's VO2 exclusion and, when it has none, its heart rate and running
+  // part.
   const roleGroups = new Map<string, LinkedRunCandidate[]>();
   for (const c of candidates) {
     if (c.roleBased && c.linkKey !== null) {
@@ -1853,6 +1854,10 @@ function dropLinkedLoggedRuns(
         avgHeartRate: hasHeartRate(row)
           ? row.avgHeartRate
           : (roleOthers.find(hasHeartRate)?.avgHeartRate ?? row.avgHeartRate),
+        runningPart:
+          row.runningPart ??
+          roleOthers.find((p) => p.runningPart !== null)?.runningPart ??
+          null,
       });
       continue;
     }
@@ -1871,6 +1876,10 @@ function dropLinkedLoggedRuns(
       avgHeartRate: hasHeartRate(row)
         ? row.avgHeartRate
         : (partners.find(hasHeartRate)?.avgHeartRate ?? row.avgHeartRate),
+      runningPart:
+        row.runningPart ??
+        partners.find((p) => p.runningPart !== null)?.runningPart ??
+        null,
     });
   }
   return out;

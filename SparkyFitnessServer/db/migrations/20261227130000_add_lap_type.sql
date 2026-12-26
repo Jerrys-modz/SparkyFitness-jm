@@ -16,7 +16,7 @@ ALTER TABLE exercise_entry_laps
 WITH garmin_laps AS (
   SELECT d.exercise_entry_id,
          lap ->> 'lapIndex' AS lap_index,
-         CASE upper(lap ->> 'intensityType')
+         CASE upper(regexp_replace(lap ->> 'intensityType', '[\s_-]', '', 'g'))
            WHEN 'WARMUP' THEN 'warmup'
            WHEN 'ACTIVE' THEN 'active'
            WHEN 'INTERVAL' THEN 'active'

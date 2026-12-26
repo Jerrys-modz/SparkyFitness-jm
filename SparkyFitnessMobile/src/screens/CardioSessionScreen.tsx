@@ -545,7 +545,7 @@ const CardioSessionScreen: React.FC<CardioSessionScreenProps> = ({
           </Card>
         ) : null}
 
-        {laps.length > 0 ? (
+        {laps.length > 0 || runningPace != null ? (
           <Card
             title={t('exerciseStatistics.cardio.laps', {
               defaultValue: 'Laps',
@@ -563,22 +563,24 @@ const CardioSessionScreen: React.FC<CardioSessionScreenProps> = ({
                 })}
               </Text>
             ) : null}
-            <LapsTable
-              laps={laps}
-              unitMeters={unitMeters}
-              distanceUnitLabel={
-                distanceUnit === 'miles'
-                  ? t('exerciseStatistics.cardio.unitMi', {
-                      defaultValue: 'mi',
-                    })
-                  : t('exerciseStatistics.cardio.unitKm', {
-                      defaultValue: 'km',
-                    })
-              }
-              paceUnitLabel={paceUnitLabel}
-              selectedLap={selectedLap}
-              onSelectLap={setSelectedLap}
-            />
+            {laps.length > 0 ? (
+              <LapsTable
+                laps={laps}
+                unitMeters={unitMeters}
+                distanceUnitLabel={
+                  distanceUnit === 'miles'
+                    ? t('exerciseStatistics.cardio.unitMi', {
+                        defaultValue: 'mi',
+                      })
+                    : t('exerciseStatistics.cardio.unitKm', {
+                        defaultValue: 'km',
+                      })
+                }
+                paceUnitLabel={paceUnitLabel}
+                selectedLap={selectedLap}
+                onSelectLap={setSelectedLap}
+              />
+            ) : null}
           </Card>
         ) : null}
 
