@@ -9,6 +9,7 @@ import {
   type BodyBatteryEventKind,
   type BodyBatteryLevel,
   type BodyBatteryStressDay,
+  type BodyBatteryStressPoint,
   type StressBand,
 } from '@workspace/shared';
 import { Canvas, LinearGradient, Path, vec } from '@shopify/react-native-skia';
@@ -21,11 +22,13 @@ import { useCSSVariable } from 'uniwind';
 import { useBodyBatteryStress } from '../hooks/useBodyBatteryStress';
 import { usePreferences } from '../hooks/usePreferences';
 import { formatLocalizedNumber } from '../localization';
+import { fireSelectionHaptic } from '../services/haptics';
 import { useAppPreferencesStore } from '../stores/appPreferencesStore';
 import { useDiaryDateStore } from '../stores/diaryDateStore';
 import { withAlpha } from '../utils/colors';
 import { formatDateToTimeLabel } from '../utils/entryTimeDisplay';
 import { formatSleepDuration } from '../utils/sleepDay';
+import ChartTouchOverlay, { type ChartTouchLayout } from './ChartTouchOverlay';
 import Icon, { type IconName } from './Icon';
 
 const CHART_HEIGHT = 160;
@@ -36,6 +39,9 @@ const HOUR_MARKS = [6, 12, 18];
 const HOUR_MS = 3_600_000;
 const HOUR_LABEL_WIDTH = 72;
 const MARKER_SIZE = 24;
+const READING_DOT_SIZE = 12;
+/** Between the line under the finger and its reading. */
+const READING_GAP = 12;
 
 /** Rest in blue, stress in orange that deepens as it rises, as on the web. */
 const BAND_COLORS: Record<StressBand, string> = {
@@ -108,6 +114,76 @@ interface ChartProps {
   formatClock: (ms: number) => string;
 }
 
+interface ReadingProps {
+  point: BodyBatteryStressPoint;
+  /** Where the point is across the chart, in its own pixels. */
+  x: number;
+  width: number;
+  time: string;
+}
+
+/** The moment under the finger: a line, a dot on the curve and both values. */
+const Reading: React.FC<ReadingProps> = ({ point, x, width, time }) => {
+  const { t } = useTranslation();
+  const rows = [
+    {
+      label: t('bodyBatteryStress.bodyBattery', {
+        defaultValue: 'Body Battery',
+      }),
+      value: point.bodyBattery,
+    },
+    {
+      label: t('bodyBatteryStress.stress', { defaultValue: 'Stress' }),
+      value: point.stress,
+    },
+  ];
+  return (
+    <View
+      className="absolute inset-0"
+      pointerEvents="none"
+      testID="body-battery-stress-reading"
+    >
+      <View
+        className="absolute top-0 bottom-0 bg-text-muted"
+        style={{ left: x, width: 1 }}
+      />
+      {point.bodyBattery !== null ? (
+        <View
+          className="absolute rounded-full border-2 border-surface bg-text-primary"
+          style={{
+            left: x - READING_DOT_SIZE / 2,
+            top:
+              (1 - point.bodyBattery / 100) * CHART_HEIGHT -
+              READING_DOT_SIZE / 2,
+            width: READING_DOT_SIZE,
+            height: READING_DOT_SIZE,
+          }}
+        />
+      ) : null}
+      <View
+        className="absolute top-1 rounded-lg border border-border-subtle bg-surface px-3 py-2"
+        style={
+          x < width / 2
+            ? { left: x + READING_GAP }
+            : { right: width - x + READING_GAP }
+        }
+      >
+        <Text className="text-text-secondary text-xs font-medium">{time}</Text>
+        {rows.map(({ label, value }) =>
+          value !== null ? (
+            <View key={label} className="flex-row justify-between gap-3">
+              <Text className="text-text-primary text-xs">{label}</Text>
+              <Text className="text-text-primary text-xs font-bold">
+                {formatLocalizedNumber(value)}
+              </Text>
+            </View>
+          ) : null
+        )}
+      </View>
+    </View>
+  );
+};
+
 /** The Body Battery curve over the day's stress, with sleep and workouts below. */
 const LevelsChart: React.FC<ChartProps> = ({ day, formatClock }) => {
   const { t } = useTranslation();
@@ -119,6 +195,24 @@ const LevelsChart: React.FC<ChartProps> = ({ day, formatClock }) => {
     [points, width]
   );
   const dayStart = points[0]?.startMs ?? 0;
+  const [selected, setSelected] = useState<number | null>(null);
+  const touchLayout = useMemo<ChartTouchLayout>(
+    () => ({
+      chartBounds:
+        width > 0
+          ? { left: 0, right: width, top: 0, bottom: CHART_HEIGHT }
+          : null,
+      points: points.map(({ startMs, bodyBattery }, index) => ({
+        x: ((index + 0.5) / points.length) * width,
+        xValue: startMs,
+        y: (1 - (bodyBattery ?? 0) / 100) * CHART_HEIGHT,
+        yValue: bodyBattery,
+      })),
+    }),
+    [points, width]
+  );
+  const point = selected === null ? undefined : points[selected];
+  const selectedX = selected === null ? 0 : touchLayout.points[selected]?.x;
 
   return (
     <View style={{ paddingLeft: LEVEL_LABEL_WIDTH }}>
@@ -185,6 +279,26 @@ const LevelsChart: React.FC<ChartProps> = ({ day, formatClock }) => {
             ) : null}
           </Canvas>
         ) : null}
+        {point &&
+        selectedX !== undefined &&
+        (point.bodyBattery !== null || point.stress !== null) ? (
+          <Reading
+            point={point}
+            x={selectedX}
+            width={width}
+            time={formatClock(point.startMs)}
+          />
+        ) : null}
+        {/* Hold, then slide; a plain swipe still scrolls the Dashboard. */}
+        <ChartTouchOverlay
+          layout={touchLayout}
+          onSelect={(index) => {
+            if (selected === null) fireSelectionHaptic();
+            setSelected(index);
+          }}
+          onClear={() => setSelected(null)}
+          testIDPrefix="body-battery-stress-touch"
+        />
       </View>
 
       {width > 0 && events.length > 0 ? (
