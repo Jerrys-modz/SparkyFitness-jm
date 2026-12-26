@@ -9,6 +9,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import {
   hasSupplementNutrition,
   isRawSeriesCategory,
+  resolveExerciseModality,
   type ExerciseSessionResponse,
 } from '@workspace/shared';
 import React, {
