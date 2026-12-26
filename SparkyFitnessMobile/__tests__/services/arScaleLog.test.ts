@@ -82,6 +82,9 @@ describe('arScaleLog', () => {
         },
       ],
     } as FoodPhotoEstimateResponse);
-    expect(addLog).toHaveBeenCalledWith('[AR Scale] AI result: 1 items', 'INFO');
+    expect(addLog).toHaveBeenCalledWith(
+      '[AR Scale] AI result: 1 items',
+      'INFO'
+    );
   });
 });
