@@ -222,6 +222,19 @@ describe('garmin workout push', () => {
       expect((await sentSteps())[1]).toEqual({ kind: 'work', seconds: 1800 });
     });
 
+    it('leaves warm-up and cool-down steps without a target', () => {
+      const band = { minBpm: 120, maxBpm: 139 };
+      const steps = (['warmup', 'cooldown'] as const).map((kind) => ({
+        kind,
+        seconds: 300,
+        effort: 'zone2' as const,
+      }));
+      expect(toGarminRunSteps(steps, band)).toEqual([
+        { kind: 'warmup', seconds: 300 },
+        { kind: 'cooldown', seconds: 300 },
+      ]);
+    });
+
     it("keeps the step's own range", () => {
       const band = { minBpm: 120, maxBpm: 139 };
       const step = {
