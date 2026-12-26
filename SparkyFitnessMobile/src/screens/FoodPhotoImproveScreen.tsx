@@ -703,7 +703,7 @@ const FoodPhotoImproveScreen: React.FC<Props> = ({ navigation, route }) => {
                 <Image
                   source={{ uri: img.uri }}
                   style={{ width: 96, height: 96 }}
-                  resizeMode="cover"
+                  resizeMode="contain"
                 />
                 {!isPending ? (
                   <Pressable

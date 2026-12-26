@@ -552,9 +552,34 @@ describe('estimateFoodPhotoNutrition', () => {
         userId: TEST_USER_ID,
         scaleContext: { frameWidthCm: 40, frameHeightCm: 30, tiltDegrees },
       });
-      expect(
-        googlePromptText(capturedBody(m)).includes('The camera was tilted 22°')
-      ).toBe(mentioned);
+      const prompt = googlePromptText(capturedBody(m));
+      expect(prompt.includes('The camera was tilted')).toBe(mentioned);
+      if (mentioned) expect(prompt).toContain('The camera was tilted 22°');
+    });
+
+    it('drops sizes the model volunteers when there is no table scale', async () => {
+      mockFetch(
+        googleBody({
+          ...sampleEstimate,
+          items: [
+            {
+              ...sampleEstimate.items[0],
+              length_cm: 12,
+              width_cm: 10,
+              height_cm: 3,
+            },
+          ],
+        })
+      );
+      const result = await estimateFoodPhotoNutrition({
+        base64Image: TEST_BASE64,
+        mimeType: TEST_MIME,
+        userId: TEST_USER_ID,
+      });
+      if (!result.success) throw new Error(result.error);
+      expect(result.estimate.items[0].length_cm).toBeUndefined();
+      expect(result.estimate.items[0].width_cm).toBeUndefined();
+      expect(result.estimate.items[0].height_cm).toBeUndefined();
     });
 
     it('names the measured photo when several are sent', async () => {

@@ -410,7 +410,10 @@ public class ArFoodCameraView: ExpoView, ARSCNViewDelegate {
       tableHeights = []
     }
     let sorted = tableHeights.sorted()
+    // Only a surface seen in this frame renews the reading, so the retained
+    // samples cannot keep it alive past its lifetime.
     guard
+      mapped != nil || detail != nil,
       simd_distance(low, high) >= minCameraTravelMetres,
       sorted.count == steadySampleCount,
       sorted[sorted.count - 1] - sorted[0] <= steadySpreadMetres
@@ -468,9 +471,16 @@ public class ArFoodCameraView: ExpoView, ARSCNViewDelegate {
   /// Metres from the camera to the table along the centre of the photo, or nil
   /// without a trustworthy reading.
   private func tableDistance(frame: ARFrame) -> Float? {
+    tableDistance(frame: frame, steady: steadyHeight)
+  }
+
+  /// The same, against a given steady table height.
+  private func tableDistance(
+    frame: ARFrame, steady: (height: Float, seen: TimeInterval)?
+  ) -> Float? {
     guard
       case .normal = frame.camera.trackingState,
-      let steady = steadyHeight,
+      let steady = steady,
       frame.timestamp - steady.seen <= tableHeightLifetime,
       tiltDegrees(frame.camera) <= maxTiltDegrees
     else { return nil }
@@ -550,7 +560,10 @@ public class ArFoodCameraView: ExpoView, ARSCNViewDelegate {
     // The still may arrive with tracking briefly limited; the table was this
     // far away when the shutter was pressed.
     let shutterTilt = tiltDegrees(videoFrame.camera)
-    let shutterDistance = tableDistance(frame: videoFrame)
+    // The table height as it was when the shutter was pressed: later readings
+    // belong to later frames and must not scale this photo.
+    let shutterSteady = steadyHeight
+    let shutterDistance = tableDistance(frame: videoFrame, steady: shutterSteady)
     let shutterDiagnostics = currentDiagnostics(frame: videoFrame, distance: shutterDistance)
 
     var finished = false
@@ -558,10 +571,16 @@ public class ArFoodCameraView: ExpoView, ARSCNViewDelegate {
       guard !finished else { return }
       finished = true
       let frame = still ?? videoFrame
-      let ownDistance = self.tableDistance(frame: frame)
+      // The video frame is the shutter frame, so it takes the shutter's own
+      // measurement. A returned still is measured on its own: if that fails
+      // it stays unscaled rather than borrowing the shutter frame's scale.
+      let distance =
+        still == nil
+        ? shutterDistance
+        : self.tableDistance(frame: frame, steady: shutterSteady)
       var metadata = self.scaleMetadata(
-        tilt: ownDistance == nil ? shutterTilt : self.tiltDegrees(frame.camera),
-        distance: ownDistance ?? shutterDistance,
+        tilt: still == nil ? shutterTilt : self.tiltDegrees(frame.camera),
+        distance: distance,
         camera: frame.camera
       )
       let sensor = frame.camera.imageResolution

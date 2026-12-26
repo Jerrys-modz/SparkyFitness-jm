@@ -54,16 +54,11 @@ export function logArUnavailable(status: ArScaleStatus): void {
   );
 }
 
-/** The sizes the AI judged and the weights it gave for a photo with a scale. */
+/**
+ * That an estimate came back for a photo with a scale. Only a count: the sizes
+ * and weights come from meals, and the shared diagnostic report says it holds
+ * no food data.
+ */
 export function logArEstimate(estimate: FoodPhotoEstimateResponse): void {
-  addLog(
-    `[AR Scale] AI result: ${estimate.items.length} items`,
-    'INFO',
-    estimate.items.map((item, index) => {
-      const size = [item.length_cm, item.width_cm, item.height_cm]
-        .map((side) => side ?? '?')
-        .join(' x ');
-      return `Item ${index + 1}: ${size} cm, ${item.estimated_grams} g, ${item.item_confidence} confidence`;
-    })
-  );
+  addLog(`[AR Scale] AI result: ${estimate.items.length} items`, 'INFO');
 }

@@ -931,9 +931,24 @@ async function estimateFoodPhotoNutrition(
   // therefore what an older client displays, are never touched. A matching
   // failure is swallowed inside the service so it can never cost the user an
   // estimate they already paid an AI call for.
+  // Sizes only mean something against a table scale: without one, drop any
+  // the model volunteered, so the app never credits them to a scale.
+  const scaled = Boolean(input.scaleContext) && !textOnly;
+  const estimateData = scaled
+    ? parsed.data
+    : {
+        ...parsed.data,
+        items: parsed.data.items.map((item) => {
+          const copy = { ...item };
+          delete copy.length_cm;
+          delete copy.width_cm;
+          delete copy.height_cm;
+          return copy;
+        }),
+      };
   const enriched = await attachFoodMatches(
     userId,
-    withDerivedTotalMicros(parsed.data)
+    withDerivedTotalMicros(estimateData)
   );
   // After matching, so the search terms the matcher sees are the model's own.
   return { success: true, estimate: titleCaseItemNames(enriched) };
