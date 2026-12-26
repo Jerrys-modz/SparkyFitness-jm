@@ -237,6 +237,7 @@ describe.runIf(RUN)('RLS permission matrix', () => {
     user_coaches: 'owner',
     coach_nudges: 'owner',
     plate_inventories: 'owner',
+    exercise_movement_guides: 'owner',
     custom_reports: 'owner',
     user_webhooks: 'owner',
     lab_report_scan_jobs: 'owner',
@@ -316,6 +317,13 @@ describe.runIf(RUN)('RLS permission matrix', () => {
     workout_presets: 'library',
     // bespoke / custom policies
     admin_activity_logs: 'custom',
+    account_invites: 'custom',
+    child_accounts: 'custom',
+    child_account_parents: 'custom',
+    account_recovery_codes: 'owner',
+    account_recovery_contacts: 'custom',
+    account_recovery_requests: 'custom',
+    account_security_events: 'owner',
     custom_food_source_config: 'custom',
     ai_service_settings: 'custom',
     exercise_entry_activity_details: 'custom',
@@ -372,6 +380,18 @@ describe.runIf(RUN)('RLS permission matrix', () => {
     challenge_results: 'custom',
     challenge_rule_changes: 'custom',
     challenge_score_queue: 'custom',
+    // Social: per-person audience rules (social.integration.test.ts).
+    social_profiles: 'custom',
+    social_follows: 'custom',
+    social_blocks: 'custom',
+    social_posts: 'custom',
+    social_post_attachments: 'custom',
+    social_post_photos: 'custom',
+    social_comments: 'custom',
+    social_likes: 'custom',
+    social_saves: 'custom',
+    social_notifications: 'custom',
+    social_reports: 'custom',
   };
 
   // Expected helper substrings for the generic-policy domains.
