@@ -17,6 +17,19 @@ The card that shows what your watch or ring measured today. Its title is **Daily
 
 Only the tiles your device reported appear. A watch without a body battery shows no body battery tile.
 
+## Body Battery & Stress
+
+A second card, **Body Battery & Stress**, draws both measures on one chart: the green line is your Body Battery and the bars are your stress. It is on the web **Diary** and on the app's **Dashboard**.
+
+| Part | What it shows |
+| --- | --- |
+| Body Battery | The last reading of the day with its time, and the charge and drain. When the device sends only daily totals, the day's peak |
+| Stress | The day's average and maximum |
+| Chart | The day from midnight to midnight. Bars are blue at rest (0 to 25), yellow for low (26 to 50), orange for medium (51 to 75) and red for high stress (76 to 100). A gap means the watch took no stress reading |
+| Legend | The time spent in each stress band |
+
+The card appears only on days your watch sent one of the two. In the app, turn it off or move it in the Dashboard settings.
+
 ## Where it comes from
 
 A connected service sends the day's numbers: Garmin, Oura, Fitbit, COROS, Polar, Apple Health or Health Connect. See [External Providers](/features/settings/external-providers).

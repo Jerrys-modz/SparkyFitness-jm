@@ -1,4 +1,5 @@
 import type React from 'react';
+import { bodyBatteryLevel } from '@workspace/shared';
 import { useTranslation } from 'react-i18next';
 
 // Body Battery max value (Garmin uses 0-100 scale)
@@ -19,7 +20,8 @@ interface BodyBatteryStatusInfo {
 }
 
 const getBodyBatteryStatusInfo = (value: number): BodyBatteryStatusInfo => {
-  if (value <= 25) {
+  const level = bodyBatteryLevel(value);
+  if (level === 'low') {
     return {
       statusKey: 'reports.bodyBatteryStatusLow',
       statusDefault: 'Low',
@@ -27,7 +29,7 @@ const getBodyBatteryStatusInfo = (value: number): BodyBatteryStatusInfo => {
       descriptionKey: 'reports.bodyBatteryDescLow',
       descriptionDefault: 'Your energy is depleted. Rest recommended.',
     };
-  } else if (value <= 50) {
+  } else if (level === 'moderate') {
     return {
       statusKey: 'reports.bodyBatteryStatusModerate',
       statusDefault: 'Moderate',
@@ -35,7 +37,7 @@ const getBodyBatteryStatusInfo = (value: number): BodyBatteryStatusInfo => {
       descriptionKey: 'reports.bodyBatteryDescModerate',
       descriptionDefault: 'Your energy is limited. Light activity ok.',
     };
-  } else if (value <= 75) {
+  } else if (level === 'good') {
     return {
       statusKey: 'reports.bodyBatteryStatusGood',
       statusDefault: 'Good',

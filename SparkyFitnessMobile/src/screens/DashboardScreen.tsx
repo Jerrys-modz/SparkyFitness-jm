@@ -85,6 +85,7 @@ import ChallengesCard from '../components/challenges/ChallengesCard';
 import { challengesQueryKeyRoot } from '../hooks/useChallenges';
 import ProgressPhotosCard from '../components/ProgressPhotosCard';
 import TrainingLoadDashboardCard from '../components/TrainingLoadDashboardCard';
+import BodyBatteryStressCard from '../components/BodyBatteryStressCard';
 import DailyScoresDashboardCard from '../components/DailyScoresDashboardCard';
 import { DASHBOARD_TWO_COLUMN_MIN_WIDTH } from '../components/ReadableWidthLayout';
 import SegmentedControl, { type Segment } from '../components/SegmentedControl';
@@ -124,6 +125,7 @@ import {
   pregnancyCurrentQueryKey,
   pregnancyOverviewQueryKey,
   trainingLoadRootQueryKey,
+  bodyBatteryStressRootQueryKey,
   dailyScoresRootQueryKey,
   waterContainersQueryKey,
   customReportsQueryKey,
@@ -665,6 +667,9 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
   const dailyScoresCardVisible = useAppPreferencesStore(
     (s) => s.dailyScoresCardVisible
   );
+  const bodyBatteryStressCardVisible = useAppPreferencesStore(
+    (s) => s.bodyBatteryStressCardVisible
+  );
 
   // The card's day is fetched only while the card can show.
   const { sessions: mindfulSessions, totalMindfulMinutes } = useMindfulnessDay(
@@ -767,6 +772,11 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
       dailyScoresCardVisible
         ? queryClient.invalidateQueries({ queryKey: dailyScoresRootQueryKey })
         : Promise.resolve(),
+      bodyBatteryStressCardVisible
+        ? queryClient.invalidateQueries({
+            queryKey: bodyBatteryStressRootQueryKey,
+          })
+        : Promise.resolve(),
     ]);
     setRefreshing(false);
   }, [
@@ -777,6 +787,7 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
     refetchCaffeine,
     trainingLoadCardVisible,
     dailyScoresCardVisible,
+    bodyBatteryStressCardVisible,
     challengesCardVisible,
     queryClient,
   ]);
@@ -1419,6 +1430,10 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
                     key="dailyScores"
                     navigation={navigation}
                   />
+                ) : null;
+              case 'bodyBatteryStress':
+                return bodyBatteryStressCardVisible ? (
+                  <BodyBatteryStressCard key="bodyBatteryStress" />
                 ) : null;
               case 'labResults':
                 return labResultsCardVisible ? (

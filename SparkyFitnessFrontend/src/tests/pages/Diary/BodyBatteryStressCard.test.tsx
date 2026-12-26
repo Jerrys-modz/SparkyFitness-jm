@@ -1,0 +1,56 @@
+import '@testing-library/jest-dom';
+import { render, screen } from '@testing-library/react';
+import type { BodyBatteryStressDay } from '@workspace/shared';
+import BodyBatteryStressCard from '@/pages/Diary/BodyBatteryStressCard';
+
+jest.mock('@/hooks/useKineticsClock', () => ({
+  useKineticsClock: () => ({
+    timeZone: 'UTC',
+    time: () => '21:00',
+    shortDate: () => '',
+  }),
+}));
+
+const DAY: BodyBatteryStressDay = {
+  bodyBattery: {
+    source: 'garmin',
+    latest: { value: 13, atMs: 0 },
+    highest: 39,
+    lowest: 5,
+    charged: 34,
+    drained: 26,
+  },
+  stress: {
+    source: 'garmin',
+    average: 46,
+    highest: 95,
+    bandSeconds: { rest: 19_500, low: 3600, medium: 1800, high: 60 },
+  },
+  points: [{ startMs: 0, bodyBattery: 13, stress: 46 }],
+};
+
+describe('BodyBatteryStressCard', () => {
+  it('shows both measures over one chart, with the time in each band', () => {
+    render(<BodyBatteryStressCard day={DAY} />);
+    expect(screen.getByText('13')).toBeInTheDocument();
+    expect(screen.getByText('46')).toBeInTheDocument();
+    expect(screen.getByText('At 21:00 · +34 / -26')).toBeInTheDocument();
+    expect(screen.getByText('Rest 5h 25m')).toBeInTheDocument();
+    expect(screen.getByText('High 1m')).toBeInTheDocument();
+    expect(screen.getAllByRole('img')).toHaveLength(1);
+  });
+
+  it('leaves out the chart when only daily totals were sent', () => {
+    render(
+      <BodyBatteryStressCard
+        day={{
+          bodyBattery: null,
+          stress: { ...DAY.stress!, bandSeconds: null },
+          points: [],
+        }}
+      />
+    );
+    expect(screen.queryByText('Body Battery')).not.toBeInTheDocument();
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+  });
+});

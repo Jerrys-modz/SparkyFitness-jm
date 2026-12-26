@@ -1,4 +1,6 @@
 import type {
+  DailyHealthMetrics,
+  HealthMetricSamples,
   HealthMetricSamplesWriteBody,
   HealthMetricSamplesWriteResponse,
 } from '@workspace/shared';
@@ -37,4 +39,37 @@ export async function fetchGlucoseSamples(startDate: string, endDate: string) {
     operation: 'fetch glucose samples',
   });
   return response?.data ?? [];
+}
+
+export interface BodyBatteryStressRows {
+  bodyBatteryRows: HealthMetricSamples[];
+  stressRows: HealthMetricSamples[];
+  metrics: DailyHealthMetrics[];
+}
+
+/** One day's Body Battery and stress readings with the device's own totals. */
+export async function fetchBodyBatteryStress(
+  date: string
+): Promise<BodyBatteryStressRows> {
+  const range = { startDate: date, endDate: date };
+  const samples = (metric: 'body_battery' | 'stress') =>
+    apiFetch<{ data?: HealthMetricSamples[] }>({
+      endpoint: `/api/generic-health/samples?${new URLSearchParams({ metric, ...range })}`,
+      serviceName: 'Health Samples API',
+      operation: `fetch ${metric} samples`,
+    });
+  const [bodyBattery, stress, metrics] = await Promise.all([
+    samples('body_battery'),
+    samples('stress'),
+    apiFetch<{ data?: DailyHealthMetrics[] }>({
+      endpoint: `/api/generic-health/metrics?${new URLSearchParams(range)}`,
+      serviceName: 'Health Samples API',
+      operation: 'fetch daily health metrics',
+    }),
+  ]);
+  return {
+    bodyBatteryRows: bodyBattery?.data ?? [],
+    stressRows: stress?.data ?? [],
+    metrics: metrics?.data ?? [],
+  };
 }
