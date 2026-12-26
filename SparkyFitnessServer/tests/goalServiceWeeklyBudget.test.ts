@@ -8,7 +8,8 @@ import measurementRepository from '../models/measurementRepository.js';
 import bmrService from '../services/bmrService.js';
 import calorieRuleHistoryRepository from '../models/calorieRuleHistoryRepository.js';
 import * as genericHealthRepository from '../models/genericHealthRepository.js';
-import { getAdaptiveActivityCalories } from '../services/adaptiveActivityService.js';
+import { getDailyActivity } from '../services/adaptiveActivityService.js';
+import { workoutsByDay } from './helpers/dailyActivity.js';
 import { getDailyNutritionTotalsRange } from '../models/reportRepository.js';
 import {
   CALORIE_RULE_DEFAULTS,
@@ -125,7 +126,7 @@ describe('weekly calorie budget in the daily goal', () => {
       measurementRepository.getCheckInMeasurementsByDateRange
     ).mockResolvedValue([]);
     vi.mocked(bmrService.calculateBmr).mockReturnValue(1800);
-    vi.mocked(getAdaptiveActivityCalories).mockResolvedValue(new Map());
+    vi.mocked(getDailyActivity).mockResolvedValue(new Map());
   });
 
   afterEach(() => {
@@ -209,9 +210,7 @@ describe('weekly calorie budget in the daily goal', () => {
 
   it('counts credited exercise once, on its own day', async () => {
     usePreferences({ calorie_goal_adjustment_mode: 'dynamic' });
-    vi.mocked(getAdaptiveActivityCalories).mockResolvedValue(
-      new Map([[WED, 500]])
-    );
+    vi.mocked(getDailyActivity).mockResolvedValue(workoutsByDay([[WED, 500]]));
     // Wednesday ate its workout back; that is on target, not over.
     useEaten({ [WED]: 2500 });
     const goals = await goalsFor(THU, THU);
