@@ -1,10 +1,11 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { BodyBatteryEvent, BodyBatteryStressDay } from '@workspace/shared';
 
 import BodyBatteryStressCard, {
   BodyBatteryStressView,
 } from '../../src/components/BodyBatteryStressCard';
+import { CHART_TOUCH_LONG_PRESS_DELAY_MS } from '../../src/components/ChartTouchOverlay';
 import { useBodyBatteryStress } from '../../src/hooks/useBodyBatteryStress';
 import { initializeI18n } from '../../src/localization/i18n';
 
@@ -95,6 +96,52 @@ describe('BodyBatteryStressCard', () => {
       screen.getByTestId('skia-canvas', { includeHiddenElements: true })
     ).toBeTruthy();
     expect(screen.getAllByText('21:00')).toHaveLength(3);
+  });
+
+  it('reads out the moment held, follows the drag and clears on release', () => {
+    jest.useFakeTimers();
+    try {
+      view(
+        day({
+          points: [
+            { startMs: 0, bodyBattery: 71, stress: 22 },
+            { startMs: 1, bodyBattery: 64, stress: null },
+            { startMs: 2, bodyBattery: null, stress: null },
+          ],
+        })
+      );
+      fireEvent(screen.getByTestId('body-battery-stress-chart'), 'layout', {
+        nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 160 } },
+      });
+      const overlay = screen.getByTestId('body-battery-stress-touch');
+      const touch = (type: string, locationX: number) =>
+        fireEvent(overlay, type, {
+          nativeEvent: { touches: [{ locationX, locationY: 80 }] },
+        });
+
+      touch('touchStart', 50);
+      expect(screen.queryByTestId('body-battery-stress-reading')).toBeNull();
+      act(() => {
+        jest.advanceTimersByTime(CHART_TOUCH_LONG_PRESS_DELAY_MS);
+      });
+      expect(screen.getByText('71')).toBeTruthy();
+      expect(screen.getByText('22')).toBeTruthy();
+
+      touch('touchMove', 150);
+      expect(screen.getByText('64')).toBeTruthy();
+      expect(screen.queryByText('22')).toBeNull();
+
+      // Nothing was read there, so there is nothing to show.
+      touch('touchMove', 250);
+      expect(screen.queryByTestId('body-battery-stress-reading')).toBeNull();
+
+      touch('touchMove', 50);
+      expect(screen.getByText('71')).toBeTruthy();
+      touch('touchEnd', 50);
+      expect(screen.queryByTestId('body-battery-stress-reading')).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('says it is the peak, with no chart, when only totals were sent', () => {
