@@ -220,6 +220,13 @@ export const BodyBatteryStressView: React.FC<BodyBatteryStressViewProps> = ({
     '--color-icon-danger',
   ]) as [string, string, string, string, string];
   const bandColors = { rest, low, medium, high };
+  // The chart's line stays green; the ring is colored by how full it is.
+  const levelColors: Record<BodyBatteryLevel, string> = {
+    low: high,
+    moderate: medium,
+    good: rest,
+    excellent: batteryColor,
+  };
   const { bodyBattery, stress, points } = day;
   const sources = [
     ...new Set(
@@ -252,7 +259,7 @@ export const BodyBatteryStressView: React.FC<BodyBatteryStressViewProps> = ({
               defaultValue: 'Body Battery',
             })}
             value={batteryValue}
-            color={batteryColor}
+            color={levelColors[bodyBatteryLevel(batteryValue)]}
             word={levelLabel(t, bodyBatteryLevel(batteryValue))}
             details={[
               bodyBattery.latest

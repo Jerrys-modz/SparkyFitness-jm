@@ -23,7 +23,7 @@ A second card, **Body Battery & Stress**, draws both measures on one chart: the 
 
 | Part | What it shows |
 | --- | --- |
-| Body Battery | The last reading of the day with its time, and the charge and drain. When the device sends only daily totals, the day's peak |
+| Body Battery | The last reading of the day with its time, and the charge and drain. Its color shows the level: red for low (up to 25), orange for moderate (26 to 50), blue for good (51 to 75) and green for excellent (76 and up). When the device sends only daily totals, the day's peak |
 | Stress | The day's average and maximum |
 | Chart | The day from midnight to midnight. Bars are blue at rest (0 to 25), yellow for low (26 to 50), orange for medium (51 to 75) and red for high stress (76 to 100). A gap means the watch took no stress reading |
 | Legend | The time spent in each stress band |

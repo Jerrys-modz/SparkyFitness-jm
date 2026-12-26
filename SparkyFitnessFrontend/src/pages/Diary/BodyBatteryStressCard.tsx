@@ -24,7 +24,9 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useKineticsClock } from '@/hooks/useKineticsClock';
+import { BODY_BATTERY_LEVEL_COLORS } from '@/utils/bodyBatteryColors';
 
+/** The line on the chart; the level's own color is on its number. */
 const BATTERY_COLOR = '#10b981';
 const BAND_COLORS: Record<StressBand, string> = {
   rest: '#60a5fa',
@@ -140,7 +142,7 @@ const BodyBatteryStressCard = ({ day }: BodyBatteryStressCardProps) => {
             <Stat
               title={batteryName}
               value={batteryValue}
-              color={BATTERY_COLOR}
+              color={BODY_BATTERY_LEVEL_COLORS[bodyBatteryLevel(batteryValue)]}
               word={levelLabel(t, bodyBatteryLevel(batteryValue))}
               details={[
                 bodyBattery.latest
@@ -192,7 +194,7 @@ const BodyBatteryStressCard = ({ day }: BodyBatteryStressCardProps) => {
                 'Body Battery and stress through the day'
               )}
             >
-              <ResponsiveContainer width="100%" height={200}>
+              <ResponsiveContainer width="100%" height={190}>
                 <ComposedChart
                   data={points}
                   margin={{ top: 5, right: 10, left: -14, bottom: 0 }}

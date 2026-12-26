@@ -1,6 +1,7 @@
 import type React from 'react';
 import { bodyBatteryLevel } from '@workspace/shared';
 import { useTranslation } from 'react-i18next';
+import { BODY_BATTERY_LEVEL_COLORS } from '@/utils/bodyBatteryColors';
 
 // Body Battery max value (Garmin uses 0-100 scale)
 const BODY_BATTERY_MAX = 100;
@@ -25,7 +26,7 @@ const getBodyBatteryStatusInfo = (value: number): BodyBatteryStatusInfo => {
     return {
       statusKey: 'reports.bodyBatteryStatusLow',
       statusDefault: 'Low',
-      color: '#ef4444',
+      color: BODY_BATTERY_LEVEL_COLORS.low,
       descriptionKey: 'reports.bodyBatteryDescLow',
       descriptionDefault: 'Your energy is depleted. Rest recommended.',
     };
@@ -33,7 +34,7 @@ const getBodyBatteryStatusInfo = (value: number): BodyBatteryStatusInfo => {
     return {
       statusKey: 'reports.bodyBatteryStatusModerate',
       statusDefault: 'Moderate',
-      color: '#f97316',
+      color: BODY_BATTERY_LEVEL_COLORS.moderate,
       descriptionKey: 'reports.bodyBatteryDescModerate',
       descriptionDefault: 'Your energy is limited. Light activity ok.',
     };
@@ -41,7 +42,7 @@ const getBodyBatteryStatusInfo = (value: number): BodyBatteryStatusInfo => {
     return {
       statusKey: 'reports.bodyBatteryStatusGood',
       statusDefault: 'Good',
-      color: '#3b82f6',
+      color: BODY_BATTERY_LEVEL_COLORS.good,
       descriptionKey: 'reports.bodyBatteryDescGood',
       descriptionDefault: 'Your Body Battery is at a good level for the day.',
     };
@@ -49,7 +50,7 @@ const getBodyBatteryStatusInfo = (value: number): BodyBatteryStatusInfo => {
     return {
       statusKey: 'reports.bodyBatteryStatusExcellent',
       statusDefault: 'Excellent',
-      color: '#22c55e',
+      color: BODY_BATTERY_LEVEL_COLORS.excellent,
       descriptionKey: 'reports.bodyBatteryDescExcellent',
       descriptionDefault:
         "You're fully charged and ready for intense activity.",

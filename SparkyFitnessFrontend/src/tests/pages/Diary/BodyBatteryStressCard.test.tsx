@@ -40,6 +40,28 @@ describe('BodyBatteryStressCard', () => {
     expect(screen.getAllByRole('img')).toHaveLength(1);
   });
 
+  it('colors the Body Battery dot by its level', () => {
+    const dot = (value: number) => {
+      const { unmount } = render(
+        <BodyBatteryStressCard
+          day={{
+            ...DAY,
+            stress: null,
+            bodyBattery: { ...DAY.bodyBattery!, latest: { value, atMs: 0 } },
+          }}
+        />
+      );
+      const color = (
+        screen.getByText(String(value)).nextElementSibling
+          ?.firstElementChild as HTMLElement
+      ).style.backgroundColor;
+      unmount();
+      return color;
+    };
+    expect(dot(13)).toBe('rgb(239, 68, 68)');
+    expect(dot(90)).toBe('rgb(34, 197, 94)');
+  });
+
   it('leaves out the chart when only daily totals were sent', () => {
     render(
       <BodyBatteryStressCard
