@@ -3,6 +3,12 @@ import type {
   CompareSinceParams,
 } from '../services/api/compareApi';
 
+export const serverVersionQueryKey = (
+  id: string | undefined,
+  url: string | undefined,
+  app: string | null
+) => ['serverVersion', id, url, app] as const;
+
 export const serverConnectionQueryKey = ['serverConnection'] as const;
 
 /** Journal timeline, drafts, calendar and insights. */
@@ -33,6 +39,8 @@ export const dailySummaryRangeQueryKey = (startDate: string, endDate: string) =>
   [...dailySummaryRangeRootQueryKey, startDate, endDate] as const;
 
 export const familyUsersQueryKey = ['familyDiaryUsers'] as const;
+export const accountRequestsQueryKey = ['accountRequests'] as const;
+export const childAccountsQueryKey = ['childAccounts'] as const;
 export const familyCopySourceRootQueryKey = ['familyCopySource'] as const;
 export const familyCopySourceQueryKey = (date: string) =>
   [...familyCopySourceRootQueryKey, date] as const;
@@ -705,3 +713,6 @@ export const powerCurveQueryKey = (today: string, days: number) =>
 
 /** The person's shopping list. */
 export const shoppingListQueryKey = ['shoppingList'] as const;
+
+export const yearInReviewQueryKey = (year: number) =>
+  ['yearInReview', year] as const;
