@@ -232,6 +232,7 @@ describe('FeatureSettingsScreen', () => {
       'feature-row-milestones',
       'feature-row-aiCoaches',
       'feature-row-seasonal',
+      'feature-row-social',
     ]);
   });
 

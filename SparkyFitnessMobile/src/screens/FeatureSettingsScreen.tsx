@@ -509,6 +509,21 @@ function SeasonalFeatureRows() {
   );
 }
 
+function SocialFeatureRows() {
+  const { t } = useTranslation();
+  return (
+    <ChoiceFeatureRows
+      feature="social"
+      icon="people"
+      title={t('featureSettings.social.title', { defaultValue: 'Social' })}
+      description={t('featureSettings.social.description', {
+        defaultValue:
+          'Share workouts and meals with people on your server, and follow others. Turning it off hides Social; it does not delete your posts.',
+      })}
+    />
+  );
+}
+
 function NutriScoreFeatureRows() {
   const { t } = useTranslation();
   return (
@@ -566,6 +581,8 @@ function FeatureRows({ feature }: { feature: FeatureKey }): ReactElement {
       return <NutriScoreFeatureRows />;
     case 'bodySignals':
       return <BodySignalsFeatureRows />;
+    case 'social':
+      return <SocialFeatureRows />;
   }
 }
 

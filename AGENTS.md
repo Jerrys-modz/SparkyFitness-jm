@@ -76,7 +76,11 @@ Cheap ways to learn things:
 
 ## Same-diary meal copies
 
-`POST /api/v2/meal-copies` saves a selection and its retry receipt together. See `shared/src/schemas/api/MealCopy.api.zod.ts` and `SparkyFitnessServer/services/mealCopyService.ts`. Chat and MCP use the same transactional service for `copy_from_yesterday`. The four same-diary copy routes under `/api/food-entries` have been removed. Web and mobile ask for confirmation before using those routes on older servers. Copies between family diaries still use their own routes.
+`POST /api/v2/meal-copies` saves a selection and its retry receipt together. See `shared/src/schemas/api/MealCopy.api.zod.ts` and `SparkyFitnessServer/services/mealCopyService.ts`. Chat and MCP use the same transactional service for `copy_from_yesterday`. The four same-diary copy routes under `/api/food-entries` have been removed. Web and mobile check the atomic copy capability and ask users of unsupported servers to update before copying. Copies between family diaries still use their own routes.
+
+## Account management (#3006)
+
+Sharing is consent-based: a new share waits until the other person accepts, the owner gets the same answer whether or not the email has an account, and no admin route reads or changes sharing or health data. Child accounts (off until `global_settings.enable_child_accounts`) are ordinary accounts with up to two parents, reusing `family_access` rows marked `is_parent_link` that end at the 18th birthday (`shared/src/utils/childAccount.ts`). Also here: admin invites, recovery codes, a trusted contact with a waiting period, and account history. Routes: `/api/v2/account`, `/api/v2/account-public` (no session: invite accept, recovery code), `/api/admin/invites`; contract `shared/src/schemas/api/Account.api.zod.ts`. Better Auth's own `/api/auth/admin/*` routes are unchanged, so do not document that an admin cannot take over an account.
 
 ## Recipe Book
 
@@ -85,6 +89,10 @@ A recipe is an ordinary saved meal: `meals` carries optional `prep_minutes`, `co
 ## Recipe Ingredient Imports
 
 Mealie ingredient meals use `shared/src/schemas/api/RecipeImport.api.zod.ts` and owner-only `/api/v2/recipe-imports` routes. Preview/suggest never create foods or meals; save accepts confirmed accessible local food/variant IDs and uses authoritative nutrition. External candidates follow existing provider detail/import first. Cooked weight changes only the normal meal serving denominator. Nutrition sync previews current saved-meal totals per current Mealie serving and requires explicit confirmation of that state; diary edits never write back.
+
+## Social
+
+Posts, follows, likes, comments and re-shares between people on one server: `/api/v2/social`, contract `shared/src/schemas/api/Social.api.zod.ts`, text and route-trimming rules in `shared/src/social/`, server in `services/social/` and `models/socialRepository.ts`. One SQL rule decides who sees a post (`social_post_row_visible`); never filter visibility only in code. Attachments are snapshots the server builds from the author's own diary. No delegation anywhere (`requireSelfActor`). `can_view_social` shows family posts only and must stay out of `has_any_meaningful_permission`. `social` is an optional feature (on by default) and admins have `enable_social`. Web: `pages/Social/`, `hooks/Social/`. Mobile: `screens/Social*`, `components/social/`, `services/api/socialApi.ts`. Not built yet: place search, a customizable mobile bottom bar, push and unread badges outside the Social screen.
 
 ## Cross-Package Rules
 
