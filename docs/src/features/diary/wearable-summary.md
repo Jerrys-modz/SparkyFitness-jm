@@ -19,14 +19,16 @@ Only the tiles your device reported appear. A watch without a body battery shows
 
 ## Body Battery & Stress
 
-A second card, **Body Battery & Stress**, draws both measures on one chart: the green line is your Body Battery and the bars are your stress. It is on the web **Diary** and on the app's **Dashboard**.
+A second card, **Body Battery & Stress**, draws both measures on one chart: the line is your Body Battery and the bars are your stress. Your sleep and workouts sit under it, so you can see what charged or drained you. It is on the web **Diary** and on the app's **Dashboard**.
 
 | Part | What it shows |
 | --- | --- |
 | Body Battery | The last reading of the day with its time, and the charge and drain. Its color shows the level: red for low (up to 25), orange for moderate (26 to 50), blue for good (51 to 75) and green for excellent (76 and up). When the device sends only daily totals, the day's peak |
 | Stress | The day's average and maximum |
-| Chart | The day from midnight to midnight. Bars are blue at rest (0 to 25), yellow for low (26 to 50), orange for medium (51 to 75) and red for high stress (76 to 100). A gap means the watch took no stress reading |
+| Chart | The day from midnight to midnight. Bars are blue at rest (0 to 25), then orange that deepens from low (26 to 50) to medium (51 to 75) and high stress (76 to 100). A gap means the watch took no stress reading. On the web, point at the chart to read a moment |
+| Timeline | When you slept, napped and worked out, under the chart |
 | Legend | The time spent in each stress band |
+| Sleep and workouts | One row for each, with its length and the points it added or used. A workout's number is the Body Battery at its end minus the one at its start. A nap has no number when the device sends none |
 
 The card appears only on days your watch sent one of the two. In the app, turn it off or move it in the Dashboard settings.
 

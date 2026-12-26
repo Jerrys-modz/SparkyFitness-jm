@@ -1,36 +1,63 @@
 import {
   bodyBatteryLevel,
+  bodyBatteryStressPaths,
+  dayFraction,
   sourceDisplayName,
   STRESS_BANDS,
   stressBand,
+  type BodyBatteryEvent,
+  type BodyBatteryEventKind,
   type BodyBatteryLevel,
   type BodyBatteryStressDay,
-  type BodyBatteryStressPoint,
   type StressBand,
 } from '@workspace/shared';
-import { Rect } from '@shopify/react-native-skia';
+import { Canvas, LinearGradient, Path, vec } from '@shopify/react-native-skia';
 import type { TFunction } from 'i18next';
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
-import { CartesianChart } from 'victory-native';
 
 import { useBodyBatteryStress } from '../hooks/useBodyBatteryStress';
 import { usePreferences } from '../hooks/usePreferences';
 import { formatLocalizedNumber } from '../localization';
 import { useAppPreferencesStore } from '../stores/appPreferencesStore';
 import { useDiaryDateStore } from '../stores/diaryDateStore';
+import { withAlpha } from '../utils/colors';
 import { formatDateToTimeLabel } from '../utils/entryTimeDisplay';
 import { formatSleepDuration } from '../utils/sleepDay';
-import { CHART_LABEL_FONT_SIZE, useChartFont } from './charts/chartFormatting';
-import LineSeriesMark from './charts/LineSeriesMark';
-import ProgressRing from './ProgressRing';
+import Icon, { type IconName } from './Icon';
 
-const RING_SIZE = 84;
-const RING_STROKE = 9;
-const CHART_HEIGHT = 140;
-const Y_TICKS = [0, 50, 100];
+const CHART_HEIGHT = 160;
+const LEVEL_LABEL_WIDTH = 28;
+const GRID_LEVELS = [100, 75, 50, 25, 0];
+/** Midnight at both ends goes without saying, and would not fit. */
+const HOUR_MARKS = [6, 12, 18];
+const HOUR_MS = 3_600_000;
+const HOUR_LABEL_WIDTH = 72;
+const MARKER_SIZE = 24;
+
+/** Rest in blue, stress in orange that deepens as it rises, as on the web. */
+const BAND_COLORS: Record<StressBand, string> = {
+  rest: '#3b82f6',
+  low: '#fdba74',
+  medium: '#f97316',
+  high: '#c2410c',
+};
+const LEVEL_COLORS: Record<BodyBatteryLevel, string> = {
+  low: '#ef4444',
+  moderate: '#f97316',
+  good: '#3b82f6',
+  excellent: '#22c55e',
+};
+const EVENT_STYLES: Record<
+  BodyBatteryEventKind,
+  { icon: IconName; color: string }
+> = {
+  sleep: { icon: 'sleep-bedtime', color: '#2563eb' },
+  nap: { icon: 'sleep-nap', color: '#818cf8' },
+  workout: { icon: 'exercise-default', color: '#10b981' },
+};
 
 const levelLabel = (t: TFunction, level: BodyBatteryLevel): string => {
   switch (level) {
@@ -62,91 +89,163 @@ const bandLabel = (t: TFunction, band: StressBand): string => {
   }
 };
 
+const eventLabel = (t: TFunction, event: BodyBatteryEvent): string => {
+  switch (event.kind) {
+    case 'sleep':
+      return t('bodyBatteryStress.event.sleep', { defaultValue: 'Sleep' });
+    case 'nap':
+      return t('bodyBatteryStress.event.nap', { defaultValue: 'Nap' });
+    case 'workout':
+      return (
+        event.name ??
+        t('bodyBatteryStress.event.workout', { defaultValue: 'Workout' })
+      );
+  }
+};
+
 interface ChartProps {
-  points: BodyBatteryStressPoint[];
-  batteryColor: string;
-  bandColors: Record<StressBand, string>;
+  day: BodyBatteryStressDay;
   formatClock: (ms: number) => string;
 }
 
-/** Stress as bars in their band's color, with the Body Battery line on top. */
-const LevelsChart: React.FC<ChartProps> = ({
-  points,
-  batteryColor,
-  bandColors,
-  formatClock,
-}) => {
-  const font = useChartFont(CHART_LABEL_FONT_SIZE);
-  const textMuted = useCSSVariable('--color-text-muted') as string;
-  const data = useMemo(
-    () =>
-      points.map((point) => ({
-        t: point.startMs,
-        bodyBattery: point.bodyBattery,
-        stress: point.stress,
-      })),
-    [points]
+/** The Body Battery curve over the day's stress, with sleep and workouts below. */
+const LevelsChart: React.FC<ChartProps> = ({ day, formatClock }) => {
+  const { t } = useTranslation();
+  const { points, events } = day;
+  const [width, setWidth] = useState(0);
+  const lineColor = useCSSVariable('--color-text-primary') as string;
+  const paths = useMemo(
+    () => bodyBatteryStressPaths(points, width, CHART_HEIGHT),
+    [points, width]
   );
+  const dayStart = points[0]?.startMs ?? 0;
 
   return (
-    <View style={{ height: CHART_HEIGHT }} testID="body-battery-stress-chart">
-      <CartesianChart
-        data={data}
-        xKey="t"
-        yKeys={['bodyBattery', 'stress']}
-        domain={{ y: [0, 100] }}
-        domainPadding={{ left: 4, right: 4, top: 4 }}
-        xAxis={{
-          font,
-          tickCount: 4,
-          labelColor: textMuted,
-          formatXLabel: formatClock,
-        }}
-        yAxis={[
-          {
-            font,
-            // Must match tickValues.length, or victory-native re-samples them.
-            tickCount: Y_TICKS.length,
-            tickValues: Y_TICKS,
-            labelColor: textMuted,
-            formatYLabel: (value: number | null) =>
-              value === null ? '' : formatLocalizedNumber(value),
-          },
-        ]}
+    <View style={{ paddingLeft: LEVEL_LABEL_WIDTH }}>
+      <View
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel={t('bodyBatteryStress.chart', {
+          defaultValue: 'Body Battery and stress through the day',
+        })}
+        style={{ height: CHART_HEIGHT }}
+        testID="body-battery-stress-chart"
+        onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
       >
-        {({ points: plotted, chartBounds }) => {
-          const width =
-            (chartBounds.right - chartBounds.left) / plotted.stress.length;
-          return (
-            <>
-              {plotted.stress.map((bar) =>
-                typeof bar.y === 'number' && typeof bar.yValue === 'number' ? (
-                  <Rect
-                    key={bar.xValue}
-                    x={bar.x - width / 2}
-                    y={bar.y}
-                    width={Math.max(1, width - 0.5)}
-                    height={Math.max(0, chartBounds.bottom - bar.y)}
-                    color={bandColors[stressBand(bar.yValue)]}
-                  />
-                ) : null
-              )}
-              <LineSeriesMark
-                points={plotted.bodyBattery}
-                color={batteryColor}
+        {GRID_LEVELS.map((level) => (
+          <View
+            key={level}
+            className="absolute left-0 right-0 border-t border-border-subtle"
+            style={{ top: (1 - level / 100) * CHART_HEIGHT }}
+          >
+            <Text
+              className="absolute text-text-muted text-right"
+              style={{
+                left: -LEVEL_LABEL_WIDTH,
+                width: LEVEL_LABEL_WIDTH - 6,
+                top: -7,
+                fontSize: 10,
+                lineHeight: 14,
+              }}
+            >
+              {formatLocalizedNumber(level)}
+            </Text>
+          </View>
+        ))}
+        {width > 0 ? (
+          <Canvas style={{ width, height: CHART_HEIGHT }}>
+            {/* Behind the bars, so their colors stay the legend's. */}
+            {paths.area ? (
+              <Path path={paths.area}>
+                <LinearGradient
+                  start={vec(0, 0)}
+                  end={vec(0, CHART_HEIGHT)}
+                  colors={[withAlpha(lineColor, 0.4), withAlpha(lineColor, 0)]}
+                />
+              </Path>
+            ) : null}
+            {STRESS_BANDS.map((band) =>
+              paths.bands[band] ? (
+                <Path
+                  key={band}
+                  path={paths.bands[band]}
+                  color={BAND_COLORS[band]}
+                />
+              ) : null
+            )}
+            {paths.line ? (
+              <Path
+                path={paths.line}
+                color={lineColor}
+                style="stroke"
                 strokeWidth={2.5}
-                curveType="linear"
-                connectMissingData
+                strokeJoin="round"
+                strokeCap="round"
               />
-            </>
-          );
-        }}
-      </CartesianChart>
+            ) : null}
+          </Canvas>
+        ) : null}
+      </View>
+
+      {width > 0 && events.length > 0 ? (
+        <View
+          className="bg-raised rounded-full mt-2"
+          style={{ height: MARKER_SIZE }}
+        >
+          {events.map((event) => {
+            const from = dayFraction(event.startMs, points) * width;
+            const to = dayFraction(event.endMs, points) * width;
+            const markerWidth = Math.max(MARKER_SIZE, to - from);
+            const left = (from + to - markerWidth) / 2;
+            return (
+              <View
+                key={event.id}
+                className="absolute items-center justify-center rounded-full border-2 border-surface"
+                style={{
+                  // Centered, and kept whole at either end of the day.
+                  left: Math.min(width - markerWidth, Math.max(0, left)),
+                  width: markerWidth,
+                  height: MARKER_SIZE,
+                  backgroundColor: EVENT_STYLES[event.kind].color,
+                }}
+              >
+                <Icon
+                  name={EVENT_STYLES[event.kind].icon}
+                  size={12}
+                  color="#ffffff"
+                />
+              </View>
+            );
+          })}
+        </View>
+      ) : null}
+
+      {width > 0 ? (
+        <View className="mt-1" style={{ height: 16 }}>
+          {HOUR_MARKS.map((hour) => {
+            const ms = dayStart + hour * HOUR_MS;
+            return (
+              <Text
+                key={hour}
+                numberOfLines={1}
+                className="absolute text-text-muted text-center"
+                style={{
+                  left: dayFraction(ms, points) * width - HOUR_LABEL_WIDTH / 2,
+                  width: HOUR_LABEL_WIDTH,
+                  fontSize: 10,
+                }}
+              >
+                {formatClock(ms)}
+              </Text>
+            );
+          })}
+        </View>
+      ) : null}
     </View>
   );
 };
 
-interface GaugeProps {
+interface StatProps {
   title: string;
   value: number;
   color: string;
@@ -154,49 +253,65 @@ interface GaugeProps {
   details: (string | null)[];
 }
 
-const Gauge: React.FC<GaugeProps> = ({
-  title,
-  value,
-  color,
-  word,
-  details,
-}) => {
-  const track = useCSSVariable('--color-progress-track') as string;
-  return (
-    <View className="items-center flex-1">
-      <View
-        accessible
-        accessibilityLabel={`${title}: ${formatLocalizedNumber(value)}, ${word}`}
-        style={{ width: RING_SIZE, height: RING_SIZE }}
-        className="items-center justify-center"
-      >
-        <ProgressRing
-          progress={value / 100}
-          size={RING_SIZE}
-          strokeWidth={RING_STROKE}
-          color={color}
-          backgroundColor={track}
+const Stat: React.FC<StatProps> = ({ title, value, color, word, details }) => (
+  <View className="flex-1">
+    <View
+      accessible
+      accessibilityLabel={`${title}: ${formatLocalizedNumber(value)}, ${word}`}
+    >
+      <Text className="text-text-secondary text-xs">{title}</Text>
+      <View className="flex-row items-baseline gap-1.5">
+        <Text className="text-text-primary text-4xl font-bold">
+          {formatLocalizedNumber(value)}
+        </Text>
+        <View
+          className="rounded-full"
+          style={{ width: 9, height: 9, backgroundColor: color }}
         />
-        <View className="absolute">
-          <Text className="text-text-primary text-2xl font-bold">
-            {formatLocalizedNumber(value)}
-          </Text>
-        </View>
+        <Text className="text-text-primary text-sm font-medium">{word}</Text>
       </View>
-      <Text className="text-text-primary text-sm font-medium mt-1">
-        {title}
-      </Text>
-      <Text className="text-text-primary text-xs text-center">{word}</Text>
-      {details.map((detail) =>
-        detail ? (
-          <Text
-            key={detail}
-            className="text-text-secondary text-xs text-center"
-          >
-            {detail}
-          </Text>
-        ) : null
-      )}
+    </View>
+    {details.map((detail) =>
+      detail ? (
+        <Text key={detail} className="text-text-secondary text-xs">
+          {detail}
+        </Text>
+      ) : null
+    )}
+  </View>
+);
+
+/** One sleep or workout, with the points it charged or drained. */
+const FactorRow: React.FC<{ event: BodyBatteryEvent }> = ({ event }) => {
+  const { t } = useTranslation();
+  const { icon, color } = EVENT_STYLES[event.kind];
+  return (
+    <View
+      accessible
+      className="bg-raised flex-row items-center gap-3 rounded-xl px-3 py-2"
+    >
+      <View
+        className="items-center justify-center rounded-full"
+        style={{ width: 28, height: 28, backgroundColor: color }}
+      >
+        <Icon name={icon} size={14} color="#ffffff" />
+      </View>
+      <View className="flex-1">
+        <Text
+          className="text-text-primary text-sm font-medium"
+          numberOfLines={1}
+        >
+          {eventLabel(t, event)}
+        </Text>
+        <Text className="text-text-secondary text-xs">
+          {formatSleepDuration(event.seconds, t)}
+        </Text>
+      </View>
+      {event.change !== null ? (
+        <Text className="text-text-primary text-lg font-semibold">
+          {formatLocalizedNumber(event.change, { signDisplay: 'exceptZero' })}
+        </Text>
+      ) : null}
     </View>
   );
 };
@@ -212,22 +327,8 @@ export const BodyBatteryStressView: React.FC<BodyBatteryStressViewProps> = ({
   formatClock,
 }) => {
   const { t } = useTranslation();
-  const [batteryColor, rest, low, medium, high] = useCSSVariable([
-    '--color-cat-green',
-    '--color-cat-blue',
-    '--color-cat-amber',
-    '--color-cat-orange',
-    '--color-icon-danger',
-  ]) as [string, string, string, string, string];
-  const bandColors = { rest, low, medium, high };
-  // The chart's line stays green; the ring is colored by how full it is.
-  const levelColors: Record<BodyBatteryLevel, string> = {
-    low: high,
-    moderate: medium,
-    good: rest,
-    excellent: batteryColor,
-  };
-  const { bodyBattery, stress, points } = day;
+  const { bodyBattery, stress, points, events } = day;
+  const factors = events.filter((event) => !event.endsLater);
   const sources = [
     ...new Set(
       [bodyBattery?.source, stress?.source]
@@ -252,14 +353,14 @@ export const BodyBatteryStressView: React.FC<BodyBatteryStressViewProps> = ({
         <Text className="text-text-muted text-xs">{sources.join(' · ')}</Text>
       </View>
 
-      <View className="flex-row justify-between">
+      <View className="flex-row gap-3">
         {bodyBattery && batteryValue != null ? (
-          <Gauge
+          <Stat
             title={t('bodyBatteryStress.bodyBattery', {
               defaultValue: 'Body Battery',
             })}
             value={batteryValue}
-            color={levelColors[bodyBatteryLevel(batteryValue)]}
+            color={LEVEL_COLORS[bodyBatteryLevel(batteryValue)]}
             word={levelLabel(t, bodyBatteryLevel(batteryValue))}
             details={[
               bodyBattery.latest
@@ -281,10 +382,10 @@ export const BodyBatteryStressView: React.FC<BodyBatteryStressViewProps> = ({
           />
         ) : null}
         {stress ? (
-          <Gauge
+          <Stat
             title={t('bodyBatteryStress.stress', { defaultValue: 'Stress' })}
             value={stress.average}
-            color={bandColors[stressBand(stress.average)]}
+            color={BAND_COLORS[stressBand(stress.average)]}
             word={bandLabel(t, stressBand(stress.average))}
             details={[
               t('bodyBatteryStress.dayAverage', {
@@ -303,21 +404,13 @@ export const BodyBatteryStressView: React.FC<BodyBatteryStressViewProps> = ({
 
       {points.length > 0 ? (
         <View className="mt-3">
-          <LevelsChart
-            points={points}
-            batteryColor={batteryColor}
-            bandColors={bandColors}
-            formatClock={formatClock}
-          />
+          <LevelsChart day={day} formatClock={formatClock} />
           <View className="flex-row flex-wrap justify-center gap-x-3 gap-y-1 mt-2">
             {bodyBattery?.latest ? (
               <View className="flex-row items-center gap-1.5">
                 <View
-                  style={{
-                    width: 14,
-                    height: 3,
-                    backgroundColor: batteryColor,
-                  }}
+                  className="bg-text-primary rounded-full"
+                  style={{ width: 14, height: 3 }}
                 />
                 <Text className="text-text-secondary text-xs">
                   {t('bodyBatteryStress.bodyBattery', {
@@ -330,11 +423,11 @@ export const BodyBatteryStressView: React.FC<BodyBatteryStressViewProps> = ({
               ? STRESS_BANDS.map((band) => (
                   <View key={band} className="flex-row items-center gap-1.5">
                     <View
-                      className="rounded-sm"
+                      className="rounded-full"
                       style={{
-                        width: 10,
-                        height: 10,
-                        backgroundColor: bandColors[band],
+                        width: 8,
+                        height: 8,
+                        backgroundColor: BAND_COLORS[band],
                       }}
                     />
                     <Text className="text-text-secondary text-xs">
@@ -345,6 +438,14 @@ export const BodyBatteryStressView: React.FC<BodyBatteryStressViewProps> = ({
                 ))
               : null}
           </View>
+        </View>
+      ) : null}
+
+      {factors.length > 0 ? (
+        <View className="mt-3 gap-2">
+          {factors.map((event) => (
+            <FactorRow key={event.id} event={event} />
+          ))}
         </View>
       ) : null}
     </View>

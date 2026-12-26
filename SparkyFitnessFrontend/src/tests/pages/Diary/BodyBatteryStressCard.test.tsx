@@ -27,6 +27,38 @@ const DAY: BodyBatteryStressDay = {
     bandSeconds: { rest: 19_500, low: 3600, medium: 1800, high: 60 },
   },
   points: [{ startMs: 0, bodyBattery: 13, stress: 46 }],
+  events: [
+    {
+      id: 'night',
+      kind: 'sleep',
+      name: null,
+      startMs: 0,
+      endMs: 1,
+      seconds: 31_680,
+      change: 76,
+      endsLater: false,
+    },
+    {
+      id: 'run',
+      kind: 'workout',
+      name: 'Easy run',
+      startMs: 2,
+      endMs: 3,
+      seconds: 2580,
+      change: -12,
+      endsLater: false,
+    },
+    {
+      id: 'tonight',
+      kind: 'nap',
+      name: null,
+      startMs: 4,
+      endMs: 5,
+      seconds: 60,
+      change: 5,
+      endsLater: true,
+    },
+  ],
 };
 
 describe('BodyBatteryStressCard', () => {
@@ -38,6 +70,12 @@ describe('BodyBatteryStressCard', () => {
     expect(screen.getByText('Rest 5h 25m')).toBeInTheDocument();
     expect(screen.getByText('High 1m')).toBeInTheDocument();
     expect(screen.getAllByRole('img')).toHaveLength(1);
+  });
+
+  it('lists what charged and drained it, without the coming night', () => {
+    render(<BodyBatteryStressCard day={DAY} />);
+    const rows = screen.getAllByRole('listitem').map((row) => row.textContent);
+    expect(rows).toEqual(['Sleep8h 48m+76', 'Easy run43m-12']);
   });
 
   it('colors the Body Battery dot by its level', () => {
@@ -69,6 +107,7 @@ describe('BodyBatteryStressCard', () => {
           bodyBattery: null,
           stress: { ...DAY.stress!, bandSeconds: null },
           points: [],
+          events: [],
         }}
       />
     );

@@ -11599,6 +11599,12 @@
     "chargedDrained": "+{{charged}} / -{{drained}}",
     "dayAverage": "Average for the day",
     "max": "Max {{value}}",
+    "factors": "What changed it",
+    "event": {
+      "sleep": "Sleep",
+      "nap": "Nap",
+      "workout": "Workout"
+    },
     "level": {
       "low": "Low",
       "moderate": "Moderate",

@@ -1,5 +1,7 @@
 import { useMemo } from 'react';
-import { buildBodyBatteryStressDay } from '@workspace/shared';
+import { addDays, buildBodyBatteryStressDay } from '@workspace/shared';
+import { useSleepEntriesQuery } from '@/hooks/CheckIn/useSleep';
+import { useDailySummary } from '@/hooks/Diary/useDailyProgress';
 import {
   useDailyHealthMetrics,
   useHealthMetricSamples,
@@ -20,13 +22,17 @@ export const useBodyBatteryStress = (date: string) => {
   );
   const { data: stressRows } = useHealthMetricSamples('stress', date);
   const { data: metrics } = useDailyHealthMetrics(date);
+  // The night that starts this evening is filed under tomorrow.
+  const { data: sleep } = useSleepEntriesQuery(date, addDays(date, 1));
+  const { data: summary } = useDailySummary(date);
+  const sessions = summary?.exerciseSessions;
 
   return useMemo(() => {
     const bounds = zonedDayBounds(date, timeZone);
     if (!bounds) return null;
     return buildBodyBatteryStressDay(
-      { bodyBatteryRows, stressRows, metrics },
-      { day: date, ...bounds }
+      { bodyBatteryRows, stressRows, metrics, sleep, sessions },
+      { day: date, timeZone, ...bounds }
     );
-  }, [bodyBatteryRows, stressRows, metrics, date, timeZone]);
+  }, [bodyBatteryRows, stressRows, metrics, sleep, sessions, date, timeZone]);
 };

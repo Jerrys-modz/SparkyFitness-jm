@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   bodyBatteryLevel,
+  bodyBatteryStressPaths,
   buildBodyBatteryStressDay,
+  dayFraction,
   dayToUtcRange,
   stressBand,
+  type BodyBatterySleep,
   type DailyHealthMetrics,
+  type ExerciseSessionResponse,
   type HealthMetricSamples,
 } from '@workspace/shared';
 
@@ -109,16 +113,14 @@ describe('buildBodyBatteryStressDay', () => {
       drained: 26,
     });
     expect(result?.stress).toMatchObject({ average: 46, highest: 95 });
-    expect(result?.points).toHaveLength(96);
+    expect(result?.points).toHaveLength(288);
     expect(result?.points[0]).toEqual({
       startMs: WINDOW.startMs,
-      bodyBattery: 15,
+      bodyBattery: 10,
       stress: 40,
     });
-    expect(result?.points[1]).toMatchObject({
-      bodyBattery: null,
-      stress: null,
-    });
+    expect(result?.points[1]).toMatchObject({ bodyBattery: 20, stress: null });
+    expect(result?.points[2]?.bodyBattery).toBeNull();
   });
 
   it('keeps a real zero and works from the totals alone', () => {
@@ -202,7 +204,153 @@ describe('buildBodyBatteryStressDay', () => {
       },
       fall
     );
-    expect(result?.points).toHaveLength(100);
-    expect(result?.points[99]?.stress).toBe(5);
+    expect(result?.points).toHaveLength(300);
+    expect(result?.points[299]?.stress).toBe(5);
+  });
+
+  it('draws sparse readings without holes between them', () => {
+    const result = buildBodyBatteryStressDay(
+      {
+        bodyBatteryRows: [],
+        stressRows: [
+          row('stress', [
+            [0, 10],
+            [30, 40],
+            [60, 40],
+          ]),
+        ],
+        metrics: [],
+      },
+      WINDOW
+    );
+    const stress = result?.points.slice(0, 13).map((point) => point.stress);
+    expect(stress).toEqual([
+      10, 10, 10, 10, 10, 10, 40, 40, 40, 40, 40, 40, 40,
+    ]);
+  });
+});
+
+describe('sleep and workouts', () => {
+  const sleep = (
+    id: string,
+    from: number,
+    to: number,
+    values: Partial<BodyBatterySleep> = {}
+  ): BodyBatterySleep => ({
+    id,
+    bedtime: at(from),
+    wake_time: at(to),
+    duration_in_seconds: (to - from) * 60,
+    source: 'garmin',
+    ...values,
+  });
+  const workout = (values: Record<string, unknown>) =>
+    ({
+      type: 'individual',
+      source: 'garmin',
+      name: 'Run',
+      record_timezone: null,
+      ...values,
+    }) as unknown as ExerciseSessionResponse;
+  const build = (
+    nights: BodyBatterySleep[],
+    sessions: ExerciseSessionResponse[]
+  ) =>
+    buildBodyBatteryStressDay(
+      {
+        bodyBatteryRows: [
+          row('body_battery', [
+            [570, 85],
+            [573, 84],
+            [612, 73],
+            [615, 73],
+          ]),
+        ],
+        stressRows: [],
+        metrics: [],
+        sleep: nights,
+        sessions,
+      },
+      { ...WINDOW, timeZone: 'America/New_York' }
+    )?.events ?? [];
+
+  it("reads a workout's drain off the curve", () => {
+    const events = build(
+      [],
+      [
+        workout({ id: 'run', entry_time: '09:31:00', duration_minutes: 43.2 }),
+        workout({ id: 'daily', entry_time: null, duration_minutes: 0 }),
+        workout({ id: 'late', entry_time: '20:00:00', duration_minutes: 30 }),
+      ]
+    );
+    expect(events.map((e) => [e.id, e.kind, e.change])).toEqual([
+      ['run', 'workout', -12],
+      ['late', 'workout', null],
+    ]);
+    expect(events[0]?.startMs).toBe(WINDOW.startMs + 571 * 60_000);
+  });
+
+  it('tells the night, a nap and the coming night apart', () => {
+    const events = build(
+      [
+        sleep('night', -42, 485, { body_battery_change: 76 }),
+        sleep('nap', 460, 492),
+        sleep('tonight', 1400, 1900),
+        sleep('phone', 0, 480, { source: 'healthkit' }),
+        sleep('yesterday', -900, -60),
+      ],
+      []
+    );
+    expect(events.map((e) => [e.id, e.kind, e.change])).toEqual([
+      ['night', 'sleep', 76],
+      ['nap', 'nap', null],
+      ['tonight', 'sleep', null],
+    ]);
+    expect(events.map((e) => e.endsLater)).toEqual([false, false, true]);
+  });
+
+  it("keeps the watch's copy of a workout two apps recorded", () => {
+    const run = { entry_time: '09:31:00', duration_minutes: 40 };
+    const events = build(
+      [],
+      [
+        workout({ ...run, id: 'phone', source: 'healthkit' }),
+        workout({ ...run, id: 'watch' }),
+        workout({
+          ...run,
+          id: 'lift',
+          source: 'sparky',
+          entry_time: '18:00:00',
+        }),
+      ]
+    );
+    expect(events.map((e) => e.id)).toEqual(['watch', 'lift']);
+  });
+});
+
+describe('bodyBatteryStressPaths', () => {
+  const points = [
+    { startMs: 0, bodyBattery: 0, stress: 20 },
+    { startMs: 300_000, bodyBattery: null, stress: null },
+    { startMs: 600_000, bodyBattery: 100, stress: 80 },
+    { startMs: 900_000, bodyBattery: 50, stress: 0 },
+  ];
+
+  it('draws the curve across a gap and one shape per band', () => {
+    const paths = bodyBatteryStressPaths(points, 40, 100);
+    expect(paths.line).toBe('M5 100L25 0L35 50');
+    expect(paths.area).toBe('M5 100L25 0L35 50L35 100L5 100Z');
+    expect(paths.bands).toEqual({
+      rest: 'M0 100V80H10V100ZM30 100V99H40V100Z',
+      low: '',
+      medium: '',
+      high: 'M20 100V20H30V100Z',
+    });
+  });
+
+  it('places a moment across the day and keeps it inside', () => {
+    expect(
+      [-1, 600_000, 9_999_999].map((ms) => dayFraction(ms, points))
+    ).toEqual([0, 0.5, 1]);
   });
 });

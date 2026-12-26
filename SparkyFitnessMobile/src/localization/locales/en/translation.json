@@ -11613,6 +11613,12 @@
     "chargedDrained": "+{{charged}} / -{{drained}}",
     "dayAverage": "Average for the day",
     "max": "Max {{value}}",
+    "chart": "Body Battery and stress through the day",
+    "event": {
+      "sleep": "Sleep",
+      "nap": "Nap",
+      "workout": "Workout"
+    },
     "level": {
       "low": "Low",
       "moderate": "Moderate",

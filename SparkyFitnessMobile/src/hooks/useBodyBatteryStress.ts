@@ -8,6 +8,7 @@ import { useMemo } from 'react';
 
 import { fetchBodyBatteryStress } from '../services/api/healthSamplesApi';
 import { getDeviceTimezone } from '../utils/dateUtils';
+import { useDailySummary } from './useDailySummary';
 import { usePreferences } from './usePreferences';
 import { bodyBatteryStressQueryKey } from './queryKeys';
 import { useRefetchOnFocus } from './useRefetchOnFocus';
@@ -30,16 +31,22 @@ export function useBodyBatteryStress(date: string, enabled = true) {
     enabled,
   });
   useRefetchOnFocus(refetch, enabled);
+  const { summary } = useDailySummary({ date, enabled });
+  const sessions = summary?.exerciseEntries;
 
   const day = useMemo(() => {
     if (!data) return null;
     const { start, end } = dayToUtcRange(date, timeZone);
-    return buildBodyBatteryStressDay(data, {
-      day: date,
-      startMs: start.getTime(),
-      endMs: end.getTime(),
-    });
-  }, [data, date, timeZone]);
+    return buildBodyBatteryStressDay(
+      { ...data, sessions },
+      {
+        day: date,
+        timeZone,
+        startMs: start.getTime(),
+        endMs: end.getTime(),
+      }
+    );
+  }, [data, sessions, date, timeZone]);
 
   return { day, timeZone };
 }

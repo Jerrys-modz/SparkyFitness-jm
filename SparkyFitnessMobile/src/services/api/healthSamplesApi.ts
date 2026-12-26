@@ -1,10 +1,13 @@
-import type {
-  DailyHealthMetrics,
-  HealthMetricSamples,
-  HealthMetricSamplesWriteBody,
-  HealthMetricSamplesWriteResponse,
+import {
+  addDays,
+  type DailyHealthMetrics,
+  type HealthMetricSamples,
+  type HealthMetricSamplesWriteBody,
+  type HealthMetricSamplesWriteResponse,
 } from '@workspace/shared';
+import type { SleepEntry } from '../../types/sleep';
 import { apiFetch } from './apiClient';
+import { fetchSleepEntries } from './sleepApi';
 import type { ServerConfig } from '../storage';
 
 /**
@@ -45,6 +48,8 @@ export interface BodyBatteryStressRows {
   bodyBatteryRows: HealthMetricSamples[];
   stressRows: HealthMetricSamples[];
   metrics: DailyHealthMetrics[];
+  /** The day's sleep and the next day's, which can start before midnight. */
+  sleep: SleepEntry[];
 }
 
 /** One day's Body Battery and stress readings with the device's own totals. */
@@ -58,7 +63,7 @@ export async function fetchBodyBatteryStress(
       serviceName: 'Health Samples API',
       operation: `fetch ${metric} samples`,
     });
-  const [bodyBattery, stress, metrics] = await Promise.all([
+  const [bodyBattery, stress, metrics, sleep] = await Promise.all([
     samples('body_battery'),
     samples('stress'),
     apiFetch<{ data?: DailyHealthMetrics[] }>({
@@ -66,10 +71,13 @@ export async function fetchBodyBatteryStress(
       serviceName: 'Health Samples API',
       operation: 'fetch daily health metrics',
     }),
+    // Only marks the timeline, so the card is drawn without it.
+    fetchSleepEntries(date, addDays(date, 1)).catch(() => []),
   ]);
   return {
     bodyBatteryRows: bodyBattery?.data ?? [],
     stressRows: stress?.data ?? [],
     metrics: metrics?.data ?? [],
+    sleep: sleep ?? [],
   };
 }

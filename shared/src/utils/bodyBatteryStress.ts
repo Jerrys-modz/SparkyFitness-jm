@@ -1,14 +1,17 @@
+import type { ExerciseSessionResponse } from '../schemas/api/ExerciseEntries.api.zod.ts';
 import type { DailyHealthMetrics } from '../schemas/database/DailyHealthMetrics.zod.ts';
 import type {
   HealthMetric,
   HealthMetricSamples,
 } from '../schemas/database/HealthMetricSamples.zod.ts';
+import { localDateTimeToUtc } from './timezone.ts';
 
 /**
  * The Body Battery and stress card (web Diary, mobile Dashboard): one chart with
- * the Body Battery line over the day's stress bars. Both apps read the day's
- * stored readings and daily totals and draw what `buildBodyBatteryStressDay`
- * returns; neither works out a level, a band or a duration itself.
+ * the Body Battery curve over the day's stress, and the sleep and workouts that
+ * moved it. Both apps draw what `buildBodyBatteryStressDay` and
+ * `bodyBatteryStressPaths` return; neither works out a level, a band, a duration
+ * or a shape itself.
  */
 
 export type BodyBatteryLevel = 'low' | 'moderate' | 'good' | 'excellent';
@@ -58,11 +61,40 @@ interface StressDay {
   bandSeconds: Record<StressBand, number> | null;
 }
 
+export type BodyBatteryEventKind = 'sleep' | 'nap' | 'workout';
+
+/** A sleep or workout of the day, and what it did to the Body Battery. */
+export interface BodyBatteryEvent {
+  id: string;
+  kind: BodyBatteryEventKind;
+  /** The workout's own name; null for sleep. */
+  name: string | null;
+  startMs: number;
+  endMs: number;
+  seconds: number;
+  /** Points gained or lost; null when it cannot be told. */
+  change: number | null;
+  /** It ends on a later day, so its change is that day's. */
+  endsLater: boolean;
+}
+
 export interface BodyBatteryStressDay {
   bodyBattery: BodyBatteryDay | null;
   stress: StressDay | null;
   /** Midnight to midnight; empty when there are no readings to chart. */
   points: BodyBatteryStressPoint[];
+  /** In the order they started; one may begin before the day or end after it. */
+  events: BodyBatteryEvent[];
+}
+
+/** The fields of a sleep entry the card reads. */
+export interface BodyBatterySleep {
+  id: string;
+  bedtime: string;
+  wake_time: string;
+  duration_in_seconds: number;
+  source: string;
+  body_battery_change?: number | null;
 }
 
 /** The calendar day on screen and the instants it starts and ends at. */
@@ -70,6 +102,8 @@ export interface LevelDayWindow {
   day: string;
   startMs: number;
   endMs: number;
+  /** The zone the day is in, which a workout's clock time is read in. */
+  timeZone?: string;
 }
 
 interface LevelReading {
@@ -77,10 +111,14 @@ interface LevelReading {
   level: number;
 }
 
-const BUCKET_MS = 15 * 60_000;
+const BUCKET_MS = 5 * 60_000;
 /** A reading never stands for longer than this, whatever the usual spacing. */
 const MAX_READING_MS = 15 * 60_000;
 const DEFAULT_SPACING_MS = 3 * 60_000;
+/** A level this long before a moment still tells what it was then. */
+const NEAR_READING_MS = 15 * 60_000;
+/** The day's longest sleep, when shorter than this, is only a nap. */
+const SHORTEST_SLEEP_SECONDS = 3 * 3600;
 
 const isLevel = (value: unknown): value is number =>
   typeof value === 'number' && value >= 0 && value <= 100;
@@ -136,12 +174,12 @@ function dailyRow(
   );
 }
 
-/** The average level of each quarter hour of the day. */
+/** The average level of each five minutes of the day. */
 function bucketLevels(
   readings: readonly LevelReading[],
   { startMs, endMs }: LevelDayWindow
 ): (number | null)[] {
-  // From the window, not a fixed 96: a clock-change day is 23 or 25 hours.
+  // From the window, not a fixed 288: a clock-change day is 23 or 25 hours.
   const count = Math.max(0, Math.ceil((endMs - startMs) / BUCKET_MS));
   const sums = Array.from({ length: count }, () => ({ total: 0, n: 0 }));
   for (const { ms, level } of readings) {
@@ -154,13 +192,11 @@ function bucketLevels(
 }
 
 /**
- * Each reading stands until the next one. Where the watch stopped measuring (a
- * workout, off the wrist) it stands for the day's usual spacing only, so the
- * gap is not counted as stress or rest.
+ * How long each reading stands for: until the next one, or, where the watch
+ * stopped measuring (a workout, off the wrist), the day's usual spacing only, so
+ * a gap is not counted as stress or rest.
  */
-function secondsInBands(
-  readings: readonly LevelReading[]
-): Record<StressBand, number> {
+function standingMs(readings: readonly LevelReading[]): number[] {
   const gaps = readings
     .slice(1)
     .map((reading, index) => reading.ms - (readings[index]?.ms ?? 0))
@@ -170,19 +206,162 @@ function secondsInBands(
     gaps[Math.floor(gaps.length / 2)] ?? DEFAULT_SPACING_MS,
     MAX_READING_MS
   );
+  return readings.map(({ ms }, index) => {
+    const next = readings[index + 1];
+    const gap = next ? next.ms - ms : spacing;
+    return gap > spacing * 2 ? spacing : gap;
+  });
+}
+
+function secondsInBands(
+  readings: readonly LevelReading[]
+): Record<StressBand, number> {
   const seconds: Record<StressBand, number> = {
     rest: 0,
     low: 0,
     medium: 0,
     high: 0,
   };
-  readings.forEach(({ ms, level }, index) => {
-    const next = readings[index + 1];
-    const gap = next ? next.ms - ms : spacing;
-    seconds[stressBand(level)] +=
-      Math.min(gap, gap > spacing * 2 ? spacing : gap) / 1000;
+  const standing = standingMs(readings);
+  readings.forEach(({ level }, index) => {
+    seconds[stressBand(level)] += (standing[index] ?? 0) / 1000;
   });
   return seconds;
+}
+
+/** Stress per five minutes, each reading drawn for as long as it stands. */
+function bucketStress(
+  readings: readonly LevelReading[],
+  window: LevelDayWindow
+): (number | null)[] {
+  const buckets = bucketLevels(readings, window);
+  const standing = standingMs(readings);
+  readings.forEach(({ ms, level }, index) => {
+    const from = Math.floor((ms - window.startMs) / BUCKET_MS);
+    const until = (ms + (standing[index] ?? 0) - window.startMs) / BUCKET_MS;
+    for (let i = Math.max(0, from); i < until && i < buckets.length; i += 1) {
+      buckets[i] ??= level;
+    }
+  });
+  return buckets;
+}
+
+/** The level as of a moment, from the last reading shortly before it. */
+function levelAt(
+  readings: readonly LevelReading[],
+  atMs: number
+): number | null {
+  let found: LevelReading | undefined;
+  for (const reading of readings) {
+    if (reading.ms > atMs) break;
+    found = reading;
+  }
+  return found && atMs - found.ms <= NEAR_READING_MS ? found.level : null;
+}
+
+const sameSource = (a: string | null | undefined, b: string): boolean =>
+  a?.toLowerCase() === b.toLowerCase();
+
+const overlaps = (
+  a: { startMs: number; endMs: number },
+  b: { startMs: number; endMs: number }
+): boolean => a.startMs < b.endMs && b.startMs < a.endMs;
+
+/** Sleep the same watch recorded: another device's night would show twice. */
+function sleepEvents(
+  sleep: readonly BodyBatterySleep[] | null | undefined,
+  source: string,
+  window: LevelDayWindow
+): BodyBatteryEvent[] {
+  const found = (sleep ?? [])
+    .filter((entry) => sameSource(entry.source, source))
+    .map((entry) => ({
+      entry,
+      startMs: Date.parse(entry.bedtime),
+      endMs: Date.parse(entry.wake_time),
+    }))
+    .filter((span) => span.endMs > span.startMs && overlaps(span, window));
+  return found.map(({ entry, startMs, endMs }) => {
+    // A nap is short, or next to a longer sleep that ended the same day.
+    const nap =
+      entry.duration_in_seconds < SHORTEST_SLEEP_SECONDS ||
+      found.some(
+        (other) =>
+          dayIndex(other.endMs, window) === dayIndex(endMs, window) &&
+          other.entry.duration_in_seconds > entry.duration_in_seconds
+      );
+    return {
+      id: entry.id,
+      kind: nap ? 'nap' : 'sleep',
+      name: null,
+      startMs,
+      endMs,
+      seconds: entry.duration_in_seconds,
+      change: entry.body_battery_change ?? null,
+      endsLater: endMs > window.endMs,
+    };
+  });
+}
+
+/** 0 for a moment within the day on screen, 1 for one after it. */
+const dayIndex = (ms: number, window: LevelDayWindow): number =>
+  ms <= window.endMs ? 0 : 1;
+
+/** Workouts with a start time and a length; daily calorie rows have neither. */
+function workoutEvents(
+  sessions: readonly ExerciseSessionResponse[] | null | undefined,
+  source: string,
+  readings: readonly LevelReading[],
+  window: LevelDayWindow
+): BodyBatteryEvent[] {
+  const { day, timeZone } = window;
+  if (timeZone === undefined) return [];
+  const found = (sessions ?? []).flatMap((session) => {
+    const parts = session.type === 'preset' ? session.exercises : [session];
+    const minutes =
+      session.type === 'preset'
+        ? session.total_duration_minutes
+        : session.duration_minutes;
+    const starts = parts.flatMap((part) =>
+      part.entry_time
+        ? [
+            localDateTimeToUtc(
+              `${day}T${part.entry_time.slice(0, 5)}`,
+              part.record_timezone ?? timeZone
+            ).getTime(),
+          ]
+        : []
+    );
+    const startMs = Math.min(...starts);
+    if (!Number.isFinite(startMs) || !(minutes > 0)) return [];
+    const endMs = startMs + minutes * 60_000;
+    const before = levelAt(readings, startMs);
+    const after = levelAt(readings, endMs);
+    return [
+      {
+        fromWatch: sameSource(session.source, source),
+        event: {
+          id: session.id,
+          kind: 'workout' as const,
+          name: session.name,
+          startMs,
+          endMs,
+          seconds: Math.round(minutes * 60),
+          change: before === null || after === null ? null : after - before,
+          endsLater: endMs > window.endMs,
+        },
+      },
+    ];
+  });
+  // The same workout may also have come from another app; the watch's own wins.
+  found.sort((a, b) => Number(b.fromWatch) - Number(a.fromWatch));
+  const kept: BodyBatteryEvent[] = [];
+  for (const { event, fromWatch } of found) {
+    if (!overlaps(event, window)) continue;
+    if (!fromWatch && kept.some((other) => overlaps(other, event))) continue;
+    kept.push(event);
+  }
+  return kept;
 }
 
 type DaySeries = ReturnType<typeof dayReadings>;
@@ -256,6 +435,9 @@ export function buildBodyBatteryStressDay(
     bodyBatteryRows: readonly HealthMetricSamples[] | null | undefined;
     stressRows: readonly HealthMetricSamples[] | null | undefined;
     metrics: readonly DailyHealthMetrics[] | null | undefined;
+    /** The day's sleep and the next day's, which can start before midnight. */
+    sleep?: readonly BodyBatterySleep[] | null;
+    sessions?: readonly ExerciseSessionResponse[] | null;
   },
   window: LevelDayWindow
 ): BodyBatteryStressDay | null {
@@ -270,7 +452,7 @@ export function buildBodyBatteryStressDay(
   if (!bodyBattery && !stress) return null;
 
   const battery = bucketLevels(batterySeries?.readings ?? [], window);
-  const stressLevels = bucketLevels(stressSeries?.readings ?? [], window);
+  const stressLevels = bucketStress(stressSeries?.readings ?? [], window);
   const hasPoint = [...battery, ...stressLevels].some((v) => v !== null);
   return {
     bodyBattery,
@@ -282,5 +464,81 @@ export function buildBodyBatteryStressDay(
           stress: stressLevels[index] ?? null,
         }))
       : [],
+    events: bodyBattery
+      ? [
+          ...sleepEvents(input.sleep, bodyBattery.source, window),
+          ...workoutEvents(
+            input.sessions,
+            bodyBattery.source,
+            batterySeries?.readings ?? [],
+            window
+          ),
+        ].sort((a, b) => a.startMs - b.startMs)
+      : [],
   };
+}
+
+/** SVG path strings; the web puts them in an `<svg>`, the app in a Skia canvas. */
+export interface BodyBatteryStressPaths {
+  line: string;
+  area: string;
+  bands: Record<StressBand, string>;
+}
+
+const px = (value: number): string => String(Math.round(value * 100) / 100);
+
+/** The day's shapes in a box of `width` by `height`, 100 at the top. */
+export function bodyBatteryStressPaths(
+  points: readonly BodyBatteryStressPoint[],
+  width: number,
+  height: number
+): BodyBatteryStressPaths {
+  const step = points.length > 0 ? width / points.length : 0;
+  const y = (level: number) => height - (level / 100) * height;
+
+  const curve = points.flatMap((point, index) =>
+    point.bodyBattery === null
+      ? []
+      : [{ x: (index + 0.5) * step, y: y(point.bodyBattery) }]
+  );
+  const line = curve
+    .map((at, index) => `${index === 0 ? 'M' : 'L'}${px(at.x)} ${px(at.y)}`)
+    .join('');
+  const first = curve[0];
+  const last = curve[curve.length - 1];
+
+  const bands: Record<StressBand, string> = {
+    rest: '',
+    low: '',
+    medium: '',
+    high: '',
+  };
+  points.forEach(({ stress }, index) => {
+    if (stress === null) return;
+    // A stress of 0 is a reading too, so it keeps a sliver.
+    const top = px(y(Math.max(stress, 1)));
+    const left = px(index * step);
+    const right = px((index + 1) * step);
+    bands[stressBand(stress)] +=
+      `M${left} ${px(height)}V${top}H${right}V${px(height)}Z`;
+  });
+  return {
+    line,
+    area:
+      first && last && first !== last
+        ? `${line}L${px(last.x)} ${px(height)}L${px(first.x)} ${px(height)}Z`
+        : '',
+    bands,
+  };
+}
+
+/** Where a moment is across the day, 0 at its start and 1 at its end. */
+export function dayFraction(
+  ms: number,
+  points: readonly BodyBatteryStressPoint[]
+): number {
+  const start = points[0]?.startMs;
+  if (start === undefined) return 0;
+  const fraction = (ms - start) / (points.length * BUCKET_MS);
+  return Math.min(1, Math.max(0, fraction));
 }
