@@ -160,6 +160,7 @@ export const PREFERENCE_DEFAULTS = {
   challengesCardVisible: true,
   trainingLoadCardVisible: true,
   dailyScoresCardVisible: true,
+  bodyBatteryStressCardVisible: true,
   dashboardCardOrder: [...DASHBOARD_CARD_KEYS] as DashboardCardKey[],
   medicationRemindersEnabled: true,
   medicationReminderRepeats: true,
@@ -294,6 +295,7 @@ export type AppPreferencesData = {
   challengesCardVisible: boolean;
   trainingLoadCardVisible: boolean;
   dailyScoresCardVisible: boolean;
+  bodyBatteryStressCardVisible: boolean;
   dashboardCardOrder: DashboardCardKey[];
   medicationRemindersEnabled: boolean;
   medicationReminderRepeats: boolean;
@@ -533,6 +535,7 @@ export interface AppPreferencesState extends AppPreferencesData {
   setChallengesCardVisible: (value: boolean) => void;
   setTrainingLoadCardVisible: (value: boolean) => void;
   setDailyScoresCardVisible: (value: boolean) => void;
+  setBodyBatteryStressCardVisible: (value: boolean) => void;
   setDashboardCardOrder: (order: DashboardCardKey[]) => void;
   setMedicationRemindersEnabled: (value: boolean) => void;
   setMedicationReminderRepeats: (value: boolean) => void;
@@ -758,6 +761,8 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
         set({ trainingLoadCardVisible: value }),
       setDailyScoresCardVisible: (value) =>
         set({ dailyScoresCardVisible: value }),
+      setBodyBatteryStressCardVisible: (value) =>
+        set({ bodyBatteryStressCardVisible: value }),
       setDashboardCardOrder: (order) => set({ dashboardCardOrder: order }),
       setMedicationRemindersEnabled: (value) =>
         set({ medicationRemindersEnabled: value }),
@@ -1120,6 +1125,7 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
         challengesCardVisible: state.challengesCardVisible,
         trainingLoadCardVisible: state.trainingLoadCardVisible,
         dailyScoresCardVisible: state.dailyScoresCardVisible,
+        bodyBatteryStressCardVisible: state.bodyBatteryStressCardVisible,
         dashboardCardOrder: state.dashboardCardOrder,
         medicationRemindersEnabled: state.medicationRemindersEnabled,
         medicationReminderRepeats: state.medicationReminderRepeats,
