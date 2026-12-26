@@ -317,8 +317,11 @@ describe.runIf(RUN)('calorie rule history', () => {
 
       try {
         await db.query(migration);
+        // Fills the rules added since, which this older migration cannot know.
+        await reapplyLatestTriggerMigration(db);
         expect(await history()).toEqual(enabledHistory);
         await db.query(migration);
+        await reapplyLatestTriggerMigration(db);
         expect(await history()).toEqual(enabledHistory);
 
         await preferenceRepository.updateUserPreferences(userId, {

@@ -41,6 +41,8 @@ UPDATE public.user_calorie_rule_history h
    AND h.first_day_of_week IS NULL
    AND p.first_day_of_week IS NOT NULL;
 
+-- The newest migration that replaces this function and trigger wins, so they
+-- list every calorie rule, including those that earlier migrations added.
 CREATE OR REPLACE FUNCTION public.record_calorie_rule_change() RETURNS trigger
 LANGUAGE plpgsql
 AS $$
@@ -52,7 +54,11 @@ BEGIN
     -- Recreated preferences must replace the latest recorded settings. An
     -- initially enabled opt-in also needs an off baseline for past days.
     IF NOT NEW.adjust_macros_with_exercise
+       AND NOT NEW.auto_update_macros_with_weigh_in
        AND NEW.calorie_cycling_mode = 'off'
+       AND NEW.exercise_macro_split_mode = 'goal'
+       AND NEW.breastfeeding_mode = 'off'
+       AND NEW.calorie_burn_dedup_mode = 'off'
        AND NOT NEW.weekly_calorie_budget_enabled
        AND NOT EXISTS (
          SELECT 1 FROM public.user_calorie_rule_history WHERE user_id = NEW.user_id
@@ -61,8 +67,12 @@ BEGIN
     END IF;
     prior_preferences := NEW;
     prior_preferences.adjust_macros_with_exercise := FALSE;
+    prior_preferences.auto_update_macros_with_weigh_in := FALSE;
     prior_preferences.calorie_cycling_mode := 'off';
     prior_preferences.calorie_cycling_offsets := '{0,0,0,0,0,0,0}';
+    prior_preferences.exercise_macro_split_mode := 'goal';
+    prior_preferences.breastfeeding_mode := 'off';
+    prior_preferences.calorie_burn_dedup_mode := 'off';
     prior_preferences.weekly_calorie_budget_enabled := FALSE;
   ELSE
     prior_preferences := OLD;
@@ -77,7 +87,9 @@ BEGIN
       tdee_allow_negative_adjustment, calorie_safety_floor_mode,
       calorie_safety_floor_value, adaptive_activity_separate, bmr_algorithm,
       activity_level, use_external_bmr, include_bmr_in_net_calories, adjust_macros_with_exercise,
-      calorie_cycling_mode, calorie_cycling_offsets,
+      auto_update_macros_with_weigh_in, calorie_cycling_mode, calorie_cycling_offsets,
+      exercise_macro_split_mode, exercise_macro_split, breastfeeding_mode,
+      breastfeeding_baby_birth_date, breastfeeding_kcal_override, calorie_burn_dedup_mode,
       weekly_calorie_budget_enabled, weekly_calorie_budget_max_shift_percent, first_day_of_week
     )
     SELECT
@@ -87,7 +99,9 @@ BEGIN
       prior_preferences.tdee_allow_negative_adjustment, prior_preferences.calorie_safety_floor_mode,
       prior_preferences.calorie_safety_floor_value, prior_preferences.adaptive_activity_separate, prior_preferences.bmr_algorithm,
       prior_preferences.activity_level, prior_preferences.use_external_bmr, prior_preferences.include_bmr_in_net_calories, prior_preferences.adjust_macros_with_exercise,
-      prior_preferences.calorie_cycling_mode, prior_preferences.calorie_cycling_offsets,
+      prior_preferences.auto_update_macros_with_weigh_in, prior_preferences.calorie_cycling_mode, prior_preferences.calorie_cycling_offsets,
+      prior_preferences.exercise_macro_split_mode, prior_preferences.exercise_macro_split, prior_preferences.breastfeeding_mode,
+      prior_preferences.breastfeeding_baby_birth_date, prior_preferences.breastfeeding_kcal_override, prior_preferences.calorie_burn_dedup_mode,
       prior_preferences.weekly_calorie_budget_enabled, prior_preferences.weekly_calorie_budget_max_shift_percent, prior_preferences.first_day_of_week
     WHERE NOT EXISTS (
       SELECT 1 FROM public.user_calorie_rule_history WHERE user_id = prior_preferences.user_id
@@ -110,7 +124,9 @@ BEGIN
     tdee_allow_negative_adjustment, calorie_safety_floor_mode,
     calorie_safety_floor_value, adaptive_activity_separate, bmr_algorithm,
     activity_level, use_external_bmr, include_bmr_in_net_calories, adjust_macros_with_exercise,
-    calorie_cycling_mode, calorie_cycling_offsets,
+    auto_update_macros_with_weigh_in, calorie_cycling_mode, calorie_cycling_offsets,
+    exercise_macro_split_mode, exercise_macro_split, breastfeeding_mode,
+    breastfeeding_baby_birth_date, breastfeeding_kcal_override, calorie_burn_dedup_mode,
     weekly_calorie_budget_enabled, weekly_calorie_budget_max_shift_percent, first_day_of_week
   )
   VALUES (
@@ -120,7 +136,9 @@ BEGIN
     NEW.tdee_allow_negative_adjustment, NEW.calorie_safety_floor_mode,
     NEW.calorie_safety_floor_value, NEW.adaptive_activity_separate, NEW.bmr_algorithm,
     NEW.activity_level, NEW.use_external_bmr, NEW.include_bmr_in_net_calories, NEW.adjust_macros_with_exercise,
-    NEW.calorie_cycling_mode, NEW.calorie_cycling_offsets,
+    NEW.auto_update_macros_with_weigh_in, NEW.calorie_cycling_mode, NEW.calorie_cycling_offsets,
+    NEW.exercise_macro_split_mode, NEW.exercise_macro_split, NEW.breastfeeding_mode,
+    NEW.breastfeeding_baby_birth_date, NEW.breastfeeding_kcal_override, NEW.calorie_burn_dedup_mode,
     NEW.weekly_calorie_budget_enabled, NEW.weekly_calorie_budget_max_shift_percent, NEW.first_day_of_week
   )
   ON CONFLICT (user_id, effective_date) DO UPDATE SET
@@ -139,8 +157,15 @@ BEGIN
     use_external_bmr = EXCLUDED.use_external_bmr,
     include_bmr_in_net_calories = EXCLUDED.include_bmr_in_net_calories,
     adjust_macros_with_exercise = EXCLUDED.adjust_macros_with_exercise,
+    auto_update_macros_with_weigh_in = EXCLUDED.auto_update_macros_with_weigh_in,
     calorie_cycling_mode = EXCLUDED.calorie_cycling_mode,
     calorie_cycling_offsets = EXCLUDED.calorie_cycling_offsets,
+    exercise_macro_split_mode = EXCLUDED.exercise_macro_split_mode,
+    exercise_macro_split = EXCLUDED.exercise_macro_split,
+    breastfeeding_mode = EXCLUDED.breastfeeding_mode,
+    breastfeeding_baby_birth_date = EXCLUDED.breastfeeding_baby_birth_date,
+    breastfeeding_kcal_override = EXCLUDED.breastfeeding_kcal_override,
+    calorie_burn_dedup_mode = EXCLUDED.calorie_burn_dedup_mode,
     weekly_calorie_budget_enabled = EXCLUDED.weekly_calorie_budget_enabled,
     weekly_calorie_budget_max_shift_percent = EXCLUDED.weekly_calorie_budget_max_shift_percent,
     first_day_of_week = EXCLUDED.first_day_of_week,
@@ -161,7 +186,9 @@ CREATE TRIGGER record_calorie_rule_change
         OLD.tdee_allow_negative_adjustment, OLD.calorie_safety_floor_mode,
         OLD.calorie_safety_floor_value, OLD.adaptive_activity_separate, OLD.bmr_algorithm,
         OLD.activity_level, OLD.use_external_bmr, OLD.include_bmr_in_net_calories, OLD.adjust_macros_with_exercise,
-        OLD.calorie_cycling_mode, OLD.calorie_cycling_offsets,
+        OLD.auto_update_macros_with_weigh_in, OLD.calorie_cycling_mode, OLD.calorie_cycling_offsets,
+        OLD.exercise_macro_split_mode, OLD.exercise_macro_split, OLD.breastfeeding_mode,
+        OLD.breastfeeding_baby_birth_date, OLD.breastfeeding_kcal_override, OLD.calorie_burn_dedup_mode,
         OLD.weekly_calorie_budget_enabled, OLD.weekly_calorie_budget_max_shift_percent, OLD.first_day_of_week
       ) IS DISTINCT FROM ROW(
         NEW.goal_mode, NEW.goal_mode_calculation_method, NEW.goal_mode_custom_percentage,
@@ -169,7 +196,9 @@ CREATE TRIGGER record_calorie_rule_change
         NEW.tdee_allow_negative_adjustment, NEW.calorie_safety_floor_mode,
         NEW.calorie_safety_floor_value, NEW.adaptive_activity_separate, NEW.bmr_algorithm,
         NEW.activity_level, NEW.use_external_bmr, NEW.include_bmr_in_net_calories, NEW.adjust_macros_with_exercise,
-        NEW.calorie_cycling_mode, NEW.calorie_cycling_offsets,
+        NEW.auto_update_macros_with_weigh_in, NEW.calorie_cycling_mode, NEW.calorie_cycling_offsets,
+        NEW.exercise_macro_split_mode, NEW.exercise_macro_split, NEW.breastfeeding_mode,
+        NEW.breastfeeding_baby_birth_date, NEW.breastfeeding_kcal_override, NEW.calorie_burn_dedup_mode,
         NEW.weekly_calorie_budget_enabled, NEW.weekly_calorie_budget_max_shift_percent, NEW.first_day_of_week
       )
     )
