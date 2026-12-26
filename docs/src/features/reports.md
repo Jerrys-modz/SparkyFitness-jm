@@ -131,7 +131,7 @@ The **All Workouts** view brings everything together: the **Exercise Volume & In
 - **Key stats:** a summary of the headline numbers for the range.
 - **Volume Trend:** total training volume over time.
 - **Max Weight Trend:** how your top weights progress.
-- **Estimated 1RM Trend:** your estimated one-rep max over time.
+- **Estimated 1RM Trend:** your estimated one-rep max over time, from sets of 12 reps or fewer.
 - **Best Set by Rep Range** and **Reps vs Weight:** how your strongest sets shift across rep ranges.
 - **Set Performance Analysis** and **Time Under Tension Trend:** per-set intensity metrics.
 - **PR Progression** and **Personal Records:** your bests and how they've evolved.
@@ -269,6 +269,7 @@ The **Table** tab gives you the raw data behind everything above:
 
 - **Table switcher:** select between **All**, **Food Diary**, **Exercise Entries**, **Body Measurements**, and any **custom measurement category** you've created.
 - **Filters:** the **Exercise Entries** table can be filtered by exercise name and by set type.
+- **Rest:** in the **Exercise Entries** table, **Rest (s)** is the planned rest after a set and **Actual rest (s)** is the rest you took before starting the next one. It needs a recorded start: tap **Start** on the next set in the mobile app. Otherwise it shows a dash.
 - **Download (CSV):** every table has a download button, so you can export your food diary, exercise entries, body measurements, or custom measurement data to use in a spreadsheet or any other tool. A cell that starts with a character a spreadsheet reads as a formula (`=`, `+`, `-` or `@`, among others) and is not a single number, such as a food name or a negative sleep debt, is written with an apostrophe in front, so it opens as text instead of running as a formula; some programs, such as LibreOffice, show that apostrophe. The Sleep download works the same way.
 - **Raw Stress Data:** the Garmin stress series is a whole day of readings, so its table shows how many readings each stored series has (for example *Data series, 412 readings*, or *Data series* alone when none can be read) instead of printing them. A copy saved by an older version of the check-in, or a row logged by hand, is listed as its own row. The CSV download keeps the full series.
 

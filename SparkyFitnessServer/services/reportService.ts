@@ -763,7 +763,9 @@ function calculatePrProgression(
         ) {
           progression[entry.exercise_name].push({
             date: entry.entry_date,
-            oneRM: oneRM,
+            // A long set has no estimate (0); it can still be a weight or rep
+            // record, and keeps the 1RM reached so far.
+            oneRM: oneRM || (lastPr?.oneRM ?? 0),
             maxWeight: weight,
             maxReps: reps,
           });
@@ -907,7 +909,11 @@ async function getExerciseDashboardData(
             const oneRM = epleyOneRepMaxKg(weight, reps);
             if (
               !prData[entry.exercise_name] ||
-              oneRM > prData[entry.exercise_name].oneRM
+              oneRM > prData[entry.exercise_name].oneRM ||
+              // Long sets have no estimate (0), so the heavier set stands in.
+              (oneRM === 0 &&
+                prData[entry.exercise_name].oneRM === 0 &&
+                weight > prData[entry.exercise_name].weight)
             ) {
               prData[entry.exercise_name] = {
                 oneRM,
