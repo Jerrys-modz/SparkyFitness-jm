@@ -230,12 +230,6 @@ jest.mock('../../src/hooks', () => ({
   medicationsRootQueryKey: ['medications'],
 }));
 
-// Shown by date (Dec 26 to Jan 15), so the real one would fail these tests then.
-jest.mock('../../src/components/YearInReviewCard', () => ({
-  __esModule: true,
-  default: () => null,
-}));
-
 jest.mock('../../src/components/CalorieRingCard', () => {
   const { View } = require('react-native');
   return {
@@ -311,9 +305,6 @@ jest.mock('../../src/hooks/useHeaderActionColors', () => ({
 jest.mock('../../src/services/nativeTabBarPreference', () => ({
   useNativeIOSTabsActive: jest.fn(() => false),
 }));
-
-// Shows only around New Year, so it would make this test depend on the date.
-jest.mock('../../src/components/YearInReviewCard', () => () => null);
 
 jest.mock('../../src/components/ActiveWorkoutBar', () => ({
   useActiveWorkoutBarPadding: jest.fn(() => 0),

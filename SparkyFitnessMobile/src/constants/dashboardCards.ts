@@ -5,6 +5,7 @@ export const DASHBOARD_CARD_KEYS = [
   'calorieRing',
   'dailyScores',
   'pinnedMetrics',
+  'bodyBatteryStress',
   'askSparky',
   'macros',
   'exercise',
@@ -122,6 +123,10 @@ export const DASHBOARD_CARD_TITLES: Record<
   steps: (t) => t('dashboardSettings.steps', { defaultValue: 'Steps' }),
   heartRate: (t) =>
     t('dashboardSettings.heartRate', { defaultValue: 'Heart Rate' }),
+  bodyBatteryStress: (t) =>
+    t('dashboardSettings.bodyBatteryStress', {
+      defaultValue: 'Body Battery & Stress',
+    }),
 };
 
 export const DASHBOARD_CARD_SUBTITLES: Record<
@@ -259,5 +264,9 @@ export const DASHBOARD_CARD_SUBTITLES: Record<
     t('dashboardSettings.heartRateSubtitle', {
       defaultValue:
         "Show resting heart rate and today's time in each heart rate zone",
+    }),
+  bodyBatteryStress: (t) =>
+    t('dashboardSettings.bodyBatteryStressSubtitle', {
+      defaultValue: "Show your watch's Body Battery over the day's stress",
     }),
 };

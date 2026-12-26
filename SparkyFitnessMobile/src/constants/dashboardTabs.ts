@@ -33,6 +33,7 @@ const HOME_TAB: Record<DashboardCardKey, DashboardTab | null> = {
   challenges: 'activity',
   milestones: 'activity',
   dailyScores: 'wellness',
+  bodyBatteryStress: 'wellness',
   medications: 'wellness',
   symptoms: 'wellness',
   mood: 'wellness',

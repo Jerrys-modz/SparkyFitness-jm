@@ -209,6 +209,12 @@ const DashboardSettingsScreen: React.FC<DashboardSettingsScreenProps> = ({
   const setDailyScoresCardVisible = useAppPreferencesStore(
     (s) => s.setDailyScoresCardVisible
   );
+  const bodyBatteryStressCardVisible = useAppPreferencesStore(
+    (s) => s.bodyBatteryStressCardVisible
+  );
+  const setBodyBatteryStressCardVisible = useAppPreferencesStore(
+    (s) => s.setBodyBatteryStressCardVisible
+  );
 
   const activityRingsCardVisible = useAppPreferencesStore(
     (s) => s.activityRingsCardVisible
@@ -326,6 +332,7 @@ const DashboardSettingsScreen: React.FC<DashboardSettingsScreenProps> = ({
     heartRate: heartRateCardVisible,
     // It lives on Summary, where being on the list is its switch.
     pinnedMetrics: true,
+    bodyBatteryStress: bodyBatteryStressCardVisible,
   };
 
   const setCardVisibility = useCallback(
@@ -421,6 +428,9 @@ const DashboardSettingsScreen: React.FC<DashboardSettingsScreenProps> = ({
         case 'heartRate':
           setHeartRateCardVisible(isVisible);
           break;
+        case 'bodyBatteryStress':
+          setBodyBatteryStressCardVisible(isVisible);
+          break;
       }
     },
     [
@@ -454,6 +464,7 @@ const DashboardSettingsScreen: React.FC<DashboardSettingsScreenProps> = ({
       setReadinessCardVisible,
       setStepsCardVisible,
       setHeartRateCardVisible,
+      setBodyBatteryStressCardVisible,
     ]
   );
 

@@ -209,6 +209,7 @@ export const PREFERENCE_DEFAULTS = {
   readinessCardVisible: true,
   stepsCardVisible: true,
   heartRateCardVisible: true,
+  bodyBatteryStressCardVisible: true,
   dashboardCardOrder: [...DASHBOARD_CARD_KEYS] as DashboardCardKey[],
   dashboardTabsEnabled: false,
   dashboardTab: DEFAULT_DASHBOARD_TAB as DashboardTab,
@@ -383,6 +384,7 @@ export type AppPreferencesData = {
   readinessCardVisible: boolean;
   stepsCardVisible: boolean;
   heartRateCardVisible: boolean;
+  bodyBatteryStressCardVisible: boolean;
   dashboardCardOrder: DashboardCardKey[];
   /** Splits the Dashboard into tabs; off keeps the single list. */
   dashboardTabsEnabled: boolean;
@@ -664,6 +666,7 @@ export interface AppPreferencesState extends AppPreferencesData {
   setReadinessCardVisible: (value: boolean) => void;
   setStepsCardVisible: (value: boolean) => void;
   setHeartRateCardVisible: (value: boolean) => void;
+  setBodyBatteryStressCardVisible: (value: boolean) => void;
   setDashboardCardOrder: (order: DashboardCardKey[]) => void;
   setDashboardTabsEnabled: (value: boolean) => void;
   setDashboardTab: (tab: DashboardTab) => void;
@@ -947,6 +950,8 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
       setReadinessCardVisible: (value) => set({ readinessCardVisible: value }),
       setStepsCardVisible: (value) => set({ stepsCardVisible: value }),
       setHeartRateCardVisible: (value) => set({ heartRateCardVisible: value }),
+      setBodyBatteryStressCardVisible: (value) =>
+        set({ bodyBatteryStressCardVisible: value }),
       setDashboardCardOrder: (order) => set({ dashboardCardOrder: order }),
       setDashboardTabsEnabled: (value) => set({ dashboardTabsEnabled: value }),
       setDashboardTab: (tab) => set({ dashboardTab: tab }),
@@ -1381,6 +1386,7 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
         readinessCardVisible: state.readinessCardVisible,
         stepsCardVisible: state.stepsCardVisible,
         heartRateCardVisible: state.heartRateCardVisible,
+        bodyBatteryStressCardVisible: state.bodyBatteryStressCardVisible,
         dashboardCardOrder: state.dashboardCardOrder,
         dashboardTabsEnabled: state.dashboardTabsEnabled,
         dashboardTab: state.dashboardTab,

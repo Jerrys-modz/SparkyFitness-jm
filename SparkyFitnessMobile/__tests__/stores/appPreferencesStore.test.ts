@@ -495,6 +495,7 @@ describe('appPreferencesStore', () => {
         'calorieRing',
         'dailyScores',
         'pinnedMetrics',
+        'bodyBatteryStress',
         'askSparky',
         'macros',
         'exercise',
