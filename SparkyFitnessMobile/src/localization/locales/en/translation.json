@@ -2907,7 +2907,10 @@
       "takenToast_one": "Marked {{count}} dose as taken",
       "takenToast_other": "Marked {{count}} doses as taken",
       "skippedToast_one": "Marked {{count}} dose as skipped",
-      "skippedToast_other": "Marked {{count}} doses as skipped"
+      "skippedToast_other": "Marked {{count}} doses as skipped",
+      "markAllNoTimeA11y_one": "Mark all {{count}} dose with no set time as taken",
+      "markAllNoTimeA11y_other": "Mark all {{count}} doses with no set time as taken",
+      "noTime": "No set time"
     }
   },
   "scheduleSummary": {
