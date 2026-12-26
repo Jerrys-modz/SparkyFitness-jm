@@ -226,12 +226,6 @@ export async function getCustomReportData(
           ),
         ];
       }
-      if (key === 'systolic' || key === 'diastolic' || key === 'cuffPulse') {
-        return [
-          key,
-          await repo.getBloodPressureDays(userId, key, startDate, endDate),
-        ];
-      }
       if (key === 'bloodGlucose') {
         return [
           key,

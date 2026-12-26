@@ -16,6 +16,19 @@ The Diary shows one day: food, water, exercise, and how the day compares to your
 
 ![Customize layout mode](/screenshots/diary/diary-customize-layout.png)
 
+### Charts from your reports
+
+Each [custom report](/features/reports#custom) you saved is also a card for the website Diary. It starts hidden: choose **Customize layout**, then press the report's name in the list of hidden cards.
+
+![A saved blood pressure report on the Diary](/screenshots/diary/cards/custom-report.png)
+
+| Control | What it does |
+| --- | --- |
+| **7 days**, **30 days**, **90 days** | How many days the chart covers, ending on the day the Diary shows. Your choice is kept in this browser |
+| Drag, resize, **X** | Moves, resizes or hides the card while you customize the layout, like any other card |
+
+Only you see these cards; someone viewing your Diary from their account does not.
+
 **Owner only.** Weight and estimated blood alcohol do not show when you open someone else's diary.
 
 ## Try it first

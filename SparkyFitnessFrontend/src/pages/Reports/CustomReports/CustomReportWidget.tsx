@@ -20,16 +20,19 @@ interface CustomReportWidgetProps {
   report: CustomReportResponse;
   startDate: string;
   endDate: string;
+  /** Controls beside the name, such as the Diary's day switch. */
+  actions?: React.ReactNode;
 }
 
 /**
  * Compact view of a saved custom report for embedding inside other Report tabs'
- * WidgetGrid layouts (Nutrition, Measurements) without duplicating the full-tab controls.
+ * WidgetGrid layouts (Nutrition, Measurements) and the Diary without duplicating the full-tab controls.
  */
 export function CustomReportWidget({
   report,
   startDate,
   endDate,
+  actions,
 }: CustomReportWidgetProps) {
   const { t } = useTranslation();
   const { energyUnit, weightUnit, firstDayOfWeek } = usePreferences();
@@ -87,8 +90,11 @@ export function CustomReportWidget({
 
   return (
     <Card>
-      <CardHeader className="pb-2">
-        <CardTitle className="text-base">{report.name}</CardTitle>
+      <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-2">
+        <CardTitle className="min-w-0 break-words text-base">
+          {report.name}
+        </CardTitle>
+        {actions}
       </CardHeader>
       <CardContent className="space-y-3">
         {rangeTooLong ? (

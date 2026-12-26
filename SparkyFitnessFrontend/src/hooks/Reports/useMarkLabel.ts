@@ -6,10 +6,13 @@ import type {
 } from '@workspace/shared';
 
 /** "Started 10 mg", "Changed to 20 mg" or "Stopped", without the medication's name. */
-function useChangeText() {
+export function useMarkChangeText() {
   const { t } = useTranslation();
   return useCallback(
-    ({ kind, dose }: MedicationDoseMarkChange): string => {
+    ({
+      kind,
+      dose,
+    }: Pick<MedicationDoseMarkChange, 'kind' | 'dose'>): string => {
       if (kind === 'stop') return t('reports.custom.medStopped', 'Stopped');
       if (kind === 'change') {
         return dose
@@ -32,7 +35,7 @@ function useChangeText() {
 
 /** The words above a mark's line on a custom report. */
 export function useMarkLabel() {
-  const changeText = useChangeText();
+  const changeText = useMarkChangeText();
   return useCallback(
     (mark: MedicationDoseMark, withNames: boolean): string =>
       mark.changes

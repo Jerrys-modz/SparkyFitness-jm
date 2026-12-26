@@ -7,8 +7,9 @@ import {
   type MedicationDoseMarkChange,
 } from '@workspace/shared';
 
-function changeText(
-  { kind, dose }: MedicationDoseMarkChange,
+/** "Started 10 mg", "Changed to 20 mg" or "Stopped", without the medication's name. */
+export function markChangeText(
+  { kind, dose }: Pick<MedicationDoseMarkChange, 'kind' | 'dose'>,
   t: TFunction
 ): string {
   if (kind === 'stop') {
@@ -39,8 +40,8 @@ export function markLabel(
   return mark.changes
     .map((change) =>
       withNames && change.name
-        ? `${change.name}: ${changeText(change, t)}`
-        : changeText(change, t)
+        ? `${change.name}: ${markChangeText(change, t)}`
+        : markChangeText(change, t)
     )
     .join(', ');
 }

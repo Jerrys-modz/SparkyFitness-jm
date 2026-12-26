@@ -82,18 +82,6 @@ const EXTRA_METRIC_LABELS: Record<
   bodyWater: (t) =>
     t('reports.custom.metrics.bodyWater', { defaultValue: 'Body water' }),
   bmr: (t) => t('reports.custom.metrics.bmr', { defaultValue: 'BMR' }),
-  systolic: (t) =>
-    t('reports.custom.metrics.systolic', {
-      defaultValue: 'Blood pressure (top number)',
-    }),
-  diastolic: (t) =>
-    t('reports.custom.metrics.diastolic', {
-      defaultValue: 'Blood pressure (bottom number)',
-    }),
-  cuffPulse: (t) =>
-    t('reports.custom.metrics.cuffPulse', {
-      defaultValue: 'Pulse (blood pressure cuff)',
-    }),
   bloodGlucose: (t) =>
     t('reports.custom.metrics.bloodGlucose', {
       defaultValue: 'Blood glucose',

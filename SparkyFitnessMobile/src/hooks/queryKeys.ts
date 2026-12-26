@@ -1,5 +1,6 @@
 import type {
   CompareParams,
+  CompareSinceMedicationParams,
   CompareSinceParams,
 } from '../services/api/compareApi';
 
@@ -690,6 +691,19 @@ export const compareQueryKey = (p: CompareParams) =>
 /** One since-a-habit-started answer: the habit, the outcome, the start and the line (null = the server's pick). */
 export const compareSinceQueryKey = (p: CompareSinceParams) =>
   ['compare', 'since', p.a, p.b, p.habitStart, p.line] as const;
+
+/** The same around a day a medication started, changed dose or stopped. */
+export const compareSinceMedicationQueryKey = (
+  p: CompareSinceMedicationParams
+) =>
+  [
+    'compare',
+    'sinceMedication',
+    p.medicationId,
+    p.b,
+    p.habitStart,
+    p.line,
+  ] as const;
 
 export const glucoseSamplesQueryKeyRoot = ['glucoseSamples'] as const;
 export const glucoseContextQueryKeyRoot = ['glucoseContext'] as const;

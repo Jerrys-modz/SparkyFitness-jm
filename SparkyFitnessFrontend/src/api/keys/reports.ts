@@ -1,4 +1,8 @@
-import type { CompareQuery, CompareSinceQuery } from '@workspace/shared';
+import type {
+  CompareQuery,
+  CompareSinceMedicationQuery,
+  CompareSinceQuery,
+} from '@workspace/shared';
 
 export const reportKeys = {
   all: ['reports'] as const,
@@ -94,6 +98,19 @@ export const reportKeys = {
       'reports',
       'compareSince',
       query.a,
+      query.b,
+      query.habitStart ?? null,
+      query.line ?? null,
+      { userId },
+    ] as const,
+  compareSinceMedication: (
+    query: CompareSinceMedicationQuery,
+    userId?: string
+  ) =>
+    [
+      'reports',
+      'compareSinceMedication',
+      query.medicationId,
       query.b,
       query.habitStart ?? null,
       query.line ?? null,
