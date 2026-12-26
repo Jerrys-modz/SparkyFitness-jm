@@ -1733,10 +1733,15 @@ export function createWorkoutPlaybackDraftFromSession(
       (exercise as { image_url?: string | null }).image_url
     ),
     // Without it a resumed cardio session loses its distance and m:ss inputs.
-    modality: resolveExerciseModality(
-      exercise.exercise_snapshot?.modality,
-      exercise.exercise_snapshot?.category
-    ),
+    // Only cardio is restored: the player picks other timed inputs (a loaded
+    // hold) from the recorded set values when the modality is unset.
+    modality:
+      resolveExerciseModality(
+        exercise.exercise_snapshot?.modality,
+        exercise.exercise_snapshot?.category
+      ) === 'duration_distance'
+        ? 'duration_distance'
+        : undefined,
     load_convention: exercise.exercise_snapshot?.load_convention ?? null,
     distance_unit: exercise.exercise_snapshot?.distance_unit ?? null,
     notes: exercise.notes ?? null,
