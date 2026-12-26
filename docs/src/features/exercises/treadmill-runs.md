@@ -12,6 +12,7 @@ An indoor run has no GPS route, so its distance comes from your steps, your watc
 | Indoor on the phone, typed from the display | What you typed | Yes, if the correction is on |
 | Indoor on the watch, keeping the watch distance | The watch's own estimate | No |
 | Indoor on the watch, typed on the wrist | What you typed | Yes, if the correction is on |
+| Synced from Garmin | The watch's estimate, or the belt pace you give the run | See [Garmin treadmill runs](#garmin-treadmill-runs) |
 | Summary screen, **Treadmill distance** | What you typed | Yes, if the correction is on |
 
 A correction applies once, when a figure is read from the display. It never stacks on a distance from steps or from the watch. The app and the Apple Watch only; the web app does not record runs.
@@ -38,6 +39,22 @@ This fixes every figure you type in from a machine whose display is off, on the 
 A watch guesses distance from arm swing, and the guess can be off by a steady amount. Each time you enter the treadmill's figure after a watch run, the app works out the gap and the watch applies it to its next treadmill run. Walks and runs are learned apart.
 
 **Watch's own estimate** shows the raise or drop, such as "Raised by 9.6%", and how many runs it learned from. **Reset** forgets it. Saved runs never change.
+
+## Garmin treadmill runs
+
+A Garmin watch guesses treadmill distance from arm swing, so the lap paces can be well off. Open the run and set **Belt pace of this run** to the pace you ran at on the belt.
+
+| Where | What to do |
+| --- | --- |
+| Web: the run's activity report, under its statistics | Enter **Belt pace of this run** and press **Save** |
+| App: the run's screen, under its laps | Enter **Belt pace of this run** and press **Save** |
+
+Type minutes and seconds, such as 9:30, per kilometre or mile as in your settings. Empty the field and save to go back to the watch's own laps.
+
+- Only that run changes, and later syncs keep it. It works on runs already in your diary too.
+- Running laps get their time at that pace. Warm-up, recovery, rest and cool-down laps are treated as walking.
+- If you used **Calibrate & Save** on the watch, that total is kept and the walking laps share what the running did not cover. A pace that does not fit that total is refused.
+- The field is missing on a run whose laps carry no labels. If you ran at several speeds, leave it empty.
 
 ## Cadence and stride on a watch run
 

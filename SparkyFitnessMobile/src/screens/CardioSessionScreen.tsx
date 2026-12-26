@@ -62,6 +62,7 @@ import RunningDynamicsCard from '../components/exerciseStats/RunningDynamicsCard
 import ProgramWorkoutBadge from '../components/recording/ProgramWorkoutBadge';
 import FitnessTestBadge from '../components/recording/FitnessTestBadge';
 import ActivityFitnessTestCard from '../components/recording/ActivityFitnessTestCard';
+import RunBeltPace from '../components/RunBeltPace';
 import ShoePickerCard from '../components/ShoePickerCard';
 import Vo2EstimateForEntry from '../components/Vo2EstimateForEntry';
 import { WorkoutNotesForEntry } from '../components/WorkoutNotesCard';
@@ -579,6 +580,9 @@ const CardioSessionScreen: React.FC<CardioSessionScreenProps> = ({
               selectedLap={selectedLap}
               onSelectLap={setSelectedLap}
             />
+            {isRun && (diaryEntry?.source ?? 'garmin') === 'garmin' ? (
+              <RunBeltPace entryId={session.id} unit={distanceUnit} />
+            ) : null}
           </Card>
         ) : null}
 

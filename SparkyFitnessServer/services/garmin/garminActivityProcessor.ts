@@ -17,6 +17,9 @@ import { instantToDay, todayInZone } from '@workspace/shared';
 import { upsertSamplesByDay } from '../healthMetricSampleWriter.js';
 import { loadUserTimezone } from '../../utils/timezoneLoader.js';
 import { getOrCreateGarminExercise } from './garminExerciseMapper.js';
+import { _storedRunPaceWithClient } from './garminRunTreadmillPace.js';
+import { storeLapsAndTrackWithClient } from './garminTelemetryStore.js';
+import { applyBeltPace, isTreadmillRun } from './garminTreadmillPace.js';
 import {
   completeRunProgramFromGarmin,
   type NewGarminActivity,
@@ -1193,6 +1196,30 @@ export async function processGarminSimpleActivity(
       }));
   }
 
+  let laps = extractGarminLaps(activityData);
+  let gpsPoints = extractGarminGpsPoints(activityData);
+  const sourceId = activity.activityId?.toString() ?? null;
+  const watchMeters =
+    typeof activity.distance === 'number' ? activity.distance * 1000 : null;
+  const beltPace =
+    sourceId !== null && isTreadmillRun(activity.activityType?.typeKey)
+      ? await _storedRunPaceWithClient(client, userId, sourceId)
+      : null;
+  const belt =
+    beltPace === null
+      ? null
+      : applyBeltPace(laps, gpsPoints, watchMeters, beltPace);
+  let distanceKm = activity.distance;
+  if (belt) {
+    ({ laps, points: gpsPoints } = belt);
+    distanceKm = belt.totalMeters / 1000;
+    const factor = watchMeters ? belt.totalMeters / watchMeters : 1;
+    for (const key of ['avg_speed_mps', 'max_speed_mps'] as const) {
+      const speed = telemetryFields[key];
+      if (speed !== null) telemetryFields[key] = speed * factor;
+    }
+  }
+
   const exerciseEntryData = {
     exercise_id: exercise.id,
     exercise_name: activity.activityName || garminExerciseName,
@@ -1203,14 +1230,14 @@ export async function processGarminSimpleActivity(
     entry_date: entryDate,
     entry_time: entryTime,
     notes: `Garmin Activity: ${activity.activityName} (${activity.activityType?.typeKey})`,
-    distance: activity.distance,
+    distance: distanceKm,
     avg_heart_rate:
       activity.averageHR || activity.averageHeartRateInBeatsPerMinute
         ? Math.round(
             activity.averageHR || activity.averageHeartRateInBeatsPerMinute || 0
           )
         : null,
-    source_id: activity.activityId?.toString() ?? null,
+    source_id: sourceId,
     steps: Math.round(
       activity.steps || activity.totalSteps || activity.stepCount || 0
     ),
@@ -1251,33 +1278,29 @@ export async function processGarminSimpleActivity(
   const totalKm =
     Number.isFinite(storedKm) && storedKm > 0
       ? storedKm
-      : typeof activity.distance === 'number'
-        ? activity.distance
+      : typeof distanceKm === 'number'
+        ? distanceKm
         : null;
-  const { laps, points: gpsPoints } = calibrateIndoorTelemetry(
-    extractGarminLaps(activityData),
-    extractGarminGpsPoints(activityData),
-    totalKm === null ? null : totalKm * 1000
-  );
-  if (laps.length > 0) {
-    // The entry is kept across syncs, so last sync's laps go first: the lap
-    // upsert alone would leave extra laps when Garmin reports fewer.
-    await workoutTelemetryRepo._deleteExerciseEntryLapsWithClient(
-      client,
-      userId,
-      [newEntry.id]
-    );
-    await workoutTelemetryRepo._bulkInsertExerciseEntryLapsWithClient(
-      client,
-      userId,
-      laps.map(({ startMs: _startMs, endMs: _endMs, ...lap }) => ({
-        user_id: userId,
-        exercise_entry_id: newEntry.id,
-        entry_date: entryDate,
-        ...lap,
-      }))
-    );
-  }
+  // The person corrected this run's distance: share that total out instead.
+  const corrected =
+    belt &&
+    beltPace !== null &&
+    totalKm !== null &&
+    Math.abs(totalKm * 1000 - belt.totalMeters) > 1
+      ? applyBeltPace(
+          extractGarminLaps(activityData),
+          extractGarminGpsPoints(activityData),
+          totalKm * 1000,
+          beltPace
+        )
+      : null;
+  ({ laps, points: gpsPoints } =
+    corrected ??
+    calibrateIndoorTelemetry(
+      laps,
+      gpsPoints,
+      totalKm === null ? null : totalKm * 1000
+    ));
 
   const hasRoute = gpsPoints.some((pt) =>
     isValidCoordinate(pt.latitude, pt.longitude)
@@ -1294,18 +1317,14 @@ export async function processGarminSimpleActivity(
       writes.heartRateSeries.push({ entryId: newEntry.id, readings });
     }
   }
-  if (gpsPoints.length > 0) {
-    await workoutTelemetryRepo._bulkInsertExerciseEntryGpsPointsWithClient(
-      client,
-      userId,
-      gpsPoints.map(({ timestampMs: _timestampMs, ...pt }) => ({
-        user_id: userId,
-        exercise_entry_id: newEntry.id,
-        entry_date: entryDate,
-        ...pt,
-      }))
-    );
-  }
+  await storeLapsAndTrackWithClient(
+    client,
+    userId,
+    newEntry.id,
+    entryDate,
+    laps,
+    gpsPoints
+  );
 
   await attachHrZones(client, userId, entryDate, newEntry.id, activityData);
 }

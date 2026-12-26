@@ -13,6 +13,10 @@ import garminConnectService, {
 import garminService from '../services/garminService.js';
 import externalProviderRepository from '../models/externalProviderRepository.js';
 import garminWeightPush from '../integrations/garminconnect/garminWeightPush.js';
+import {
+  getRunTreadmillPace,
+  setRunTreadmillPace,
+} from '../services/garmin/garminRunTreadmillPace.js';
 import garminWaterPush from '../integrations/garminconnect/garminWaterPush.js';
 import {
   pushNextRunWorkoutToGarmin,
@@ -34,6 +38,11 @@ vi.mock('../middleware/authMiddleware.js', () => ({
     req.userId = 'user-123';
     next();
   }),
+}));
+
+vi.mock('../services/garmin/garminRunTreadmillPace.js', () => ({
+  getRunTreadmillPace: vi.fn(),
+  setRunTreadmillPace: vi.fn(),
 }));
 
 vi.mock('../middleware/checkPermissionMiddleware.js', () => ({
@@ -769,5 +778,36 @@ describe('Garmin water push routes', () => {
     const res = await request(app).post('/integrations/garmin/water-push/run');
     expect(res.statusCode).toBe(409);
     expect(garminWaterPush.pushWater).not.toHaveBeenCalled();
+  });
+});
+
+describe('Garmin belt pace of one run routes', () => {
+  const id = '0b6fd5f0-6a35-4a5e-9f0c-0a4c1a3d2b10';
+  const path = `/integrations/garmin/treadmill-pace/runs/${id}`;
+
+  it('reads and saves the pace', async () => {
+    const run = { available: true, secPerKm: 400 };
+    vi.mocked(getRunTreadmillPace).mockResolvedValue(run);
+    expect((await request(app).get(path)).body).toEqual(run);
+    vi.mocked(setRunTreadmillPace).mockResolvedValue('saved');
+    const res = await request(app).put(path).send({ secPerKm: 400 });
+    expect(res.body).toEqual(run);
+    expect(setRunTreadmillPace).toHaveBeenCalledWith('user-123', id, 400);
+  });
+
+  it.each([
+    ['not_found', 404],
+    ['does_not_fit', 422],
+  ] as const)('answers %s with %i', async (result, status) => {
+    vi.mocked(setRunTreadmillPace).mockResolvedValue(result);
+    const res = await request(app).put(path).send({ secPerKm: 400 });
+    expect(res.statusCode).toBe(status);
+  });
+
+  it('refuses a bad id or pace', async () => {
+    const bad = path.replace(id, 'x');
+    expect((await request(app).get(bad)).statusCode).toBe(400);
+    const res = await request(app).put(path).send({ secPerKm: 'fast' });
+    expect(res.statusCode).toBe(400);
   });
 });
