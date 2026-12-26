@@ -196,6 +196,7 @@ export const calculateEstimated1RMTrendData = (
   aggregationLevel: string = 'daily'
 ) => {
   const formatStr = getTrendDateFormat(aggregationLevel);
+  // A period with only long sets has no estimate, so it is left off the chart.
   return Object.values(exerciseProgressData)
     .flat()
     .filter(hasCountedSets)
@@ -243,7 +244,6 @@ export const calculateEstimated1RMTrendData = (
         comparisonEstimated1RM: number;
       }[]
     )
-    // A period with only long sets has no estimate; leave it off the chart.
     .filter(
       (point) => point.estimated1RM > 0 || point.comparisonEstimated1RM > 0
     )
