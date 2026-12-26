@@ -143,6 +143,9 @@ export function buildSettingsSearchIndex(
     bodySignals: t('featureSettings.bodySignals.title', {
       defaultValue: 'Body signals',
     }),
+    repCounting: t('featureSettings.repCounting.title', {
+      defaultValue: 'Rep counting (beta)',
+    }),
   };
 
   const entries: (SettingsSearchEntry | false)[] = [

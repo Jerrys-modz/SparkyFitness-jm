@@ -780,6 +780,7 @@ enum ContextPayloadMapper {
                 imageCount: intValue(raw["imageCount"]),
                 muscle: raw["muscle"] as? String,
                 perSide: raw["perSide"] as? Bool,
+                countReps: raw["countReps"] as? Bool,
                 sets: sets
             )
         }
@@ -861,7 +862,8 @@ enum ContextPayloadMapper {
                 reps: doubleValue(raw["targetReps"]),
                 durationSec: intValue(raw["targetDurationSec"]),
                 previousDurationSec: intValue(raw["previousDurationSec"]),
-                distanceKm: doubleValue(raw["targetDistanceKm"])
+                distanceKm: doubleValue(raw["targetDistanceKm"]),
+                repsTyped: raw["repsTyped"] as? Bool
             )
         }
         // Sets already logged on the phone. Absent from an older phone build.

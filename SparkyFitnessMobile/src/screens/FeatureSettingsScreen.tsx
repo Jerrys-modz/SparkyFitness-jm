@@ -475,6 +475,23 @@ function BodySignalsFeatureRows() {
   );
 }
 
+function RepCountingFeatureRows() {
+  const { t } = useTranslation();
+  return (
+    <ChoiceFeatureRows
+      feature="repCounting"
+      icon="camera"
+      title={t('featureSettings.repCounting.title', {
+        defaultValue: 'Rep counting (beta)',
+      })}
+      description={t('featureSettings.repCounting.description', {
+        defaultValue:
+          'Count reps with the camera and teach your own movement. You always confirm the number.',
+      })}
+    />
+  );
+}
+
 function RoutinesFeatureRows() {
   const { t } = useTranslation();
   return (
@@ -575,6 +592,8 @@ function FeatureRows({ feature }: { feature: FeatureKey }): ReactElement {
       return <RecipeBookFeatureRows />;
     case 'recipesTab':
       return <RecipesTabFeatureRows />;
+    case 'repCounting':
+      return <RepCountingFeatureRows />;
     case 'seasonal':
       return <SeasonalFeatureRows />;
     case 'nutriScore':

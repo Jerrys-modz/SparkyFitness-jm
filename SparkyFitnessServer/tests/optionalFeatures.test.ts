@@ -49,6 +49,7 @@ describe('optional features registry', () => {
       'appetite',
       'seasonal',
       'social',
+      'repCounting',
       'nutriScore',
       'bodySignals',
     ]);

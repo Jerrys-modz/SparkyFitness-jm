@@ -68,6 +68,7 @@ BEGIN
     'training_blocks',
     'shoes',
     'plate_inventories',
+    'exercise_movement_guides',
     'gym_machines',
     'custom_reports',
     'user_webhooks',
@@ -582,6 +583,8 @@ AS $function$
       OR EXISTS (SELECT 1 FROM public.workout_plan_template_assignments a
                    JOIN public.workout_plan_templates t ON t.id = a.template_id
                   WHERE a.exercise_id = x.id AND t.user_id <> x.user_id)
+      OR EXISTS (SELECT 1 FROM public.exercise_movement_guides g
+                  WHERE g.exercise_id = x.id AND g.user_id <> x.user_id)
     )
   ORDER BY x.id;
 $function$;
@@ -998,6 +1001,8 @@ SELECT create_owner_policy('shopping_list_items');
 -- Bikes and their components are the same kind of equipment: diary delegates manage them.
 SELECT create_diary_policy('bikes');
 SELECT create_diary_policy('bike_components');
+-- Movement guides describe the person's own body (#2758): owner-only.
+SELECT create_owner_policy('exercise_movement_guides');
 -- Custom policy for exercise_entries to allow access if linked to an owned exercise_preset_entry
 CREATE POLICY select_exercise_preset_entry_linked_policy ON public.exercise_entries FOR SELECT TO PUBLIC
 USING (

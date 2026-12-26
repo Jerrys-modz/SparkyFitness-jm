@@ -228,6 +228,7 @@ describe('FeatureSettingsScreen', () => {
       'feature-row-recipesTab',
       'feature-row-appetite',
       'feature-row-nutriScore',
+      'feature-row-repCounting',
       'feature-row-mindfulness',
       'feature-row-milestones',
       'feature-row-aiCoaches',
