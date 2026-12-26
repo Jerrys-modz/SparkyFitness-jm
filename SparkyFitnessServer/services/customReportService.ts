@@ -141,7 +141,7 @@ export async function getCustomReportData(
   userId: string,
   query: CustomReportDataQuery
 ): Promise<CustomReportDataResponse> {
-  const { startDate, endDate, metrics } = query;
+  const { startDate, endDate, metrics, categories } = query;
   const compareKeys = metrics.filter(isCompareMetric);
   const ctx = compareKeys.length
     ? {
@@ -226,7 +226,7 @@ export async function getCustomReportData(
           ),
         ];
       }
-      if (key === 'systolic' || key === 'diastolic') {
+      if (key === 'systolic' || key === 'diastolic' || key === 'cuffPulse') {
         return [
           key,
           await repo.getBloodPressureDays(userId, key, startDate, endDate),
@@ -321,5 +321,17 @@ export async function getCustomReportData(
       return [key, inRange];
     })
   );
-  return { metrics: Object.fromEntries(entries) };
+  return {
+    metrics: Object.fromEntries(entries),
+    ...(categories?.length
+      ? {
+          categories: await repo.getCustomCategoryDays(
+            userId,
+            categories,
+            startDate,
+            endDate
+          ),
+        }
+      : {}),
+  };
 }

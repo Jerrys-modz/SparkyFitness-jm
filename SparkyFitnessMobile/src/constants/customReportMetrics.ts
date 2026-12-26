@@ -85,6 +85,10 @@ const EXTRA_METRIC_LABELS: Record<
     t('customReports.metrics.diastolic', {
       defaultValue: 'Blood pressure (bottom number)',
     }),
+  cuffPulse: (t) =>
+    t('customReports.metrics.cuffPulse', {
+      defaultValue: 'Pulse (blood pressure cuff)',
+    }),
   bloodGlucose: (t) =>
     t('customReports.metrics.bloodGlucose', { defaultValue: 'Blood glucose' }),
   bodyTemperature: (t) =>

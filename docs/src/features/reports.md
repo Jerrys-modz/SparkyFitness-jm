@@ -234,18 +234,33 @@ While Oral care is turned off on the website (**Settings → Features**), the **
 
 ![A custom report built from a formula](/screenshots/reports/custom.png)
 
-The **Custom** tab (web only) lets you build your own chart instead of waiting for one to be added. The mobile app shows the reports you saved here under **Reports → Custom charts**: pick a report and a range to see its chart and summary. Tap **New report** (or **Edit** on a chart) to create, change or delete a report in the app: give it a name, choose whether values are grouped by day, week or month, and add up to six metrics or formulas, each with its own axis, chart type, colour, smoothing and optional trend line. Tab placements and templates are set on the website; editing a report in the app keeps them as they were. Turn on **Show on Dashboard** for a chart (up to three) to add it to the Health Trends on your Dashboard; it follows the 7, 30 or 90 day choice there. You can also pin them in **Dashboard Settings → Health Trends**, where the up and down buttons set their order; pins are kept on that phone only.
+The **Custom** tab (web only) lets you build your own chart instead of waiting for one to be added. The mobile app shows the reports you saved here under **Reports → Custom charts**: pick a report and a range to see its chart and summary. Tap **New report** (or **Edit** on a chart) to create, change or delete a report in the app: give it a name, choose whether values are grouped by day, week or month, and add up to six metrics, measurements of your own or formulas, each with its own axis, chart type, colour, smoothing and optional trend line. Under **Mark medication changes**, switch on the medications to mark. Tab placements and templates are set on the website; editing a report in the app keeps them as they were. Turn on **Show on Dashboard** for a chart (up to three) to add it to the Health Trends on your Dashboard; it follows the 7, 30 or 90 day choice there. You can also pin them in **Dashboard Settings → Health Trends**, where the up and down buttons set their order; pins are kept on that phone only.
 
 - **Pick up to six series.** Each is either a tracked metric or a **formula** over them, for example `calories / steps` or `protein * 4 / calories * 100`. The metrics are the ones [Compare](/features/comparison) uses, plus:
   - estimated **expenditure** and raw scale **weight**,
   - more food nutrients: **fibre, sugars, sodium, saturated fat, cholesterol, potassium, calcium, iron**,
-  - **water drunk**, **body fat** and **waist** (as entered in Check-In, waist in cm), and **blood pressure** (top and bottom numbers, the day's average of manual and synced readings).
+  - **water drunk**, **body fat** and **waist** (as entered in Check-In, waist in cm), and **blood pressure** (top and bottom numbers and the **cuff's pulse**, the day's average of manual and synced readings),
+  - **your measurements**: any [measurement category](/features/measurements) of your own that holds numbers, in the unit you gave it. A day, week or month shows the average of its entries. A category kept in pounds, stones, inches or feet is not offered, because entries made on the website and in the app are stored differently. A formula can use one once it is a series of the report.
 
   Metrics of a feature turned off in **Settings → Features** (fasting hours, medication doses and adherence, oral care, and symptom severity and episodes) leave the metric list while it is off; a saved report that already plots one keeps it.
 
   Estimated expenditure only includes days the app learned from your own weight and food (not the formula baseline), and over a range longer than about six months it has one value a week rather than one a day, so a formula that uses it has values only on those weeks. A nutrient on a day whose foods recorded none of it is left out, not drawn as zero, because a food with no data for a nutrient cannot be told apart from one that has none. A formula can name any of these metrics directly, such as `protein / weight`, whether or not it is also one of the report's series (start typing and matching fields are suggested, or use **Insert a metric** to browse them all), or the name of one of your series. A report can read up to 12 metrics.
+
 - **Choose how it looks:** a line, smooth line, step line, bar, area or dots per series, the left or right axis, a colour, an optional smoothing (none, a moving average, an exponential average or a fitted curve; a point is one day, week or month, whichever you group by), an optional **straight trend line** fitted through the series (a dashed line, with the change per day, week or month in the summary), and whether to group days into **days, weeks or months**.
-- **A summary under the chart** gives each series' average, lowest, highest and change from the first group to the last.
+- **Mark medication changes.** Tick up to six medications and the chart draws a dashed line on the day each one started, changed dose or stopped, with a list of those days below the chart.
+  - **Started** is the first dose you logged, or the start of its schedule if that is earlier.
+  - **Changed** is a logged dose that differs from the one before it. Two 10 mg tablets replaced by one of 20 mg are the same dose, so they are not marked.
+  - **Stopped** is the day its last schedule ended, or the last logged dose of a medication you turned off.
+  - A change of tablet strength is marked only for doses logged after your server was updated to keep it; older doses do not say which strength they were.
+  - A line shows what happened that day, not that the medication caused what the chart shows. The lines are not drawn while Medications is turned off in **Settings → Features**.
+
+  ![A blood pressure report with two medications marked](/screenshots/reports/cards/custom-medication-marks.png)
+
+  ![Choosing the medications to mark](/screenshots/reports/cards/custom-medication-picker.png)
+
+  ![Choosing one of your own measurements](/screenshots/reports/cards/custom-own-measurement.png)
+
+- **A summary under the chart** gives each series' latest value (its last day, week or month), average, lowest, highest and change from the first group to the last.
 - **A week or month combines its days** like this: minutes and training volume add up; levels, food, body measurements and blood pressure are averaged over the days that have a value, so a week with three food days is the average of those three, not the total divided by seven.
 - **Formulas are worked out per group.** A weekly ratio is computed from the week's totals (or averages for rate-style metrics), never by averaging seven daily ratios, so it is not skewed by days with little data. Formulas support `+ - * / ^`, parentheses and `abs round floor ceil sqrt ln exp pow min max`, and are evaluated in your browser only; they are never run on the server.
 - **Save it.** A saved report appears in the picker at the top of the tab and is private to you (up to 50). Start from a template, then edit or delete it.

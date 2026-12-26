@@ -12249,6 +12249,17 @@
     "perDay": "per day",
     "perWeek": "per week",
     "perMonth": "per month",
+    "marks": {
+      "title": "Medication changes",
+      "choose": "Mark medication changes",
+      "hint": "Draws a line on the day a medication started, changed dose or stopped. Up to {{max}}.",
+      "serverTooOld": "Update your server to mark medication changes.",
+      "started": "Started",
+      "startedAt": "Started {{dose}}",
+      "changed": "Changed",
+      "changedTo": "Changed to {{dose}}",
+      "stopped": "Stopped"
+    },
     "units": {
       "days": "days",
       "sessions": "sessions",
@@ -12262,6 +12273,7 @@
       "severity": "severity",
       "ratio": "ratio"
     },
+    "latest": "Latest {{value}}",
     "low": "Low {{value}}",
     "high": "High {{value}}",
     "change": "Change {{value}}",
@@ -12277,6 +12289,8 @@
     "pinInactive": "Not shown: {{max}} other charts are already on the Dashboard.",
     "new": "New report",
     "edit": {
+      "ownMeasurements": "Your measurements",
+      "serverTooOld": "Your server does not know something in this report. Update it and try again.",
       "chartLine": "Line",
       "chartSmooth": "Smooth line",
       "chartStep": "Steps",
@@ -12358,6 +12372,7 @@
       "bmr": "BMR",
       "systolic": "Blood pressure (top number)",
       "diastolic": "Blood pressure (bottom number)",
+      "cuffPulse": "Pulse (blood pressure cuff)",
       "bloodGlucose": "Blood glucose",
       "bodyTemperature": "Body temperature",
       "fastingHours": "Fasting duration",

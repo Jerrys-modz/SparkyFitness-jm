@@ -623,6 +623,9 @@ export const medicationEntriesQueryKey = (opts?: {
   toDate?: string;
   medicationId?: string;
 }) => ['medications', 'entries', opts ?? {}] as const;
+/** One medication's whole dose history, read from the server for chart marks. */
+export const medicationDoseHistoryQueryKey = (medicationId: string) =>
+  ['medications', 'entries', 'history', medicationId] as const;
 /** Prefix matching every per-filter entries query, for wide reconciliation. */
 export const medicationEntriesRootQueryKey = [
   'medications',
