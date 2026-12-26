@@ -12,15 +12,9 @@ import { log } from '../config/logging.js';
 import garminService from '../services/garminService.js';
 import garminWeightPush from '../integrations/garminconnect/garminWeightPush.js';
 import {
-  getTreadmillPace,
-  setTreadmillPace,
-} from '../models/garminTreadmillPaceRepository.js';
-import {
-  fixPastTreadmillRuns,
   getRunTreadmillPace,
-  listPastTreadmillRuns,
   setRunTreadmillPace,
-} from '../services/garmin/garminTreadmillPastRuns.js';
+} from '../services/garmin/garminRunTreadmillPace.js';
 import garminWaterPush from '../integrations/garminconnect/garminWaterPush.js';
 import {
   pushNextRunWorkoutToGarmin,
@@ -29,11 +23,7 @@ import {
   pushWorkoutPlanToGarmin,
   MAX_PLAN_WEEKS,
 } from '../services/garminWorkoutPushService.js';
-import {
-  fixPastTreadmillRunsSchema,
-  garminTreadmillPaceSchema,
-  isDayString,
-} from '@workspace/shared';
+import { isDayString, setRunTreadmillPaceSchema } from '@workspace/shared';
 import {
   getGarminSyncPhaseErrors,
   isGarminServiceUnreachable,
@@ -1251,149 +1241,6 @@ router.post(
   }
 );
 
-/**
- * @swagger
- * /integrations/garmin/treadmill-pace:
- *   get:
- *     summary: The belt pace used for the distances of synced treadmill runs
- *     tags: [Integrations]
- *     security:
- *       - cookieAuth: []
- *     responses:
- *       200:
- *         description: "{ secPerKm }, null when it is off"
- *   put:
- *     summary: Set or clear the belt pace
- *     description: Owner only. Applies to treadmill runs synced for the first time from now on.
- *     tags: [Integrations]
- *     security:
- *       - cookieAuth: []
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             required: [secPerKm]
- *             properties:
- *               secPerKm: { type: number, nullable: true, minimum: 120, maximum: 1500 }
- *     responses:
- *       200:
- *         description: "{ secPerKm }"
- *       400:
- *         description: secPerKm is not a treadmill pace
- */
-router.get(
-  '/treadmill-pace',
-  authenticate,
-  requireSelfActor,
-  async (req, res, next) => {
-    try {
-      res.status(200).json({ secPerKm: await getTreadmillPace(req.userId) });
-    } catch (error) {
-      next(error);
-    }
-  }
-);
-
-router.put(
-  '/treadmill-pace',
-  authenticate,
-  requireSelfActor,
-  async (req, res, next) => {
-    try {
-      const body = garminTreadmillPaceSchema.safeParse(req.body);
-      if (!body.success) {
-        return res
-          .status(400)
-          .json({ error: 'secPerKm must be between 120 and 1500, or null' });
-      }
-      await setTreadmillPace(req.userId, body.data.secPerKm);
-      res.status(200).json(body.data);
-    } catch (error) {
-      next(error);
-    }
-  }
-);
-
-/**
- * @swagger
- * /integrations/garmin/treadmill-pace/past-runs:
- *   get:
- *     summary: Treadmill runs in the diary that the belt pace would change
- *     description: Owner only. Changes nothing. Empty while the pace is off.
- *     tags: [Integrations]
- *     security:
- *       - cookieAuth: []
- *     responses:
- *       200:
- *         description: "{ runs: [{ entryId, day, name, paceBefore, paceAfter, distanceKmBefore, distanceKmAfter }] }"
- *   post:
- *     summary: Work the chosen past treadmill runs out from the belt pace
- *     description: Owner only. All of the runs are saved or none.
- *     tags: [Integrations]
- *     security:
- *       - cookieAuth: []
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             required: [entryIds, secPerKm]
- *             properties:
- *               entryIds: { type: array, items: { type: string, format: uuid } }
- *               secPerKm: { type: number, description: The pace the runs were shown with }
- *     responses:
- *       200:
- *         description: "{ fixed }, how many runs were changed"
- *       400:
- *         description: The runs or the pace are missing or invalid
- *       409:
- *         description: The belt pace changed since the runs were shown
- */
-router.get(
-  '/treadmill-pace/past-runs',
-  authenticate,
-  requireSelfActor,
-  async (req, res, next) => {
-    try {
-      res.status(200).json({ runs: await listPastTreadmillRuns(req.userId) });
-    } catch (error) {
-      next(error);
-    }
-  }
-);
-
-router.post(
-  '/treadmill-pace/past-runs',
-  authenticate,
-  requireSelfActor,
-  async (req, res, next) => {
-    try {
-      const body = fixPastTreadmillRunsSchema.safeParse(req.body);
-      if (!body.success) {
-        return res
-          .status(400)
-          .json({ error: 'entryIds and secPerKm are required' });
-      }
-      const fixed = await fixPastTreadmillRuns(
-        req.userId,
-        body.data.entryIds,
-        body.data.secPerKm
-      );
-      if (fixed === null) {
-        return res
-          .status(409)
-          .json({ error: 'The belt pace changed. Look at the runs again.' });
-      }
-      res.status(200).json({ fixed });
-    } catch (error) {
-      next(error);
-    }
-  }
-);
-
 const runParamsSchema = z.object({ entryId: z.uuid() });
 
 /**
@@ -1463,7 +1310,7 @@ router.put(
   async (req, res, next) => {
     try {
       const params = runParamsSchema.safeParse(req.params);
-      const body = garminTreadmillPaceSchema.safeParse(req.body);
+      const body = setRunTreadmillPaceSchema.safeParse(req.body);
       if (!params.success || !body.success) {
         return res
           .status(400)

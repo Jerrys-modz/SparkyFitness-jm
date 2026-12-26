@@ -16,11 +16,8 @@ import {
 import { instantToDay, todayInZone } from '@workspace/shared';
 import { upsertSamplesByDay } from '../healthMetricSampleWriter.js';
 import { loadUserTimezone } from '../../utils/timezoneLoader.js';
-import {
-  _paceForRunWithClient,
-  _storeRunPaceWithClient,
-} from '../../models/garminTreadmillPaceRepository.js';
 import { getOrCreateGarminExercise } from './garminExerciseMapper.js';
+import { _storedRunPaceWithClient } from './garminRunTreadmillPace.js';
 import { storeLapsAndTrackWithClient } from './garminTelemetryStore.js';
 import { applyBeltPace, isTreadmillRun } from './garminTreadmillPace.js';
 import {
@@ -1206,7 +1203,7 @@ export async function processGarminSimpleActivity(
     typeof activity.distance === 'number' ? activity.distance * 1000 : null;
   const beltPace =
     sourceId !== null && isTreadmillRun(activity.activityType?.typeKey)
-      ? await _paceForRunWithClient(client, userId, GARMIN_SOURCE, sourceId)
+      ? await _storedRunPaceWithClient(client, userId, sourceId)
       : null;
   const belt =
     beltPace === null
@@ -1259,9 +1256,6 @@ export async function processGarminSimpleActivity(
       GARMIN_SOURCE
     );
   writes?.entryIds.push(newEntry.id);
-  if (belt && beltPace !== null && operation === 'created') {
-    await _storeRunPaceWithClient(client, userId, newEntry.id, beltPace);
-  }
   if (operation === 'created' && activity.activityName) {
     writes?.newActivities?.push({
       entryId: String(newEntry.id),

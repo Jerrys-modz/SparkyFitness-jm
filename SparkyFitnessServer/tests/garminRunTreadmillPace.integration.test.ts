@@ -1,7 +1,6 @@
 /**
- * Fixing treadmill runs already in the diary from the belt pace: the preview
- * changes nothing, a fix rewrites distance, laps and track together, and a
- * fixed run is not offered again.
+ * The belt pace of one synced treadmill run rewrites its distance, laps and
+ * track together, and only on that run.
  *
  * Skipped unless a test database is reachable.
  */
@@ -9,14 +8,12 @@
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { endPool } from '../db/poolManager.js';
-import { setTreadmillPace } from '../models/garminTreadmillPaceRepository.js';
+import { endPool, getClient } from '../db/poolManager.js';
 import {
-  fixPastTreadmillRuns,
+  _storedRunPaceWithClient,
   getRunTreadmillPace,
-  listPastTreadmillRuns,
   setRunTreadmillPace,
-} from '../services/garmin/garminTreadmillPastRuns.js';
+} from '../services/garmin/garminRunTreadmillPace.js';
 
 function ownerClient() {
   return new pg.Client({
@@ -85,7 +82,7 @@ const garminData = (typeKey: string, km: number) => ({
   },
 });
 
-describe.runIf(RUN)('past treadmill runs', () => {
+describe.runIf(RUN)('belt pace of one treadmill run', () => {
   const db = ownerClient();
   const userId = randomUUID();
   const otherUserId = randomUUID();
@@ -159,45 +156,26 @@ describe.runIf(RUN)('past treadmill runs', () => {
     await endPool();
   });
 
-  it('lists nothing while the pace is off', async () => {
-    expect(await listPastTreadmillRuns(userId)).toEqual([]);
-  });
-
-  it('previews without changing, then fixes the confirmed runs once', async () => {
-    await setTreadmillPace(userId, 360);
-    const runs = await listPastTreadmillRuns(userId);
-    expect(runs.map((run) => run.entryId)).toEqual([ids.plain, ids.calibrated]);
-    expect(runs[0]?.paceAfter).toBeCloseTo(360);
-    expect(runs[0]?.distanceKmAfter).toBeCloseTo(3.633, 2);
-    expect(runs[1]?.distanceKmAfter).toBeCloseTo(3.8);
-    expect(await stored(ids.plain)).toMatchObject({ km: 4.3, laps: [] });
-
-    // Asked for by someone who saw another pace, or for another person's run.
-    expect(await fixPastTreadmillRuns(userId, [ids.plain], 300)).toBeNull();
-    expect(await fixPastTreadmillRuns(userId, [ids.others], 360)).toBe(0);
-    expect((await stored(ids.others)).km).toBe(4.3);
-
-    expect(await fixPastTreadmillRuns(userId, [ids.plain], 360)).toBe(1);
-    const plain = await stored(ids.plain);
-    expect(plain.km).toBeCloseTo(3.633, 2);
-    expect(plain.speed).toBeCloseTo((2 * 3.633) / 4.3, 1);
-    expect(plain.laps).toEqual([300, 3333]);
-    expect(plain.trackMeters).toBeCloseTo(3633, 0);
-
-    expect(await fixPastTreadmillRuns(userId, [ids.calibrated], 360)).toBe(1);
-    const calibrated = await stored(ids.calibrated);
-    expect(calibrated).toMatchObject({ km: 3.8, speed: 2, laps: [467, 3333] });
-    expect(calibrated.trackMeters).toBeCloseTo(3800, 0);
-
-    expect(await listPastTreadmillRuns(userId)).toEqual([]);
-    expect(await fixPastTreadmillRuns(userId, [ids.plain], 360)).toBe(0);
-  });
-
   it('gives one run its own pace, and the watch laps back for none', async () => {
     expect(await getRunTreadmillPace(userId, ids.plain)).toEqual({
       available: true,
-      secPerKm: 360,
+      secPerKm: null,
     });
+    expect(await setRunTreadmillPace(userId, ids.plain, 360)).toBe('saved');
+    const plain = await stored(ids.plain);
+    expect(plain.km).toBeCloseTo(3.633, 2);
+    expect(plain.laps).toEqual([300, 3333]);
+    // Only this run changed.
+    expect(await stored(ids.calibrated)).toMatchObject({ km: 3.8, laps: [] });
+    const client = await getClient(userId);
+    try {
+      const paceOf = (id: string) =>
+        _storedRunPaceWithClient(client, userId, id);
+      expect(await paceOf(ids.plain)).toBe(360);
+      expect(await paceOf(ids.calibrated)).toBeNull();
+    } finally {
+      client.release();
+    }
     // From the watch's total again, not from the one an earlier pace gave.
     expect(await setRunTreadmillPace(userId, ids.plain, 480)).toBe('saved');
     const slower = await stored(ids.plain);
