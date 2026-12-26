@@ -12,8 +12,10 @@ import NutritionSummaryCard, { DayTotals } from './NutritionSummaryCard';
 import DailyProgress from './DailyProgress';
 import WaterIntake from './WaterIntake';
 import CaffeineCard from './CaffeineCard';
+import { CustomReportCard } from './CustomReportCard';
 import BloodAlcoholCard from './BloodAlcoholCard';
 import RoutinesCard from './RoutinesCard';
+import { useCustomReportList } from '@/hooks/Reports/useCustomReports';
 import { useWebFeatures } from '@/hooks/Settings/useWebFeatures';
 import { useRoutinesForDay } from '@/hooks/CheckIn/useRoutines';
 import DailyScoresCard from './DailyScoresCard';
@@ -30,13 +32,14 @@ import ExerciseCard from './ExerciseCard';
 import DailyCompletenessBar from './DailyCompletenessBar';
 import DiaryWidgetGrid, { type DiaryWidget } from './DiaryWidgetGrid';
 import { YearInReviewCard } from '@/pages/Reports/YearInReview/YearInReviewCard';
-import { mealWidgetKey } from '@/utils/dashboardLayout';
+import { customReportWidgetKey, mealWidgetKey } from '@/utils/dashboardLayout';
 import {
   Activity,
   BatteryCharging,
   Flame,
   Salad,
   Droplet,
+  BarChart3,
   Coffee,
   Wine,
   Scale,
@@ -466,6 +469,8 @@ const Diary = () => {
   );
   const hasRoutines =
     routinesEnabled && (routinesData?.routines.length ?? 0) > 0;
+  // The person's own; the hook asks for nothing while acting for someone else.
+  const { data: customReports } = useCustomReportList();
   const myChallenges = useMemo(
     () =>
       challengesAvailable
@@ -675,6 +680,23 @@ const Diary = () => {
         icon: Wine,
         render: () => <BloodAlcoholCard date={selectedDate} />,
       });
+      // Hidden until shown from the Layout button (see DiaryWidgetGrid).
+      if (activeUserId) {
+        for (const report of customReports ?? []) {
+          list.push({
+            key: customReportWidgetKey(report.id),
+            title: report.name,
+            icon: BarChart3,
+            render: () => (
+              <CustomReportCard
+                report={report}
+                selectedDate={selectedDate}
+                userId={activeUserId}
+              />
+            ),
+          });
+        }
+      }
     }
 
     // Always about today, whatever day the Diary shows. Hidden until turned on
@@ -707,6 +729,7 @@ const Diary = () => {
     todaysHealthMetrics,
     loadingHealthMetrics,
     isActingOnBehalf,
+    customReports,
     myChallenges,
     showDailyScores,
     bodyBatteryStress,

@@ -20,7 +20,7 @@ import type {
 
 const ENTRY_COLS = `id, medication_id, schedule_id, user_id, status, taken_at, scheduled_for, entry_date,
   med_name_snapshot, dose_amount_snapshot, dose_unit_snapshot, notes, source, custom_fields, created_at, updated_at,
-  nutrients_snapshot, source_id, client_id`;
+  nutrients_snapshot, source_id, client_id, strength_value_snapshot, strength_unit_snapshot`;
 
 const CLIENT_ID_INDEX = 'idx_medication_entries_user_client_id';
 
@@ -89,6 +89,10 @@ async function createEntry(userId: string, data: CreateMedicationEntryBody) {
     // Strictly server-derived from the looked-up medication; never read from the
     // request body. Non-supplement entries leave this NULL.
     let nutrientsSnapshot: unknown = null;
+    // Also server-derived: the strength of one unit now, so a later change of
+    // tablet strength shows in the log.
+    let strengthValueSnapshot: number | string | null = null;
+    let strengthUnitSnapshot: string | null = null;
     // The medication's current supplement flag, captured for the diary
     // guard on the snooze transition: the historical test (current flag OR
     // the stored row's snapshot) is the one the route's slot gate applies
@@ -105,6 +109,7 @@ async function createEntry(userId: string, data: CreateMedicationEntryBody) {
         `SELECT m.name, m.display_name,
                 COALESCE(ms.dose_amount, m.dose_amount) AS dose_amount,
                 m.dose_unit, m.is_supplement, m.nutrients,
+                m.strength_value, m.strength_unit,
                 ms.id AS schedule_found,
                 ms.schedule_type_id AS schedule_type
            FROM medications m
@@ -137,6 +142,8 @@ async function createEntry(userId: string, data: CreateMedicationEntryBody) {
         doseAmountSnapshot = med.dose_amount;
       }
       doseUnitSnapshot ||= med.dose_unit;
+      strengthValueSnapshot = med.strength_value ?? null;
+      strengthUnitSnapshot = med.strength_unit ?? null;
       // Snapshot the per-dose nutrient payload for supplements so historical daily
       // totals stay immutable even if the medication's nutrients are edited later.
       // Non-supplement entries (incl. GLP-1 injections) leave this NULL.
@@ -286,6 +293,15 @@ async function createEntry(userId: string, data: CreateMedicationEntryBody) {
                dose_amount_snapshot = COALESCE(dose_amount_snapshot, $9),
                dose_unit_snapshot = COALESCE(dose_unit_snapshot, $10),
                nutrients_snapshot = COALESCE(nutrients_snapshot, $11::jsonb),
+               -- Taken as a pair, so a value never sits beside another unit.
+               strength_value_snapshot = CASE
+                 WHEN strength_value_snapshot IS NULL THEN $17::numeric
+                 ELSE strength_value_snapshot
+               END,
+               strength_unit_snapshot = CASE
+                 WHEN strength_value_snapshot IS NULL THEN $18::varchar
+                 ELSE strength_unit_snapshot
+               END,
                client_id = COALESCE($13::uuid, client_id),
                updated_at = NOW()
               WHERE id = $1 AND user_id = $3
@@ -317,6 +333,8 @@ async function createEntry(userId: string, data: CreateMedicationEntryBody) {
               duplicate.status,
               takenAt.toISOString(),
               data.entry_date ?? null,
+              strengthValueSnapshot,
+              strengthUnitSnapshot,
             ]
           );
           if (updated.rows[0]) {
@@ -466,9 +484,10 @@ async function createEntry(userId: string, data: CreateMedicationEntryBody) {
       `INSERT INTO medication_entries (
          medication_id, schedule_id, user_id, status, taken_at, scheduled_for, entry_date,
          med_name_snapshot, dose_amount_snapshot, dose_unit_snapshot, notes, source, custom_fields,
-         client_id, nutrients_snapshot)
+         client_id, nutrients_snapshot, strength_value_snapshot, strength_unit_snapshot)
        VALUES ($1, $2, $3, COALESCE($4, 'taken'), COALESCE($5, NOW()), $6, COALESCE($7, CURRENT_DATE),
-         $8, $9, $10, $11, COALESCE($12, 'manual'), COALESCE($13, '{}'::jsonb), $14, $15)
+         $8, $9, $10, $11, COALESCE($12, 'manual'), COALESCE($13, '{}'::jsonb), $14, $15,
+         $16, $17)
        RETURNING ${ENTRY_COLS}`,
       [
         medicationId,
@@ -488,6 +507,8 @@ async function createEntry(userId: string, data: CreateMedicationEntryBody) {
         nutrientsSnapshot !== null && nutrientsSnapshot !== undefined
           ? JSON.stringify(nutrientsSnapshot)
           : null,
+        strengthValueSnapshot,
+        strengthUnitSnapshot,
       ]
     );
     await client.query('COMMIT');
@@ -601,6 +622,8 @@ async function listEntriesWithInjections(
               i.notes, i.source, i.custom_fields, i.created_at, i.updated_at,
               NULL::jsonb AS nutrients_snapshot, NULL::varchar AS source_id,
               i.client_id,
+              NULL::numeric AS strength_value_snapshot,
+              NULL::varchar AS strength_unit_snapshot,
               i.site, 'injection'::text AS entry_type
          FROM injection_entries i
          LEFT JOIN medications m ON m.id = i.medication_id
@@ -802,9 +825,11 @@ async function upsertSyncedEntry(
       `INSERT INTO medication_entries (
          medication_id, schedule_id, user_id, status, taken_at, scheduled_for, entry_date,
          med_name_snapshot, dose_amount_snapshot, dose_unit_snapshot, notes, source, custom_fields,
-         nutrients_snapshot, source_id)
+         nutrients_snapshot, source_id, strength_value_snapshot, strength_unit_snapshot)
        VALUES ($1, NULL, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
-         '{}'::jsonb, $12, $13)
+         '{}'::jsonb, $12, $13,
+         (SELECT strength_value FROM medications WHERE id = $1 AND user_id = $2),
+         (SELECT strength_unit FROM medications WHERE id = $1 AND user_id = $2))
        ON CONFLICT (user_id, source, source_id)
          WHERE source IS NOT NULL AND source_id IS NOT NULL
        DO UPDATE SET
@@ -834,6 +859,18 @@ async function upsertSyncedEntry(
            medication_entries.nutrients_snapshot,
            EXCLUDED.nutrients_snapshot
          ),
+         -- The strength is the one the dose was first imported with. Only a row
+         -- the provider moved to another medication takes that one's strength.
+         strength_value_snapshot = CASE
+           WHEN medication_entries.medication_id IS DISTINCT FROM EXCLUDED.medication_id
+             THEN EXCLUDED.strength_value_snapshot
+           ELSE medication_entries.strength_value_snapshot
+         END,
+         strength_unit_snapshot = CASE
+           WHEN medication_entries.medication_id IS DISTINCT FROM EXCLUDED.medication_id
+             THEN EXCLUDED.strength_unit_snapshot
+           ELSE medication_entries.strength_unit_snapshot
+         END,
          -- The sync never carries notes; keep a note the person added.
          notes = COALESCE(medication_entries.notes, EXCLUDED.notes),
          updated_at = NOW()
