@@ -40,6 +40,9 @@ vi.mock('../models/calendarFeedRepository.js', () => ({
 vi.mock('../services/heartRateZoneService.js', () => ({
   default: { resolveZonesForUser: mocks.resolveZonesForUser },
 }));
+vi.mock('../models/trainingBreakRepository.js', () => ({
+  listTrainingBreaks: vi.fn(async () => []),
+}));
 vi.mock('../services/walkingLoadService.js', () => ({
   getDailyWalkingLoads: vi.fn(),
 }));

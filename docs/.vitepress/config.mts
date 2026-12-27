@@ -223,6 +223,7 @@ export default defineConfig({
             { text: 'Training Programs', link: '/features/exercises/training-programs' },
             { text: 'Season Plan', link: '/features/exercises/season-plan' },
             { text: 'Calendar Link', link: '/features/settings/calendar-link' },
+            { text: 'Time Off From Training', link: '/features/exercises/time-off' },
             { text: 'Workout Programs', link: '/features/exercises/workout-programs' },
             { text: 'Training Calendar', link: '/features/exercises/training-calendar' },
             { text: 'Running Trends', link: '/features/exercises/running-trends' },

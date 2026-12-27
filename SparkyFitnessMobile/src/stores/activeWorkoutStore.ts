@@ -12,6 +12,7 @@ import {
   type ExerciseEntrySetResponse,
   type ExerciseModality,
   type ExerciseCoachingSignal,
+  type LiftReturnEase,
   type ExerciseRecentSessionSet,
   type ExerciseSnapshotResponse,
   type IntervalEngineStep,
@@ -747,6 +748,8 @@ export interface ActiveWorkoutState {
    * keeps suggesting the same values.
    */
   coachingSignals: Record<string, ExerciseCoachingSignal | null>;
+  /** Lighter lifting on the way back from time off, while it lasts. */
+  returnEase: LiftReturnEase | null;
   /**
    * Session exercise ids whose adaptive adjustment the lifter declined
    * ("use my usual"); their placeholders fall back to plain progression.
@@ -868,7 +871,8 @@ export interface ActiveWorkoutState {
    */
   captureCoachingSignals: (
     exerciseIds: readonly string[],
-    signals: readonly ExerciseCoachingSignal[]
+    signals: readonly ExerciseCoachingSignal[],
+    returnEase?: LiftReturnEase | null
   ) => void;
   /** Decline (or restore) the adaptive adjustment for one session exercise. */
   setAdaptiveDeclined: (entryId: string, declined: boolean) => void;
@@ -1210,6 +1214,7 @@ const initialData: Pick<
   | 'earlierSessionSets'
   | 'exerciseConfigs'
   | 'coachingSignals'
+  | 'returnEase'
   | 'declinedAdaptive'
   | 'weightUnit'
   | 'exerciseUnits'
@@ -1267,6 +1272,7 @@ const initialData: Pick<
   earlierSessionSets: {},
   exerciseConfigs: {},
   coachingSignals: {},
+  returnEase: null,
   declinedAdaptive: {},
   weightUnit: 'kg',
   exerciseUnits: {},
@@ -1588,6 +1594,7 @@ function adoptAssumedSetValues(
     | 'plannedSetValues'
     | 'exerciseConfigs'
     | 'coachingSignals'
+    | 'returnEase'
     | 'declinedAdaptive'
     | 'weightUnit'
     | 'exerciseUnits'
@@ -2240,6 +2247,7 @@ export const useActiveWorkoutStore = create<ActiveWorkoutState>()(
           exerciseUnits: {},
           // Adaptive signals are fetched after start, like the history.
           coachingSignals: {},
+          returnEase: null,
           declinedAdaptive: {},
           sourcePresetId: opts?.sourcePresetId ?? null,
           sourceServerConfigId: opts?.sourceServerConfigId ?? null,
@@ -2331,6 +2339,7 @@ export const useActiveWorkoutStore = create<ActiveWorkoutState>()(
           exerciseConfigs: {},
           exerciseUnits: {},
           coachingSignals: {},
+          returnEase: null,
           declinedAdaptive: {},
           // Nor was it started from a preset this session — no update-preset
           // prompt on finish.
@@ -2562,7 +2571,7 @@ export const useActiveWorkoutStore = create<ActiveWorkoutState>()(
         });
       },
 
-      captureCoachingSignals: (exerciseIds, signals) => {
+      captureCoachingSignals: (exerciseIds, signals, returnEase = null) => {
         const state = get();
         if (state.sessionId == null) return;
         const byId = new Map(signals.map((s) => [s.exercise_id, s]));
@@ -2573,7 +2582,7 @@ export const useActiveWorkoutStore = create<ActiveWorkoutState>()(
           next[exerciseId] = byId.get(exerciseId) ?? null;
           changed = true;
         }
-        if (changed) set({ coachingSignals: next });
+        if (changed) set({ coachingSignals: next, returnEase });
       },
 
       setAdaptiveDeclined: (entryId, declined) => {
@@ -4559,6 +4568,7 @@ export const useActiveWorkoutStore = create<ActiveWorkoutState>()(
         earlierSessionSets: state.earlierSessionSets,
         exerciseConfigs: state.exerciseConfigs,
         coachingSignals: state.coachingSignals,
+        returnEase: state.returnEase,
         declinedAdaptive: state.declinedAdaptive,
         weightUnit: state.weightUnit,
         exerciseUnits: state.exerciseUnits,

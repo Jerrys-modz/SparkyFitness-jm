@@ -23,11 +23,11 @@ import { log } from '../../config/logging.js';
 import { listFitnessTests } from '../../models/fitnessTestRepository.js';
 import {
   adjustRunProgram,
-  getRunProgram,
   InvalidRunProgramScheduleError,
   UnknownRunProgramError,
   upsertRunProgram,
 } from '../../models/runProgramRepository.js';
+import { getRunProgramWithTimeOff } from '../../services/trainingBreakService.js';
 import { ERRORS, formatZodError } from './errors.js';
 import { confirmFirst, formatConfirmation } from './formatting.js';
 import { manageOwnRunPrograms } from './ownRunPrograms.js';
@@ -92,7 +92,11 @@ function summarise(program: RunProgramResponse): string {
       program.effort_log,
       program.next_index
     );
-    if (suggestion === 'ease') {
+    if (program.time_off_quiet) {
+      lines.push(
+        'The person is on time off from training or on their way back from it. Do not suggest making the plan harder or easier.'
+      );
+    } else if (suggestion === 'ease') {
       lines.push(
         'The last two workouts felt hard. Consider suggesting an easier next workout or repeating one, and ask before changing anything.'
       );
@@ -279,7 +283,10 @@ Every change needs confirmed=true after the user has agreed.`,
         const args: ManageRunProgramInput = parsed.data;
         try {
           if (args.action === 'get_run_program') {
-            const program = await getRunProgram(userId, actorUserIdFor(userId));
+            const program = await getRunProgramWithTimeOff(
+              userId,
+              actorUserIdFor(userId)
+            );
             return program
               ? `${summarise(program)}${realignHint(program, tz)}`
               : NO_PROGRAM;
@@ -313,7 +320,10 @@ Every change needs confirmed=true after the user has agreed.`,
 
           if (args.action === 'start_run_program') {
             const programId = args.program_id ?? 'beginner5k';
-            const held = await getRunProgram(userId, actorUserIdFor(userId));
+            const held = await getRunProgramWithTimeOff(
+              userId,
+              actorUserIdFor(userId)
+            );
             if (args.confirmed !== true) {
               return confirmFirst(
                 held && held.program_id !== programId
@@ -334,7 +344,10 @@ Every change needs confirmed=true after the user has agreed.`,
             return `${formatConfirmation(note)}\n\n${summarise(program)}`;
           }
 
-          const existing = await getRunProgram(userId, actorUserIdFor(userId));
+          const existing = await getRunProgramWithTimeOff(
+            userId,
+            actorUserIdFor(userId)
+          );
           if (!existing) return NO_PROGRAM;
 
           if (args.action === 'set_run_program_enabled') {

@@ -126,6 +126,7 @@ import googleTakeoutRoutesV2 from './routes/v2/googleTakeoutRoutes.js';
 import runProgramRoutesV2 from './routes/v2/runProgramRoutes.js';
 import fitnessTestRoutesV2 from './routes/v2/fitnessTestRoutes.js';
 import runGoalRoutesV2 from './routes/v2/runGoalRoutes.js';
+import trainingBreakRoutesV2 from './routes/v2/trainingBreakRoutes.js';
 import workoutSplitRoutesV2 from './routes/v2/workoutSplitRoutes.js';
 import runnerRoutineRoutesV2 from './routes/v2/runnerRoutineRoutes.js';
 import workoutProgramRoutesV2 from './routes/v2/workoutProgramRoutes.js';
@@ -993,6 +994,7 @@ export function createApp(): express.Express {
   app.use('/api/v2/training-planner', trainingPlannerRoutesV2);
   app.use('/api/v2/fitness-tests', fitnessTestRoutesV2);
   app.use('/api/v2/run-goals', runGoalRoutesV2);
+  app.use('/api/v2/training-breaks', trainingBreakRoutesV2);
   app.use('/api/v2/workout-splits', workoutSplitRoutesV2);
   app.use('/api/v2/runner-routines', runnerRoutineRoutesV2);
   app.use('/api/v2/workout-programs', workoutProgramRoutesV2);

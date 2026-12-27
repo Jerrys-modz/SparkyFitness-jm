@@ -8,10 +8,14 @@ const mocks = vi.hoisted(() => ({
   getActiveWorkoutPlanForDate: vi.fn(),
   getUserPreferences: vi.fn(),
   getRunProgram: vi.fn(),
+  listTrainingBreaks: vi.fn(async (): Promise<unknown[]> => []),
   resolveZonesForUser: vi.fn(),
   getDailyWalkingLoads: vi.fn(),
 }));
 
+vi.mock('../models/trainingBreakRepository.js', () => ({
+  listTrainingBreaks: () => mocks.listTrainingBreaks(),
+}));
 vi.mock('../models/reportRepository.js', () => ({
   default: {
     getCalendarEntries: mocks.getCalendarEntries,
@@ -217,6 +221,23 @@ describe('rotating plans on the calendar', () => {
     expect(days[0]![1]).toBe(days[2]![1]);
     expect(days[0]![1]).not.toBe(days[1]![1]);
     expect(await planDays('2026-10-19', '2026-10-19')).toEqual([days[2]]);
+  });
+
+  it('waits for the first training day back from time off', async () => {
+    setUp([1, 3, 5], 2);
+    const label = (await planDays('2026-10-14', '2026-10-14'))[0]![1];
+    mocks.listTrainingBreaks.mockResolvedValue([
+      {
+        id: '33333333-3333-4333-8333-333333333333',
+        start_date: '2026-10-13',
+        end_date: '2026-10-17',
+      },
+    ]);
+    const days = await planDays('2026-10-12', '2026-10-21');
+    mocks.listTrainingBreaks.mockResolvedValue([]);
+    expect(days.map(([day]) => day)).toEqual(['2026-10-19', '2026-10-21']);
+    // The session that was due is still the next one.
+    expect(days[0]![1]).toBe(label);
   });
 
   it('shows a session done today as done and moves on to the next training day', async () => {

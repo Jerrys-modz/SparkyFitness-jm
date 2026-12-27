@@ -27,6 +27,7 @@ import {
 
 import SeasonPlanCard from './SeasonPlanCard';
 import RunnerStrengthHint from './RunnerStrengthHint';
+import TimeOffCard from '@/pages/Exercises/TimeOff/TimeOffCard';
 import StartProgramDialog from './StartProgramDialog';
 import TrainingProgramCalendar from './TrainingProgramCalendar';
 import TrainingProgramCard from './TrainingProgramCard';
@@ -160,6 +161,7 @@ const TrainingPrograms = () => {
               {program.enabled && status.program.activity === 'run' ? (
                 <RunnerStrengthHint />
               ) : null}
+              <TimeOffCard variant="page" />
               <TrainingProgramCalendar
                 program={program}
                 status={status}
@@ -183,7 +185,10 @@ const TrainingPrograms = () => {
               </div>
             </>
           ) : (
-            <SeasonPlanCard program={null} today={today} />
+            <>
+              <TimeOffCard variant="page" />
+              <SeasonPlanCard program={null} today={today} />
+            </>
           )}
           <TrainingProgramPicker
             storedProgramId={program?.program_id ?? null}

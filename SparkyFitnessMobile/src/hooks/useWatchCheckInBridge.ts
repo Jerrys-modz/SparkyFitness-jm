@@ -122,6 +122,7 @@ import {
   getRecordingPreferences,
   onRecordingPreferenceChange,
 } from '../services/gpsRecordingService';
+import { useIsDayOff } from './useTrainingBreaks';
 import { useRunProgram } from '../services/runProgramService';
 import { suggestedPaceRangesFromRace } from '../utils/suggestedRanges';
 import { buildWatchRunPlans } from '../utils/watchRunPlans';
@@ -1043,10 +1044,11 @@ export function useWatchCheckInBridge(
   const { plans: activePlans } = useActiveWorkoutPlans(summaryDate, {
     enabled: outboundActive,
   });
+  const dayOff = useIsDayOff(summaryDate);
   const dayExerciseEntries = dailySummary?.exerciseEntries;
   const scheduledWorkouts = useMemo(
     () =>
-      dayExerciseEntries === undefined
+      dayExerciseEntries === undefined || dayOff
         ? []
         : scheduledWorkoutsForWatch(activePlans, dayExerciseEntries, {
             scheduledToday: t(
@@ -1060,7 +1062,7 @@ export function useWatchCheckInBridge(
                 { current, total }
               ),
           }),
-    [activePlans, dayExerciseEntries, t]
+    [activePlans, dayExerciseEntries, dayOff, t]
   );
 
   // EVERY calorie figure sent to the watch comes from this one object — the
