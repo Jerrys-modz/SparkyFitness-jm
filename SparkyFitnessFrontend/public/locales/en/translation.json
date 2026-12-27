@@ -4010,7 +4010,7 @@
       "stravaCallbackNote": "Note: Strava callback URL on the server is configured to: <strong>{{value}}</strong>",
       "garminPersonalApiKey": "Personal API key",
       "enterGarminPersonalApiKey": "Paste your Garmin Personal API key",
-      "garminPersonalApiKeyHelp": "Create a key in Garmin Connect under <link>Settings, Personal API Token</link>. Garmin's official API is read-only and has fewer metrics than Garmin (unofficial): sending workouts to the watch is not available.",
+      "garminPersonalApiKeyHelp": "Create a key in Garmin Connect under <link>Settings, Personal API Token</link>. Garmin's official API is read-only and has fewer metrics than Garmin Connect (unofficial): sending workouts to the watch is not available.",
       "openFoodFactsIsA3": "Open Food Facts is a community-driven database that supports localization. Sparky automatically queries products in your active language setting in SparkyFitness. For more information, visit the <site>Open Food Facts Portal</site> or learn about language support in the <link2>Open Food Facts Translations Wiki</link2>.",
       "thisIntegrationUsesOAuth2You3": "This integration uses OAuth2. You will be redirected to the provider to authorize access after adding or updating the provider.<br/>In your <site>{{dashboard}}</site>, you must set your callback URL to:",
       "stravaIntegrationUsesOAuth2You3": "Strava integration uses OAuth2. You will be redirected to Strava to authorize access after adding or updating the provider.<br/>In your <site>Strava API Dashboard</site>, you must set your \"Authorization Callback Domain\" to:",
