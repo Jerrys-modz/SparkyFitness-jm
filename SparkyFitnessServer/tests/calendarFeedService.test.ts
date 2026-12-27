@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../models/reportRepository.js', () => ({
   default: {
+    getPlanAssignmentsLoggedOn: vi.fn(async () => []),
     getCalendarEntries: mocks.getCalendarEntries,
     getEntryDays: mocks.getEntryDays,
   },

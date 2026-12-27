@@ -89,7 +89,7 @@ const SegmentedControl = <T extends string>({
             )}
             <Text
               {...labelFit}
-              className={`text-sm ${
+              className={`shrink text-center text-sm ${
                 activeKey === segment.key
                   ? styles.selectedText
                   : styles.restingText
