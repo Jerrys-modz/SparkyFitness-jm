@@ -17,6 +17,7 @@ vi.mock('../models/reportRepository.js', () => ({
     getCalendarEntries: vi.fn(async () => []),
     getEntryDays: vi.fn(async () => new Map()),
     getTrainingLoadSessions: vi.fn(async () => []),
+    getPlanAssignmentsLoggedOn: vi.fn(async () => []),
   },
 }));
 vi.mock('../models/workoutPlanTemplateRepository.js', () => ({

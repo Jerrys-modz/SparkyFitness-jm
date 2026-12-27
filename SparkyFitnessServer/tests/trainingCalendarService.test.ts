@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   getCalendarEntries: vi.fn(),
   getEntryDays: vi.fn(),
+  getPlanAssignmentsLoggedOn: vi.fn(),
   getTrainingLoadSessions: vi.fn(),
   getPlanTemplatesForCalendar: vi.fn(),
   getActiveWorkoutPlanForDate: vi.fn(),
@@ -20,6 +21,7 @@ vi.mock('../models/reportRepository.js', () => ({
   default: {
     getCalendarEntries: mocks.getCalendarEntries,
     getEntryDays: mocks.getEntryDays,
+    getPlanAssignmentsLoggedOn: mocks.getPlanAssignmentsLoggedOn,
     getTrainingLoadSessions: mocks.getTrainingLoadSessions,
   },
 }));
@@ -82,6 +84,7 @@ beforeEach(() => {
   mocks.getDailyWalkingLoads.mockResolvedValue([]);
   mocks.getPlanTemplatesForCalendar.mockResolvedValue([]);
   mocks.getEntryDays.mockResolvedValue(new Map([[ENTRY_ID, '2026-10-12']]));
+  mocks.getPlanAssignmentsLoggedOn.mockResolvedValue([]);
   mocks.getCalendarEntries.mockImplementation(
     async (_user: string, start: string, end: string) => inDays(start, end)
   );

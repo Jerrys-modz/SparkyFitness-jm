@@ -164,6 +164,8 @@ export async function loadPlannedTraining(
   const todayOutside =
     compareDays(today, entryStart) < 0 || compareDays(today, entryEnd) > 0;
 
+  const { getPlanAssignmentsLoggedOn } = reportRepository;
+  const loggedPromise = getPlanAssignmentsLoggedOn(targetUserId, today);
   const [windowRows, todayRows, templates, program, zones, pauses] =
     await Promise.all([
       reportRepository.getCalendarEntries(targetUserId, entryStart, entryEnd),
@@ -182,6 +184,7 @@ export async function loadPlannedTraining(
       // Dates only: each route has checked that this person may see them.
       getTimeOffDays(targetUserId, today),
     ]);
+  const loggedAssignments = await loggedPromise;
 
   // Which diary entry each finished program workout was done as, and on
   // which local day.
@@ -277,7 +280,8 @@ export async function loadPlannedTraining(
       to,
       nextByPlan,
       pauses,
-      loggedToday
+      loggedToday,
+      new Set(loggedAssignments)
     ),
   ];
 
@@ -319,7 +323,8 @@ function sequentialSlots(
   end: string,
   nextByPlan: ReadonlyMap<string, readonly (number | string)[]>,
   pauses: readonly DayPause[],
-  loggedToday: Set<string> = new Set()
+  loggedToday: Set<string> = new Set(),
+  loggedAssignments: ReadonlySet<number> = new Set()
 ): PlanSlot[] {
   const todayInRange =
     compareDays(today, start) >= 0 && compareDays(today, end) <= 0;
@@ -344,6 +349,10 @@ function sequentialSlots(
       const slot = planSessionSlot(plan, entry.day, match[0], match[1]);
       slots.set(slot.id, slot);
       if (entry.day === today) loggedToday.add(String(plan.id));
+    }
+    // A session written from the plan but not timed yet is still today's.
+    if (plan.assignments.some((a) => loggedAssignments.has(Number(a.id)))) {
+      loggedToday.add(String(plan.id));
     }
     const nextIds = new Set(
       (nextByPlan.get(String(plan.id)) ?? []).map(String)
