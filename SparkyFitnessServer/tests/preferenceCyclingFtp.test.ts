@@ -31,13 +31,13 @@ describe('cycling threshold power preference', () => {
       [updateSql, updateParams],
       [upsertSql, upsertParams],
     ] as const) {
-      expect(sql).toContain('cycling_ftp_watts = CASE WHEN $90');
-      expect(params[88]).toBe(243);
-      expect(params[89]).toBe(true);
+      expect(sql).toContain('cycling_ftp_watts = CASE WHEN $93');
+      expect(params[91]).toBe(243);
+      expect(params[92]).toBe(true);
       // Running critical power is a different number and stays untouched.
-      expect(params[87]).toBe(false);
+      expect(params[88]).toBe(false);
     }
-    expect(upsertSql).toContain('$89::integer,');
+    expect(upsertSql).toContain('$92::integer,');
   });
 
   it('can clear the value with null, and leaves it alone when omitted', async () => {
@@ -46,9 +46,9 @@ describe('cycling threshold power preference', () => {
     });
     await preferenceRepository.updateUserPreferences('user-1', {});
     const [[, cleared], [, omitted]] = query.mock.calls;
-    expect(cleared[88]).toBeNull();
-    expect(cleared[89]).toBe(true);
-    expect(omitted[89]).toBe(false);
+    expect(cleared[91]).toBeNull();
+    expect(cleared[92]).toBe(true);
+    expect(omitted[92]).toBe(false);
   });
 
   it.each([49, 601, 243.5])('rejects %s watts', async (watts) => {
