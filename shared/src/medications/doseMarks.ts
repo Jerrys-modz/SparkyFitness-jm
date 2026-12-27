@@ -43,7 +43,7 @@ export type DoseMarkMedication = Pick<
 > & {
   is_active?: boolean;
   schedules?: readonly Partial<
-    Pick<MedicationSchedule, 'start_date' | 'end_date'>
+    Pick<MedicationSchedule, 'start_date' | 'end_date' | 'active'>
   >[];
 };
 
@@ -145,24 +145,62 @@ function doseText(dose: Dose): string | null {
   return strength ? `${taken} (${strength})` : taken;
 }
 
-/** What a dose leaves unsaid is taken from the one before it. */
-const carriedOver = (current: Dose, previous: Dose | null): Dose =>
-  previous === null
-    ? current
-    : {
-        ...(current.amount === null
-          ? { amount: previous.amount, unit: previous.unit }
-          : { amount: current.amount, unit: current.unit }),
-        ...(current.strength === null
-          ? { strength: previous.strength, strengthUnit: previous.strengthUnit }
-          : {
-              strength: current.strength,
-              strengthUnit: current.strengthUnit,
-            }),
-      };
+/**
+ * What a dose leaves unsaid is taken from the one before it. An unknown strength is only
+ * carried over while the amount taken stays the same: two tablets are not two of the last
+ * strength known for one.
+ */
+function carriedOver(current: Dose, previous: Dose | null): Dose {
+  if (previous === null) return current;
+  const amount =
+    current.amount === null
+      ? { amount: previous.amount, unit: previous.unit }
+      : { amount: current.amount, unit: current.unit };
+  const sameTaken =
+    current.amount === null ||
+    (previous.amount !== null &&
+      sameAmount(current.amount, previous.amount) &&
+      sameUnit(current.unit, previous.unit));
+  const strength =
+    current.strength !== null || !sameTaken
+      ? { strength: current.strength, strengthUnit: current.strengthUnit }
+      : { strength: previous.strength, strengthUnit: previous.strengthUnit };
+  return { ...amount, ...strength };
+}
+
+/** A taken time as text; a database row carries a Date, a serialized one a string. */
+const takenStamp = (value: unknown): string =>
+  value instanceof Date
+    ? Number.isNaN(value.getTime())
+      ? ''
+      : value.toISOString()
+    : typeof value === 'string'
+      ? value
+      : '';
 
 const dayOf = (value: string | null | undefined): string | null =>
   value ? value.slice(0, 10) : null;
+
+/** The last day of a medication whose schedules have all ended before `today`. */
+function lastScheduleEnd(
+  medication: DoseMarkMedication,
+  today: string
+): string | null {
+  const ends = (medication.schedules ?? [])
+    .filter((s) => s.active !== false)
+    .map((s) => dayOf(s.end_date));
+  const past = ends.filter((d): d is string => d !== null && d < today).sort();
+  const last = past[past.length - 1];
+  return last !== undefined && past.length === ends.length ? last : null;
+}
+
+/** Whether every schedule of the medication ended before `today`, so the course is over. */
+export function schedulesEnded(
+  medication: DoseMarkMedication,
+  today: string
+): boolean {
+  return lastScheduleEnd(medication, today) !== null;
+}
 
 /** The day a medication ended: its schedules ran out, or it was turned off. */
 function stopDay(
@@ -170,10 +208,8 @@ function stopDay(
   lastDose: string | null,
   today: string
 ): string | null {
-  const ends = (medication.schedules ?? []).map((s) => dayOf(s.end_date));
-  const past = ends.filter((d): d is string => d !== null && d < today).sort();
-  const lastEnd = past[past.length - 1];
-  if (lastEnd !== undefined && past.length === ends.length) {
+  const lastEnd = lastScheduleEnd(medication, today);
+  if (lastEnd !== null) {
     return lastDose !== null && lastDose > lastEnd ? lastDose : lastEnd;
   }
   // Turning a medication off keeps no date of its own; the last dose is the evidence.
@@ -229,7 +265,7 @@ export function medicationDoseMarks(
     const doses = (byMedication.get(medicationId) ?? []).sort(
       (a, b) =>
         a.entry_date.localeCompare(b.entry_date) ||
-        (a.taken_at ?? '').localeCompare(b.taken_at ?? '')
+        takenStamp(a.taken_at).localeCompare(takenStamp(b.taken_at))
     );
     const name =
       medication?.display_name ||

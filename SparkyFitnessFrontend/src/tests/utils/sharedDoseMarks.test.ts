@@ -2,6 +2,7 @@ import {
   customReportConfigSchema,
   customReportMarkDay,
   medicationDoseMarks,
+  schedulesEnded,
   type DoseMarkEntry,
   type DoseMarkMedication,
 } from '@workspace/shared';
@@ -62,6 +63,37 @@ describe('tablet strength', () => {
         dose('2026-04-01', 1, 20),
       ])
     ).toEqual(['2026-01-01 start 1 tablet', '2026-04-01 change 20 mg']);
+  });
+
+  it('does not give a changed tablet count the strength last known', () => {
+    expect(
+      read([
+        dose('2026-01-01', 1, 10),
+        dose('2026-02-01', 2),
+        dose('2026-03-01', 1, 20),
+      ])
+    ).toEqual([
+      '2026-01-01 start 10 mg',
+      '2026-02-01 change 2 tablet',
+      '2026-03-01 change 20 mg',
+    ]);
+  });
+
+  it('keeps the strength known while the tablet count stays', () => {
+    expect(read([dose('2026-01-01', 1, 10), dose('2026-02-01', 1)])).toEqual([
+      '2026-01-01 start 10 mg',
+    ]);
+  });
+
+  it('orders two doses of a day whose times are dates', () => {
+    const at = (iso: string) => ({ taken_at: new Date(iso) as never });
+    expect(
+      read([
+        dose('2026-01-01', 1, 10, at('2026-01-01T20:00:00Z')),
+        dose('2026-01-01', 1, 10, at('2026-01-01T08:00:00Z')),
+        dose('2026-02-01', 1, 20),
+      ])
+    ).toEqual(['2026-01-01 start 10 mg', '2026-02-01 change 20 mg']);
   });
 
   it('ignores the strength of a dose given in milligrams', () => {
@@ -189,4 +221,41 @@ it('accepts up to six different medications on a report, or none', () => {
   expect(config([0, 1, 2, 3, 4, 5, 6].map(id))).toBe(false);
   expect(config([id(1), id(1)])).toBe(false);
   expect(config(['nope'])).toBe(false);
+});
+
+describe('schedulesEnded', () => {
+  const ended = (...ends: (string | null)[]) =>
+    schedulesEnded(
+      {
+        id: 'a',
+        name: 'A',
+        display_name: null,
+        schedules: ends.map((end_date) => ({ end_date })),
+      },
+      '2026-12-26'
+    );
+
+  it('is true only when every schedule ended before today', () => {
+    expect(ended('2026-12-01')).toBe(true);
+    expect(ended('2026-12-01T00:00:00Z', '2026-12-10')).toBe(true);
+  });
+
+  it('ignores a schedule that is switched off', () => {
+    const med = {
+      id: 'a',
+      name: 'A',
+      display_name: null,
+      schedules: [
+        { end_date: '2026-12-01', active: true },
+        { end_date: null, active: false },
+      ],
+    };
+    expect(schedulesEnded(med, '2026-12-26')).toBe(true);
+  });
+
+  it('is false for an open-ended, current or missing schedule', () => {
+    expect(ended()).toBe(false);
+    expect(ended('2026-12-01', null)).toBe(false);
+    expect(ended('2026-12-26')).toBe(false);
+  });
 });

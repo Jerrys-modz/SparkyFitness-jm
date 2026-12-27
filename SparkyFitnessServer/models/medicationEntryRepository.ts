@@ -278,7 +278,9 @@ async function createEntry(userId: string, data: CreateMedicationEntryBody) {
           // consumed sample id stays in custom_fields so a later re-sync still
           // recognises this dose after the person moves it. A field the request
           // omits keeps its stored value; the imported snapshots and nutrients
-          // win when they already exist.
+          // win when they already exist. The strength is never filled in: the
+          // import's time stays, and the medication's strength now is not the
+          // one that dose was taken at.
           const updated = await client.query(
             `UPDATE medication_entries SET
                status = $2,
@@ -293,15 +295,6 @@ async function createEntry(userId: string, data: CreateMedicationEntryBody) {
                dose_amount_snapshot = COALESCE(dose_amount_snapshot, $9),
                dose_unit_snapshot = COALESCE(dose_unit_snapshot, $10),
                nutrients_snapshot = COALESCE(nutrients_snapshot, $11::jsonb),
-               -- Taken as a pair, so a value never sits beside another unit.
-               strength_value_snapshot = CASE
-                 WHEN strength_value_snapshot IS NULL THEN $17::numeric
-                 ELSE strength_value_snapshot
-               END,
-               strength_unit_snapshot = CASE
-                 WHEN strength_value_snapshot IS NULL THEN $18::varchar
-                 ELSE strength_unit_snapshot
-               END,
                client_id = COALESCE($13::uuid, client_id),
                updated_at = NOW()
               WHERE id = $1 AND user_id = $3
@@ -333,8 +326,6 @@ async function createEntry(userId: string, data: CreateMedicationEntryBody) {
               duplicate.status,
               takenAt.toISOString(),
               data.entry_date ?? null,
-              strengthValueSnapshot,
-              strengthUnitSnapshot,
             ]
           );
           if (updated.rows[0]) {
@@ -432,6 +423,18 @@ async function createEntry(userId: string, data: CreateMedicationEntryBody) {
             `UPDATE medication_entries
                 SET status = $2,
                     taken_at = COALESCE($3::timestamptz, NOW()),
+                    -- A dose taken now has the strength of now (unknown when the
+                    -- medication has none), not the one the snooze saw; a skipped
+                    -- one keeps it. A pair, so a value never sits beside another
+                    -- unit.
+                    strength_value_snapshot = CASE
+                      WHEN $7::boolean THEN $8::numeric
+                      ELSE strength_value_snapshot
+                    END,
+                    strength_unit_snapshot = CASE
+                      WHEN $7::boolean THEN $9::varchar
+                      ELSE strength_unit_snapshot
+                    END,
                     updated_at = NOW()
                WHERE id = $1 AND user_id = $4 AND status = 'snoozed'
                  AND entry_date = COALESCE($5::date, CURRENT_DATE)
@@ -444,6 +447,9 @@ async function createEntry(userId: string, data: CreateMedicationEntryBody) {
               userId,
               data.entry_date ?? null,
               data.schedule_id,
+              requestedStatus === 'taken',
+              strengthValueSnapshot,
+              strengthUnitSnapshot,
             ]
           );
           if (completed.rows[0]) {
@@ -828,8 +834,10 @@ async function upsertSyncedEntry(
          nutrients_snapshot, source_id, strength_value_snapshot, strength_unit_snapshot)
        VALUES ($1, NULL, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
          '{}'::jsonb, $12, $13,
-         (SELECT strength_value FROM medications WHERE id = $1 AND user_id = $2),
-         (SELECT strength_unit FROM medications WHERE id = $1 AND user_id = $2))
+         (SELECT CASE WHEN strength_changed_at <= $4::timestamptz THEN strength_value END
+            FROM medications WHERE id = $1 AND user_id = $2),
+         (SELECT CASE WHEN strength_changed_at <= $4::timestamptz THEN strength_unit END
+            FROM medications WHERE id = $1 AND user_id = $2))
        ON CONFLICT (user_id, source, source_id)
          WHERE source IS NOT NULL AND source_id IS NOT NULL
        DO UPDATE SET
@@ -859,8 +867,9 @@ async function upsertSyncedEntry(
            medication_entries.nutrients_snapshot,
            EXCLUDED.nutrients_snapshot
          ),
-         -- The strength is the one the dose was first imported with. Only a row
-         -- the provider moved to another medication takes that one's strength.
+         -- The strength is the one the dose was first imported with; one older
+         -- than the medication's last strength change got none (see the insert). Only a
+         -- row the provider moved to another medication takes that one's.
          strength_value_snapshot = CASE
            WHEN medication_entries.medication_id IS DISTINCT FROM EXCLUDED.medication_id
              THEN EXCLUDED.strength_value_snapshot

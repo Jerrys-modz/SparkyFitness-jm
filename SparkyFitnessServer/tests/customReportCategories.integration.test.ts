@@ -26,19 +26,26 @@ function client() {
 }
 
 async function isDbReachable(): Promise<boolean> {
-  if (!process.env.SPARKY_FITNESS_DB_HOST) return false;
+  const required = process.env.REQUIRE_TEST_DB === '1';
+  if (!process.env.SPARKY_FITNESS_DB_HOST) {
+    if (required) {
+      throw new Error('REQUIRE_TEST_DB=1 needs SPARKY_FITNESS_DB_HOST.');
+    }
+    return false;
+  }
   const probe = client();
   try {
     try {
       await probe.connect();
-    } catch {
+    } catch (error) {
+      if (required) throw error;
       return false;
     }
     try {
       await probe.query('SELECT 1 FROM public.custom_measurements LIMIT 0');
       return true;
     } catch (error) {
-      if (process.env.CI === 'true') throw error;
+      if (required || process.env.CI === 'true') throw error;
       return false;
     }
   } finally {
@@ -111,6 +118,21 @@ describe.skipIf(!reachable)('custom report categories (PostgreSQL)', () => {
         days: { '2026-01-02': 410.25, '2026-01-04': -1.5 },
       },
       [empty]: { unit: 'points', days: {} },
+    });
+  });
+
+  it('reads a value the driver wrote with an exponent', async () => {
+    const tiny = await addCategory(userId, 'mg/L', 'numeric');
+    await addValue(userId, tiny, '2026-02-01', '1e-7');
+    await addValue(userId, tiny, '2026-02-02', '2.5E+3');
+    await addValue(userId, tiny, '2026-02-03', '1e');
+    expect(
+      await getCustomCategoryDays(userId, [tiny], '2026-02-01', '2026-02-28')
+    ).toEqual({
+      [tiny]: {
+        unit: 'mg/L',
+        days: { '2026-02-01': 1e-7, '2026-02-02': 2500 },
+      },
     });
   });
 
