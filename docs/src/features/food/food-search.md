@@ -16,6 +16,7 @@ Find a food for a meal, from your library or from an online provider. Open it wi
 | **Top Matches**, **By Source** | Results grouped either way, with a **Load more** button. The app calls the second group **By Provider** |
 | **Custom Food** | An empty [food form](/features/food/custom-food-form) |
 | **Scan Barcode or Label** | A barcode, or a photo of a nutrition label |
+| **Scan a Menu** | Ranks the dishes on a photographed [restaurant menu](/features/food/menu-scan). Shows with an AI service |
 
 When the provider knows more than one serving for a food, the result lists the others under its **Per …** line, such as `Other units: 1 cup, cooked · 1 oz, dry, yields`, so you can judge it before you open it. With Open Food Facts, **Auto-scale OpenFoodFacts Imports** decides which serving is the main one: the label's serving when on, 100 g or 100 ml when off. The other units of a food in your library show on its rows in the food database.
 

@@ -756,6 +756,11 @@ export type FoodPhotoFlowParamList = {
     /** Preserved when the photo flow was started from a meal detail screen. */
     mealTypeId?: string;
   };
+  MenuResults: {
+    date?: string;
+    mealTypeId?: string;
+    photos: { uri: string; mimeType?: string }[];
+  };
   EstimateReview: {
     date?: string;
     estimate: FoodPhotoEstimateResponse;

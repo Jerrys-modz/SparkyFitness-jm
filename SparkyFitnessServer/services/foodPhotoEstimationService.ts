@@ -344,7 +344,7 @@ const SCHEMA_NAME = 'food_photo_estimate';
 // route already knows how to map to an HTTP status. Declared with `satisfies`
 // so a future new DispatchErrorCategory is a compile error here, not a silent
 // `undefined`.
-const DISPATCH_ERROR_TO_CODE = {
+export const DISPATCH_ERROR_TO_CODE = {
   unsupported_provider: 'UNSUPPORTED_PROVIDER',
   api_key_missing: 'API_KEY_MISSING',
   custom_url_missing: 'NO_AI_CONFIGURED',
@@ -363,7 +363,7 @@ const languageDisplayNames = new Intl.DisplayNames(['en'], {
   type: 'language',
 });
 
-function resolveLanguageLabel(rawLanguage?: string | null): string {
+export function resolveLanguageLabel(rawLanguage?: string | null): string {
   const trimmed = rawLanguage?.trim();
   if (!trimmed) return 'English';
   const tag = trimmed.replaceAll('_', '-');

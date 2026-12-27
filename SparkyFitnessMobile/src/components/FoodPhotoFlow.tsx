@@ -5,6 +5,7 @@ import FoodDescribeScreen from '../screens/FoodDescribeScreen';
 import FoodPhotoImproveScreen from '../screens/FoodPhotoImproveScreen';
 import FoodPhotoEstimateReviewScreen from '../screens/FoodPhotoEstimateReviewScreen';
 import FoodPhotoLogEntryScreen from '../screens/FoodPhotoLogEntryScreen';
+import MenuResultsScreen from '../screens/MenuResultsScreen';
 import { withErrorBoundary } from './ScreenErrorBoundary';
 import type { FoodPhotoFlowParamList } from '../types/navigation';
 
@@ -23,6 +24,9 @@ const SafeEstimateReview = withErrorBoundary(
   'FoodPhotoEstimateReview',
   { canGoBack: true }
 );
+const SafeMenuResults = withErrorBoundary(MenuResultsScreen, 'MenuResults', {
+  canGoBack: true,
+});
 const SafeLogEntry = withErrorBoundary(
   FoodPhotoLogEntryScreen,
   'FoodPhotoLogEntry',
@@ -41,6 +45,7 @@ const FoodPhotoFlow: React.FC = () => (
     >
       <Stack.Screen name="Describe" component={SafeDescribe} />
       <Stack.Screen name="Improve" component={SafeImprove} />
+      <Stack.Screen name="MenuResults" component={SafeMenuResults} />
       <Stack.Screen name="EstimateReview" component={SafeEstimateReview} />
       <Stack.Screen name="LogEntry" component={SafeLogEntry} />
     </Stack.Navigator>

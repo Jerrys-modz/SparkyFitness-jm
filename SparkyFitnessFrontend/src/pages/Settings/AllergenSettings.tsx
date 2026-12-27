@@ -1,3 +1,4 @@
+import { COMMON_ALLERGENS } from '@workspace/shared';
 import type React from 'react';
 import { useState } from 'react';
 import { useToast } from '../../hooks/use-toast';
@@ -21,24 +22,6 @@ import {
   useRemoveAllergenPreferenceMutation,
 } from '@/hooks/useAllergenPreferences';
 import { useTranslation } from 'react-i18next';
-
-const COMMON_ALLERGENS = [
-  'gluten',
-  'wheat',
-  'milk',
-  'eggs',
-  'peanuts',
-  'tree nuts',
-  'soy',
-  'fish',
-  'shellfish',
-  'crustaceans',
-  'sesame',
-  'celery',
-  'mustard',
-  'lupin',
-  'sulphites',
-];
 
 const AllergenSettings: React.FC = () => {
   const { t } = useTranslation();

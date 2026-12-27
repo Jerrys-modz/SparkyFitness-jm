@@ -91,6 +91,10 @@ A recipe is an ordinary saved meal: `meals` carries optional `prep_minutes`, `co
 
 Mealie ingredient meals use `shared/src/schemas/api/RecipeImport.api.zod.ts` and owner-only `/api/v2/recipe-imports` routes. Preview/suggest never create foods or meals; save accepts confirmed accessible local food/variant IDs and uses authoritative nutrition. External candidates follow existing provider detail/import first. Cooked weight changes only the normal meal serving denominator. Nutrition sync previews current saved-meal totals per current Mealie serving and requires explicit confirmation of that state; diary edits never write back.
 
+## Restaurant menu scan
+
+`POST /api/foods/scan-menu` reads menu photos with the user's vision AI service and ranks the dishes in `shared/src/utils/menuFit.ts` (never by the AI) against the diary owner's remaining calories and protein. Menu text is untrusted and only fills checked fields; the scan saves nothing, and only photos and language reach the AI. Logging a dish goes through the text food estimate and its review card. Web: `components/FoodSearch/MenuScanDialog.tsx`; mobile: the Menu scan mode. No AI chat or MCP tool.
+
 ## Social
 
 Posts, follows, likes, comments and re-shares between people on one server: `/api/v2/social`, contract `shared/src/schemas/api/Social.api.zod.ts`, text and route-trimming rules in `shared/src/social/`, server in `services/social/` and `models/socialRepository.ts`. One SQL rule decides who sees a post (`social_post_row_visible`); never filter visibility only in code. Attachments are snapshots the server builds from the author's own diary. No delegation anywhere (`requireSelfActor`). `can_view_social` shows family posts only and must stay out of `has_any_meaningful_permission`. `social` is an optional feature (on by default) and admins have `enable_social`. Web: `pages/Social/`, `hooks/Social/`. Mobile: `screens/Social*`, `components/social/`, `services/api/socialApi.ts`. Not built yet: place search, a customizable mobile bottom bar, push and unread badges outside the Social screen.
