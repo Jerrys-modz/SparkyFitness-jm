@@ -46,6 +46,7 @@ import { debug, info } from '@/utils/logging';
 
 import MoodChart from '@/pages/Reports/MoodChart';
 import OralCareReport from '@/pages/Reports/OralCareReport';
+import HealthAgeCard from '@/pages/Reports/HealthAgeCard';
 import { useCustomNutrients } from '@/hooks/Foods/useCustomNutrients';
 import { useMoodEntries } from '@/hooks/CheckIn/useMood';
 import {
@@ -226,7 +227,8 @@ const Reports = () => {
   } = reportsData || {};
   // The reproductive Health categories leave the charts and tables while
   // cycle is turned off (Settings > Features); their data is kept.
-  const { hiddenCustomCategories, isExplicitlyOff } = useWebFeatures();
+  const { hiddenCustomCategories, isExplicitlyOff, isEnabled } =
+    useWebFeatures();
   // Symptom logs shown in the Medications report leave it only while Symptoms
   // is turned off on purpose, never while the choices load or for someone
   // acting on the owner's behalf; their data is kept.
@@ -519,6 +521,12 @@ const Reports = () => {
       case 'measurements':
         return (
           <div className="space-y-6">
+            {/* Owner only: lab results go into it. */}
+            {!isActingOnBehalf && isEnabled('healthAge') && (
+              <ChartErrorBoundary>
+                <HealthAgeCard />
+              </ChartErrorBoundary>
+            )}
             <ChartErrorBoundary>
               <WeightPlateauCard />
             </ChartErrorBoundary>

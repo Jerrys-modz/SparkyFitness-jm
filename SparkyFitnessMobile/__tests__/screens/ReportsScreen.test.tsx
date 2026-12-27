@@ -67,6 +67,7 @@ describe('ReportsScreen', () => {
     ['exercise', 'ExerciseStatistics'],
     ['heartRate', 'HeartRateReport'],
     ['oralCare', 'OralCareReport'],
+    ['healthAge', 'HealthAgeReport'],
     ['compare', 'CompareReport'],
     ['custom', 'CustomReports'],
   ])('opens the %s report', (key, route) => {
@@ -98,6 +99,7 @@ describe('ReportsScreen', () => {
       'measurements',
       'heartRate',
       'oralCare',
+      'healthAge',
       'compare',
       'custom',
     ]);
@@ -145,7 +147,7 @@ describe('ReportsScreen', () => {
         'custom',
       ],
     });
-    mockFeaturesOff = new Set(['oralCare']);
+    mockFeaturesOff = new Set(['oralCare', 'healthAge']);
     const { queryAllByTestId, getByTestId, unmount } = render(
       <ReportsScreen {...props} />
     );

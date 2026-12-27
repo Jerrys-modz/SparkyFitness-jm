@@ -473,6 +473,7 @@ export * from './utils/skinTemperatureNights.ts';
 export * from './utils/runningEstimates.ts';
 export * from './utils/vo2Max.ts';
 export * from './utils/vo2MaxReadings.ts';
+export * from './utils/healthAge.ts';
 export * from './utils/runningPowerDynamics.ts';
 export * from './utils/routeGeometry.ts';
 export * from './utils/routeGenerate.ts';
@@ -564,6 +565,7 @@ export * from './schemas/database/FoodSourceSyncJobItems.zod.ts';
 export * from './schemas/api/FoodSourceSync.api.zod.ts';
 export * from './utils/season.ts';
 export * from './schemas/api/YearInReview.api.zod.ts';
+export * from './schemas/api/HealthAge.api.zod.ts';
 export * from './utils/yearInReview.ts';
 
 // Social
