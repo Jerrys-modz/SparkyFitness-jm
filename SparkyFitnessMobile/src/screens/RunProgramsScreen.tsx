@@ -22,6 +22,7 @@ import RunProgramRealignCard, {
   realignOutcomeFor,
 } from '../components/recording/RunProgramRealignCard';
 import RunProgramGuide from '../components/recording/RunProgramGuide';
+import RunnerStrengthHint from '../components/recording/RunnerStrengthHint';
 import Button from '../components/ui/Button';
 import CalendarSheet, {
   type CalendarSheetRef,
@@ -395,6 +396,13 @@ const RunProgramsScreen: React.FC<Props> = ({ navigation }) => {
                 distance,
                 raceDay: schedule.endDay ?? undefined,
               })
+            }
+          />
+        ) : null}
+        {active && status.program.activity === 'run' ? (
+          <RunnerStrengthHint
+            onOpen={() =>
+              navigation.navigate('WorkoutSplits', { goal: 'running' })
             }
           />
         ) : null}

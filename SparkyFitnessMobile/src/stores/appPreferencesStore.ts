@@ -247,6 +247,7 @@ export const PREFERENCE_DEFAULTS = {
   reportDefaultRange: DEFAULT_REPORT_RANGE as TrendRange,
   hiddenReportSections: [] as ReportSectionKey[],
   hiddenTrainingTips: [] as TrainingConflictKind[],
+  runnerStrengthHintSeen: false,
   compareRecentQuestions: [] as CompareQuestion[],
   weightPlateauDismissedEnd: {} as Record<string, string>,
   seasonalGreetingShown: {} as Record<string, string>,
@@ -428,6 +429,8 @@ export type AppPreferencesData = {
   hiddenReportSections: ReportSectionKey[];
   /** Kinds of training calendar tips the person does not want to see. */
   hiddenTrainingTips: TrainingConflictKind[];
+  /** The run programs screen's line on strength was opened or hidden. */
+  runnerStrengthHintSeen: boolean;
   /** Recent Compare questions, newest first (at most five). */
   compareRecentQuestions: CompareQuestion[];
   addCompareRecentQuestion: (q: CompareQuestion) => void;
@@ -619,6 +622,7 @@ export interface AppPreferencesState extends AppPreferencesData {
   setReportSectionHidden: (key: ReportSectionKey, isHidden: boolean) => void;
   hideTrainingTip: (kind: TrainingConflictKind) => void;
   showAllTrainingTips: () => void;
+  setRunnerStrengthHintSeen: () => void;
   setNutritionMinimumPercent: (value: number) => void;
   setReportNutrientOrder: (order: string[]) => void;
   setReportNutrientShown: (key: string, isShown: boolean) => void;
@@ -1015,6 +1019,7 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
           ),
         })),
       showAllTrainingTips: () => set({ hiddenTrainingTips: [] }),
+      setRunnerStrengthHintSeen: () => set({ runnerStrengthHintSeen: true }),
       startChatConversation: (serviceConfigId) =>
         set({
           chatConversationId: newUuid(),
@@ -1224,6 +1229,7 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
         reportDefaultRange: state.reportDefaultRange,
         hiddenReportSections: state.hiddenReportSections,
         hiddenTrainingTips: state.hiddenTrainingTips,
+        runnerStrengthHintSeen: state.runnerStrengthHintSeen,
         compareRecentQuestions: state.compareRecentQuestions,
         weightPlateauDismissedEnd: state.weightPlateauDismissedEnd,
         yearInReviewDismissed: state.yearInReviewDismissed,

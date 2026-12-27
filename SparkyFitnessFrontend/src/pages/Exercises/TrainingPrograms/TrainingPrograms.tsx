@@ -25,6 +25,7 @@ import {
   useSaveRunProgramMutation,
 } from '@/hooks/Exercises/useRunProgram';
 
+import RunnerStrengthHint from './RunnerStrengthHint';
 import StartProgramDialog from './StartProgramDialog';
 import TrainingProgramCalendar from './TrainingProgramCalendar';
 import TrainingProgramCard from './TrainingProgramCard';
@@ -155,6 +156,9 @@ const TrainingPrograms = () => {
                   save.mutate(scheduleBody(program, { endDay }))
                 }
               />
+              {program.enabled && status.program.activity === 'run' ? (
+                <RunnerStrengthHint />
+              ) : null}
               <TrainingProgramCalendar
                 program={program}
                 status={status}
