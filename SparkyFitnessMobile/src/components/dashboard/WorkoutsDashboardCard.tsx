@@ -2,7 +2,10 @@ import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
-import type { ExerciseSessionResponse } from '@workspace/shared';
+import {
+  mergeLinkedSessions,
+  type ExerciseSessionResponse,
+} from '@workspace/shared';
 
 import { useActiveWorkoutPlans } from '../../hooks/useActiveWorkoutPlan';
 import type {
@@ -27,7 +30,11 @@ interface WorkoutsDashboardCardProps {
   sessions: ExerciseSessionResponse[];
   weightUnit: 'kg' | 'lbs';
   distanceUnit: 'km' | 'miles';
-  onOpenSession: (session: ExerciseSessionResponse) => void;
+  /** `recording` is the linked copy with the route, when that is not the one shown. */
+  onOpenSession: (
+    session: ExerciseSessionResponse,
+    recording?: ExerciseSessionResponse
+  ) => void;
   onStartPlanned: (
     plan: WorkoutPlanTemplate,
     assignment: WorkoutPlanAssignment
@@ -120,13 +127,24 @@ const WorkoutsDashboardCard: React.FC<WorkoutsDashboardCardProps> = ({
         </Text>
       ) : (
         <View className="gap-2">
-          {sessions.map((session) => {
+          {mergeLinkedSessions(sessions).map(({ session: merged, linked }) => {
+            // Linked copies of one workout are one row, as in the Diary; it
+            // opens the stored copy, so editing never mixes the two.
+            const session =
+              linked && merged.type === 'individual'
+                ? { ...merged, calories_burned: linked.countedCalories }
+                : merged;
+            const stored = linked?.suppliedBy.exercises ?? session;
+            const recording =
+              linked && linked.suppliedBy.route !== stored
+                ? linked.suppliedBy.route
+                : undefined;
             const { name, duration, calories } = getWorkoutSummary(session, t);
             return (
               <Pressable
                 key={`${session.type}-${session.id}`}
                 testID={`workouts-dashboard-card-session-${session.id}`}
-                onPress={() => onOpenSession(session)}
+                onPress={() => onOpenSession(stored, recording)}
                 accessibilityRole="button"
                 className="flex-row items-center bg-raised rounded-lg px-3 py-2.5 gap-3"
               >

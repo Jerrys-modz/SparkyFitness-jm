@@ -1903,8 +1903,13 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
               sessions={summary.exerciseEntries}
               weightUnit={weightUnit}
               distanceUnit={distanceUnit}
-              onOpenSession={(session) =>
-                openExerciseSession(navigation, session, distanceUnit)
+              onOpenSession={(session, recording) =>
+                openExerciseSession(
+                  navigation,
+                  session,
+                  distanceUnit,
+                  recording
+                )
               }
               onStartPlanned={(plan, assignment) => {
                 void startPlanAssignment(plan, assignment);

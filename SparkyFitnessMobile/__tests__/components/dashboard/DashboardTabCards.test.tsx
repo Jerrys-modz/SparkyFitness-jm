@@ -382,7 +382,31 @@ describe('WorkoutsDashboardCard', () => {
     fireEvent.press(
       screen.getByTestId('workouts-dashboard-card-session-run-1')
     );
-    expect(onOpenSession).toHaveBeenCalledWith(run);
+    expect(onOpenSession).toHaveBeenCalledWith(run, undefined);
+  });
+
+  it('shows the two copies of a linked workout once', () => {
+    const logged = {
+      ...run,
+      calorie_link_id: 'link-1',
+      calorie_link_role: 'primary',
+    };
+    const synced = {
+      ...run,
+      id: 'run-2',
+      name: 'Watch run',
+      source: 'garmin',
+      calorie_link_id: 'link-1',
+      calorie_link_role: 'secondary',
+    };
+    const { onOpenSession } = renderWorkouts({
+      sessions: [logged, synced] as never,
+    });
+
+    const rows = screen.getAllByTestId(/^workouts-dashboard-card-session-/);
+    expect(rows).toHaveLength(1);
+    fireEvent.press(rows[0]!);
+    expect(onOpenSession).toHaveBeenCalledWith(logged, synced);
   });
 
   it('offers to start what the plan has due today', () => {
