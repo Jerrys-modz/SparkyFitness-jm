@@ -182,6 +182,7 @@ import YearInReviewScreen from '../screens/YearInReviewScreen';
 import CustomReportEditScreen from '../screens/CustomReportEditScreen';
 import HydrationReportScreen from '../screens/HydrationReportScreen';
 import OralCareReportScreen from '../screens/OralCareReportScreen';
+import HealthAgeReportScreen from '../screens/HealthAgeReportScreen';
 import SubstancesReportScreen from '../screens/SubstancesReportScreen';
 import MeasurementsReportScreen from '../screens/MeasurementsReportScreen';
 import ReportsSettingsScreen from '../screens/ReportsSettingsScreen';
@@ -364,6 +365,7 @@ export const SafeSleepAnalytics = withErrorBoundary(SleepAnalyticsScreen, 'Sleep
 export const SafeReportsSettings = withErrorBoundary(ReportsSettingsScreen, 'ReportsSettings', { canGoBack: true });
 export const SafeHydrationReport = withErrorBoundary(HydrationReportScreen, 'HydrationReport', { canGoBack: true });
 export const SafeOralCareReport = withErrorBoundary(OralCareReportScreen, 'OralCareReport', { canGoBack: true });
+export const SafeHealthAgeReport = withErrorBoundary(HealthAgeReportScreen, 'HealthAgeReport', { canGoBack: true });
 export const SafeSubstancesReport = withErrorBoundary(SubstancesReportScreen, 'SubstancesReport', { canGoBack: true });
 export const SafeMeasurementsReport = withErrorBoundary(MeasurementsReportScreen, 'MeasurementsReport', { canGoBack: true });
 export const SafeMoodReport = withErrorBoundary(MoodReportScreen, 'MoodReport', { canGoBack: true });

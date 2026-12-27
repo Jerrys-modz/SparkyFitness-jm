@@ -8,9 +8,11 @@ import requireSelfActor from '../../middleware/requireSelfMiddleware.js';
 import compareService from '../../services/compareService.js';
 import exerciseEntryRepository from '../../models/exerciseEntry.js';
 import yearInReviewService from '../../services/yearInReviewService.js';
+import healthAgeService from '../../services/healthAgeService.js';
 import { createUserRateLimiter } from '../../utils/userRateLimiter.js';
 import {
   CompareModeError,
+  healthAgeQuerySchema,
   compareQuerySchema,
   compareSinceQuerySchema,
   isDayString,
@@ -387,5 +389,65 @@ const getYearInReviewHandler: RequestHandler = async (req, res, next) => {
 // codeql[js/missing-rate-limiting] yearInReviewRateLimiter above is this repo's
 // in-house limiter, which CodeQL does not recognize.
 router.get('/year-in-review', requireSelfActor, getYearInReviewHandler);
+
+const healthAgeRateLimiter = createUserRateLimiter(30, 60_000);
+
+/**
+ * @swagger
+ * /v2/reports/health-age:
+ *   get:
+ *     summary: Get the health age estimate and its recent weeks
+ *     description: Compares steps, exercise, VO2 max, resting heart rate, overnight HRV, sleep, HbA1c and LDL with typical people, as of the last finished week. Returns numbers and ids only. Not a medical result. Only available for your own account.
+ *     tags: [AI & Insights]
+ *     security:
+ *       - cookieAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: weeks
+ *         schema:
+ *           type: integer
+ *           minimum: 1
+ *           maximum: 52
+ *           default: 12
+ *         description: How many finished weeks of history to return.
+ *     responses:
+ *       200:
+ *         description: The estimate, its parts and the history. status says why there is no number.
+ *       400:
+ *         description: Invalid weeks.
+ *       403:
+ *         description: Called on behalf of another account.
+ *       429:
+ *         description: Too many requests.
+ */
+const getHealthAgeHandler: RequestHandler = async (req, res, next) => {
+  try {
+    const retryAfter = healthAgeRateLimiter.hit(req.userId);
+    if (retryAfter > 0) {
+      res.set('Retry-After', String(retryAfter));
+      res
+        .status(429)
+        .json({ error: 'Too many requests. Please try again later.' });
+      return;
+    }
+    const query = healthAgeQuerySchema.safeParse(req.query);
+    if (!query.success) {
+      res.status(400).json({
+        error: 'Validation error',
+        details: query.error.flatten().fieldErrors,
+      });
+      return;
+    }
+    res
+      .status(200)
+      .json(await healthAgeService.getHealthAge(req.userId, query.data.weeks));
+  } catch (error: unknown) {
+    next(error);
+  }
+};
+
+// codeql[js/missing-rate-limiting] healthAgeRateLimiter above is this repo's
+// in-house limiter, which CodeQL does not recognize.
+router.get('/health-age', requireSelfActor, getHealthAgeHandler);
 
 export default router;

@@ -134,6 +134,15 @@ const ReportsScreen: React.FC<ReportsScreenProps> = ({ navigation }) => {
       onPress: () => navigation.navigate('OralCareReport'),
     },
     {
+      key: 'healthAge',
+      icon: 'heart-rate',
+      title: t('reports.healthAge', { defaultValue: 'Health age' }),
+      subtitle: t('reports.healthAgeSubtitle', {
+        defaultValue: 'Your habits and readings against typical people',
+      }),
+      onPress: () => navigation.navigate('HealthAgeReport'),
+    },
+    {
       key: 'compare',
       icon: 'swap-vertical',
       title: t('reports.compare', { defaultValue: 'Compare' }),

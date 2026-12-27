@@ -382,6 +382,7 @@ export type RootStackParamList = {
   Reports: undefined;
   HydrationReport: undefined;
   OralCareReport: undefined;
+  HealthAgeReport: undefined;
   SubstancesReport: undefined;
   MeasurementsReport: undefined;
   ReportsSettings: SettingsTargetParams;

@@ -101,6 +101,9 @@ export function buildSettingsSearchIndex(
     oralCare: t('featureSettings.oralCare.title', {
       defaultValue: 'Oral care',
     }),
+    healthAge: t('featureSettings.healthAge.title', {
+      defaultValue: 'Health age',
+    }),
     routines: t('featureSettings.routines.title', { defaultValue: 'Routines' }),
     fasting: t('featureSettings.fasting.title', { defaultValue: 'Fasting' }),
     mindfulness: t('featureSettings.mindfulness.title', {
