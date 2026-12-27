@@ -25,8 +25,6 @@ import { hasVisibleScores } from './dailyScoresVisibility';
 import { useDailyScores } from '@/hooks/Reports/useReports';
 import { useBodyBatteryStress } from '@/hooks/Diary/useBodyBatteryStress';
 import ChallengeStandingsCard from './ChallengeStandingsCard';
-import WeightProgressCard from '@/pages/Reports/WeightProgressCard';
-import { useProfileQuery } from '@/hooks/Settings/useProfile';
 import MealCard from './MealCard';
 import DiarySelectionActions from './DiarySelectionActions';
 import {
@@ -110,18 +108,6 @@ import {
 } from '@/hooks/Challenges/useChallenges';
 import { useNutrientGoalPreferences } from '@/hooks/Settings/useNutrientGoalPreferences';
 import { getCalorieBudget } from '@/utils/calorieBudget';
-
-/** The weight progress widget, reading the goal weight only once it is shown. */
-const DiaryWeightProgress = ({ userId }: { userId: string | null }) => {
-  const { data: profile } = useProfileQuery(userId ?? undefined);
-  return (
-    <WeightProgressCard
-      targetWeightKg={
-        profile?.target_weight ? Number(profile.target_weight) : null
-      }
-    />
-  );
-};
 
 const Diary = () => {
   const { t } = useTranslation();
@@ -759,15 +745,6 @@ const Diary = () => {
         }
       }
     }
-
-    // Always about today, whatever day the Diary shows. Hidden until turned on
-    // in Customize layout (DiaryWidgetGrid).
-    list.push({
-      key: 'weightProgress',
-      title: t('reports.weightProgress.title', 'Weight progress'),
-      icon: Scale,
-      render: () => <DiaryWeightProgress userId={activeUserId} />,
-    });
 
     return list;
     // eslint-disable-next-line react-hooks/exhaustive-deps

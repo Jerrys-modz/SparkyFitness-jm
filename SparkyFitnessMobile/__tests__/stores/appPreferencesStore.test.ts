@@ -523,7 +523,6 @@ describe('appPreferencesStore', () => {
         'labResults',
         'challenges',
         'milestones',
-        'weightProgress',
       ]);
     });
 
@@ -534,15 +533,6 @@ describe('appPreferencesStore', () => {
       useAppPreferencesStore.getState().setBloodAlcoholCardVisible(false);
       expect(useAppPreferencesStore.getState().bloodAlcoholCardVisible).toBe(
         false
-      );
-    });
-
-    it('keeps the weight progress card off until chosen', () => {
-      const store = useAppPreferencesStore.getState();
-      expect(store.weightProgressCardVisible).toBe(false);
-      store.setWeightProgressCardVisible(true);
-      expect(useAppPreferencesStore.getState().weightProgressCardVisible).toBe(
-        true
       );
     });
 

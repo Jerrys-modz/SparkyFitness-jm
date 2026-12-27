@@ -25,13 +25,7 @@ import {
   DERIVED_BODY_CHART_WIDGET_KEYS,
   generateReportsMeasurementsDefaultLayouts,
   useMeasurementChartWidgets,
-  WAIST_TO_HEIGHT_WIDGET_KEY,
-  WEIGHT_PROGRESS_WIDGET_KEY,
 } from '@/pages/Reports/MeasurementChartsGrid';
-import WeightProgressCard from '@/pages/Reports/WeightProgressCard';
-import WaistToHeightCard from '@/pages/Reports/WaistToHeightCard';
-import type { Widget } from '@/components/widgets/WidgetGrid';
-import { Ruler, TrendingDown } from 'lucide-react';
 import {
   generateReportsNutrientsDefaultLayouts,
   isNutrientWidgetKey,
@@ -303,30 +297,6 @@ const Reports = () => {
     medicationMarks: medicationMarks.marks,
   });
 
-  const targetWeightKg = profile?.target_weight
-    ? Number(profile.target_weight)
-    : null;
-  // Both cards read the whole history, not the report range, so they sit in
-  // the same hideable grid but ignore the date picker.
-  const measurementWidgets = useMemo<Widget[]>(
-    () => [
-      {
-        key: WEIGHT_PROGRESS_WIDGET_KEY,
-        title: t('reports.weightProgress.title', 'Weight progress'),
-        icon: TrendingDown,
-        render: () => <WeightProgressCard targetWeightKg={targetWeightKg} />,
-      },
-      {
-        key: WAIST_TO_HEIGHT_WIDGET_KEY,
-        title: t('reports.waistToHeight.title', 'Waist-to-height ratio'),
-        icon: Ruler,
-        render: () => <WaistToHeightCard />,
-      },
-      ...measurementChartWidgets,
-    ],
-    [measurementChartWidgets, targetWeightKg, t]
-  );
-
   const legacyReportChartPref = nutrientDisplayPreferences.find(
     (p) => p.view_group === 'report_chart' && p.platform === platform
   );
@@ -355,7 +325,7 @@ const Reports = () => {
   });
 
   const combinedMeasurementWidgets = useMemo(() => {
-    if (isActingOnBehalf) return measurementWidgets;
+    if (isActingOnBehalf) return measurementChartWidgets;
     const pinned = customReports
       .filter((r) => r.config.placements?.includes('measurements'))
       .map((report) => ({
@@ -371,9 +341,15 @@ const Reports = () => {
         ),
       }));
     return pinned.length > 0
-      ? [...measurementWidgets, ...pinned]
-      : measurementWidgets;
-  }, [isActingOnBehalf, customReports, measurementWidgets, startDate, endDate]);
+      ? [...measurementChartWidgets, ...pinned]
+      : measurementChartWidgets;
+  }, [
+    isActingOnBehalf,
+    customReports,
+    measurementChartWidgets,
+    startDate,
+    endDate,
+  ]);
 
   const combinedNutritionWidgets = useMemo(() => {
     if (isActingOnBehalf) return nutritionReportWidgets;

@@ -33,7 +33,6 @@ export const DASHBOARD_CARD_KEYS = [
   'labResults',
   'challenges',
   'milestones',
-  'weightProgress',
 ] as const;
 
 export type DashboardCardKey = (typeof DASHBOARD_CARD_KEYS)[number];
@@ -110,8 +109,6 @@ export const DASHBOARD_CARD_TITLES: Record<
     t('dashboardSettings.challenges', { defaultValue: 'Challenges' }),
   milestones: (t) =>
     t('dashboardSettings.milestones', { defaultValue: 'Next milestone' }),
-  weightProgress: (t) =>
-    t('dashboardSettings.weightProgress', { defaultValue: 'Weight Progress' }),
   dailyScores: (t) =>
     t('dashboardSettings.dailyScores', { defaultValue: 'Daily Scores' }),
   workouts: (t) =>
@@ -227,11 +224,6 @@ export const DASHBOARD_CARD_SUBTITLES: Record<
   milestones: (t) =>
     t('dashboardSettings.milestonesSubtitle', {
       defaultValue: 'Show the milestone you are closest to',
-    }),
-  weightProgress: (t) =>
-    t('dashboardSettings.weightProgressSubtitle', {
-      defaultValue:
-        'Show change from your starting weight, progress to goal and milestones',
     }),
   dailyScores: (t) =>
     t('dashboardSettings.dailyScoresSubtitle', {

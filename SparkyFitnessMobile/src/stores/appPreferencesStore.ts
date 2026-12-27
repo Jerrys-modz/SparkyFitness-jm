@@ -204,8 +204,6 @@ export const PREFERENCE_DEFAULTS = {
   labResultsCardVisible: true,
   challengesCardVisible: true,
   milestonesCardVisible: true,
-  // Off until chosen: weight figures on the first screen are not for everyone.
-  weightProgressCardVisible: false,
   trainingLoadCardVisible: true,
   dailyScoresCardVisible: true,
   workoutsCardVisible: true,
@@ -384,7 +382,6 @@ export type AppPreferencesData = {
   labResultsCardVisible: boolean;
   challengesCardVisible: boolean;
   milestonesCardVisible: boolean;
-  weightProgressCardVisible: boolean;
   trainingLoadCardVisible: boolean;
   dailyScoresCardVisible: boolean;
   workoutsCardVisible: boolean;
@@ -673,7 +670,6 @@ export interface AppPreferencesState extends AppPreferencesData {
   setLabResultsCardVisible: (value: boolean) => void;
   setChallengesCardVisible: (value: boolean) => void;
   setMilestonesCardVisible: (value: boolean) => void;
-  setWeightProgressCardVisible: (value: boolean) => void;
   setTrainingLoadCardVisible: (value: boolean) => void;
   setDailyScoresCardVisible: (value: boolean) => void;
   setWorkoutsCardVisible: (value: boolean) => void;
@@ -958,8 +954,6 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
         set({ challengesCardVisible: value }),
       setMilestonesCardVisible: (value) =>
         set({ milestonesCardVisible: value }),
-      setWeightProgressCardVisible: (value) =>
-        set({ weightProgressCardVisible: value }),
       setTrainingLoadCardVisible: (value) =>
         set({ trainingLoadCardVisible: value }),
       setDailyScoresCardVisible: (value) =>
@@ -1404,7 +1398,6 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
         labResultsCardVisible: state.labResultsCardVisible,
         challengesCardVisible: state.challengesCardVisible,
         milestonesCardVisible: state.milestonesCardVisible,
-        weightProgressCardVisible: state.weightProgressCardVisible,
         trainingLoadCardVisible: state.trainingLoadCardVisible,
         dailyScoresCardVisible: state.dailyScoresCardVisible,
         workoutsCardVisible: state.workoutsCardVisible,

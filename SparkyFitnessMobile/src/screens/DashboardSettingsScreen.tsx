@@ -167,12 +167,6 @@ const DashboardSettingsScreen: React.FC<DashboardSettingsScreenProps> = ({
   const setOralCareCardVisible = useAppPreferencesStore(
     (s) => s.setOralCareCardVisible
   );
-  const weightProgressCardVisible = useAppPreferencesStore(
-    (s) => s.weightProgressCardVisible
-  );
-  const setWeightProgressCardVisible = useAppPreferencesStore(
-    (s) => s.setWeightProgressCardVisible
-  );
   const routinesCardVisible = useAppPreferencesStore(
     (s) => s.routinesCardVisible
   );
@@ -316,7 +310,6 @@ const DashboardSettingsScreen: React.FC<DashboardSettingsScreenProps> = ({
     healthTrends: healthTrendsCardVisible,
     mindfulness: mindfulnessCardVisible,
     oralCare: oralCareCardVisible,
-    weightProgress: weightProgressCardVisible,
     routines: routinesCardVisible,
     labResults: labResultsCardVisible,
     challenges: challengesCardVisible,
@@ -386,9 +379,6 @@ const DashboardSettingsScreen: React.FC<DashboardSettingsScreenProps> = ({
         case 'oralCare':
           setOralCareCardVisible(isVisible);
           break;
-        case 'weightProgress':
-          setWeightProgressCardVisible(isVisible);
-          break;
         case 'routines':
           setRoutinesCardVisible(isVisible);
           break;
@@ -450,7 +440,6 @@ const DashboardSettingsScreen: React.FC<DashboardSettingsScreenProps> = ({
       setHealthTrendsCardVisible,
       setMindfulnessCardVisible,
       setOralCareCardVisible,
-      setWeightProgressCardVisible,
       setRoutinesCardVisible,
       setLabResultsCardVisible,
       setChallengesCardVisible,

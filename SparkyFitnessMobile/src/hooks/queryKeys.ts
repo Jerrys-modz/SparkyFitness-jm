@@ -805,13 +805,6 @@ export const garminLinkedQueryKey = ['garminLinked'] as const;
 export const runTreadmillPaceQueryKey = (entryId: string) =>
   ['runTreadmillPace', entryId] as const;
 
-/** The setup wizard's weight, the weight progress start before any weigh-in. */
-export const onboardingStartWeightQueryKey = ['onboardingStartWeight'] as const;
-
-/** Today's estimated daily expenditure, for the weight progress fat estimate. */
-export const adaptiveTdeeQueryKey = (date: string) =>
-  ['adaptiveTdee', date] as const;
-
 /** Hunger, fullness and cravings scores over a report range. */
 export const appetiteTrendQueryKeyRoot = ['appetiteTrend'] as const;
 export const appetiteTrendQueryKey = (startDate: string, endDate: string) =>

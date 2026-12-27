@@ -26,12 +26,6 @@ interface DiaryWidgetGridProps {
 
 const PAGE_KEY = 'diary';
 
-/**
- * Widgets hidden until the person turns them on in Customize layout. Weight
- * figures are not for everyone on the first screen of the day.
- */
-const DIARY_DEFAULT_HIDDEN = ['weightProgress'];
-
 // Shown in the default and reset layout, but not added to a layout a person
 // saved before the widget existed.
 const HIDDEN_BY_DEFAULT = ['weight'];
@@ -55,16 +49,12 @@ const DiaryWidgetGrid = ({
     () => [...HIDDEN_BY_DEFAULT, ...reportKeys],
     [reportKeys]
   );
-  const defaultHidden = useMemo(
-    () => [...DIARY_DEFAULT_HIDDEN, ...reportKeys],
-    [reportKeys]
-  );
   return (
     <WidgetGrid
       pageKey={PAGE_KEY}
       widgets={widgets}
       generateDefaultLayouts={diaryDefaultLayouts}
-      defaultHidden={defaultHidden}
+      defaultHidden={reportKeys}
       hiddenByDefault={hiddenByDefault}
       toolbarContainer={toolbarContainer}
     />

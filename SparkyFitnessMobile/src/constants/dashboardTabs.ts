@@ -44,7 +44,6 @@ const HOME_TAB: Record<DashboardCardKey, DashboardTab | null> = {
   routines: 'wellness',
   labResults: 'wellness',
   progressPhotos: 'wellness',
-  weightProgress: 'wellness',
   pinnedMetrics: 'summary',
   meals: 'nutrition',
   activityRings: 'activity',

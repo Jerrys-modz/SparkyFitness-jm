@@ -37,7 +37,6 @@ describe('buildWidgetKeys', () => {
       'injuries',
       'caffeine',
       'bloodAlcohol',
-      'weightProgress',
     ]);
   });
 });
