@@ -86,17 +86,80 @@ class PersonalApiAuthError(PersonalApiError, GarminConnectAuthenticationError):
 class PersonalApiRateLimitError(PersonalApiError, GarminConnectTooManyRequestsError):
     """Garmin's rate limit was hit."""
 
+    def __init__(
+        self,
+        message: str,
+        status_code: int | None = None,
+        retry_after_seconds: int | None = None,
+    ):
+        super().__init__(message, status_code)
+        self.retry_after_seconds = retry_after_seconds
 
-def _raise_for_status(response: requests.Response, what: str) -> None:
+
+class PersonalApiForbiddenError(PersonalApiError):
+    """Garmin refused one data request (403) while the token itself is fine.
+
+    A 403 on a metric or an activity file means that item is not available to
+    this key, not that the token is bad, so a new token would not help. Callers
+    skip the item; only the key exchange treats a 403 as a rejected key.
+    """
+
+
+def _raise_for_status(
+    response: requests.Response, what: str, key_exchange: bool = False
+) -> None:
     if response.ok:
         return
     status = response.status_code
     # Garmin's error bodies are not logged or returned: they can echo the request.
-    if status in (401, 403):
+    # On a data read only a 401 means the token is bad; a 403 refuses that one
+    # item. On the key exchange a 403 means the key itself was refused.
+    if status == 401 or (status == 403 and key_exchange):
         raise PersonalApiAuthError(f"{what} was refused by Garmin ({status}).", status)
+    if status == 403:
+        raise PersonalApiForbiddenError(f"{what} was refused by Garmin (403).", status)
     if status == 429:
-        raise PersonalApiRateLimitError(f"{what} hit Garmin's rate limit.", status)
+        wait = _retry_after_seconds(response)
+        hint = f" Try again in {_wait_phrase(wait)}." if wait else ""
+        raise PersonalApiRateLimitError(
+            f"{what} hit Garmin's rate limit.{hint}", status, wait
+        )
     raise PersonalApiError(f"{what} failed with HTTP {status}.", status)
+
+
+def _retry_after_seconds(response: requests.Response) -> int | None:
+    """How long Garmin says to wait, from `Retry-After` or its `retryInSeconds`.
+
+    Only that one number is read: the rest of Garmin's body is not kept. A
+    missing, non-numeric or non-positive value is None.
+    """
+    candidates: list[Any] = []
+    headers = getattr(response, "headers", None)
+    if headers:
+        candidates.append(headers.get("Retry-After"))
+    try:
+        body = response.json()
+    except (ValueError, AttributeError, TypeError):
+        body = None
+    if isinstance(body, dict):
+        candidates.append(body.get("retryInSeconds"))
+    for value in candidates:
+        try:
+            seconds = int(float(value))
+        except (TypeError, ValueError):
+            continue
+        if seconds > 0:
+            return seconds
+    return None
+
+
+def _wait_phrase(seconds: int) -> str:
+    if seconds < 90:
+        return "about a minute"
+    if seconds < 5400:
+        return f"about {round(seconds / 60)} minutes"
+    hours = round(seconds / 3600)
+    return f"about {hours} hour{'s' if hours != 1 else ''}"
 
 
 def _jwt_expiry(access_token: str) -> datetime:
@@ -123,7 +186,7 @@ def exchange_api_key(api_key: str, session: requests.Session | None = None) -> d
         )
     except requests.RequestException as exc:
         raise PersonalApiError(f"Could not reach Garmin: {type(exc).__name__}") from exc
-    _raise_for_status(response, "The Personal API key exchange")
+    _raise_for_status(response, "The Personal API key exchange", key_exchange=True)
     access_token = response.text.strip()
     expires_at = _jwt_expiry(access_token)
     return {

@@ -27,11 +27,16 @@ vi.mock('../models/externalProviderRepository.js', () => ({
     createExternalDataProvider: vi.fn(),
   },
 }));
+vi.mock('../models/garminWaterPushRepository.js', () => ({
+  setPushSetting: vi.fn(),
+  clearPushes: vi.fn(),
+}));
 vi.mock('../models/garminPersonalApiRepository.js', () => ({
   PersonalApiKeyRefusedError: class PersonalApiKeyRefusedError extends Error {},
   getGarminConnection: vi.fn(),
   refreshPersonalApiToken: vi.fn(),
   saveGarminPersonalApiConnection: vi.fn(),
+  clearGarminPersonalApiCredentials: vi.fn(),
 }));
 
 const {

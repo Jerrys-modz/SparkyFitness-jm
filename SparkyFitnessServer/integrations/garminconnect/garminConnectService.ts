@@ -25,6 +25,7 @@ import {
 import { addDays, GARMIN_PERSONAL_PROVIDER_TYPE } from '@workspace/shared';
 import { expandPersonalApiActivities } from './garminPersonalActivityFiles.js';
 import {
+  clearGarminPersonalApiCredentials,
   getGarminConnection,
   PersonalApiKeyRefusedError,
   refreshPersonalApiToken,
@@ -332,6 +333,10 @@ async function handleGarminTokens(
           userId,
           updateData
         );
+      if (provider.provider_type === GARMIN_PERSONAL_PROVIDER_TYPE) {
+        // Signing in replaced a key connection: retire its key and token.
+        await clearGarminPersonalApiCredentials(userId);
+      }
       log('info', `Updated Garmin provider entry for user ${userId}.`);
     } else {
       savedProvider =
@@ -542,7 +547,7 @@ async function getDecryptedGarminTokens(userId: string): Promise<string> {
   if (provider?.provider_type === GARMIN_PERSONAL_PROVIDER_TYPE) {
     throw Object.assign(
       new Error(
-        'Sending to Garmin needs the Garmin (unofficial) sign-in. A Garmin Personal API key can only read data.'
+        'Sending to Garmin needs the Garmin Connect (unofficial) sign-in. A Garmin Personal API key can only read data.'
       ),
       { statusCode: 409 }
     );
@@ -599,6 +604,8 @@ async function exchangeGarminPersonalApiKey(
  */
 async function connectGarminPersonalApi(userId: string, apiKey: string) {
   const token = await exchangeGarminPersonalApiKey(userId, apiKey);
+  // Saving also drops the water-push opt-in and ledger of the previous
+  // connection, in the same transaction (see the repository).
   const provider = await saveGarminPersonalApiConnection(userId, apiKey, token);
   log('info', `Connected Garmin with a Personal API key for user ${userId}.`);
   return provider;

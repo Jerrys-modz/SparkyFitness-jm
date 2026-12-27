@@ -76,6 +76,7 @@ export const EditProviderForm = ({
           </Label>
           <Input
             value={editData.provider_name || ''}
+            disabled={provider.provider_type === GARMIN_PERSONAL_PROVIDER_TYPE}
             onChange={(e) =>
               setEditData((prev) => ({
                 ...prev,
@@ -89,7 +90,10 @@ export const EditProviderForm = ({
             {t('settings.editProviderForm.providerType', 'Provider Type')}
           </Label>
           <Select
-            disabled={isMcpServer}
+            disabled={
+              isMcpServer ||
+              provider.provider_type === GARMIN_PERSONAL_PROVIDER_TYPE
+            }
             value={editData.provider_type || ''}
             onValueChange={(value) =>
               setEditData((prev) => ({
@@ -117,7 +121,11 @@ export const EditProviderForm = ({
                 .filter(
                   (type) =>
                     isProviderTypeOffered(type, isAdminMode) &&
-                    (type.id === MCP_SERVER_PROVIDER_TYPE) === isMcpServer
+                    (type.id === MCP_SERVER_PROVIDER_TYPE) === isMcpServer &&
+                    // A Personal API key is connected from its own form, so an
+                    // existing provider cannot be switched to it (or off it).
+                    (type.id !== GARMIN_PERSONAL_PROVIDER_TYPE ||
+                      provider.provider_type === GARMIN_PERSONAL_PROVIDER_TYPE)
                 )
                 .map((type) => ({
                   value: type.id,
@@ -834,10 +842,16 @@ export const EditProviderForm = ({
                   'settings.editProviderForm.garminPersonalApiKeyRefused',
                   'Garmin no longer accepts this key'
                 )
-              : t(
-                  'settings.editProviderForm.connectedToGarminWithApiKey',
-                  'Connected to Garmin with a Personal API key'
-                )}
+              : provider.garmin_connect_status !== 'connected' &&
+                  provider.garmin_connect_status !== 'linked'
+                ? t(
+                    'settings.editProviderForm.garminPersonalApiStatusUnavailable',
+                    'Garmin connection status is unavailable right now'
+                  )
+                : t(
+                    'settings.editProviderForm.connectedToGarminWithApiKey',
+                    'Connected to Garmin with a Personal API key'
+                  )}
           </span>
           <p className="text-sm text-muted-foreground mt-2">
             {t(

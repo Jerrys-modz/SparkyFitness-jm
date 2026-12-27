@@ -28,6 +28,13 @@ import {
   processGarminNutritionData,
 } from './garmin/garminHealthProcessor.js';
 
+/** Garmin answered 429: the failure carries that status or names the limit. */
+function isGarminRateLimit(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const cause = error.cause as { response?: { status?: unknown } } | undefined;
+  return cause?.response?.status === 429 || /rate limit/i.test(error.message);
+}
+
 /**
  * Helper to process and persist a single chunk of Health and Wellness data.
  */
@@ -160,6 +167,9 @@ async function syncGarminData(
   const healthErrors: string[] = [];
   const activityErrors: string[] = [];
   const nutritionErrors: string[] = [];
+  // Once Garmin has refused the activities request, asking again for the next
+  // chunk only counts against the same limit, so the rest are skipped.
+  let activitiesRateLimited = false;
 
   for (let i = 0; i < chunks.length; i++) {
     const chunk = chunks[i];
@@ -199,49 +209,58 @@ async function syncGarminData(
     }
 
     // Phase 2: Activities and Workouts for this chunk
-    try {
-      const activitiesData =
-        await garminConnectService.fetchGarminActivitiesAndWorkoutsChunk(
-          userId,
-          chunk.start,
-          chunk.end
-        );
-      const actResult = await processActivitiesAndWorkouts(
-        userId,
-        activitiesData,
-        chunk.start,
-        chunk.end,
-        tz
+    if (activitiesRateLimited) {
+      activityErrors.push(
+        `[${chunk.start}..${chunk.end}]: skipped, Garmin's rate limit was hit earlier in this sync`
       );
-      totalProcessedActivities += actResult.processedEntries;
-      totalFailedDefinitions += actResult.failedDefinitions;
-      // A workout logged here and recorded by the watch is one session: link
-      // them so its calories count once (only a sure match is linked).
+    } else {
       try {
-        await exerciseCalorieLinkService.autoLinkSyncedWorkouts(
+        const activitiesData =
+          await garminConnectService.fetchGarminActivitiesAndWorkoutsChunk(
+            userId,
+            chunk.start,
+            chunk.end
+          );
+        const actResult = await processActivitiesAndWorkouts(
           userId,
+          activitiesData,
           chunk.start,
           chunk.end,
-          'garmin'
+          tz
         );
-      } catch (linkError: unknown) {
+        totalProcessedActivities += actResult.processedEntries;
+        totalFailedDefinitions += actResult.failedDefinitions;
+        // A workout logged here and recorded by the watch is one session: link
+        // them so its calories count once (only a sure match is linked).
+        try {
+          await exerciseCalorieLinkService.autoLinkSyncedWorkouts(
+            userId,
+            chunk.start,
+            chunk.end,
+            'garmin'
+          );
+        } catch (linkError: unknown) {
+          log(
+            'warn',
+            '[garminService] Could not link synced workouts:',
+            linkError instanceof Error ? linkError.message : String(linkError)
+          );
+        }
+      } catch (activitiesError: unknown) {
+        const errMsg =
+          activitiesError instanceof Error
+            ? activitiesError.message
+            : String(activitiesError);
         log(
-          'warn',
-          '[garminService] Could not link synced workouts:',
-          linkError instanceof Error ? linkError.message : String(linkError)
+          'error',
+          `[garminService] Error during activities sync for chunk ${chunk.start} to ${chunk.end}:`,
+          errMsg
         );
+        activityErrors.push(`[${chunk.start}..${chunk.end}]: ${errMsg}`);
+        if (isGarminRateLimit(activitiesError)) {
+          activitiesRateLimited = true;
+        }
       }
-    } catch (activitiesError: unknown) {
-      const errMsg =
-        activitiesError instanceof Error
-          ? activitiesError.message
-          : String(activitiesError);
-      log(
-        'error',
-        `[garminService] Error during activities sync for chunk ${chunk.start} to ${chunk.end}:`,
-        errMsg
-      );
-      activityErrors.push(`[${chunk.start}..${chunk.end}]: ${errMsg}`);
     }
 
     // Phase 3: Nutrition Diary for this chunk

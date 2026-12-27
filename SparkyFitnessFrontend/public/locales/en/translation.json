@@ -3773,7 +3773,8 @@
       "theWgerProviderIsPublic3": "The wger provider is public, free, and requires no credentials. It fetches workout and exercise data directly from the official <site>wger Project Website</site>.",
       "enterDexcomClientID": "Enter Dexcom Client ID",
       "enterDexcomClientSecret": "Enter Dexcom Client Secret",
-      "dexcomIntegrationUsesOAuth2You2": "Dexcom integration uses OAuth2. You will be redirected to Dexcom to authorize access after adding the provider.<br/>In your <link>Dexcom Developer Portal</link>, you must set your redirect URI to:"
+      "dexcomIntegrationUsesOAuth2You2": "Dexcom integration uses OAuth2. You will be redirected to Dexcom to authorize access after adding the provider.<br/>In your <link>Dexcom Developer Portal</link>, you must set your redirect URI to:",
+      "garminPersonalApiStatusUnavailable": "Garmin connection status is unavailable right now"
     },
     "externalProviderList": {
       "dragToReorderProvider": "Drag to reorder provider",

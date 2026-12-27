@@ -196,6 +196,22 @@ export async function saveGarminPersonalApiConnection(
   const access = await encrypt(token.accessToken, ENCRYPTION_KEY);
   const client = await getClient(userId);
   try {
+    await client.query('BEGIN');
+    // A key does not say which Garmin account it belongs to, and it cannot
+    // send water, so the water-push opt-in and the ledger of water sent to the
+    // previous connection go with the replacement, in the same transaction: a
+    // failed save leaves the old connection and its ledger as they were.
+    await client.query(
+      `INSERT INTO user_preferences (
+         user_id, garmin_push_water, created_at, updated_at
+       ) VALUES ($1, FALSE, now(), now())
+       ON CONFLICT (user_id) DO UPDATE SET
+         garmin_push_water = FALSE, updated_at = now()`,
+      [userId]
+    );
+    await client.query('DELETE FROM garmin_water_pushes WHERE user_id = $1', [
+      userId,
+    ]);
     const { rows } = await client.query(
       `INSERT INTO external_data_providers (
          provider_name, provider_type, user_id, is_active, base_url, is_public,
@@ -234,7 +250,33 @@ export async function saveGarminPersonalApiConnection(
         `garmin_user_${userId}`,
       ]
     );
+    await client.query('COMMIT');
     return rows[0];
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * Drops the Personal API key and token that a sign-in connection replaced, so
+ * no credential of the old connection type stays in storage. Only a row that
+ * is no longer a Personal API connection is touched.
+ */
+export async function clearGarminPersonalApiCredentials(userId: string) {
+  const client = await getClient(userId);
+  try {
+    await client.query(
+      `UPDATE external_data_providers
+       SET encrypted_app_key = NULL, app_key_iv = NULL, app_key_tag = NULL,
+           encrypted_access_token = NULL, access_token_iv = NULL,
+           access_token_tag = NULL
+       WHERE user_id = $1 AND provider_name = 'garmin'
+         AND provider_type <> $2`,
+      [userId, GARMIN_PERSONAL_PROVIDER_TYPE]
+    );
   } finally {
     client.release();
   }
