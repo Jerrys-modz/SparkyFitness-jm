@@ -103,8 +103,10 @@ Mealie ingredient meals use `shared/src/schemas/api/RecipeImport.api.zod.ts` and
 
 Posts, follows, likes, comments and re-shares between people on one server: `/api/v2/social`, contract `shared/src/schemas/api/Social.api.zod.ts`, text and route-trimming rules in `shared/src/social/`, server in `services/social/` and `models/socialRepository.ts`. One SQL rule decides who sees a post (`social_post_row_visible`); never filter visibility only in code. Attachments are snapshots the server builds from the author's own diary. No delegation anywhere (`requireSelfActor`). `can_view_social` shows family posts only and must stay out of `has_any_meaningful_permission`. `social` is an optional feature (on by default) and admins have `enable_social`. Web: `pages/Social/`, `hooks/Social/`. Mobile: `screens/Social*`, `components/social/`, `services/api/socialApi.ts`. Not built yet: place search, a customizable mobile bottom bar, push and unread badges outside the Social screen.
 
-## Runner routines
+## Calendar link
 
+A private `.ics` address shows planned runs and lifts in the person's own calendar, read-only: public `GET /api/v2/calendar-feed/<secret>.ics` (no session) and owner-only `/api/v2/calendar-feed-settings`, one `calendar_feeds` row per user, contract `shared/src/schemas/api/CalendarFeed.api.zod.ts`, file format `shared/src/utils/icalendar.ts`. The secret is a password: only its hash is stored, it is sent once when made, a wrong, replaced or removed link gets the same 404, and every log line with a request path goes through `SparkyFitnessServer/utils/redactSecretPath.ts` (`docker/nginx.conf` logs nothing for that path). Never cache it in a client. An event keeps its identity when its workout moves to another day.
+## Runner routines
 Three built-in mobility and strength routines for runners live in `shared/src/utils/runnerRoutines.ts`, apart from `WORKOUT_SPLITS` so the program finder never suggests one. `POST /api/v2/runner-routines/:id` (owner-only) makes one preset; a routine counts as added while the person has a preset with exactly its exercises, so there is no marker column. Never describe them as preventing injury.
 
 ## Cross-Package Rules

@@ -827,3 +827,5 @@ export const zone2TrendQueryKey = (today: string, weekStartsOn: number) =>
   [...zone2TrendRootQueryKey, today, weekStartsOn] as const;
 
 export const healthAgeQueryKey = ['healthAge'] as const;
+
+export const calendarFeedQueryKey = ['calendarFeed'] as const;

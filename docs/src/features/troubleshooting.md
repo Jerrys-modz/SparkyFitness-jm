@@ -38,4 +38,15 @@ The five cases people meet most, with the fix for each.
 
 **Fix:** press **Sync** to try again. A large first import can time out; use **Sync {{provider}} Data** and a shorter range, then a second range for the rest. The dialog's **Troubleshooting** section holds the detail to send with a bug report.
 
+## Workouts do not show in my calendar
+
+**Symptom:** you added the [calendar link](/features/settings/calendar-link), but the calendar stays empty or old.
+
+**Fix:** look at **Last read** under **Settings → Developer & Integrations → Calendar link**.
+
+- **No calendar has read this link yet:** the calendar cannot reach your server. Google and Outlook on the web need a server that is reachable from the internet; a home server without a public address never works with them. Use Apple Calendar on a device in the same network instead. Opening a home server to the internet is a security decision, not a quick fix, so do not do it only for this.
+- **Read a while ago:** the calendar has not looked again yet. Google can take a day or more, and SparkyFitness cannot speed it up.
+- **Read just now, but nothing shows:** check that a training program or workout plan is on, and that **Show in the calendar** includes that kind of workout.
+- **The link answers with a 404 error:** it was replaced or removed. Remove the old calendar and add the new link.
+
 Next step: [External Providers](/features/settings/external-providers) for the provider list and what each one brings.

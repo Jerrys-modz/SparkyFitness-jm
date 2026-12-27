@@ -18,6 +18,24 @@ This sample can be found under [sample](https://github.com/CodeWithCJ/SparkyFitn
 If you want to rely on docker networking instead, choose the scheme ```http```, enter the container name ```sparkyfitness-frontend```
 and port ```80```.Note: In order for docker networking to work, the Nginx Proxy Manager network has to be connected to the ```sparkyfitness-frontend``` container. You can find the name of your networks using ```docker network ls```, find the container name using ```docker container ls``` and connect them using ```docker network connect network container```.
 
+## Keeping calendar links out of your logs
+
+A [calendar link](/features/settings/calendar-link) carries its secret in the address, so whoever reads your proxy's access log could open it. SparkyFitness leaves it out of its own logs, and the bundled frontend container does too. If your own proxy keeps logs, turn them off for that path. In nginx:
+
+```nginx
+location ^~ /api/v2/calendar-feed/ {
+  access_log off;
+  error_log /dev/null crit;
+  proxy_pass http://sparkyfitness-frontend:80;
+  proxy_set_header Host $host;
+  proxy_set_header X-Real-IP $remote_addr;
+  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  proxy_set_header X-Forwarded-Proto $scheme;
+}
+```
+
+Calendar services cannot sign in, so a login page in front of SparkyFitness (such as Cloudflare Access) or a required client certificate also stops them from reading the link.
+
 ## Requiring a client certificate (mTLS)
 
 To accept only devices that hold a certificate you issued, see [Client Certificates (mTLS)](/mobile-app/client-certificates). It covers creating the certificate, the proxy settings for Caddy, Traefik, nginx and Nginx Proxy Manager, and importing it into the mobile app and the browser.

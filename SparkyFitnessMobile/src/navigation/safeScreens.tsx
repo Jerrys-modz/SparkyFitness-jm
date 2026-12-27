@@ -136,6 +136,7 @@ import CustomCategoryEditScreen from '../screens/CustomCategoryEditScreen';
 import DiarySettingsScreen from '../screens/DiarySettingsScreen';
 import OfflineSettingsScreen from '../screens/OfflineSettingsScreen';
 import WorkoutSettingsScreen from '../screens/WorkoutSettingsScreen';
+import CalendarLinkSettingsScreen from '../screens/CalendarLinkSettingsScreen';
 import WarmupSettingsScreen from '../screens/WarmupSettingsScreen';
 import NutrientLevelThresholdsScreen from '../screens/NutrientLevelThresholdsScreen';
 import TreadmillSettingsScreen from '../screens/TreadmillSettingsScreen';
@@ -369,6 +370,7 @@ export const SafeOfflineSettings = withErrorBoundary(OfflineSettingsScreen, 'Off
 export const SafeCustomCategories = withErrorBoundary(CustomCategoriesScreen, 'CustomCategories', { canGoBack: true });
 export const SafeCustomCategoryEdit = withErrorBoundary(CustomCategoryEditScreen, 'CustomCategoryEdit', { canGoBack: true });
 export const SafeWorkoutSettings = withErrorBoundary(WorkoutSettingsScreen, 'WorkoutSettings', { canGoBack: true });
+export const SafeCalendarLinkSettings = withErrorBoundary(CalendarLinkSettingsScreen, 'CalendarLinkSettings', { canGoBack: true });
 export const SafeTreadmillSettings = withErrorBoundary(TreadmillSettingsScreen, 'TreadmillSettings', { canGoBack: true });
 export const SafeNutrientLevelThresholds = withErrorBoundary(NutrientLevelThresholdsScreen, 'NutrientLevelThresholds', { canGoBack: true });
 export const SafeWarmupSettings = withErrorBoundary(WarmupSettingsScreen, 'WarmupSettings', { canGoBack: true });

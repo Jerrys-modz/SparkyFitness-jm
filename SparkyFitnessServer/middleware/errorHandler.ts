@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import { log } from '../config/logging.js';
 import { isConnectionError } from '../db/connectRetry.js';
+import { redactSecretPath } from '../utils/redactSecretPath.js';
 import { describeError, isInternalError } from '../utils/errors.js';
 
 const unavailableRetryAfterSeconds = 5;
@@ -46,7 +47,7 @@ const errorHandler = (
   const error: ErrorFields =
     typeof err === 'object' && err !== null ? (err as ErrorFields) : {};
   // The query string can carry credentials, such as a password reset token.
-  const path = req.originalUrl.split('?')[0];
+  const path = redactSecretPath(req.originalUrl.split('?')[0] ?? '');
   log(
     'error',
     `Error caught by centralized handler on ${req.method} ${path}: ${describeError(err)}`,

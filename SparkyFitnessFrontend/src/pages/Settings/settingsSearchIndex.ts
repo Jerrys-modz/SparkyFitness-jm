@@ -973,6 +973,18 @@ export function buildSettingsSearchIndex(
     ],
     t('settings.search.keywords.aiService', 'OpenAI, Gemini, Claude, model')
   );
+  if (!available.isActingOnBehalf) {
+    add(
+      developerTab,
+      'calendar-link',
+      t('settings.calendarLink.title', 'Calendar link'),
+      [],
+      t(
+        'settings.search.keywords.calendarLink',
+        'Google Calendar, Apple Calendar, Outlook, iCal, ics, webcal, subscribe'
+      )
+    );
+  }
   add(
     developerTab,
     'api-key-management',

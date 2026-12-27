@@ -16,8 +16,55 @@ import {
   sportLoadOf,
   todayInZone,
   weeklyTotals,
+  type CompletedItem,
+  type PlannedItem,
+  type PlanSlot,
+  type PlanTemplateInput,
+  type RunProgramResponse,
   type TrainingCalendarResponse,
 } from '@workspace/shared';
+
+/** What a range of days was planned as and done as, before any curve or total. */
+export interface PlannedWork {
+  /** The person's local today. */
+  today: string;
+  program: RunProgramResponse | null;
+  plans: PlanTemplateInput[];
+  /** The planned slots, by id: which plan items each planned item stands for. */
+  slots: ReadonlyMap<string, PlanSlot>;
+  planned: PlannedItem[];
+  completed: CompletedItem[];
+}
+
+/**
+ * The planning half of the training calendar: the run program's workouts and
+ * the scheduled workout plans for a range of local days, matched with the
+ * diary. The calendar feed uses it on its own, without the fitness curves.
+ */
+export async function getPlannedWork(
+  authenticatedUserId: string,
+  targetUserId: string,
+  start: string,
+  end: string,
+  today: string
+): Promise<PlannedWork> {
+  const inRange = (day: string) =>
+    compareDays(day, start) >= 0 && compareDays(day, end) <= 0;
+  const { program, plans, slots, matched } = await loadPlannedTraining(
+    authenticatedUserId,
+    targetUserId,
+    // The first day of the week only widens the window clashes are judged over.
+    { start, end, today, firstDayOfWeek: 0, withZones: false }
+  );
+  return {
+    today,
+    program,
+    plans,
+    slots: new Map(slots.map((slot) => [slot.id, slot])),
+    planned: matched.planned.filter((item) => inRange(item.day)),
+    completed: matched.completed.filter((item) => inRange(item.day)),
+  };
+}
 
 /**
  * Planned against completed for a range of local days: the run program's
@@ -97,4 +144,4 @@ async function getTrainingCalendar(
 }
 
 export { getTrainingCalendar };
-export default { getTrainingCalendar };
+export default { getTrainingCalendar, getPlannedWork };

@@ -161,11 +161,15 @@ const DEMO_BLOCKED_PREFIXES = [
  * IDs that reset deletes and reinserts. Host handoff, invitations to outside
  * accounts, or rule changes on those fixtures would either block reset or lose
  * other users' memberships and scores when reset runs.
+ *
+ * `/api/v2/calendar-feed-settings` is read-only because a calendar link works
+ * without signing in, so one made on the demo would outlive the visit.
  */
 const DEMO_READONLY_PREFIXES = [
   '/api/identity',
   '/api/external-providers',
   '/api/v2/challenges',
+  '/api/v2/calendar-feed-settings',
 ];
 
 /**

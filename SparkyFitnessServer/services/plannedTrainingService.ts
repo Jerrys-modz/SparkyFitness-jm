@@ -92,6 +92,8 @@ export interface PlannedTrainingRange {
   end: string;
   today: string;
   firstDayOfWeek: number;
+  /** False skips the heart rate zones, for a caller that shows no load. */
+  withZones?: boolean;
 }
 
 /** The person's stored run program as the shared schedule helpers read it. */
@@ -131,7 +133,7 @@ export async function loadFirstDayOfWeek(userId: string): Promise<number> {
 export async function loadPlannedTraining(
   authenticatedUserId: string,
   targetUserId: string,
-  { start, end, today, firstDayOfWeek }: PlannedTrainingRange
+  { start, end, today, firstDayOfWeek, withZones = true }: PlannedTrainingRange
 ) {
   // A planned item matches an entry up to MATCH_WINDOW_DAYS from its day, and
   // a past program day is rebuilt from the completions around it. So slots and
@@ -167,7 +169,9 @@ export async function loadPlannedTraining(
       planEnd
     ),
     getRunProgram(targetUserId, authenticatedUserId),
-    heartRateZoneService.resolveZonesForUser(targetUserId),
+    withZones
+      ? heartRateZoneService.resolveZonesForUser(targetUserId)
+      : undefined,
   ]);
 
   // Which diary entry each finished program workout was done as, and on
@@ -191,7 +195,7 @@ export async function loadPlannedTraining(
     [...windowRows, ...todayRows].map((row) =>
       toEntry(row, programIndexByEntry)
     ),
-    zones.floors
+    zones?.floors
   );
 
   const programInput = program && toProgramInput(program, completions);
@@ -271,11 +275,12 @@ export async function loadPlannedTraining(
     slotsBetween(planStart, planEnd),
     entries,
     today,
-    zones.floors
+    zones?.floors
   );
   return {
+    program,
     matched,
-    floors: zones.floors,
+    floors: zones?.floors,
     /** Everything planned from `planStart` to `planEnd`. */
     slots: slotsBetween(planStart, planEnd),
     planEnd,

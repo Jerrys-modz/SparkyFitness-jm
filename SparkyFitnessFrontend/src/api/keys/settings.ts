@@ -50,3 +50,7 @@ export const preferencesKeys = {
 export const featureChoicesKeys = {
   all: ['featureChoices'] as const,
 };
+
+export const calendarFeedKeys = {
+  all: ['calendarFeed'] as const,
+};

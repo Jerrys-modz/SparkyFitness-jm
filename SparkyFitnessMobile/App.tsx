@@ -197,6 +197,7 @@ import {
   SafeCustomCategories,
   SafeCustomCategoryEdit,
   SafeWorkoutSettings,
+  SafeCalendarLinkSettings,
   SafeWarmupSettings,
   SafeNutrientLevelThresholds,
   SafeTreadmillSettings,
@@ -1768,6 +1769,11 @@ function AppContent() {
             name="WorkoutSettings"
             component={SafeWorkoutSettings}
             options={createStackScreenOptions(t('screens.workoutSettings', { defaultValue: 'Workout Settings' }), { headerBackTitle: t('navigation.settings', { defaultValue: 'Settings' }) })}
+          />
+          <Stack.Screen
+            name="CalendarLinkSettings"
+            component={SafeCalendarLinkSettings}
+            options={createStackScreenOptions(t('calendarLink.title', { defaultValue: 'Calendar link' }), { headerBackTitle: t('navigation.settings', { defaultValue: 'Settings' }) })}
           />
           <Stack.Screen
             name="OfflineSettings"

@@ -29,6 +29,7 @@ export type SettingsSearchRoute =
   | 'FoodSettings'
   | 'FastingSettings'
   | 'WorkoutSettings'
+  | 'CalendarLinkSettings'
   | 'CycleSettings'
   | 'AiSettings'
   | 'CoachSettings'
@@ -303,6 +304,15 @@ export function buildSettingsSearchIndex(
         defaultValue: 'exercise',
       }),
       route: 'WorkoutSettings',
+    },
+    a.connected && {
+      id: 'calendarLink',
+      title: t('calendarLink.title', { defaultValue: 'Calendar link' }),
+      path: t('settings.title', { defaultValue: 'Settings' }),
+      keywords: t('settings.search.keywords.calendarLink', {
+        defaultValue: 'Google Apple Outlook iCal ics webcal subscribe',
+      }),
+      route: 'CalendarLinkSettings',
     },
     a.connected && {
       id: 'cycle',
