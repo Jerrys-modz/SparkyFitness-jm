@@ -11,6 +11,10 @@ import {
   barcodeLookupResponseSchema,
   barcodeAlternativesResponseSchema,
   nutritionLabelScanResultSchema,
+  menuScanResponseSchema,
+  type FoodPhotoEstimateResponse,
+  type MenuScanRequest,
+  type MenuScanResponse,
   type BarcodeLookupResponse,
   type BarcodeAlternativesResponse,
   type NutritionLabelScanRequest,
@@ -288,3 +292,29 @@ export const getLastLoggedPortion = async (
   );
   return response ?? null;
 };
+
+/** Ranks the dishes on a photographed menu. Saves nothing. */
+export const scanMenu = async (
+  body: MenuScanRequest,
+  signal?: AbortSignal
+): Promise<MenuScanResponse> => {
+  const response = await apiCall('/foods/scan-menu', {
+    method: 'POST',
+    body,
+    signal,
+    suppressErrorToast: true,
+  });
+  return menuScanResponseSchema.parse(response);
+};
+
+/** A nutrition estimate from a written description of a dish. */
+export const estimateDescribedFood = (
+  description: string,
+  signal?: AbortSignal
+): Promise<FoodPhotoEstimateResponse> =>
+  apiCall('/foods/estimate-food-photo', {
+    method: 'POST',
+    body: { description },
+    signal,
+    suppressErrorToast: true,
+  });

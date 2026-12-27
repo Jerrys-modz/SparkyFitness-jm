@@ -1,6 +1,6 @@
 # AGENTS.md
 
-*Last updated: 2026-12-26*
+*Last updated: 2026-12-27*
 
 This is the repo-root monorepo guide for SparkyFitness. Use it to choose the right package, understand shared repo-level rules, and find the next guide to read.
 
@@ -88,6 +88,10 @@ A recipe is an ordinary saved meal: `meals` carries optional `prep_minutes`, `co
 ## Recipe Ingredient Imports
 
 Mealie ingredient meals use `shared/src/schemas/api/RecipeImport.api.zod.ts` and owner-only `/api/v2/recipe-imports` routes. Preview/suggest never create foods or meals; save accepts confirmed accessible local food/variant IDs and uses authoritative nutrition. External candidates follow existing provider detail/import first. Cooked weight changes only the normal meal serving denominator. Nutrition sync previews current saved-meal totals per current Mealie serving and requires explicit confirmation of that state; diary edits never write back.
+
+## Restaurant menu scan
+
+`POST /api/foods/scan-menu` reads menu photos with the user's vision AI service and ranks the dishes in `shared/src/utils/menuFit.ts` (never by the AI) against the diary owner's remaining calories and protein. Menu text is untrusted and only fills checked fields; the scan saves nothing, and only photos and language reach the AI. Logging a dish goes through the text food estimate and its review card. Web: `components/FoodSearch/MenuScanDialog.tsx`; mobile: the Menu scan mode. No AI chat or MCP tool.
 
 ## Social
 

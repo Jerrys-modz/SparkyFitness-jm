@@ -25,6 +25,7 @@ import {
   type AiConfidence,
   type FoodPortionDefinition,
   type ConfidenceTone,
+  COMMON_ALLERGENS,
 } from '@workspace/shared';
 import { UNIT_GROUPS } from '@/constants/foodForm';
 import { UserCustomNutrient } from '@/types/customNutrient';
@@ -54,24 +55,6 @@ const AI_SPARKLE_TONE_CLASSES: Record<ConfidenceTone, string> = {
   warning: 'text-amber-500 dark:text-amber-400',
   error: 'text-rose-500 dark:text-rose-400',
 };
-
-const COMMON_ALLERGENS = [
-  'gluten',
-  'wheat',
-  'milk',
-  'eggs',
-  'peanuts',
-  'tree nuts',
-  'soy',
-  'fish',
-  'shellfish',
-  'crustaceans',
-  'sesame',
-  'celery',
-  'mustard',
-  'lupin',
-  'sulphites',
-];
 
 interface VariantCardProps {
   index: number;
@@ -626,11 +609,14 @@ export function VariantCard({
             </Badge>
           ))}
         </div>
-        {currentAllergens.filter((a) => !COMMON_ALLERGENS.includes(a)).length >
-          0 && (
+        {currentAllergens.filter(
+          (a) => !(COMMON_ALLERGENS as readonly string[]).includes(a)
+        ).length > 0 && (
           <div className="flex flex-wrap gap-1 mb-2">
             {currentAllergens
-              .filter((a) => !COMMON_ALLERGENS.includes(a))
+              .filter(
+                (a) => !(COMMON_ALLERGENS as readonly string[]).includes(a)
+              )
               .map((a) => (
                 <Badge
                   key={a}

@@ -2299,7 +2299,8 @@
     "selectBarcodeProvider": "Select Provider",
     "dataProvider": "Data Provider:",
     "aiEstimate": "AI {{ai_confidence}} estimate",
-    "per": "Per {{default_variant}}"
+    "per": "Per {{default_variant}}",
+    "scanMenu": "Scan a Menu"
   },
   "sync": {
     "syncAll": "Sync all active providers",
@@ -15087,6 +15088,36 @@
     },
     "export": {
       "title": "Export recording"
+    }
+  },
+  "menuScan": {
+    "title": "Scan a menu",
+    "intro": "See which dishes best fit what is left of your day. The photos go to your AI service and nothing is saved.",
+    "choosePhotos": "Choose menu photos",
+    "reading": "Reading the menu…",
+    "estimating": "Estimating the dish…",
+    "backToMenu": "Back to the menu",
+    "bestFit": "Best fit",
+    "fullMenu": "Full menu",
+    "fromMenu": "From the menu",
+    "macros": "Protein {{protein}} g · Carbs {{carbs}} g · Fat {{fat}} g",
+    "mentions": "Mentions {{allergen}}. Ask the restaurant.",
+    "disclaimer": "Ranges are estimates. Ask the restaurant about allergens.",
+    "noDishes": "No dishes found. Use a clear photo of a restaurant menu.",
+    "noCaloriesLeft": "No calories are left today, so the lightest dishes come first.",
+    "noGoals": "Set a goal to rank dishes. Shown in the order of the menu.",
+    "omitted": "This menu is long, so some dishes were left out. Photograph fewer pages to see them.",
+    "reason": {
+      "leaves": "Leaves about {{amount}}",
+      "over": "About {{amount}} over what is left",
+      "lowProtein": "Low in protein, leaves about {{amount}}"
+    },
+    "errors": {
+      "aiSetup": "Reading a menu needs an AI service that supports images. Check your AI settings.",
+      "badImage": "This photo could not be used. Try a JPEG, PNG or WebP picture.",
+      "unreadable": "The menu could not be read. Try a sharper, well-lit photo.",
+      "failed": "The menu could not be scanned. Try again.",
+      "estimate": "Could not estimate this dish"
     }
   }
 }
