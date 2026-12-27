@@ -26,7 +26,11 @@ import type {
 import {
   FOOD_ESTIMATE_TEXT_MAX_LENGTH,
   foodPhotoScaleContextSchema,
+  menuScanRequestSchema,
 } from '@workspace/shared';
+import menuScanService from '../services/menuScanService.js';
+import { parsePhotoImages } from '../utils/photoImages.js';
+import type { PhotoImage } from '../services/foodPhotoEstimationService.js';
 import {
   AllergenSyncAlreadyRunningError,
   backfillOffAllergens,
@@ -836,28 +840,11 @@ router.post('/scan-label', authenticate, async (req, res, next) => {
   }
 });
 
-const ALLOWED_PHOTO_MIME_TYPES = new Set([
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'image/heic',
-  'image/heif',
-]);
-const MAX_BASE64_IMAGE_LENGTH = 8 * 1024 * 1024;
 const MAX_DESCRIPTION_LENGTH = 500;
 const OZ_TO_GRAMS = 28.3495;
-const MAX_PHOTO_IMAGES = (() => {
-  const raw = Number(process.env.AI_PHOTO_ESTIMATE_MAX_IMAGES);
-  return Number.isInteger(raw) && raw > 0 ? raw : 6;
-})();
 // Upper bound for a real-world AR scale measurement (100 m). Larger values are
 // rejected so a broken client cannot inject nonsense into the prompt.
 const MAX_SCALE_DIMENSION_CM = 10000;
-// Cap the combined base64 payload across all images. The per-image 8MB limit
-// alone allows up to MAX_PHOTO_IMAGES * 8MB, which (parsed, mapped, and
-// re-stringified for the provider) can spike memory enough to OOM a small box
-// under concurrent load.
-const MAX_TOTAL_BASE64_LENGTH = 24 * 1024 * 1024;
 
 const PHOTO_ESTIMATION_ERROR_HTTP_STATUS: Record<
   FoodPhotoEstimateErrorCode,
@@ -913,73 +900,17 @@ router.post(
       }
     }
 
-    // Normalize to an array of { image, mime_type } entries. Accepts the
-    // multi-image `images[]` shape or the legacy single `image`/`mime_type`
-    // fields (kept for backward compatibility).
-    const photoImages: { base64: string; mimeType: string }[] = [];
+    // Accepts the multi-image `images[]` shape or the legacy single
+    // `image`/`mime_type` fields (kept for backward compatibility).
+    const photoImages: PhotoImage[] = [];
     if (!textOnlyMode) {
-      let rawImages: unknown[];
-      if (images !== undefined) {
-        if (!Array.isArray(images) || images.length === 0) {
-          return res.status(400).json({
-            error: 'images must be a non-empty array.',
-            code: 'INVALID_REQUEST',
-          });
-        }
-        rawImages = images;
-      } else {
-        rawImages = [{ image, mime_type }];
+      const parsed = parsePhotoImages(
+        images !== undefined ? images : [{ image, mime_type }]
+      );
+      if (!parsed.ok) {
+        return res.status(400).json({ error: parsed.error, code: parsed.code });
       }
-
-      if (rawImages.length > MAX_PHOTO_IMAGES) {
-        return res.status(400).json({
-          error: `A maximum of ${MAX_PHOTO_IMAGES} images is allowed per estimate.`,
-          code: 'INVALID_REQUEST',
-        });
-      }
-
-      let totalBase64Length = 0;
-      for (const entry of rawImages) {
-        const img = (entry as { image?: unknown } | null)?.image;
-        const mt = (entry as { mime_type?: unknown } | null)?.mime_type;
-        if (typeof img !== 'string' || img.length === 0) {
-          return res
-            .status(400)
-            .json({ error: 'image is required.', code: 'INVALID_REQUEST' });
-        }
-        if (typeof mt !== 'string' || mt.length === 0) {
-          return res
-            .status(400)
-            .json({ error: 'mime_type is required.', code: 'INVALID_REQUEST' });
-        }
-        const currentMaxLen = process.env.TEST_MAX_BASE64_IMAGE_LENGTH
-          ? parseInt(process.env.TEST_MAX_BASE64_IMAGE_LENGTH, 10)
-          : MAX_BASE64_IMAGE_LENGTH;
-        if (img.length > currentMaxLen) {
-          return res.status(400).json({
-            error: 'image exceeds the maximum allowed size of 8MB (base64).',
-            code: 'IMAGE_TOO_LARGE',
-          });
-        }
-        totalBase64Length += img.length;
-        const currentMaxTotalLen = process.env.TEST_MAX_TOTAL_BASE64_LENGTH
-          ? parseInt(process.env.TEST_MAX_TOTAL_BASE64_LENGTH, 10)
-          : MAX_TOTAL_BASE64_LENGTH;
-        if (totalBase64Length > currentMaxTotalLen) {
-          return res.status(400).json({
-            error:
-              'The combined size of all images exceeds the allowed limit of 24MB (base64).',
-            code: 'IMAGE_TOO_LARGE',
-          });
-        }
-        if (!ALLOWED_PHOTO_MIME_TYPES.has(mt)) {
-          return res.status(400).json({
-            error: `Unsupported mime_type '${mt}'. Allowed: ${[...ALLOWED_PHOTO_MIME_TYPES].join(', ')}.`,
-            code: 'UNSUPPORTED_MIME_TYPE',
-          });
-        }
-        photoImages.push({ base64: img, mimeType: mt });
-      }
+      photoImages.push(...parsed.images);
 
       if (description !== undefined) {
         if (
@@ -1086,6 +1017,64 @@ router.post(
     }
   }
 );
+/**
+ * @swagger
+ * /foods/scan-menu:
+ *   post:
+ *     summary: Rank the dishes on a photographed restaurant menu
+ *     tags: [Nutrition & Meals]
+ *     description: >
+ *       Reads one or more menu photos with the user's AI service (same photo
+ *       limits as /foods/estimate-food-photo) and ranks up to 40 dishes against
+ *       what is left of that day's calories and protein. Saves nothing. Goals
+ *       and allergens are not sent to the AI service.
+ *     security:
+ *       - cookieAuth: []
+ *     responses:
+ *       200:
+ *         description: The dishes, ranged and ranked. Empty if no dish was found.
+ *       400:
+ *         description: Invalid request, unsupported type or photo too large.
+ *       422:
+ *         description: No usable AI service, or its answer could not be read.
+ */
+router.post(
+  '/scan-menu',
+  authenticate,
+  checkPermissionMiddleware('diary'),
+  async (req, res, next) => {
+    const parsedRequest = menuScanRequestSchema.safeParse(req.body);
+    if (!parsedRequest.success) {
+      return res.status(400).json({
+        error: 'Send images and a date (YYYY-MM-DD).',
+        code: 'INVALID_REQUEST',
+      });
+    }
+    const photos = parsePhotoImages(parsedRequest.data.images);
+    if (!photos.ok) {
+      return res.status(400).json({ error: photos.error, code: photos.code });
+    }
+    try {
+      const result = await menuScanService.scanMenu({
+        images: photos.images,
+        date: parsedRequest.data.date,
+        userId: req.userId,
+        actorUserId: req.originalUserId || req.userId,
+        actorIsAdmin: await resolveIsAdmin(req.user, req.authenticatedUserId),
+      });
+      if (result.success) {
+        return res.status(200).json(result.menu);
+      }
+      const status = PHOTO_ESTIMATION_ERROR_HTTP_STATUS[result.code] ?? 500;
+      return res
+        .status(status)
+        .json({ error: result.error, code: result.code });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
 /**
  * @swagger
  * /foods/{foodId}:

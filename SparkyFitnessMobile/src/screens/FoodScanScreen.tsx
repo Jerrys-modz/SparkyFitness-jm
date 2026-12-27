@@ -92,12 +92,13 @@ import { useSideInsets } from '../hooks/useVerticalBar';
 
 type FoodScanScreenProps = RootStackScreenProps<'FoodScan'>;
 
-type ScanMode = 'barcode' | 'label' | 'photo';
+type ScanMode = 'barcode' | 'label' | 'photo' | 'menu';
 type CapturedLabelPhoto =
   | { kind: 'camera'; uri: string; width: number; height: number }
   | ({ kind: 'prepared' } & PreparedLabelPhoto);
 
-const SCAN_SEGMENTS: ScanMode[] = ['barcode', 'label', 'photo'];
+const SCAN_SEGMENTS: ScanMode[] = ['barcode', 'label', 'photo', 'menu'];
+const MAX_MENU_PHOTOS = 5;
 const BARCODE_SCANNER_SETTINGS: BarcodeSettings = {
   // Code 128 / Code 39 carry store labels such as Amazon FNSKU codes.
   barcodeTypes: ['ean13', 'ean8', 'upc_a', 'upc_e', 'code128', 'code39'],
@@ -305,6 +306,23 @@ const FoodScanScreen: React.FC<FoodScanScreenProps> = ({
   // diary root, which would unmount FoodSearchScreen and silently drop the
   // in-progress multi-select basket. capture-barcode mode is barcode-only.
   const isBasketOriginScan = pickerMode === 'log-entry' && returnDepth != null;
+  const canUseAiModes =
+    !isCaptureBarcodeMode &&
+    !isCaptureLabelMode &&
+    !isSelectionMode &&
+    !isBasketOriginScan;
+  const aiSettingQuery = useActiveAiServiceSetting({
+    // Fetched up front where the Menu segment can show, and on the Photo
+    // segment otherwise. Skipped in capture-barcode mode, which has neither.
+    enabled: !isCaptureBarcodeMode && (canUseAiModes || scanMode === 'photo'),
+    // Refresh on every photo-mode entry so a user who left to set up AI in
+    // the web app sees the gate clear when they come back.
+    staleTime: 0,
+  });
+  const aiSetting = aiSettingQuery.data ?? null;
+  const photoModeAvailable = isFoodPhotoAvailable(aiSetting);
+  const photoModeLoading = scanMode === 'photo' && aiSettingQuery.isLoading;
+
   const scanSegments = useMemo(() => {
     if (isCaptureLabelMode) {
       return [
@@ -322,8 +340,8 @@ const FoodScanScreen: React.FC<FoodScanScreenProps> = ({
     }
     return (
       isSelectionMode || isBasketOriginScan
-        ? SCAN_SEGMENTS.filter((key) => key !== 'photo')
-        : SCAN_SEGMENTS
+        ? SCAN_SEGMENTS.filter((key) => key !== 'photo' && key !== 'menu')
+        : SCAN_SEGMENTS.filter((key) => key !== 'menu' || photoModeAvailable)
     ).map((key) => ({
       key,
       label:
@@ -331,27 +349,18 @@ const FoodScanScreen: React.FC<FoodScanScreenProps> = ({
           ? t('foodScan.segment.barcode', { defaultValue: 'Barcode' })
           : key === 'label'
             ? t('foodScan.segment.label', { defaultValue: 'Label' })
-            : t('foodScan.segment.photo', { defaultValue: 'Photo' }),
+            : key === 'photo'
+              ? t('foodScan.segment.photo', { defaultValue: 'Photo' })
+              : t('foodScan.segment.menu', { defaultValue: 'Menu' }),
     }));
   }, [
     isCaptureBarcodeMode,
     isCaptureLabelMode,
     isSelectionMode,
     isBasketOriginScan,
+    photoModeAvailable,
     t,
   ]);
-
-  const aiSettingQuery = useActiveAiServiceSetting({
-    // Skip the AI gating fetch in capture-barcode mode — Photo segment is
-    // unreachable there.
-    enabled: !isCaptureBarcodeMode && scanMode === 'photo',
-    // Refresh on every photo-mode entry so a user who left to set up AI in
-    // the web app sees the gate clear when they come back.
-    staleTime: 0,
-  });
-  const aiSetting = aiSettingQuery.data ?? null;
-  const photoModeAvailable = isFoodPhotoAvailable(aiSetting);
-  const photoModeLoading = scanMode === 'photo' && aiSettingQuery.isLoading;
 
   const buildFoodFormParams = (
     extra: Partial<
@@ -1031,6 +1040,82 @@ const FoodScanScreen: React.FC<FoodScanScreenProps> = ({
     }
   };
 
+  const openMenuResults = (uris: string[]) => {
+    navigation.replace('FoodPhotoFlow', {
+      screen: 'MenuResults',
+      params: {
+        date,
+        photos: uris.map((uri) => ({ uri, mimeType: 'image/jpeg' })),
+        mealTypeId: mealTypeId ?? undefined,
+      },
+    });
+  };
+
+  // Menu print is small, so photos keep the label scan's larger size.
+  const prepareMenuPhotos = async (
+    assets: { uri: string; width?: number; height?: number }[]
+  ) => {
+    const uris: string[] = [];
+    for (const asset of assets) {
+      const prepared = await prepareLabelPhoto(asset);
+      if (!prepared) throw new Error('Failed to prepare menu photo');
+      uris.push(prepared.uri);
+    }
+    return uris;
+  };
+
+  const handleMenuCapture = async () => {
+    if (!cameraRef.current || pickerLock.current) return;
+    pickerLock.current = true;
+    try {
+      const photo = await cameraRef.current.takePictureAsync({
+        base64: false,
+        quality: 1,
+        shutterSound: soundsEnabled,
+      });
+      if (!photo?.uri) {
+        showCaptureError();
+        return;
+      }
+      openMenuResults(await prepareMenuPhotos([photo]));
+    } catch {
+      showCaptureError();
+    } finally {
+      pickerLock.current = false;
+    }
+  };
+
+  const handleMenuPickFromLibrary = async () => {
+    if (pickerLock.current) return;
+    pickerLock.current = true;
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: 'images',
+        quality: 1,
+        allowsMultipleSelection: true,
+        selectionLimit: MAX_MENU_PHOTOS,
+      });
+      if (result.canceled) return;
+      const assets = (result.assets ?? [])
+        .filter((asset) => !!asset?.uri)
+        .slice(0, MAX_MENU_PHOTOS);
+      if (assets.length === 0) return;
+      openMenuResults(await prepareMenuPhotos(assets));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      addLog(`[Food Scan] Menu pick from library failed: ${message}`, 'ERROR');
+      Toast.show({
+        type: 'error',
+        text1: t('common.error', { defaultValue: 'Error' }),
+        text2: t('foodScan.errors.loadPhoto', {
+          defaultValue: 'Failed to load photo.',
+        }),
+      });
+    } finally {
+      pickerLock.current = false;
+    }
+  };
+
   const handleDismissPhotoGate = () => {
     setPhotoGateVisible(false);
     setScanMode('barcode');
@@ -1673,6 +1758,49 @@ const FoodScanScreen: React.FC<FoodScanScreenProps> = ({
                     )}
                     accessibilityRole="button"
                     disabled={labelCapturing}
+                    className="bg-black/50 rounded-full items-center justify-center"
+                    style={{
+                      position: 'absolute',
+                      left: '25%',
+                      top: 18,
+                      width: 44,
+                      height: 44,
+                      transform: [{ translateX: -26 }],
+                    }}
+                  >
+                    <Icon name="photo-library" size={26} color="#fff" />
+                  </TouchableOpacity>
+                </>
+              ) : null}
+
+              {scanMode === 'menu' ? (
+                <>
+                  <TouchableOpacity
+                    onPress={() => {
+                      void handleMenuCapture();
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={t(
+                      'foodScan.accessibility.takeMenuPhoto',
+                      { defaultValue: 'Take menu photo' }
+                    )}
+                    disabled={!permission.granted}
+                    className={`w-20 h-20 rounded-full border-4 border-white items-center justify-center ${permission.granted ? '' : 'opacity-40'}`}
+                    activeOpacity={0.7}
+                  >
+                    <View className="w-16 h-16 rounded-full bg-white" />
+                  </TouchableOpacity>
+                  {/* Same placement as photo mode's library button. */}
+                  <TouchableOpacity
+                    onPress={() => {
+                      void handleMenuPickFromLibrary();
+                    }}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    accessibilityLabel={t(
+                      'foodScan.accessibility.chooseMenuPhotos',
+                      { defaultValue: 'Choose menu photos from library' }
+                    )}
+                    accessibilityRole="button"
                     className="bg-black/50 rounded-full items-center justify-center"
                     style={{
                       position: 'absolute',

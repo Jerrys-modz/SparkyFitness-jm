@@ -184,6 +184,7 @@ const DEMO_BLOCKED_PATH_PATTERNS = [
   /\/lab-reports\/scan(-jobs)?\/?$/i, // base64 lab report PDF or photo -> LLM
   /\/immunizations\/scan\/?$/i, // base64 vaccine record PDF or photo -> LLM
   /\/estimate-food-photo\/?$/i, // base64 meal photo -> LLM
+  /\/scan-menu\/?$/i, // base64 menu photos -> LLM
   /\/openfoodfacts\//i, // publishes product data and photos to a public database
 ];
 

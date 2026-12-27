@@ -569,6 +569,7 @@ const MealCard = ({
                   </DialogHeader>
                   <EnhancedFoodSearch
                     mealType={meal.type}
+                    menuScan={{ date: selectedDate }}
                     onFoodSelect={(item, type) => {
                       if (type === 'food') {
                         debug(

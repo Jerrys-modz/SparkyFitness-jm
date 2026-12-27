@@ -1,6 +1,6 @@
 # AGENTS.md
 
-_Last updated: 2026-12-25_
+_Last updated: 2026-12-27_
 
 SparkyFitness Mobile is a React Native 0.88 + Expo SDK 58 app for syncing Apple Health / Health Connect data with the SparkyFitness backend, tracking nutrition, hydration, fasting, measurements, exercise, saved foods, meal templates, custom exercises, workout presets, iOS / Android widgets, the active workout HUD, and the Sparky AI chat.
 
@@ -236,6 +236,7 @@ npx expo prebuild --clean
 - `FoodPhotoFlow` is a modal native stack and wraps itself in a local `KeyboardProvider`. Its screens close it with `utils/closeFoodPhotoFlow.ts`: back to `Chat` when the chat's Meal Card opened it, otherwise to the tabs.
 - Photo availability fetches `GET /api/chat/ai-service-settings/active` through `aiSettingsApi.ts`; food photo is attempt-all, so `isFoodPhotoAvailable` gates only on a configured provider, not a specific provider type.
 - Estimation posts to `POST /api/foods/estimate-food-photo` through `estimateFoodPhoto(...)` in `externalFoodSearchApi.ts` and uses typed `FoodPhotoEstimateError` codes from `@workspace/shared`.
+- Menu mode in `FoodScanScreen.tsx` (plain lookup scans with an AI service only) opens `MenuResultsScreen.tsx`, which calls `services/api/menuScanApi.ts` once (no retry or refetch: each call is paid) and sends a picked dish's text through the food estimate to `EstimateReview`.
 - Food-photo request/response changes cross package boundaries: update shared schema and server route/service with mobile.
 - Keep `auto_scale_online_imports` separate from Open Food Facts-specific scaling preferences in `FoodSettingsScreen`.
 - Food logging defaults (#3929, #2365, #2435): the account's `default_food_quantity_mode` (`current` / `serving` / `last_used` / `blank`), `default_food_share_public` and `default_exercise_share_public` (`nutrient_display_mode` is typed but unused here, the eaten/left view is web only) are read through `hooks/useFoodLoggingPreferences.ts` (an unknown or missing value, as from an older server, reads as `current` / off) and changed in `FoodSettingsScreen` through its partial PUT. `FoodEntryAddScreen` starts a food being added from the mode (never an entry being edited, a meal, a recipe import or a unit already chosen): `blank` leaves the amount empty (Add already waits for an amount above 0, and blur and a unit change keep it empty), `serving` begins at the shared `labelledServingOf`, `last_used` reads `GET /api/food-entries/last-portion/:foodId` (`fetchLastLoggedPortion`, `useLastLoggedPortion`, a plain read with no offline copy; a failure leaves the normal start). The choice of variant and amount is the pure `utils/startingQuantity.ts`, and a typed amount is never replaced (`quantityEdited`). `FoodForm` offers **Calculate from macros** under calories (shared `caloriesFromMacros`, typed through the calories input so the form stays kcal). The share switch on a new food (`CreateFoodMode`, only while the food is saved) and a new exercise (`ExerciseFormScreen` create and duplicate) starts from the default and follows it until touched; `createExercise` sends the chosen `shared_with_public` instead of forcing it private.

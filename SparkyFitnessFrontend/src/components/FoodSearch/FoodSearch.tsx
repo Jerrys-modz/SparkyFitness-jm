@@ -20,6 +20,7 @@ import {
   ChevronRight,
   RotateCw,
   Filter,
+  UtensilsCrossed,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { isRecipeImportProviderType, parseBarcode } from '@workspace/shared';
@@ -59,6 +60,8 @@ import {
 import { useFavoritesQuery } from '@/hooks/Foods/useFavorites.ts';
 import FoodResultCard from './FoodResultCard.tsx';
 import { BarcodeScannerDialog } from './BarcodeScannerDialog.tsx';
+import MenuScanDialog from './MenuScanDialog.tsx';
+import { useActiveAIService } from '@/hooks/AI/useAIServiceSettings.ts';
 import { BarcodeSearchResult } from './BarcodeSearchResult';
 import { barcodeFoodToFood } from '@/utils/barcodeFood';
 import { FoodFormDialog } from './FoodFormDialog.tsx';
@@ -119,6 +122,8 @@ interface EnhancedFoodSearchProps {
   // meal cannot contain another meal).
   hideMealTab?: boolean;
   mealType?: string;
+  /** Offers "Scan a menu", which logs dishes to this day. */
+  menuScan?: { date: string };
   allowRecipeImport?: boolean;
   /** Starts the search with this term (an imported recipe's ingredient). */
   initialSearchTerm?: string;
@@ -177,6 +182,7 @@ const EnhancedFoodSearch = ({
   hideMealTab = false,
   allowRecipeImport = !hideMealTab,
   mealType = undefined,
+  menuScan,
   initialSearchTerm = '',
 }: EnhancedFoodSearchProps) => {
   const { t } = useTranslation();
@@ -224,6 +230,9 @@ const EnhancedFoodSearch = ({
     null
   );
   const [showAddFoodDialog, setShowAddFoodDialog] = useState(false);
+  const [showMenuScan, setShowMenuScan] = useState(false);
+  // Without an AI service there is nothing to read a menu with.
+  const { data: activeAiService } = useActiveAIService(!!menuScan);
   const isSearchEmpty = !searchTerm.trim();
 
   const [manualProviderId, setManualProviderId] = useState<string | null>(null);
@@ -1251,6 +1260,16 @@ const EnhancedFoodSearch = ({
           <Camera className="w-4 h-4 mr-2" />{' '}
           {t('enhancedFoodSearch.scanBarcodeOrLabel', 'Scan Barcode or Label')}
         </Button>
+        {menuScan && activeAiService && (
+          <Button
+            variant="outline"
+            onClick={() => setShowMenuScan(true)}
+            className="whitespace-nowrap"
+          >
+            <UtensilsCrossed className="w-4 h-4 mr-2" />{' '}
+            {t('enhancedFoodSearch.scanMenu', 'Scan a Menu')}
+          </Button>
+        )}
       </div>
 
       <div className="flex flex-wrap gap-2 items-center">
@@ -1698,6 +1717,15 @@ const EnhancedFoodSearch = ({
           </>
         )}
       </div>
+      {menuScan && (
+        <MenuScanDialog
+          open={showMenuScan}
+          onOpenChange={setShowMenuScan}
+          date={menuScan.date}
+          mealType={mealType}
+        />
+      )}
+
       <FoodFormDialog
         isOpen={showEditDialog}
         onOpenChange={setShowEditDialog}

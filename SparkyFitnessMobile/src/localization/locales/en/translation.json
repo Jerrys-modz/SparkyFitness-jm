@@ -3897,7 +3897,8 @@
     "segment": {
       "barcode": "Barcode",
       "label": "Label",
-      "photo": "Photo"
+      "photo": "Photo",
+      "menu": "Menu"
     },
     "errors": {
       "capturePhoto": "Failed to capture photo.",
@@ -3985,7 +3986,9 @@
       "flashlightOff": "Turn flashlight off",
       "retakePhoto": "Retake photo",
       "takeLabelPhoto": "Take nutrition label photo",
-      "takeMealPhoto": "Take meal photo"
+      "takeMealPhoto": "Take meal photo",
+      "takeMenuPhoto": "Take menu photo",
+      "chooseMenuPhotos": "Choose menu photos from library"
     },
     "retryWithServer": "Read again with the server AI",
     "retryOnDevice": "Read again on this iPhone",
@@ -15358,5 +15361,33 @@
     },
     "unknownExercise": "This exercise is not one the camera knows, so it watches your knees. Save a movement guide to choose the joint.",
     "cameraFailed": "The camera could not start"
+  },
+  "menuScan": {
+    "title": "Menu",
+    "reading": "Reading the menu…",
+    "bestFit": "Best fit",
+    "fullMenu": "Full menu",
+    "fromMenu": "From the menu",
+    "macros": "Protein {{protein}} g · Carbs {{carbs}} g · Fat {{fat}} g",
+    "dishHint": "Opens this dish to review and log it",
+    "mentions": "Mentions {{allergen}}. Ask the restaurant.",
+    "disclaimer": "Ranges are estimates. Ask the restaurant about allergens.",
+    "noDishes": "No dishes found. Take a clear photo of a restaurant menu.",
+    "noCaloriesLeft": "No calories are left today, so the lightest dishes come first.",
+    "noGoals": "Set a goal to rank dishes. Shown in the order of the menu.",
+    "omitted": "This menu is long, so some dishes were left out. Photograph fewer pages to see them.",
+    "reason": {
+      "leaves": "Leaves about {{amount}}",
+      "over": "About {{amount}} over what is left",
+      "lowProtein": "Low in protein, leaves about {{amount}}"
+    },
+    "errors": {
+      "aiSetup": "Reading a menu needs an AI service that supports images. Check Settings → AI in the web app.",
+      "badImage": "This photo could not be sent. Take it again.",
+      "unreadable": "The menu could not be read. Try a sharper, well-lit photo.",
+      "unavailable": "Your AI service did not answer. Try again.",
+      "connection": "Menu scan needs a connection to your server. Check it and try again.",
+      "estimate": "Could not estimate this dish"
+    }
   }
 }
