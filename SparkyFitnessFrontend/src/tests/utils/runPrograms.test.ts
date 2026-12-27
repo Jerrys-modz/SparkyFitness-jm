@@ -13,7 +13,7 @@ import {
   workoutTitle,
 } from '@/utils/runPrograms';
 import { PROGRAM_COPY } from '@/constants/runProgramCopy';
-import { RUN_PROGRAMS } from '@workspace/shared';
+import { RUN_PROGRAM_NAMES, RUN_PROGRAMS } from '@workspace/shared';
 
 const t = translateForTest as unknown as TFunction;
 
@@ -21,7 +21,7 @@ describe('program copy', () => {
   it('has a name, description and structure for every built-in program', () => {
     for (const program of RUN_PROGRAMS) {
       const copy = PROGRAM_COPY[program.id];
-      expect(copy?.name).toBeTruthy();
+      expect(RUN_PROGRAM_NAMES[program.id]).toBeTruthy();
       expect(copy?.description).toBeTruthy();
       expect(copy?.structure).toBeTruthy();
     }

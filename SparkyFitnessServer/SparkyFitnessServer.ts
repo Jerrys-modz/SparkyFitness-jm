@@ -143,6 +143,9 @@ import challengeRoutesV2 from './routes/v2/challengeRoutes.js';
 import dailyCompletenessRoutesV2 from './routes/v2/dailyCompletenessRoutes.js';
 import journalRoutesV2 from './routes/v2/journalRoutes.js';
 import socialRoutesV2 from './routes/v2/socialRoutes.js';
+import calendarFeedRoutesV2 from './routes/v2/calendarFeedRoutes.js';
+import calendarFeedSettingsRoutesV2 from './routes/v2/calendarFeedSettingsRoutes.js';
+import { isCalendarFeedPath } from './utils/redactSecretPath.js';
 import accountRoutesV2 from './routes/v2/accountRoutes.js';
 import accountPublicRoutesV2 from './routes/v2/accountPublicRoutes.js';
 import backupRoutes from './routes/backupRoutes.js';
@@ -871,7 +874,8 @@ export function createApp(): express.Express {
       }
       return false;
     });
-    if (isPublic) {
+    // Only the exact address of one calendar file, never what is beside it.
+    if (isPublic || isCalendarFeedPath(req.path)) {
       return next();
     }
     authenticate(req, res, next);
@@ -887,6 +891,8 @@ export function createApp(): express.Express {
   // Mounting all API routes
   app.use('/api/v2/account-public', accountPublicRoutesV2);
   app.use('/api/v2/account', accountRoutesV2);
+  app.use('/api/v2/calendar-feed', calendarFeedRoutesV2);
+  app.use('/api/v2/calendar-feed-settings', calendarFeedSettingsRoutesV2);
   app.use('/api/chat', chatRoutes);
   app.use('/api/v2/food-assistant', foodAssistantRoutes);
   app.use('/api/ai', aiUnitConversionRoutes);

@@ -41,6 +41,7 @@ import { DeveloperResources } from './DevloperResources';
 import { AccountSecurity } from './AccountSecurity';
 import { ApiSettings } from './ApiSettings';
 import { WebhooksSettings } from './WebhooksSettings';
+import { CalendarLinkSettings } from './CalendarLinkSettings';
 import { OAuthClientSettings } from './OAuthClientSettings';
 import { WaterTrackingSettings } from './WaterTrackingSettings';
 import { FastingSettings } from './FastingSettings';
@@ -92,6 +93,7 @@ const SECTION_TO_TAB_MAP: Record<string, string> = {
   'ai-service': 'developer-integrations',
   'heart-rate-zones': 'profile-account',
   'api-key-management': 'developer-integrations',
+  'calendar-link': 'developer-integrations',
   webhooks: 'developer-integrations',
   'oauth-clients': 'developer-integrations',
   'developer-resources': 'developer-integrations',
@@ -555,6 +557,7 @@ const Settings = () => {
                 <AIServiceSettings />
               </AccordionContent>
             </AccordionItem>
+            {!isActingOnBehalf && <CalendarLinkSettings />}
             <ApiSettings />
             <WebhooksSettings />
             <OAuthClientSettings />

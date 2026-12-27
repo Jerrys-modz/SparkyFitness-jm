@@ -67,6 +67,8 @@ const NATIVE_TABS_ROUTE_EXCLUSIONS = {
   ChatSettings: 'Root-stack voice settings route presented above the tab host.',
   DashboardSettings: 'Root-stack settings route presented above the tab host.',
   WorkoutSettings: 'Root-stack settings route presented above the tab host.',
+  CalendarLinkSettings:
+    'Root-stack settings route presented above the tab host.',
   ServerSettings: 'Root-stack settings route presented above the tab host.',
   AppSettings: 'Root-stack settings route presented above the tab host.',
   About: 'Root-stack settings route presented above the tab host.',

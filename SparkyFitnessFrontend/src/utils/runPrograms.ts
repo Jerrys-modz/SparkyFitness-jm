@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next';
 import {
+  RUN_PROGRAM_NAMES,
   type ProgramStatus,
   type ProgramWorkout,
   type RunProgram,
@@ -8,7 +9,7 @@ import { PROGRAM_COPY } from '@/constants/runProgramCopy';
 
 /** A built-in program's name; an unknown id reads as itself. */
 export const programName = (t: TFunction, id: string): string =>
-  t(`trainingPrograms.programs.${id}.name`, PROGRAM_COPY[id]?.name ?? id);
+  t(`trainingPrograms.programs.${id}.name`, RUN_PROGRAM_NAMES[id] ?? id);
 
 export const programDescription = (t: TFunction, id: string): string =>
   t(

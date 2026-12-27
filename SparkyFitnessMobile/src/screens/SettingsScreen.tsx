@@ -430,6 +430,16 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation }) => {
                 />
                 {isConnected && (
                   <SettingsRow
+                    icon="calendar"
+                    title={t('calendarLink.title', {
+                      defaultValue: 'Calendar link',
+                    })}
+                    onPress={() => navigation.navigate('CalendarLinkSettings')}
+                    iconColor={catBlue}
+                  />
+                )}
+                {isConnected && (
+                  <SettingsRow
                     icon="measurements-settings"
                     title={t('settings.rows.customMeasurements', {
                       defaultValue: 'Custom Measurements',

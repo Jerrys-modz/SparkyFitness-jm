@@ -716,3 +716,5 @@ export const shoppingListQueryKey = ['shoppingList'] as const;
 
 export const yearInReviewQueryKey = (year: number) =>
   ['yearInReview', year] as const;
+
+export const calendarFeedQueryKey = ['calendarFeed'] as const;

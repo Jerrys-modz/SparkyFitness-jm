@@ -73,6 +73,7 @@ If a section you expect is missing, the feature behind it is off in **Settings â
 | --- | --- |
 | Food & Exercise Data Providers | [Food databases, fitness platforms and sync ranges](/features/settings/external-providers) |
 | AI Service | [Which AI provider the AI features use](/features/settings/ai-service) |
+| Calendar link | [Your planned workouts in Google, Apple or Outlook calendar](/features/settings/calendar-link) |
 | API Key Management | [Keys for other apps, with an expiry and read-only or full access](/features/settings/api-keys) |
 | OAuth Clients | [Apps you signed in through OAuth](/features/settings/oauth-clients) |
 | Developer Resources | [Links to the API and the MCP server](/features/settings/developer-resources) |
