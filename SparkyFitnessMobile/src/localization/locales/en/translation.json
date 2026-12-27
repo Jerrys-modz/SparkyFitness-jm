@@ -5939,7 +5939,40 @@
     "titleSynced": "Link the same workout from another source",
     "descriptionSynced": "If another app or device synced this workout too, link the two so its calories count once. Both estimates are kept.",
     "noneSynced": "No workouts from another source found for this day.",
-    "otherWorkout": "The other workout ({{value}})"
+    "otherWorkout": "The other workout ({{value}})",
+    "editLink": "Edit link",
+    "groupExercises": "Exercises and sets",
+    "groupRoute": "Time, distance and route",
+    "groupHeartRate": "Heart rate",
+    "sets_one": "{{count}} set",
+    "sets_other": "{{count}} sets",
+    "bpm": "{{value}} bpm",
+    "hasRoute": "route",
+    "thisSide": "This workout",
+    "takeFrom": "Take from",
+    "noOverlap": "These two do not overlap in time. Check they are the same workout.",
+    "added": "Added automatically",
+    "addExercises": "Add exercises",
+    "replaceWarning": "This replaces the current link. The workout linked now is shown and counted on its own again.",
+    "partSets": "Sets",
+    "partHeartRate": "Heart rate",
+    "partCalories": "Calories",
+    "givesNothing": "Not used",
+    "groupTitle": "One workout from two entries",
+    "showEntries": "View entries",
+    "hideEntries": "Hide entries",
+    "partExercises": "Exercises",
+    "partTime": "Time",
+    "partDistance": "Distance",
+    "chip_one": "{{count}} linked entry",
+    "chip_other": "{{count}} linked entries",
+    "avgHeartRate": "{{value}} avg HR",
+    "more": "More",
+    "originalsTitle": "Original entries",
+    "setCount_one": "{{count}} set",
+    "setCount_other": "{{count}} sets",
+    "kcal": "{{value}} kcal",
+    "avgHr": "Avg HR"
   },
   "activityDetail": {
     "errors": {
@@ -6960,7 +6993,8 @@
     "useYesterday": "Use Yesterday",
     "useToday": "Use Today",
     "savedOfflineTitle": "Saved on this phone",
-    "savedOfflineMessage": "It uploads when your server can be reached."
+    "savedOfflineMessage": "It uploads when your server can be reached.",
+    "fromTemplate": "Start from a template"
   },
   "mealMutations": {
     "createFailed": "Failed to create meal",
@@ -7309,14 +7343,19 @@
     "count_other": "{{count}} selected",
     "deleteConfirm_one": "Delete {{count}} selected entry?",
     "deleteConfirm_other": "Delete {{count}} selected entries?",
-    "deleteFailed": "Some entries could not be deleted",
     "move": "Move",
     "moveFailed": "Could not move entries",
     "moveMeal": "Move meal",
     "moveTitle": "Move entries",
     "moveTo": "Move to",
     "moving": "Moving…",
-    "setTime": "Time"
+    "setTime": "Time",
+    "copyTitle_one": "Copy {{count}} entry",
+    "copyTitle_other": "Copy {{count}} entries",
+    "checkDiary": "Check the diary before trying again.",
+    "deleteNeedsUpdate": "Update the server to delete selected entries.",
+    "deleteUnconfirmed": "Could not confirm deletion",
+    "timeFailed": "Some times could not be updated"
   },
   "copyMeal": {
     "title": "Copy meal: {{meal}}",
@@ -16122,7 +16161,11 @@
     "result": "Copied {{copied}} · Skipped {{skipped}} empty",
     "uncertain": "Check your diary or retry the original copy.",
     "updateTitle": "Server update required",
-    "updateServer": "Update your server to v1.14.1 or later to copy meals."
+    "updateServer": "Update your server to v1.14.1 or later to copy meals.",
+    "selected": "Selected entries",
+    "entriesCopied_one": "Copied {{count}} entry",
+    "entriesCopied_other": "Copied {{count}} entries",
+    "updateForEntries": "Update your server to copy selected diary entries."
   },
   "seasonal": {
     "posterLabel": "Merry Christmas and Happy New Year from SparkyFitness"

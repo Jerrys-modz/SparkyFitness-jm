@@ -35,6 +35,7 @@ BEGIN
     'lab_reports',
     'immunizations',
     'exercise_entries',
+    'workout_link_memories',
     'exercise_entry_sets',
     'exercise_entry_activity_details',
     'exercises',
@@ -980,6 +981,7 @@ WITH CHECK (
   )
 );
 SELECT create_diary_policy('exercise_entries');
+SELECT create_diary_policy('workout_link_memories');
 -- Running shoes belong to the exercise diary, so diary delegates manage them.
 SELECT create_diary_policy('shoes');
 -- Plate inventories are the person's own gear: owner-only, no delegates.

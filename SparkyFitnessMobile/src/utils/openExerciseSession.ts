@@ -14,12 +14,14 @@ type OpenSessionNavigation = Pick<
  * Opens a logged session from a day's list, as the Diary and the Dashboard's Workouts
  * card both do: the live workout's own screen while it is still running, a workout's
  * detail, the cardio stats screen for a synced or in-app run, walk or ride, else the
- * activity editor.
+ * activity editor. A linked workout shows the map and charts of `recording`, the copy
+ * that recorded them; Edit still opens the copy the row stands for.
  */
 export function openExerciseSession(
   navigation: OpenSessionNavigation,
   session: ExerciseSessionResponse,
-  distanceUnit: 'km' | 'miles'
+  distanceUnit: 'km' | 'miles',
+  recording?: ExerciseSessionResponse
 ): void {
   if (session.type === 'preset') {
     // The live workout's surface is the active screen; detail is
@@ -30,6 +32,24 @@ export function openExerciseSession(
     }
     navigation.navigate('WorkoutDetail', { session });
     return;
+  }
+  if (
+    recording?.type === 'individual' &&
+    // Not for a logged strength exercise, which opens with its sets.
+    cardioSessionFromDiaryEntry(session, distanceUnit, { allowInApp: true }) &&
+    ((recording.distance ?? 0) > 0 || recording.avg_heart_rate != null)
+  ) {
+    const recorded = cardioSessionFromDiaryEntry(recording, distanceUnit, {
+      allowInApp: true,
+    });
+    if (recorded) {
+      navigation.navigate('CardioSession', {
+        session: recorded,
+        distanceUnit,
+        diaryEntry: session,
+      });
+      return;
+    }
   }
   const synced = cardioSessionFromDiaryEntry(session, distanceUnit);
   if (synced) {
