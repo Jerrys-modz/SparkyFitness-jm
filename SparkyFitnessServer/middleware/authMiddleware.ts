@@ -3,6 +3,7 @@ import type { JWTPayload } from 'jose';
 import { fromNodeHeaders } from 'better-auth/node';
 import { APIError } from 'better-auth/api';
 import { requireMcpAuth } from '@better-auth/mcp';
+import { redactSecretPath } from '../utils/redactSecretPath.js';
 import { log } from '../config/logging.js';
 import userRepository from '../models/userRepository.js';
 import { auth } from '../auth.js';
@@ -310,7 +311,10 @@ const authenticate = async <P extends ParamsDictionary>(
     }
   }
   // No valid authentication found
-  log('warn', `Authentication: No valid identity provided for ${req.path}`);
+  log(
+    'warn',
+    `Authentication: No valid identity provided for ${redactSecretPath(req.path)}`
+  );
   if (req.mcpOAuthChallenge) {
     res.set('WWW-Authenticate', req.mcpOAuthChallenge);
   }

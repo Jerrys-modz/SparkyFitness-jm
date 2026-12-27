@@ -141,6 +141,7 @@ These tables are managed by Better Auth and are not exposed through family shari
 | `exercise_movement_guides`          | A person's own movement guide per exercise for camera rep counting (joint, side, view, ranges; never video)                                        |
 | `gym_machines`                      | Gym machines with number and settings; linked from `workout_preset_exercises.machine_id`                                                           |
 | `action_tags`                       | NFC tags: a random tag code plus the saved action a tap runs (owner-only)                                                                          |
+| `calendar_feeds`                    | The private calendar link of a person: hashed secret, what it shows, last read (owner-only)                                                        |
 | `exercise_entry_laps`               | Lap split intervals for workouts                                                                                                                   |
 | `exercise_entry_hr_zones`           | Heart-rate time-in-zone splits per workout                                                                                                         |
 | `exercise_entry_distance_series`    | Distance-against-time rows for an indoor entry with no route, behind its pace chart. One row per workout (`points` is JSONB)                       |

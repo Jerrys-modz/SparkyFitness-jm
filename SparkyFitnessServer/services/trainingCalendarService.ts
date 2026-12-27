@@ -31,11 +31,14 @@ import {
   weeklyPlanSlots,
   weeklyTotals,
   type CalendarEntry,
+  type CompletedItem,
   type GroupableEntry,
   type LoadSportGroup,
   type PlanAssignmentInput,
   type PlanSlot,
   type PlanTemplateInput,
+  type PlannedItem,
+  type RunProgramResponse,
   type TrainingCalendarResponse,
 } from '@workspace/shared';
 
@@ -90,6 +93,154 @@ function toEntry(
   };
 }
 
+/** What a range of days was planned as and done as, before any curve or total. */
+export interface PlannedWork {
+  /** The person's local today. */
+  today: string;
+  program: RunProgramResponse | null;
+  plans: PlanTemplateInput[];
+  /** The planned slots, by id: which plan items each planned item stands for. */
+  slots: ReadonlyMap<string, PlanSlot>;
+  planned: PlannedItem[];
+  completed: CompletedItem[];
+}
+
+/**
+ * The planning half of the training calendar: the run program's workouts and
+ * the scheduled workout plans for a range of local days, matched with the
+ * diary. The calendar feed uses it on its own, without the fitness curves.
+ */
+export async function getPlannedWork(
+  authenticatedUserId: string,
+  targetUserId: string,
+  start: string,
+  end: string,
+  today: string,
+  zoneFloors?: readonly number[] | Promise<readonly number[]>
+): Promise<PlannedWork> {
+  const inRange = (day: string) =>
+    compareDays(day, start) >= 0 && compareDays(day, end) <= 0;
+  // A planned item matches an entry up to MATCH_WINDOW_DAYS from its day, and
+  // a past program day is rebuilt from the completions around it. So slots and
+  // entries are both read and matched over the range widened by that margin,
+  // and only the result is trimmed back: a day then has the same status
+  // whatever range it was asked for.
+  const matchStart = addDays(start, -MATCH_WINDOW_DAYS);
+  const matchEnd = addDays(end, MATCH_WINDOW_DAYS);
+  const [rows, templates, program, floors] = await Promise.all([
+    reportRepository.getCalendarEntries(targetUserId, matchStart, matchEnd),
+    workoutPlanTemplateRepository.getPlanTemplatesForCalendar(
+      targetUserId,
+      matchStart,
+      matchEnd
+    ),
+    getRunProgram(targetUserId, authenticatedUserId),
+    zoneFloors,
+  ]);
+
+  // Which diary entry each finished program workout was done as, and on
+  // which local day.
+  const completionLog = (program?.completion_log ?? []).filter((c) =>
+    UUID.test(c.entry_id)
+  );
+  const completionDays = await reportRepository.getEntryDays(
+    targetUserId,
+    completionLog.map((c) => c.entry_id)
+  );
+  const programIndexByEntry = new Map(
+    completionLog.map((c) => [c.entry_id, c.index])
+  );
+  const completions = completionLog.flatMap((c) => {
+    const day = completionDays.get(c.entry_id);
+    return day ? [{ index: c.index, entryId: c.entry_id, day }] : [];
+  });
+
+  const entries = groupPresetEntries(
+    rows.map((row) => toEntry(row, programIndexByEntry)),
+    floors
+  );
+
+  const slots: PlanSlot[] = [];
+  if (program) {
+    slots.push(
+      ...programSlots(
+        {
+          programId: program.program_id,
+          activity: programActivity(program.program_id),
+          enabled: program.enabled,
+          total: program.workouts.length,
+          next: program.next_index,
+          minutes: program.workouts.map((w) => planMinutes(w.plan)),
+          schedule: {
+            runDays: program.run_days,
+            startDay: program.start_date,
+            endDay: program.end_date,
+          },
+          doneDay: program.last_done_date,
+          completions,
+        },
+        today,
+        matchStart,
+        matchEnd
+      )
+    );
+  }
+
+  // Plans are user-owned and uncapped, so only a bounded part of them is read.
+  const plans: PlanTemplateInput[] = templates
+    .slice(0, MAX_CALENDAR_PLANS)
+    .map((t) => ({
+      id: t.id,
+      name: t.plan_name,
+      scheduleType: t.schedule_type,
+      start: t.start_day,
+      end: t.end_day,
+      assignments: t.assignments
+        .slice(0, MAX_PLAN_ASSIGNMENTS)
+        .map((a): PlanAssignmentInput => ({
+          id: a.id,
+          dayOfWeek: a.day_of_week,
+          sessionIndex: a.session_index,
+          sessionName: a.session_name,
+          name: a.name,
+          sport: assignmentSport(a.name, a.is_preset),
+          minutes: a.minutes === null ? null : Number(a.minutes),
+        })),
+    }));
+  slots.push(...weeklyPlanSlots(plans, matchStart, matchEnd));
+  const nextByPlan = new Map<string, number[]>();
+  if (
+    compareDays(today, start) >= 0 &&
+    compareDays(today, end) <= 0 &&
+    plans.some((p) => p.scheduleType === 'sequential')
+  ) {
+    // The plan's own progression says which session is next.
+    const active =
+      await workoutPlanTemplateRepository.getActiveWorkoutPlanForDate(
+        targetUserId,
+        today
+      );
+    for (const plan of active) {
+      nextByPlan.set(
+        String(plan.id),
+        (plan.next_assignments ?? []).map((a) => Number(a.id))
+      );
+    }
+  }
+  slots.push(...sequentialPlanSlots(plans, entries, today, nextByPlan));
+
+  const matched = matchPlan(slots, entries, today, floors);
+  // The margin only served matching: what is shown and totalled is the range.
+  return {
+    today,
+    program,
+    plans,
+    slots: new Map(slots.map((slot) => [slot.id, slot])),
+    planned: matched.planned.filter((item) => inRange(item.day)),
+    completed: matched.completed.filter((item) => inRange(item.day)),
+  };
+}
+
 /**
  * Planned against completed for a range of local days: the run program's
  * workouts and the scheduled workout plans (planned), the diary's exercise
@@ -104,15 +255,6 @@ async function getTrainingCalendar(
   end: string
 ): Promise<TrainingCalendarResponse> {
   try {
-    const inRange = (day: string) =>
-      compareDays(day, start) >= 0 && compareDays(day, end) <= 0;
-    // A planned item matches an entry up to MATCH_WINDOW_DAYS from its day, and
-    // a past program day is rebuilt from the completions around it. So slots and
-    // entries are both read and matched over the range widened by that margin,
-    // and only the result is trimmed back: a day then has the same status
-    // whatever range it was asked for.
-    const matchStart = addDays(start, -MATCH_WINDOW_DAYS);
-    const matchEnd = addDays(end, MATCH_WINDOW_DAYS);
     const timezone = await loadUserTimezone(targetUserId);
     const today = todayInZone(timezone);
     const preferences =
@@ -123,16 +265,18 @@ async function getTrainingCalendar(
         ? Number(rawFirstDay)
         : 0;
 
-    const [rows, templates, program, zones, curveSessions, walking] =
+    const zonesRequest = heartRateZoneService.resolveZonesForUser(targetUserId);
+    const [{ planned, completed }, zones, curveSessions, walking] =
       await Promise.all([
-        reportRepository.getCalendarEntries(targetUserId, matchStart, matchEnd),
-        workoutPlanTemplateRepository.getPlanTemplatesForCalendar(
+        getPlannedWork(
+          authenticatedUserId,
           targetUserId,
-          matchStart,
-          matchEnd
+          start,
+          end,
+          today,
+          zonesRequest.then((resolved) => resolved.floors)
         ),
-        getRunProgram(targetUserId, authenticatedUserId),
-        heartRateZoneService.resolveZonesForUser(targetUserId),
+        zonesRequest,
         reportRepository.getTrainingLoadSessions(
           targetUserId,
           addDays(today, -(CURVE_DAYS + WARMUP_DAYS - 1)),
@@ -146,102 +290,6 @@ async function getTrainingCalendar(
           timezone
         ),
       ]);
-
-    // Which diary entry each finished program workout was done as, and on
-    // which local day.
-    const completionLog = (program?.completion_log ?? []).filter((c) =>
-      UUID.test(c.entry_id)
-    );
-    const completionDays = await reportRepository.getEntryDays(
-      targetUserId,
-      completionLog.map((c) => c.entry_id)
-    );
-    const programIndexByEntry = new Map(
-      completionLog.map((c) => [c.entry_id, c.index])
-    );
-    const completions = completionLog.flatMap((c) => {
-      const day = completionDays.get(c.entry_id);
-      return day ? [{ index: c.index, entryId: c.entry_id, day }] : [];
-    });
-
-    const entries = groupPresetEntries(
-      rows.map((row) => toEntry(row, programIndexByEntry)),
-      zones.floors
-    );
-
-    const slots: PlanSlot[] = [];
-    if (program) {
-      slots.push(
-        ...programSlots(
-          {
-            programId: program.program_id,
-            activity: programActivity(program.program_id),
-            enabled: program.enabled,
-            total: program.workouts.length,
-            next: program.next_index,
-            minutes: program.workouts.map((w) => planMinutes(w.plan)),
-            schedule: {
-              runDays: program.run_days,
-              startDay: program.start_date,
-              endDay: program.end_date,
-            },
-            doneDay: program.last_done_date,
-            completions,
-          },
-          today,
-          matchStart,
-          matchEnd
-        )
-      );
-    }
-
-    // Plans are user-owned and uncapped, so only a bounded part of them is read.
-    const plans: PlanTemplateInput[] = templates
-      .slice(0, MAX_CALENDAR_PLANS)
-      .map((t) => ({
-        id: t.id,
-        name: t.plan_name,
-        scheduleType: t.schedule_type,
-        start: t.start_day,
-        end: t.end_day,
-        assignments: t.assignments
-          .slice(0, MAX_PLAN_ASSIGNMENTS)
-          .map((a): PlanAssignmentInput => ({
-            id: a.id,
-            dayOfWeek: a.day_of_week,
-            sessionIndex: a.session_index,
-            sessionName: a.session_name,
-            name: a.name,
-            sport: assignmentSport(a.name, a.is_preset),
-            minutes: a.minutes === null ? null : Number(a.minutes),
-          })),
-      }));
-    slots.push(...weeklyPlanSlots(plans, matchStart, matchEnd));
-    const nextByPlan = new Map<string, number[]>();
-    if (
-      compareDays(today, start) >= 0 &&
-      compareDays(today, end) <= 0 &&
-      plans.some((p) => p.scheduleType === 'sequential')
-    ) {
-      // The plan's own progression says which session is next.
-      const active =
-        await workoutPlanTemplateRepository.getActiveWorkoutPlanForDate(
-          targetUserId,
-          today
-        );
-      for (const plan of active) {
-        nextByPlan.set(
-          String(plan.id),
-          (plan.next_assignments ?? []).map((a) => Number(a.id))
-        );
-      }
-    }
-    slots.push(...sequentialPlanSlots(plans, entries, today, nextByPlan));
-
-    const matched = matchPlan(slots, entries, today, zones.floors);
-    // The margin only served matching: what is shown and totalled is the range.
-    const planned = matched.planned.filter((item) => inRange(item.day));
-    const completed = matched.completed.filter((item) => inRange(item.day));
     const curve = computeFitnessFatigue(
       curveSessions,
       today,
@@ -324,4 +372,4 @@ function sequentialPlanSlots(
 }
 
 export { getTrainingCalendar };
-export default { getTrainingCalendar };
+export default { getTrainingCalendar, getPlannedWork };

@@ -656,6 +656,7 @@ export type RootStackParamList = {
   CustomCategories: undefined;
   CustomCategoryEdit: { categoryId?: string } | undefined;
   WorkoutSettings: SettingsTargetParams;
+  CalendarLinkSettings: undefined;
   WarmupSettings: SettingsTargetParams;
   TreadmillSettings: { settingId?: string } | undefined;
   HeartRateZonesSettings: SettingsTargetParams;
