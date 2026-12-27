@@ -251,6 +251,7 @@ export const sleepDataSufficiencyQueryKey = [
   ...sleepScienceQueryKeyRoot,
   'sufficiency',
 ] as const;
+export const bedtimeQueryKey = ['bedtime'] as const;
 export const sleepRangeQueryKey = (startDate: string, endDate: string) =>
   [...sleepRangeQueryKeyRoot, startDate, endDate] as const;
 

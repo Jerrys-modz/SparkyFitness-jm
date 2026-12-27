@@ -510,6 +510,7 @@ export * from './utils/bodyBatteryStress.ts';
 export * from './utils/sleepNightSeries.ts';
 export * from './utils/baselineBand.ts';
 export * from './utils/bodySignals.ts';
+export * from './utils/bedtimeGuidance.ts';
 export * from './utils/skinTemperatureNights.ts';
 export * from './utils/runningEstimates.ts';
 export * from './utils/vo2Max.ts';
