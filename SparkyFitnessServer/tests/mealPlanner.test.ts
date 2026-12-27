@@ -17,6 +17,7 @@ vi.mock('../models/mealPlannerRepository.js', () => ({
   updatePlannerRow: vi.fn(),
   deletePlannerRow: vi.fn(),
   markPlannerRowLogged: vi.fn(),
+  plannerLineLoggedOn: vi.fn().mockResolvedValue(false),
   getRepeatingPlanLines: vi.fn(),
 }));
 vi.mock('../models/mealRepository.js', () => ({ getMealById: vi.fn() }));
@@ -246,7 +247,8 @@ describe('mealPlannerService', () => {
       'owner',
       'p1',
       { foodEntryMealId: 'fem1' },
-      'owner'
+      'owner',
+      expect.objectContaining({ planDate: expect.any(String) })
     );
   });
 
@@ -290,7 +292,8 @@ describe('mealPlannerService', () => {
       'owner',
       'p1',
       { foodEntryId: 'fe1' },
-      'delegate'
+      'delegate',
+      expect.objectContaining({ planDate: expect.any(String) })
     );
   });
 

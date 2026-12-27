@@ -29,11 +29,11 @@ import {
   useMealPlanner,
   useMealPlannerMutations,
 } from '../../hooks/useMealPlanner';
+import { useToday } from '../../hooks/useDeviceClock';
 import { usePreferences } from '../../hooks/usePreferences';
 import { useAppLocale, formatLocalizedNumber } from '../../localization';
 import { consumePendingMealPlanSelection } from '../../services/mealPlanSelection';
 import { formatEnergyNumber, energyUnitLabel } from '../../utils/energyUnit';
-import { getTodayDate } from '../../utils/dateUtils';
 import type { RootStackScreenProps } from '../../types/navigation';
 
 type Navigation = RootStackScreenProps<'MealPlans'>['navigation'];
@@ -63,11 +63,12 @@ export default function MealPlannerWeekView({
   const energyUnit = useEnergyUnit();
   const { preferences } = usePreferences();
   const firstDay = toWeekStart(preferences?.first_day_of_week);
-  const today = getTodayDate();
-  const [weekStart, setWeekStart] = useState(() =>
-    weekStartOf(today, firstDay)
-  );
+  const today = useToday();
+  // The shown week is the one holding the selected day, and follows the saved
+  // first day of the week, so the selection stays inside the fetched range
+  // even when the preference loads after the view mounts.
   const [selected, setSelected] = useState(today);
+  const weekStart = weekStartOf(selected, firstDay);
   const weekEnd = addDays(weekStart, 6);
   const days = useMemo(
     () => plannerDays(weekStart, weekEnd),
@@ -143,7 +144,6 @@ export default function MealPlannerWeekView({
 
   const moveWeek = (offset: number) => {
     const next = addDays(weekStart, offset);
-    setWeekStart(next);
     setSelected(next);
   };
 
@@ -208,7 +208,6 @@ export default function MealPlannerWeekView({
         </TouchableOpacity>
         <TouchableOpacity
           onPress={() => {
-            setWeekStart(weekStartOf(today, firstDay));
             setSelected(today);
           }}
           accessibilityRole="button"

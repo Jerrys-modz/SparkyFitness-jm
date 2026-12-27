@@ -11,6 +11,9 @@ import type {
   UpdateMealPlannerEntryBody,
 } from '@workspace/shared';
 
+const accountMarkerKey = ['mealPlannerAccountMarker'] as const;
+let shopRequestSequence = 0;
+
 export const mealPlannerKeys = {
   all: ['mealPlanner'] as const,
   range: (start: string, end: string) => ['mealPlanner', start, end] as const,
@@ -63,6 +66,12 @@ export function useMealPlannerMutations() {
   const invalidateDiary = useFoodEntryInvalidation();
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: mealPlannerKeys.all });
+  // Logging can write some diary entries and still fail, so the diary is
+  // refreshed when the request settles, not only when it succeeds.
+  const refreshAfterLog = () => {
+    refresh();
+    invalidateDiary();
+  };
 
   const add = useMutation({
     mutationFn: (body: CreateMealPlannerEntryBody) =>
@@ -88,8 +97,7 @@ export function useMealPlannerMutations() {
   });
   const log = useMutation({
     mutationFn: (id: string) => plannerApi.logMealPlannerEntry(id),
-    onSuccess: invalidateDiary,
-    onSettled: refresh,
+    onSettled: refreshAfterLog,
     meta: {
       ...errorMeta,
       successMessage: i18n.t('mealPlanner.logged', 'Logged to your diary'),
@@ -97,8 +105,7 @@ export function useMealPlannerMutations() {
   });
   const logDay = useMutation({
     mutationFn: (date: string) => plannerApi.logMealPlannerDay(date),
-    onSuccess: invalidateDiary,
-    onSettled: refresh,
+    onSettled: refreshAfterLog,
     meta: {
       ...errorMeta,
       successMessage: (data: unknown) =>
@@ -121,7 +128,22 @@ export function useMealPlannerMutations() {
   const shop = useMutation({
     mutationFn: ({ start, end }: { start: string; end: string }) =>
       plannerApi.shopForMealPlanner(start, end),
-    onSuccess: (list) => queryClient.setQueryData(shoppingListKey, list),
+    // A request that settles after an account switch must not fill the next
+    // account's list with the previous account's. Signing out or switching
+    // clears the whole query cache, which removes this marker, and that holds
+    // whether or not the planner is still mounted.
+    onMutate: () => {
+      // A number, so structural sharing cannot keep an equal marker from an
+      // earlier request.
+      const marker = ++shopRequestSequence;
+      queryClient.setQueryData(accountMarkerKey, marker);
+      return { marker };
+    },
+    onSuccess: (list, _variables, context) => {
+      if (queryClient.getQueryData(accountMarkerKey) === context?.marker) {
+        queryClient.setQueryData(shoppingListKey, list);
+      }
+    },
     meta: {
       ...errorMeta,
       successMessage: i18n.t(

@@ -204,13 +204,20 @@ export function deletePlannerRow(
 
 /**
  * Points a line at the diary entry it was logged as, only while it is still
- * unlogged; false when another request logged it first.
+ * unlogged and still the version that was logged (same day and amount);
+ * false when another request logged it first or changed it meanwhile.
  */
 export function markPlannerRowLogged(
   userId: string,
   id: string,
   logged: { foodEntryId?: string; foodEntryMealId?: string },
-  actorId?: string
+  actorId?: string,
+  version?: {
+    planDate: string;
+    mealTypeId: string;
+    quantity: number | null;
+    unit: string | null;
+  }
 ): Promise<boolean> {
   return withClient(userId, actorId, async (client) => {
     const result = await client.query(
@@ -218,8 +225,48 @@ export function markPlannerRowLogged(
          logged_food_entry_id = $3, logged_food_entry_meal_id = $4,
          updated_at = now()
        WHERE id = $1 AND user_id = $2
-         AND logged_food_entry_id IS NULL AND logged_food_entry_meal_id IS NULL`,
-      [id, userId, logged.foodEntryId ?? null, logged.foodEntryMealId ?? null]
+         AND logged_food_entry_id IS NULL AND logged_food_entry_meal_id IS NULL
+         AND ($5::date IS NULL OR (
+           plan_date = $5::date
+           AND meal_type_id = $8
+           AND quantity IS NOT DISTINCT FROM $6::numeric
+           AND unit IS NOT DISTINCT FROM $7::text))`,
+      [
+        id,
+        userId,
+        logged.foodEntryId ?? null,
+        logged.foodEntryMealId ?? null,
+        version?.planDate ?? null,
+        version?.quantity ?? null,
+        version?.unit ?? null,
+        version?.mealTypeId ?? null,
+      ]
+    );
+    return (result.rowCount ?? 0) > 0;
+  });
+}
+
+/**
+ * Whether the planner already logged a line on a date (its link is set, and it
+ * logs on the planned date). Logging the same line to a different date is not
+ * a duplicate. The older day logger keeps no link on its diary entries, so a
+ * line it logged cannot be recognised here.
+ */
+export function plannerLineLoggedOn(
+  userId: string,
+  id: string,
+  date: string,
+  actorId?: string
+): Promise<boolean> {
+  return withClient(userId, actorId, async (client) => {
+    const result = await client.query(
+      `SELECT 1 FROM meal_plans
+         WHERE id = $1 AND user_id = $2
+           AND plan_date = $3::date
+           AND (logged_food_entry_id IS NOT NULL
+                OR logged_food_entry_meal_id IS NOT NULL)
+         LIMIT 1`,
+      [id, userId, date]
     );
     return (result.rowCount ?? 0) > 0;
   });
