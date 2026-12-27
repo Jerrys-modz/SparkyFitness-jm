@@ -3973,6 +3973,10 @@
     "repCounting": {
       "title": "Rep counting (beta)",
       "description": "Count reps with the camera and teach your own movement. You always confirm the number."
+    },
+    "healthAge": {
+      "title": "Health age",
+      "description": "An estimate in years comparing your activity, heart, sleep and lab results with typical people, in Reports. Sparky's own, based on Apple's published method."
     }
   },
   "measurements": {
@@ -11044,7 +11048,9 @@
     "custom": "Custom charts",
     "customSubtitle": "Charts you built on the web",
     "milestones": "Milestones",
-    "milestonesSubtitle": "Streaks, totals and firsts, and what comes next"
+    "milestonesSubtitle": "Streaks, totals and firsts, and what comes next",
+    "healthAge": "Health age",
+    "healthAgeSubtitle": "Your habits and readings against typical people"
   },
   "nutritionReport": {
     "title": "Nutrition",
@@ -16780,5 +16786,48 @@
       "connection": "Menu scan needs a connection to your server. Check it and try again.",
       "estimate": "Could not estimate this dish"
     }
+  },
+  "healthAge": {
+    "title": "Health age",
+    "disclaimer": "A comparison with typical people, not a medical result.",
+    "loadError": "Could not load your health age.",
+    "metric": {
+      "steps": "Steps a day",
+      "exercise": "Exercise minutes a day",
+      "vo2Max": "VO₂ max",
+      "restingHeartRate": "Resting heart rate",
+      "hrv": "Overnight HRV",
+      "sleepScore": "Sleep score",
+      "hba1c": "HbA1c (%)",
+      "ldl": "LDL cholesterol (mg/dL)",
+      "dateOfBirth": "Date of birth"
+    },
+    "reason": {
+      "noData": "Not counted: no data",
+      "notEnoughDays": "Not counted: too few days",
+      "hrvNotSdnn": "Not counted: only Apple Health HRV can be compared",
+      "unknownUnit": "Not counted: unit not recognised"
+    },
+    "noChange": "No change",
+    "yearsAdded": "+{{years}} years",
+    "yearsTaken": "−{{years}} years",
+    "sameAsAge": "The same as your age",
+    "belowAge": "{{years}} years below your age",
+    "aboveAge": "{{years}} years above your age",
+    "nextStep": {
+      "steps": "Going from {{from}} to {{to}} steps a day would take off about {{years}} years.",
+      "exercise": "Going from {{from}} to {{to}} minutes of exercise a day would take off about {{years}} years.",
+      "sleepScore": "Going from a sleep score of {{from}} to {{to}} would take off about {{years}} years."
+    },
+    "underAge": "Health age is for adults, 18 and over.",
+    "overAge": "Health age covers ages up to 80.",
+    "pregnancy": "Health age is paused during pregnancy and for 12 weeks after it.",
+    "missing": "No number yet. Still needed: {{list}}.",
+    "asOf": "Week ending {{date}}",
+    "valueAgainstTypical": "You: {{value}} · Compared with: {{typical}}",
+    "fromWorkouts": "Exercise minutes come from your logged workouts, because no device reported them.",
+    "sexAveraged": "Typical values are the average of male and female, because your profile has neither set.",
+    "about": "Sparky's own estimate, based on Apple's published method. It uses typical values from watches, so it can differ from the fitness age on the VO₂ max card.",
+    "history": "Earlier weeks"
   }
 }

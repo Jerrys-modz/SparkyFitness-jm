@@ -817,3 +817,5 @@ export const yearInReviewQueryKey = (year: number) =>
 export const zone2TrendRootQueryKey = ['zone2Trend'] as const;
 export const zone2TrendQueryKey = (today: string, weekStartsOn: number) =>
   [...zone2TrendRootQueryKey, today, weekStartsOn] as const;
+
+export const healthAgeQueryKey = ['healthAge'] as const;

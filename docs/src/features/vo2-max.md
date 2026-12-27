@@ -43,6 +43,7 @@ The rating compares your latest reading with the Cooper Institute norms, as Garm
 
 ## Good to know
 
+- [Health age](/features/health-age) uses watch-based typical values, so it can read your VO2 max differently from the fitness age here.
 - Readings move slowly. About 1 ml/kg/min over a few weeks is steady.
 - Brands use different models. Compare one source over time, not two sources against each other.
 - A day with no reading is left out of the chart, and the line joins the readings on either side.

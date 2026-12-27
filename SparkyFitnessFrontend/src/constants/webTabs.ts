@@ -126,6 +126,8 @@ export function choiceFeatureLabel(
     case 'oralCare':
       // No tab of its own: it lives on Check-In and Reports.
       return t('oralCare.title', 'Oral care');
+    case 'healthAge':
+      return t('healthAge.title', 'Health age');
     case 'fasting':
       // Its Check-In tab is shared with mood, so it is named like its report.
       return t('reports.fasting.insightsTab', 'Fasting');

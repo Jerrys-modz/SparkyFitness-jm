@@ -221,6 +221,7 @@ import {
   SafeHydrationReport,
   SafeOralCareReport,
   SafeMilestones,
+  SafeHealthAgeReport,
   SafeSubstancesReport,
   SafeMeasurementsReport,
   SafeReportsSettings,
@@ -1337,6 +1338,11 @@ function AppContent() {
             name="Milestones"
             component={SafeMilestones}
             options={createStackScreenOptions(t('milestones.title', { defaultValue: 'Milestones' }), { headerBackButtonDisplayMode: 'minimal' })}
+          />
+          <Stack.Screen
+            name="HealthAgeReport"
+            component={SafeHealthAgeReport}
+            options={createStackScreenOptions(t('healthAge.title', { defaultValue: 'Health age' }), { headerBackButtonDisplayMode: 'minimal' })}
           />
           <Stack.Screen
             name="SubstancesReport"

@@ -270,6 +270,21 @@ function OralCareFeatureRow() {
   );
 }
 
+function HealthAgeFeatureRow() {
+  const { t } = useTranslation();
+  return (
+    <ChoiceFeatureRow
+      feature="healthAge"
+      icon={Gauge}
+      label={choiceFeatureLabel(t, 'healthAge')}
+      description={t(
+        'settings.features.healthAge.description',
+        "An estimate in years comparing your activity, heart, sleep and lab results with typical people, in Reports. Sparky's own, based on Apple's published method."
+      )}
+    />
+  );
+}
+
 function RoutinesFeatureRow() {
   const { t } = useTranslation();
   return (
@@ -481,6 +496,8 @@ function FeatureRow({ feature }: { feature: FeatureKey }): ReactElement {
       return <BloodPressureFeatureRow />;
     case 'oralCare':
       return <OralCareFeatureRow />;
+    case 'healthAge':
+      return <HealthAgeFeatureRow />;
     case 'routines':
       return <RoutinesFeatureRow />;
     case 'symptoms':

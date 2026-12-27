@@ -94,6 +94,13 @@ export const OPTIONAL_FEATURES = {
     storage: 'choices',
   },
   oralCare: { group: 'health', defaultEnabled: true, storage: 'choices' },
+  // The health age report: a comparison with typical people, in years.
+  healthAge: {
+    group: 'health',
+    defaultEnabled: true,
+    storage: 'choices',
+    platforms: ['web', 'mobile'],
+  },
   routines: { group: 'health', defaultEnabled: true, storage: 'choices' },
   symptoms: { group: 'health', defaultEnabled: true, storage: 'choices' },
   fasting: { group: 'nutrition', defaultEnabled: true, storage: 'choices' },

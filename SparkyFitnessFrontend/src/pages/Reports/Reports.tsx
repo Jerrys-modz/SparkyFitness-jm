@@ -54,6 +54,7 @@ import { debug, info } from '@/utils/logging';
 import MoodChart from '@/pages/Reports/MoodChart';
 import OralCareReport from '@/pages/Reports/OralCareReport';
 import MilestonesReport from '@/pages/Reports/MilestonesReport';
+import HealthAgeCard from '@/pages/Reports/HealthAgeCard';
 import { useCustomNutrients } from '@/hooks/Foods/useCustomNutrients';
 import { useMoodEntries } from '@/hooks/CheckIn/useMood';
 import {
@@ -550,6 +551,12 @@ const Reports = () => {
       case 'measurements':
         return (
           <div className="space-y-6">
+            {/* Owner only: lab results go into it. */}
+            {!isActingOnBehalf && isEnabled('healthAge') && (
+              <ChartErrorBoundary>
+                <HealthAgeCard />
+              </ChartErrorBoundary>
+            )}
             <ChartErrorBoundary>
               <WeightPlateauCard />
             </ChartErrorBoundary>

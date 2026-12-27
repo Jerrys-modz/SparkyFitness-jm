@@ -239,6 +239,23 @@ function LabResultsFeatureRows() {
   );
 }
 
+function HealthAgeFeatureRows() {
+  const { t } = useTranslation();
+  return (
+    <ChoiceFeatureRows
+      feature="healthAge"
+      icon="heart-rate"
+      title={t('featureSettings.healthAge.title', {
+        defaultValue: 'Health age',
+      })}
+      description={t('featureSettings.healthAge.description', {
+        defaultValue:
+          "An estimate in years comparing your activity, heart, sleep and lab results with typical people, in Reports. Sparky's own, based on Apple's published method.",
+      })}
+    />
+  );
+}
+
 function ImmunizationsFeatureRows() {
   const { t } = useTranslation();
   return (
@@ -574,6 +591,8 @@ function FeatureRows({ feature }: { feature: FeatureKey }): ReactElement {
       return <BloodPressureFeatureRows />;
     case 'oralCare':
       return <OralCareFeatureRows />;
+    case 'healthAge':
+      return <HealthAgeFeatureRows />;
     case 'routines':
       return <RoutinesFeatureRows />;
     case 'symptoms':

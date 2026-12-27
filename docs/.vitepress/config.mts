@@ -180,6 +180,7 @@ export default defineConfig({
             { text: 'Measurements', link: '/features/measurements' },
             { text: 'Glucose / CGM', link: '/features/cgm' },
             { text: 'VO2 Max', link: '/features/vo2-max' },
+            { text: 'Health Age', link: '/features/health-age' },
             { text: 'Fasting & Mood', link: '/features/check-in/fasting-mood' },
             { text: 'Mindfulness', link: '/features/check-in/mindfulness' },
             { text: 'Oral Care', link: '/features/oral-care' },
