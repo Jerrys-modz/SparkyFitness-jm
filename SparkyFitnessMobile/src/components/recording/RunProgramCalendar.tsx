@@ -289,7 +289,8 @@ const RunProgramCalendar: React.FC<{
               const title = workoutTitle(t, status.program, workout);
               const focus = workoutFocusLabel(
                 t,
-                workoutFocus(workout.plan).focus
+                workoutFocus(workout.plan).focus,
+                status.program.activity
               );
               const date =
                 run.day === today

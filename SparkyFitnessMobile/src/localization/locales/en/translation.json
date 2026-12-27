@@ -12085,6 +12085,9 @@
     },
     "focus": {
       "easy": "Easy run",
+      "easyRide": "Easy ride",
+      "longRide": "Long ride",
+      "tempoRide": "Tempo ride",
       "long": "Long run",
       "tempo": "Tempo run",
       "marathon": "Marathon pace",

@@ -769,7 +769,7 @@ const RunProgramCard: React.FC<Props> = ({
                   className="text-text-muted text-xs text-center"
                   numberOfLines={1}
                 >
-                  {workoutFocusLabel(t, focus.focus)}
+                  {workoutFocusLabel(t, focus.focus, status.program.activity)}
                 </Text>
               </>
             ) : null}
