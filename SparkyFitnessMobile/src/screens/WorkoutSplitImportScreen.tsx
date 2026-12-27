@@ -7,6 +7,7 @@ import { getWorkoutSplit } from '@workspace/shared';
 import { FooterSaveBar } from '../components/FormScreenChrome';
 import FormInput from '../components/FormInput';
 import PlanTrainingDays from '../components/PlanTrainingDays';
+import RunnerProgramOptions from '../components/RunnerProgramOptions';
 import StatusView from '../components/StatusView';
 import Switch from '../components/ui/Switch';
 import { useImportWorkoutSplit } from '../hooks/useImportWorkoutSplit';
@@ -16,6 +17,7 @@ import type { RootStackScreenProps } from '../types/navigation';
 import { createInFlightGuard } from '../utils/duplicatePress';
 import { replaceOwnRoute } from '../utils/replaceOwnRoute';
 import {
+  runnerPhaseTexts,
   sessionName,
   splitDescription,
   splitName,
@@ -39,7 +41,10 @@ const WorkoutSplitImportScreen: React.FC<Props> = ({ navigation, route }) => {
     split ? `${splitName(t, split.id)} (${venueLabel(t, split.venue)})` : ''
   );
   const [activate, setActivate] = useState(true);
-  const [trainingDays, setTrainingDays] = useState<number[]>([]);
+  const [trainingDays, setTrainingDays] = useState<number[] | null>(null);
+  const [newToLifting, setNewToLifting] = useState(
+    route.params.newToLifting ?? true
+  );
   const [accepted, setAccepted] = useState(false);
 
   const header = useScreenHeader({
@@ -70,6 +75,7 @@ const WorkoutSplitImportScreen: React.FC<Props> = ({ navigation, route }) => {
     );
   }
 
+  const forRunners = split.goal === 'running';
   const trimmedName = planName.trim();
   const canAdd = accepted && trimmedName !== '' && !isPending;
 
@@ -87,7 +93,13 @@ const WorkoutSplitImportScreen: React.FC<Props> = ({ navigation, route }) => {
             ])
           ),
           activate,
-          trainingDays,
+          ...(forRunners
+            ? {
+                // Left out until picked, so the server suggests them.
+                ...(trainingDays ? { trainingDays } : {}),
+                runner: { newToLifting, phases: runnerPhaseTexts(t) },
+              }
+            : { trainingDays: trainingDays ?? [] }),
           trainer: route.params.trainer,
         },
       });
@@ -127,10 +139,15 @@ const WorkoutSplitImportScreen: React.FC<Props> = ({ navigation, route }) => {
           {splitDescription(t, split.id)}
         </Text>
         <Text className="text-text-secondary text-sm mt-3">
-          {t('workoutSplits.import.message', {
-            defaultValue:
-              'This adds its exercises to your library, a preset for each session and a plan that runs them in order. You set your starting weights as you log your first workout.',
-          })}
+          {forRunners
+            ? t('workoutSplits.runner.message', {
+                defaultValue:
+                  'This adds its exercises to your library and a dated plan for each part below, with its own presets. You set your starting weights as you log your first workout.',
+              })
+            : t('workoutSplits.import.message', {
+                defaultValue:
+                  'This adds its exercises to your library, a preset for each session and a plan that runs them in order. You set your starting weights as you log your first workout.',
+              })}
         </Text>
 
         <Text className="text-sm font-medium text-text-secondary mt-5 mb-1">
@@ -145,7 +162,19 @@ const WorkoutSplitImportScreen: React.FC<Props> = ({ navigation, route }) => {
           })}
         />
 
-        <PlanTrainingDays days={trainingDays} onChange={setTrainingDays} />
+        {forRunners ? (
+          <RunnerProgramOptions
+            days={trainingDays}
+            onDays={setTrainingDays}
+            newToLifting={newToLifting}
+            onNewToLifting={setNewToLifting}
+          />
+        ) : (
+          <PlanTrainingDays
+            days={trainingDays ?? []}
+            onChange={setTrainingDays}
+          />
+        )}
 
         <View className="flex-row items-center justify-between mt-5">
           <Text className="text-text-primary text-base flex-1 mr-3">
