@@ -1421,6 +1421,8 @@ interface CalendarEntryRow {
   /** The logged workout preset the exercise belongs to, when it does. */
   presetEntryId: string | null;
   presetName: string | null;
+  /** Written from a plan ahead of time, with no set started or checked off. */
+  untouched: boolean;
 }
 
 /** Most diary rows one calendar request reads; the diary is user-controlled. */
@@ -1448,7 +1450,12 @@ async function getCalendarEntries(
                 ee.exercise_preset_entry_id AS preset_entry_id,
                 epe.name AS preset_name,
                 d.provider_name, d.detail_data,
-                x.source_id AS exercise_source_id
+                x.source_id AS exercise_source_id,
+                (ee.workout_plan_assignment_id IS NOT NULL AND NOT EXISTS (
+                  SELECT 1 FROM exercise_entry_sets ts
+                  WHERE ts.exercise_entry_id = ee.id
+                    AND (ts.started_at IS NOT NULL OR ts.completed_at IS NOT NULL)
+                )) AS untouched
          FROM exercise_entries ee
          LEFT JOIN exercises x ON x.id = ee.exercise_id
          LEFT JOIN exercise_preset_entries epe
@@ -1488,6 +1495,7 @@ async function getCalendarEntries(
         workout_plan_assignment_id: number | null;
         preset_entry_id: string | null;
         preset_name: string | null;
+        untouched: boolean;
       }) => ({
         id: row.id,
         day: row.day,
@@ -1503,6 +1511,7 @@ async function getCalendarEntries(
         workoutPlanAssignmentId: row.workout_plan_assignment_id,
         presetEntryId: row.preset_entry_id,
         presetName: row.preset_name,
+        untouched: row.untouched === true,
       })
     );
   } finally {

@@ -46,6 +46,9 @@ const HEAVY_LEG_MUSCLES: ReadonlySet<string> = new Set([
 
 /** One planned exercise: its muscles and the type of each planned set. */
 export interface PlannedExerciseSets {
+  /** For telling a run inside a preset from lifting. */
+  name?: string | null;
+  category?: string | null;
   primary_muscles: unknown;
   secondary_muscles: unknown;
   set_types: readonly (string | null)[];
@@ -147,8 +150,10 @@ export function conflictRange(
     LEGS_BEFORE_HARD_RUN_DAYS,
     DEMANDING_DAYS_IN_A_ROW - 1
   );
+  const firstWeek = weekStartOf(addDays(start, -reach), firstDayOfWeek);
   return {
-    start: weekStartOf(addDays(start, -reach), firstDayOfWeek),
+    // Two days more than the week, for the days a streak looks back over.
+    start: addDays(firstWeek, -reach),
     end: addDays(weekStartOf(addDays(end, reach), firstDayOfWeek), 6),
   };
 }
@@ -188,7 +193,9 @@ export function detectTrainingConflicts(
     days.set(slot.day, day);
     day.all.push(slot);
     if (longRuns.has(slot.id)) day.long.push(slot);
-    else if (slot.demanding) {
+    // A long run at marathon pace is a hard run too, so legs two days before
+    // it are still pointed out.
+    if (slot.demanding) {
       (slot.source === 'runProgram' ? day.hard : day.legs).push(slot);
     }
   }
@@ -197,7 +204,9 @@ export function detectTrainingConflicts(
   const ids = (list: readonly PlanSlot[]) => list.map((slot) => slot.id);
   const demandingOn = (day: string): PlanSlot[] => {
     const here = days.get(day);
-    return here ? [...here.long, ...here.hard, ...here.legs] : [];
+    if (!here) return [];
+    // A hard long run sits in both lists, so count it once.
+    return [...new Set([...here.long, ...here.hard, ...here.legs])];
   };
 
   const conflicts: TrainingConflict[] = [];
@@ -246,31 +255,44 @@ export function detectTrainingConflicts(
     }
   }
 
-  let streak: string[] = [];
-  const closeStreak = () => {
-    const last = streak.at(-1);
-    if (
-      last !== undefined &&
-      streak.length >= DEMANDING_DAYS_IN_A_ROW &&
-      upcoming(demandingOn(last)).length > 0
-    ) {
-      conflicts.push({
-        kind: 'demandingDays',
-        level: 'suggestion',
-        day: last,
-        days: streak,
-        itemIds: ids(streak.flatMap(demandingOn)),
-      });
-    }
-    streak = [];
+  // A day is in a streak once the two days before it are demanding too. A
+  // streak is reported once per calendar week, over the part of it that falls
+  // in that week and the two days before, so every week is judged from the
+  // weeks loaded around it and not from where the loaded range happens to end.
+  const demanding = new Set(sorted.filter((d) => demandingOn(d).length > 0));
+  const inStreak = (d: string) =>
+    demanding.has(d) &&
+    demanding.has(addDays(d, -1)) &&
+    demanding.has(addDays(d, -2));
+  const streakDays = sorted.filter(inStreak);
+  const reportStreak = (run: string[]) => {
+    const first = run[0]!;
+    const last = run.at(-1)!;
+    if (upcoming(demandingOn(last)).length === 0) return;
+    const span = [addDays(first, -2), addDays(first, -1), ...run];
+    conflicts.push({
+      kind: 'demandingDays',
+      level: 'suggestion',
+      day: last,
+      days: span,
+      itemIds: ids(span.flatMap(demandingOn)),
+    });
   };
-  for (const day of sorted) {
-    if (demandingOn(day).length === 0) continue;
-    const last = streak.at(-1);
-    if (last !== undefined && daysBetween(last, day) !== 1) closeStreak();
-    streak.push(day);
+  const weekOf = (d: string) => weekStartOf(d, firstDayOfWeek);
+  let run: string[] = [];
+  for (const day of streakDays) {
+    const previous = run.at(-1);
+    const continues =
+      previous !== undefined &&
+      daysBetween(previous, day) === 1 &&
+      weekOf(previous) === weekOf(day);
+    if (previous !== undefined && !continues) {
+      reportStreak(run);
+      run = [];
+    }
+    run.push(day);
   }
-  closeStreak();
+  if (run.length > 0) reportStreak(run);
 
   const weeks = new Map<string, string[]>();
   for (const day of sorted) {

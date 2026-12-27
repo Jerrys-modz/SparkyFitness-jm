@@ -1,6 +1,7 @@
 import type { PoolClient } from 'pg';
 import { getClient } from '../db/poolManager.js';
 import { log } from '../config/logging.js';
+import { workoutPlanTemplateLockKey } from '../utils/workoutPresetLocks.js';
 import {
   EXERCISE_ENTRY_MAX_SETS,
   MAX_CALENDAR_PLANS,
@@ -741,11 +742,14 @@ async function getPlanTemplatesForCalendar(
                            ),
                            'exercises', (
                              SELECT COALESCE(json_agg(json_build_object(
+                                      'name', x2.name,
+                                      'category', x2.category,
                                       'primary_muscles', x2.primary_muscles,
                                       'secondary_muscles', x2.secondary_muscles,
                                       'set_types', x2.set_types)), '[]'::json)
                              FROM (
-                               SELECT pex.primary_muscles, pex.secondary_muscles,
+                               SELECT pex.name, pex.category,
+                                      pex.primary_muscles, pex.secondary_muscles,
                                       ARRAY(
                                         SELECT ps.set_type
                                         FROM workout_preset_exercise_sets ps
@@ -756,7 +760,8 @@ async function getPlanTemplatesForCalendar(
                                JOIN exercises pex ON pex.id = pe.exercise_id
                                WHERE pe.workout_preset_id = a.workout_preset_id
                                UNION ALL
-                               SELECT e.primary_muscles, e.secondary_muscles,
+                               SELECT e.name, e.category,
+                                      e.primary_muscles, e.secondary_muscles,
                                       ARRAY(
                                         SELECT s.set_type
                                         FROM workout_plan_assignment_sets s
@@ -843,6 +848,12 @@ async function updatePlannedSetWeights(
   const client = await getClient(userId);
   try {
     await client.query('BEGIN');
+    // The plan's own lock, so a better week being saved cannot put back the
+    // weights it read earlier; the new timestamp also refuses one already read.
+    await client.query("SET LOCAL lock_timeout = '2s'");
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
+      workoutPlanTemplateLockKey(templateId),
+    ]);
     const result = await client.query(
       `UPDATE workout_plan_assignment_sets s
        SET weight = c.weight
@@ -864,6 +875,10 @@ async function updatePlannedSetWeights(
         `Only ${updated} of ${changes.length} planned set weights were updated; the plan may have changed. Review the plan and try again.`
       );
     }
+    await client.query(
+      'UPDATE workout_plan_templates SET updated_at = now() WHERE id = $1',
+      [templateId]
+    );
     await client.query(
       `UPDATE workout_plan_template_assignments
        SET proposals_applied_at = now()

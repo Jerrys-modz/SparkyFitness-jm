@@ -12,6 +12,7 @@ import {
   type TrainingWeekMove,
 } from '@workspace/shared';
 import type { WorkoutPlanTemplateRow } from '../models/workoutPlanTemplateRepository.js';
+import { withTrainingLock } from '../utils/trainingLocks.js';
 import { loadUserTimezone } from '../utils/timezoneLoader.js';
 import {
   loadFirstDayOfWeek,
@@ -28,6 +29,12 @@ export class TrainingWeekChangedError extends Error {
     this.name = 'TrainingWeekChangedError';
   }
 }
+
+/**
+ * Each plan with days to move costs a search over the weekdays, and this runs
+ * inside a request, so only the first few of them are searched.
+ */
+const MAX_SUGGESTION_PLANS = 5;
 
 const instant = (value: string | Date | null | undefined): string =>
   value ? new Date(value).toISOString() : '';
@@ -59,7 +66,13 @@ async function suggestTrainingWeek(
       (planId === undefined || String(plan.id) === String(planId))
   );
   let first: SuggestTrainingWeekResponse['suggestion'] = null;
+  let searched = 0;
   for (const plan of plans) {
+    // Only plans with days to move cost a search, so only they use the budget.
+    if (planLiftingDays(plan).length > 0) {
+      if (searched >= MAX_SUGGESTION_PLANS) continue;
+      searched += 1;
+    }
     const nextIds = new Set(
       (training.nextByPlan.get(String(plan.id)) ?? []).map(String)
     );
@@ -70,6 +83,7 @@ async function suggestTrainingWeek(
         slots: training.slots,
         planned: training.matched.planned,
         end: training.planEnd,
+        loggedToday: training.loggedToday.has(String(plan.id)),
         today,
         firstDayOfWeek,
       }),
@@ -132,24 +146,31 @@ function movedPlan(
   };
 }
 
+/** What the plan service says when the plan is gone, as the routes expect. */
+const PLAN_NOT_FOUND = 'Workout plan template not found.';
+
 async function save(
   userId: string,
   { planId, updatedAt }: ApplyTrainingWeekBody,
   moves: readonly TrainingWeekMove[],
   added: readonly number[] = []
 ): Promise<ApplyTrainingWeekResponse> {
-  const updated = await workoutPlanTemplateService.updateWorkoutPlanTemplate(
-    userId,
-    planId,
-    (stored) => {
+  const updated = await workoutPlanTemplateService
+    .updateWorkoutPlanTemplate(userId, planId, (stored) => {
       const update =
         stored && instant(stored.updated_at) === instant(updatedAt)
           ? movedPlan(stored, moves, added)
           : null;
       if (!update) throw new TrainingWeekChangedError();
       return update;
-    }
-  );
+    })
+    .catch((error: unknown) => {
+      // A plan deleted since is a change too: nothing was written.
+      if (error instanceof Error && error.message === PLAN_NOT_FOUND) {
+        throw new TrainingWeekChangedError();
+      }
+      throw error;
+    });
   return {
     planId: String(planId),
     updatedAt: instant(updated.updated_at),
@@ -166,12 +187,15 @@ async function applyTrainingWeek(
   userId: string,
   body: ApplyTrainingWeekBody
 ): Promise<ApplyTrainingWeekResponse> {
-  const suggestion = await suggestTrainingWeek(userId, body.planId);
-  const offered = [suggestion?.move, suggestion?.fewer].some(
-    (option) => option && sameTrainingWeekMoves(option.changes, body.moves)
-  );
-  if (!offered) throw new TrainingWeekChangedError();
-  return save(userId, body, body.moves);
+  // The run program is held still from the check to the save.
+  return withTrainingLock(userId, async () => {
+    const suggestion = await suggestTrainingWeek(userId, body.planId);
+    const offered = [suggestion?.move, suggestion?.fewer].some(
+      (option) => option && sameTrainingWeekMoves(option.changes, body.moves)
+    );
+    if (!offered) throw new TrainingWeekChangedError();
+    return save(userId, body, body.moves);
+  });
 }
 
 /** Puts back the days that applying `moves` changed, if nothing did since. */

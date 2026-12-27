@@ -46,6 +46,11 @@ export interface TrainingWeekInput {
   end: string;
   today: string;
   firstDayOfWeek: number;
+  /**
+   * Today's session of a rotating plan is already in the diary, started or
+   * not: the rotation has moved on, so it cannot be moved back.
+   */
+  loggedToday?: boolean;
 }
 
 /** One day of the plan and where it would go; null drops it. */
@@ -199,12 +204,13 @@ export function suggestTrainingWeek(
     slot.id.startsWith(`workoutPlan:${plan.id}:`);
 
   // Today can still move, unless something of this plan was done today.
-  const startedToday = input.slots.some(
+  const doneToday = input.slots.some(
     (slot) =>
       isOwn(slot) &&
       slot.day === today &&
       ['done', 'partial'].includes(status.get(slot.id) ?? '')
   );
+  const startedToday = input.loggedToday === true || doneToday;
   const from = startedToday ? addDays(today, 1) : today;
   const movable = (slot: PlanSlot) =>
     isOwn(slot) && compareDays(slot.day, from) >= 0;
@@ -253,7 +259,7 @@ export function suggestTrainingWeek(
       );
     }
     for (const a of plan.assignments) {
-      if (a.sport === 'running' && a.dayOfWeek !== null) {
+      if ((a.sport === 'running' || a.runsInside) && a.dayOfWeek !== null) {
         runDays.add(a.dayOfWeek);
       }
     }
@@ -424,14 +430,19 @@ export function suggestTrainingWeek(
   if (days.length === 0) return { ...base, state: 'noTrainingDays' };
   if (currentConflicts.length === 0) return { ...base, state: 'clear' };
 
-  const bestMove = bestOf(
-    sequential ? daySets(days, order) : arrangements(days, runDays)
-  );
+  // A rotation that holds a run would move that run with its day, and runs
+  // stay where they are, so only strength-only rotations are changed.
+  const movesRuns =
+    sequential &&
+    plan.assignments.some((a) => a.sport === 'running' || a.runsInside);
+  const bestMove = movesRuns
+    ? null
+    : bestOf(sequential ? daySets(days, order) : arrangements(days, runDays));
   const move = bestMove && byClashes(bestMove, current) < 0 ? bestMove : null;
   // A rotating plan can lift on one day fewer without losing a session. A
   // weekly plan would lose that day's work, so it is never offered there.
   const bestFewer =
-    sequential && days.length > 1
+    sequential && !movesRuns && days.length > 1
       ? bestOf(
           days.map((gone) =>
             stay.map((p) => (p.from === gone ? { ...p, to: null } : p))

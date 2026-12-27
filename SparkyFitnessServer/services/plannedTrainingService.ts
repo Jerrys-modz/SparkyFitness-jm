@@ -78,6 +78,7 @@ function toEntry(
     avgHeartRate: row.avgHeartRate,
     presetEntryId: row.presetEntryId,
     presetName: row.presetName,
+    untouched: row.untouched,
     // An entry can be both a program workout and a plan item; it keeps both
     // links so each planned item can find it.
     linkKey: links[0] ?? null,
@@ -110,7 +111,7 @@ export async function loadPlannedTraining(
 ) {
   // A planned item matches an entry up to MATCH_WINDOW_DAYS from its day, and
   // a past program day is rebuilt from the completions around it. So slots and
-  // entries are both read and matched over the range widened by that margin,
+  // entries are both read and matched over the window widened by that margin,
   // and only the result is trimmed back: a day then has the same status
   // whatever range it was asked for.
   const matchStart = addDays(start, -MATCH_WINDOW_DAYS);
@@ -122,8 +123,20 @@ export async function loadPlannedTraining(
     compareDays(around.start, matchStart) < 0 ? around.start : matchStart;
   const planEnd = compareDays(around.end, matchEnd) > 0 ? around.end : matchEnd;
 
-  const [rows, templates, program, zones] = await Promise.all([
-    reportRepository.getCalendarEntries(targetUserId, matchStart, matchEnd),
+  // Entries are read for the whole window slots are planned over, so a clash
+  // sees the same completions however narrow the range asked for.
+  const entryStart = addDays(planStart, -MATCH_WINDOW_DAYS);
+  const entryEnd = addDays(planEnd, MATCH_WINDOW_DAYS);
+  // What was done today decides where a rotation's next session falls, so it
+  // is read even when the window lies elsewhere.
+  const todayOutside =
+    compareDays(today, entryStart) < 0 || compareDays(today, entryEnd) > 0;
+
+  const [windowRows, todayRows, templates, program, zones] = await Promise.all([
+    reportRepository.getCalendarEntries(targetUserId, entryStart, entryEnd),
+    todayOutside
+      ? reportRepository.getCalendarEntries(targetUserId, today, today)
+      : Promise.resolve([]),
     workoutPlanTemplateRepository.getPlanTemplatesForCalendar(
       targetUserId,
       planStart,
@@ -151,7 +164,9 @@ export async function loadPlannedTraining(
   });
 
   const entries = groupPresetEntries(
-    rows.map((row) => toEntry(row, programIndexByEntry)),
+    [...windowRows, ...todayRows].map((row) =>
+      toEntry(row, programIndexByEntry)
+    ),
     zones.floors
   );
 
@@ -193,6 +208,13 @@ export async function loadPlannedTraining(
           sport: assignmentSport(a.name, a.is_preset),
           minutes: a.minutes === null ? null : Number(a.minutes),
           legSets: plannedLegSets(a.exercises ?? []),
+          runsInside: (a.exercises ?? []).some(
+            (x) =>
+              classifyActivitySport({
+                exerciseName: x.name ?? null,
+                category: x.category ?? null,
+              }).sport === 'running'
+          ),
         })),
     }));
   const nextByPlan = new Map<string, number[]>();
@@ -220,14 +242,24 @@ export async function loadPlannedTraining(
       );
     }
   }
+  // The plans whose session for today is already in the diary, started or not.
+  const loggedToday = new Set<string>();
   const slotsBetween = (from: string, to: string): PlanSlot[] => [
     ...(programInput ? programSlots(programInput, today, from, to) : []),
     ...weeklyPlanSlots(plans, from, to),
-    ...sequentialSlots(plans, entries, today, from, to, nextByPlan),
+    ...sequentialSlots(
+      plans,
+      entries,
+      today,
+      from,
+      to,
+      nextByPlan,
+      loggedToday
+    ),
   ];
 
   const matched = matchPlan(
-    slotsBetween(matchStart, matchEnd),
+    slotsBetween(planStart, planEnd),
     entries,
     today,
     zones.floors
@@ -240,6 +272,7 @@ export async function loadPlannedTraining(
     planEnd,
     plans,
     nextByPlan,
+    loggedToday,
     /** When each plan was last saved. */
     updatedAt: new Map(
       templates.map((t) => [String(t.id), t.updated_at ?? null])
@@ -259,12 +292,12 @@ function sequentialSlots(
   today: string,
   start: string,
   end: string,
-  nextByPlan: ReadonlyMap<string, readonly (number | string)[]>
+  nextByPlan: ReadonlyMap<string, readonly (number | string)[]>,
+  loggedToday: Set<string> = new Set()
 ): PlanSlot[] {
   const todayInRange =
     compareDays(today, start) >= 0 && compareDays(today, end) <= 0;
   const slots = new Map<string, PlanSlot>();
-  const loggedToday = new Set<string>();
   for (const plan of plans) {
     if (plan.scheduleType !== 'sequential') continue;
     const sessions = new Map<number, PlanAssignmentInput[]>();
