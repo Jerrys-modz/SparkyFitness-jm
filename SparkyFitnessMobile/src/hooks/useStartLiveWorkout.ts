@@ -8,6 +8,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { QueryClient } from '@tanstack/react-query';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type {
+  AppliedSessionChange,
   CreatePresetSessionRequest,
   FeatureChoicesResponse,
   GetPlateInventoryResponse,
@@ -161,6 +162,8 @@ export interface StartLiveWorkoutArgs {
    * flow can offer to update the preset. Omit for empty starts.
    */
   sourcePresetId?: number;
+  /** Accepted suggested changes to the preset; see `sessionChanges` in the store. */
+  sessionChanges?: AppliedSessionChange[];
   /** Plan assignment id if starting from a workout plan session. */
   workoutPlanAssignmentId?: number;
   workoutFormat?: WorkoutFormat;
@@ -1150,6 +1153,7 @@ export function useStartLiveWorkout(navigation: StartLiveWorkoutNavigation): {
       exercises,
       exerciseConfigs,
       sourcePresetId,
+      sessionChanges,
       workoutPlanAssignmentId,
       workoutFormat,
       timeCapSeconds,
@@ -1295,10 +1299,22 @@ export function useStartLiveWorkout(navigation: StartLiveWorkoutNavigation): {
             throw new Error(`offline start refused: ${offline.reason}`);
           }
           session = offline.session;
+          const shortened = offline.session.exercises.flatMap(
+            (exercise, index) => {
+              const count = resolvedExercises[index]?.planned_set_count;
+              const exerciseId = exercise.exercise_id;
+              return count === undefined || exerciseId == null
+                ? []
+                : [[exercise.id, { exerciseId, count }] as const];
+            }
+          );
           pendingCreate = {
             entryDate,
             workoutPresetId: sourcePresetId ?? null,
             workoutPlanAssignmentId: workoutPlanAssignmentId ?? null,
+            ...(shortened.length > 0
+              ? { plannedSetCounts: Object.fromEntries(shortened) }
+              : {}),
           };
           startedOffline = true;
         }
@@ -1334,6 +1350,7 @@ export function useStartLiveWorkout(navigation: StartLiveWorkoutNavigation): {
           ),
           sourcePresetId,
           sourceServerConfigId: serverConfig.id,
+          sessionChanges,
           workoutFormat,
           timeCapSeconds,
         });
