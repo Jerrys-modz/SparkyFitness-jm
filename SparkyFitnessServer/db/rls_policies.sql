@@ -78,6 +78,8 @@ BEGIN
     'shopping_list_items',
     'bikes',
     'bike_components',
+    'injuries',
+    'injury_checkins',
     'custom_run_programs',
     'fitness_tests',
     'routes',
@@ -1003,6 +1005,9 @@ SELECT create_owner_policy('shopping_list_items');
 -- Bikes and their components are the same kind of equipment: diary delegates manage them.
 SELECT create_diary_policy('bikes');
 SELECT create_diary_policy('bike_components');
+-- Injuries and pain ratings are sensitive health notes: owner-only.
+SELECT create_owner_policy('injuries');
+SELECT create_owner_policy('injury_checkins');
 -- Movement guides describe the person's own body (#2758): owner-only.
 SELECT create_owner_policy('exercise_movement_guides');
 -- Custom policy for exercise_entries to allow access if linked to an owned exercise_preset_entry

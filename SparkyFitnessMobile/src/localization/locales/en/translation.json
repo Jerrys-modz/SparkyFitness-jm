@@ -1277,7 +1277,8 @@
       "fuelingPlanSubtitle": "Carbs and reminders for long runs and races",
       "milestones": "Milestones",
       "milestonesSubtitle": "What you have earned and what comes next",
-      "socialSubtitle": "Share workouts and meals, and follow others"
+      "socialSubtitle": "Share workouts and meals, and follow others",
+      "injuriesSubtitle": "Pain ratings beside your running and lifting"
     },
     "sleep": "Sleep",
     "healthTrendsSettings": "Health Trends",
@@ -3995,6 +3996,9 @@
     "healthAge": {
       "title": "Health age",
       "description": "An estimate in years comparing your activity, heart, sleep and lab results with typical people, in Reports. Sparky's own, based on Apple's published method."
+    },
+    "injuries": {
+      "description": "Follow an injury with 0 to 10 pain ratings beside your running and lifting."
     }
   },
   "measurements": {
@@ -16907,5 +16911,90 @@
     "sexAveraged": "Typical values are the average of male and female, because your profile has neither set.",
     "about": "Sparky's own estimate, based on Apple's published method. It uses typical values from watches, so it can differ from the fitness age on the VO₂ max card.",
     "history": "Earlier weeks"
+  },
+  "injuries": {
+    "saveFailed": "Could not save",
+    "howWas": "How was your {{injury}}?",
+    "rate": "Pain {{pain}} of 10",
+    "scaleHint": "0 is no pain, 10 is the worst.",
+    "saved": "Saved: {{pain}} of 10",
+    "safety": {
+      "title": "See a doctor first if you have any of:",
+      "disclaimer": "This records what you log. It does not diagnose, and it never says you are fit to train."
+    },
+    "edit": "Edit injury",
+    "add": "Add injury",
+    "fields": {
+      "area": "Area",
+      "side": "Side",
+      "started": "Started on",
+      "feeling": "What it feels like (optional)",
+      "advice": "Advice from a professional (optional)",
+      "note": "Note (optional)"
+    },
+    "delete": "Delete injury",
+    "deleteConfirm": "This removes the injury and all its ratings.",
+    "title": "Injuries",
+    "moreActions": "More actions",
+    "loadFailed": "Could not load your injuries.",
+    "range": "{{from}} to {{to}}",
+    "since": "Since {{date}}",
+    "adviceTitle": "Advice you were given",
+    "ratings": "Ratings",
+    "noRatings": "No ratings yet.",
+    "pain": "Pain",
+    "outOfTen": "{{pain}} of 10",
+    "runChart": "Running per week ({{unit}})",
+    "liftChart": "Lifting sets per week",
+    "togetherNote": "Shown side by side. A change in pain and training in the same week happened together; that does not show one caused the other.",
+    "markRecovered": "Mark as recovered",
+    "reopen": "Reopen",
+    "empty": "No injuries recorded. Add one to follow how it feels over time.",
+    "status": {
+      "open": "Open",
+      "recovered": "Recovered"
+    },
+    "lastRating": "Last {{pain}} of 10 on {{date}}",
+    "area": {
+      "neck": "Neck",
+      "shoulder": "Shoulder",
+      "elbow": "Elbow",
+      "wrist": "Wrist",
+      "hand": "Hand",
+      "upperBack": "Upper back",
+      "lowerBack": "Lower back",
+      "chest": "Chest",
+      "abdomen": "Abdomen",
+      "hip": "Hip",
+      "groin": "Groin",
+      "glute": "Glute",
+      "quadriceps": "Quadriceps",
+      "hamstring": "Hamstring",
+      "knee": "Knee",
+      "shin": "Shin",
+      "calf": "Calf",
+      "achilles": "Achilles",
+      "ankle": "Ankle",
+      "foot": "Foot",
+      "other": "Other"
+    },
+    "side": {
+      "left": "Left",
+      "right": "Right",
+      "both": "Both"
+    },
+    "moment": {
+      "during": "During training",
+      "after": "After training",
+      "nextMorning": "Next morning",
+      "other": "Other time"
+    },
+    "warning": {
+      "fever": "Fever",
+      "suddenSwelling": "Sudden swelling",
+      "numbness": "Numbness",
+      "bonePain": "Pain in the bone",
+      "cannotBearWeight": "Being unable to bear weight"
+    }
   }
 }

@@ -224,6 +224,7 @@ describe('FeatureSettingsScreen', () => {
       'feature-row-routines',
       'feature-row-symptoms',
       'feature-row-bodySignals',
+      'feature-row-injuries',
       'feature-row-fasting',
       'feature-row-recipeBook',
       'feature-row-recipesTab',

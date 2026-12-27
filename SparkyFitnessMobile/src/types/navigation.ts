@@ -16,6 +16,7 @@ import type {
   FoodPhotoScaleContext,
   ImmunizationResponse,
   AppliedSessionChange,
+  Injury,
   IndividualSessionResponse,
   MedicationEntry,
   MindfulnessSessionResponse,
@@ -179,6 +180,10 @@ export type RootStackParamList = {
   RunProgramEdit: { id?: string; fromProgramId?: string } | undefined;
   PersonalRecords: undefined;
   LabResults: undefined;
+  Injuries: undefined;
+  InjuryDetail: { id: string };
+  /** `injury` edits a saved injury; without it a new one is added. */
+  InjuryForm: { injury?: Injury };
   Immunizations: undefined;
   /** `immunization` edits a saved record; without it a new one is added. */
   ImmunizationForm: { immunization?: ImmunizationResponse };

@@ -77,6 +77,7 @@ export default defineConfig({
           { text: 'Medications', link: '/features/medications' },
           { text: 'Lab Results', link: '/features/lab-results' },
           { text: 'Immunizations', link: '/features/immunizations' },
+          { text: 'Injuries and pain', link: '/features/injuries' },
           { text: 'Challenges', link: '/features/challenges' },
           { text: 'Social', link: '/features/social' },
           { text: 'AI Nutrition Assistant', link: '/features/ai-assistant' },
@@ -274,6 +275,7 @@ export default defineConfig({
             { text: 'Medications & Supplements', link: '/features/medications' },
             { text: 'Lab Results', link: '/features/lab-results' },
             { text: 'Immunizations', link: '/features/immunizations' },
+            { text: 'Injuries and pain', link: '/features/injuries' },
           ],
         },
         {

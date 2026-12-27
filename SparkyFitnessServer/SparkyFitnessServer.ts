@@ -134,6 +134,7 @@ import seasonPlanRoutesV2 from './routes/v2/seasonPlanRoutes.js';
 import mealPlannerRoutesV2 from './routes/v2/mealPlannerRoutes.js';
 import milestoneRoutesV2 from './routes/v2/milestoneRoutes.js';
 import dietPhaseRoutesV2 from './routes/v2/dietPhaseRoutes.js';
+import injuryRoutesV2 from './routes/v2/injuryRoutes.js';
 import coachRoutesV2 from './routes/v2/coachRoutes.js';
 import shoeRoutesV2 from './routes/v2/shoeRoutes.js';
 import bikeRoutesV2 from './routes/v2/bikeRoutes.js';
@@ -994,6 +995,7 @@ export function createApp(): express.Express {
   app.use('/api/v2/meal-planner', mealPlannerRoutesV2);
   app.use('/api/v2/milestones', milestoneRoutesV2);
   app.use('/api/v2/diet-phases', dietPhaseRoutesV2);
+  app.use('/api/v2/injuries', injuryRoutesV2);
   app.use('/api/v2/coaches', coachRoutesV2);
   app.use('/api/v2/shoes', shoeRoutesV2);
   app.use('/api/v2/bikes', bikeRoutesV2);

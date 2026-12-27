@@ -35,6 +35,10 @@ import {
 } from '@/hooks/Diary/useDiarySelectionActions';
 import ExerciseCard from './ExerciseCard';
 import DailyCompletenessBar from './DailyCompletenessBar';
+import InjuryCheckinCard from '@/pages/Injuries/InjuryCheckinCard';
+import { useInjuries } from '@/hooks/Injuries/useInjuries';
+import { isInjuryOpen } from '@workspace/shared';
+import { Bandage } from 'lucide-react';
 import DiaryWidgetGrid, { type DiaryWidget } from './DiaryWidgetGrid';
 import { YearInReviewCard } from '@/pages/Reports/YearInReview/YearInReviewCard';
 import { customReportWidgetKey, mealWidgetKey } from '@/utils/dashboardLayout';
@@ -513,6 +517,14 @@ const Diary = () => {
     [challengesAvailable, challengeList]
   );
 
+  // Injuries are owner-only and asked about only while one is open.
+  const injuriesEnabled = !isActingOnBehalf && isShown('injuries');
+  const { data: injuryData } = useInjuries(injuriesEnabled);
+  const openInjuries = useMemo(
+    () => (injuriesEnabled ? (injuryData ?? []).filter(isInjuryOpen) : []),
+    [injuriesEnabled, injuryData]
+  );
+
   // Build the ordered widget registry: energy, nutrition, water, one card per
   // visible meal type, then exercise. Keys match buildWidgetKeys() so the saved
   // grid layout reconciles cleanly against the user's current meal types.
@@ -689,6 +701,17 @@ const Diary = () => {
       });
     }
 
+    if (openInjuries.length > 0) {
+      list.push({
+        key: 'injuries',
+        title: t('injuries.title', 'Injuries'),
+        icon: Bandage,
+        render: () => (
+          <InjuryCheckinCard injuries={openInjuries} date={selectedDate} />
+        ),
+      });
+    }
+
     // Only while the Routines feature is on and the person has routines.
     if (hasRoutines) {
       list.push({
@@ -774,6 +797,7 @@ const Diary = () => {
     showDailyScores,
     bodyBatteryStress,
     hasRoutines,
+    openInjuries,
     t,
   ]);
 
