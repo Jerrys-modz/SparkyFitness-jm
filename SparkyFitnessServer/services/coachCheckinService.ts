@@ -54,6 +54,8 @@ import {
   type CoachSignalOptions,
 } from './coachSignalService.js';
 import exerciseStatsService from './exerciseStatsService.js';
+import { getInsights } from './insightsService.js';
+import { insightId, insightSentence } from './insightText.js';
 import heartRateZoneService from './heartRateZoneService.js';
 import type { CoachCheckInNowResponse } from '@workspace/shared';
 import { loadUserTimezone } from '../utils/timezoneLoader.js';
@@ -296,6 +298,25 @@ async function send(
   return saved !== null;
 }
 
+/** The strongest finding no coach message has mentioned yet. Never a reason to
+ * lose the message: a failure just leaves the finding out. */
+async function newPattern(
+  userId: string
+): Promise<{ id: string; sentence: string } | null> {
+  try {
+    const { findings } = await getInsights(userId);
+    if (findings.length === 0) return null;
+    const mentioned = await aiCoachRepository.listMentionedInsights(userId);
+    const finding = findings.find((f) => !mentioned.has(insightId(f)));
+    return finding
+      ? { id: insightId(finding), sentence: insightSentence(finding) }
+      : null;
+  } catch (error) {
+    log('warn', `Coach message: no pattern for user ${userId}:`, error);
+    return null;
+  }
+}
+
 /** Turns what a rule matched into one saved message; false when it had
  * nothing to say after all (no data, no proposal) or was already said. */
 async function deliver(
@@ -405,8 +426,14 @@ async function deliver(
     }
   }
 
+  const pattern =
+    coach.builtin_key === 'weekly_review' && planned.ruleId === 'weekly'
+      ? await newPattern(userId)
+      : null;
+
   const composed = await composeCoachMessage({
     ...common,
+    ...(pattern ? { pattern: pattern.sentence } : {}),
     because,
     extraFacts: facts,
     templateSubkey: subkey,
@@ -417,7 +444,12 @@ async function deliver(
     ruleKey: planned.ruleId,
     kind: planned.kind,
     because,
-    composed,
+    // Remembered only when the AI had it to say, so the fixed text (which
+    // cannot carry it) does not use a finding up.
+    composed:
+      pattern && composed.source === 'ai'
+        ? { ...composed, templateParams: { insight: pattern.id } }
+        : composed,
     suggestion,
     ...(planned.link ? { keep: { sign: planned.link.sign } } : {}),
   });
