@@ -25,4 +25,6 @@ export const RUN_PROGRAM_NAMES: Readonly<Record<string, string>> = {
   beginnerMarathon4: 'Beginner marathon (4 runs a week)',
   marathon: 'Marathon',
   advancedMarathon: 'Advanced marathon',
+  startRiding: 'Start riding',
+  buildEndurance: 'Build endurance',
 };

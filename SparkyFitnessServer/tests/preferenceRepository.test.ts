@@ -206,7 +206,7 @@ describe('preferenceRepository bootstrapUserTimezoneIfUnset', () => {
       expect(params[86]).toBe(
         JSON.stringify({ usa: { high_min_percent: 15 } })
       );
-      expect(params).toHaveLength(91);
+      expect(params).toHaveLength(93);
     }
   );
 

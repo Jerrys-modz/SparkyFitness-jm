@@ -177,6 +177,7 @@ async function updateUserPreferences(
         running_critical_power_watts = CASE WHEN $89 THEN $88::integer ELSE running_critical_power_watts END,
         weekly_calorie_budget_enabled = COALESCE($90, weekly_calorie_budget_enabled),
         weekly_calorie_budget_max_shift_percent = COALESCE($91, weekly_calorie_budget_max_shift_percent),
+        cycling_ftp_watts = CASE WHEN $93 THEN $92::integer ELSE cycling_ftp_watts END,
         updated_at = now()
       WHERE user_id = $28
       RETURNING *`,
@@ -274,6 +275,8 @@ async function updateUserPreferences(
         'running_critical_power_watts' in preferenceData,
         preferenceData.weekly_calorie_budget_enabled,
         preferenceData.weekly_calorie_budget_max_shift_percent,
+        preferenceData.cycling_ftp_watts ?? null,
+        'cycling_ftp_watts' in preferenceData,
       ]
     );
     return result.rows[0];
@@ -416,6 +419,7 @@ async function upsertUserPreferences(
        running_critical_power_watts,
        weekly_calorie_budget_enabled,
        weekly_calorie_budget_max_shift_percent,
+       cycling_ftp_watts,
        created_at, updated_at
      ) VALUES (
        $1, COALESCE($2, 'yyyy-MM-dd'), COALESCE($44, 'HH:mm'), COALESCE($3, 'lbs'), COALESCE($4, 'in'), COALESCE($5, 'km'),
@@ -488,6 +492,7 @@ async function upsertUserPreferences(
        $88::integer,
        COALESCE($90, FALSE),
        COALESCE($91::smallint, 20),
+        $92::integer,
        now(), now()
      )
      ON CONFLICT (user_id) DO UPDATE SET
@@ -582,6 +587,7 @@ async function upsertUserPreferences(
        running_critical_power_watts = CASE WHEN $89 THEN $88::integer ELSE user_preferences.running_critical_power_watts END,
        weekly_calorie_budget_enabled = COALESCE($90, user_preferences.weekly_calorie_budget_enabled),
        weekly_calorie_budget_max_shift_percent = COALESCE($91, user_preferences.weekly_calorie_budget_max_shift_percent),
+        cycling_ftp_watts = CASE WHEN $93 THEN $92::integer ELSE user_preferences.cycling_ftp_watts END,
        updated_at = now()
      RETURNING *`,
       [
@@ -678,6 +684,8 @@ async function upsertUserPreferences(
         'running_critical_power_watts' in preferenceData,
         preferenceData.weekly_calorie_budget_enabled,
         preferenceData.weekly_calorie_budget_max_shift_percent,
+        preferenceData.cycling_ftp_watts ?? null,
+        'cycling_ftp_watts' in preferenceData,
       ]
     );
     return result.rows[0];

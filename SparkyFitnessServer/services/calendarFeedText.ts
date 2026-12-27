@@ -5,6 +5,7 @@ import {
   type IntervalStep,
   type ProgramWorkout,
   type RunProgramResponse,
+  type ProgramActivity,
 } from '@workspace/shared';
 import type { AssignmentExercise } from '../models/calendarFeedRepository.js';
 
@@ -81,18 +82,21 @@ export function stepLines(plan: IntervalPlan): string[] {
   return lines;
 }
 
+const FALLBACK_PROGRAM_NAMES: Record<ProgramActivity, string> = {
+  run: 'Run program',
+  walk: 'Walking program',
+  ride: 'Ride program',
+};
+
 /** "Beginner 5K: week 3, run 2", or the person's own names. Never an id. */
 export function programWorkoutTitle(
   program: Pick<RunProgramResponse, 'program_id' | 'name' | 'activity'>,
   workout: ProgramWorkout | undefined,
   workoutNumber: number,
-  activity: 'run' | 'walk'
+  activity: ProgramActivity
 ): string {
   const builtIn = RUN_PROGRAM_NAMES[program.program_id];
-  const name =
-    program.name ??
-    builtIn ??
-    (activity === 'walk' ? 'Walking program' : 'Run program');
+  const name = program.name ?? builtIn ?? FALLBACK_PROGRAM_NAMES[activity];
   if (workout?.title) return `${name}: ${workout.title}`;
   if (!builtIn || !workout) return `${name}: workout ${workoutNumber}`;
   return `${name}: week ${workout.week + 1}, ${activity} ${workout.day + 1}`;

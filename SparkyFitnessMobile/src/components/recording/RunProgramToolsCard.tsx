@@ -49,7 +49,8 @@ const RunProgramToolsCard: React.FC<{
   onOpenCalendar: () => void;
   /** Absent for a plan the person wrote, which is already editable. */
   onCustomize?: () => void;
-  onOpenPaces: () => void;
+  /** Absent for a ride program: training paces are a running thing. */
+  onOpenPaces?: () => void;
   onChooseProgram: (programId: string) => void;
   /** Opens the browser of every built-in program, which never changes the current one. */
   onBrowse?: () => void;
@@ -112,18 +113,20 @@ const RunProgramToolsCard: React.FC<{
             testID="customize-current"
           />
         ) : null}
-        <ToolRow
-          icon="timer"
-          iconColor={pr}
-          label={t('fitnessTest.panel.emptyTitle', {
-            defaultValue: 'Find your training paces',
-          })}
-          hint={t('runPrograms.tools.pacesHint', {
-            defaultValue: 'Guided fitness test and pace ranges',
-          })}
-          onPress={onOpenPaces}
-          testID="run-program-tools-paces"
-        />
+        {onOpenPaces ? (
+          <ToolRow
+            icon="timer"
+            iconColor={pr}
+            label={t('fitnessTest.panel.emptyTitle', {
+              defaultValue: 'Find your training paces',
+            })}
+            hint={t('runPrograms.tools.pacesHint', {
+              defaultValue: 'Guided fitness test and pace ranges',
+            })}
+            onPress={onOpenPaces}
+            testID="run-program-tools-paces"
+          />
+        ) : null}
         {navigationOnly ? null : (
           <BottomSheetPicker<string>
             value={programId}

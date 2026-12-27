@@ -935,7 +935,7 @@ export function useWatchCheckInBridge(
     () =>
       paceReferenceOnWatch &&
       paceReferenceRace &&
-      programStatus?.program.activity !== 'walk'
+      programStatus?.program.activity === 'run'
         ? suggestedPaceRangesFromRace(paceReferenceRace, 'run')
         : null,
     [paceReferenceOnWatch, paceReferenceRace, programStatus]
