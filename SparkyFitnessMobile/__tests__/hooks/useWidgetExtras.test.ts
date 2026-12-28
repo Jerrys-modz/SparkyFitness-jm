@@ -25,6 +25,11 @@ jest.mock('../../src/hooks/useLoggingStreak', () => ({
   useLoggingStreak: (...args: unknown[]) => mockUseLoggingStreak(...args),
 }));
 
+const mockUseWidgetReportData = jest.fn();
+jest.mock('../../src/hooks/useWidgetReportData', () => ({
+  useWidgetReportData: (options: unknown) => mockUseWidgetReportData(options),
+}));
+
 const DAY = '2026-11-09';
 
 const layoutWith = (...metrics: string[]) => ({
@@ -68,6 +73,7 @@ describe('useWidgetExtras', () => {
     mockUseHeartRateRange.mockReturnValue({ heartRateData: [] });
     mockUseHeartRateSamples.mockReturnValue({ data: undefined });
     mockUseLoggingStreak.mockReturnValue(undefined);
+    mockUseWidgetReportData.mockReturnValue({ values: {}, charts: {} });
     useWidgetLayoutStore.setState({ layouts: [] });
   });
 

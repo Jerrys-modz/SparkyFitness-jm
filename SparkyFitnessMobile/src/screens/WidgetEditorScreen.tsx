@@ -1,28 +1,39 @@
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
-import { useCSSVariable } from 'uniwind';
 import {
-  WIDGET_ACCENTS,
-  WIDGET_LABEL_MAX_LENGTH,
-  WIDGET_NAME_MAX_LENGTH,
+  WIDGET_ACTIONS,
+  WIDGET_CHANGE_PERIODS,
   WIDGET_FAMILIES,
-  widgetMaxMetrics,
+  WIDGET_FAMILY_MAX_ACTIONS,
   WIDGET_FAMILY_STYLES,
-  WIDGET_METRICS,
+  WIDGET_NAME_MAX_LENGTH,
+  isWidgetReportSource,
+  widgetMaxMetrics,
+  type WidgetChangePeriod,
 } from '@workspace/shared';
 
 import FormInput from '../components/FormInput';
 import { FooterSaveBar } from '../components/FormScreenChrome';
 import SettingsRow, { SettingsRowGroup } from '../components/SettingsRow';
 import Switch from '../components/ui/Switch';
+import WidgetBackgroundField from '../components/widgets/WidgetBackgroundField';
+import WidgetColorField from '../components/widgets/WidgetColorField';
+import {
+  WidgetChip,
+  WidgetHelp,
+  WidgetSectionTitle,
+} from '../components/widgets/WidgetFormParts';
+import WidgetPartFields from '../components/widgets/WidgetPartFields';
 import WidgetPreview from '../components/widgets/WidgetPreview';
+import WidgetSectionsField from '../components/widgets/WidgetSectionsField';
 import { WIDGET_TEMPLATES } from '../constants/widgetBuilder';
+import { useCustomReportList } from '../hooks/useCustomReports';
+import { useCustomReportSources } from '../hooks/useCustomReportSources';
 import { useScreenHeader } from '../hooks/useScreenHeader';
-import { useWidgetAccentColors } from '../hooks/useWidgetAccentColors';
 import { useNativeIOSHeadersActive } from '../services/nativeTabBarPreference';
 import { useWidgetLayoutStore } from '../stores/widgetLayoutStore';
 import type { RootStackScreenProps } from '../types/navigation';
@@ -34,59 +45,15 @@ import {
   emptyWidgetDraft,
   reconcileWidgetDraft,
   setDraftFamily,
-  setDraftMetricLabel,
-  toggleDraftMetric,
-  widgetAccentLabels,
+  toggleDraftAction,
+  widgetActionLabels,
   widgetFamilyLabels,
-  widgetMetricLabels,
   widgetStyleLabels,
   widgetTemplateLabels,
   type WidgetDraft,
 } from '../utils/widgetBuilder';
 
 type WidgetEditorScreenProps = RootStackScreenProps<'WidgetEditor'>;
-
-/**
- * A selectable chip in the canonical form (DESIGN.md, Badges, pills and
- * chips): a pill with a 1px border. Selected is Sparky Blue with a white
- * label; unselected is a raised fill with an Ink Navy label.
- */
-const Chip: React.FC<{
-  label: string;
-  selected: boolean;
-  disabled?: boolean;
-  onPress: () => void;
-}> = ({ label, selected, disabled, onPress }) => (
-  <Pressable
-    accessibilityRole="button"
-    accessibilityState={{ selected, disabled: !!disabled }}
-    disabled={disabled}
-    onPress={onPress}
-    className={`rounded-full border px-3 py-1.5 ${
-      selected
-        ? 'bg-accent-primary border-accent-primary'
-        : 'bg-raised border-border-subtle'
-    }`}
-    style={({ pressed }) => ({
-      opacity: disabled ? 0.4 : pressed ? 0.7 : 1,
-    })}
-  >
-    <Text
-      className={`text-sm font-medium ${
-        selected ? 'text-white' : 'text-text-primary'
-      }`}
-      numberOfLines={1}
-    >
-      {label}
-    </Text>
-  </Pressable>
-);
-
-const SectionTitle: React.FC<{ children: string }> = ({ children }) => (
-  <Text className="text-sm font-medium text-text-secondary mb-1.5 mt-5">
-    {children}
-  </Text>
-);
 
 /**
  * Builds or edits one widget: a size, a style, up to a few numbers and a
@@ -102,8 +69,6 @@ const WidgetEditorScreen: React.FC<WidgetEditorScreenProps> = ({
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const usesNativeHeader = useNativeIOSHeadersActive();
-  // The selected color swatch is ringed in Ink Navy so it reads on every theme.
-  const [ringColor] = useCSSVariable(['--color-text-primary']) as [string];
 
   const layoutId = route.params?.layoutId;
   const layouts = useWidgetLayoutStore((state) => state.layouts);
@@ -119,16 +84,32 @@ const WidgetEditorScreen: React.FC<WidgetEditorScreenProps> = ({
     existing ? draftFromLayout(existing) : emptyWidgetDraft()
   );
 
-  const accentColors = useWidgetAccentColors();
-  const metricLabels = widgetMetricLabels(t);
   const familyLabels = widgetFamilyLabels(t);
   const styleLabels = widgetStyleLabels(t);
-  const accentLabels = widgetAccentLabels(t);
   const templateLabels = widgetTemplateLabels(t);
+  const actionLabels = widgetActionLabels(t);
+  const changeLabels: Record<WidgetChangePeriod, string> = {
+    week: t('widgets.editor.changeWeek', { defaultValue: 'Last week' }),
+    month: t('widgets.editor.changeMonth', { defaultValue: 'Last month' }),
+  };
 
-  const maxMetrics = widgetMaxMetrics(draft.family, draft.style);
+  // Everything a custom report can plot can be a number too, except what
+  // reads as a yes or no.
+  const { sections, labelOf } = useCustomReportSources();
+  const reportSections = useMemo(
+    () =>
+      sections
+        .map((section) => ({
+          ...section,
+          options: section.options.filter((o) => isWidgetReportSource(o.value)),
+        }))
+        .filter((section) => section.options.length > 0),
+    [sections]
+  );
+
+  const { reports } = useCustomReportList();
   const isLock = draft.family.startsWith('lock');
-  const metricsFull = draft.metrics.length >= maxMetrics;
+  const maxActions = WIDGET_FAMILY_MAX_ACTIONS[draft.family];
 
   const save = () => {
     if (!draftIsValid(draft)) {
@@ -193,7 +174,7 @@ const WidgetEditorScreen: React.FC<WidgetEditorScreenProps> = ({
           usesNativeHeader ? 'automatic' : 'never'
         }
       >
-        <WidgetPreview draft={draft} />
+        <WidgetPreview draft={draft} reports={reports} />
         <Text className="text-xs text-text-muted text-center mt-2">
           {t('widgets.editor.previewNote', {
             defaultValue:
@@ -203,14 +184,14 @@ const WidgetEditorScreen: React.FC<WidgetEditorScreenProps> = ({
 
         {!isEditing ? (
           <>
-            <SectionTitle>
+            <WidgetSectionTitle>
               {t('widgets.editor.template', {
                 defaultValue: 'Start from a template',
               })}
-            </SectionTitle>
+            </WidgetSectionTitle>
             <View className="flex-row flex-wrap gap-2">
               {WIDGET_TEMPLATES.map((template) => (
-                <Chip
+                <WidgetChip
                   key={template.key}
                   label={templateLabels[template.key]}
                   selected={false}
@@ -229,9 +210,9 @@ const WidgetEditorScreen: React.FC<WidgetEditorScreenProps> = ({
           </>
         ) : null}
 
-        <SectionTitle>
+        <WidgetSectionTitle>
           {t('widgets.editor.name', { defaultValue: 'Name' })}
-        </SectionTitle>
+        </WidgetSectionTitle>
         <FormInput
           value={draft.name}
           maxLength={WIDGET_NAME_MAX_LENGTH}
@@ -241,9 +222,9 @@ const WidgetEditorScreen: React.FC<WidgetEditorScreenProps> = ({
           onChangeText={(name) => update({ name })}
         />
 
-        <SectionTitle>
+        <WidgetSectionTitle>
           {t('widgets.editor.size', { defaultValue: 'Designed for' })}
-        </SectionTitle>
+        </WidgetSectionTitle>
         <Text className="text-xs text-text-muted mb-2">
           {t('widgets.editor.sizeHelp', {
             defaultValue:
@@ -252,7 +233,7 @@ const WidgetEditorScreen: React.FC<WidgetEditorScreenProps> = ({
         </Text>
         <View className="flex-row flex-wrap gap-2">
           {WIDGET_FAMILIES.map((family) => (
-            <Chip
+            <WidgetChip
               key={family}
               label={familyLabels[family]}
               selected={draft.family === family}
@@ -263,12 +244,12 @@ const WidgetEditorScreen: React.FC<WidgetEditorScreenProps> = ({
           ))}
         </View>
 
-        <SectionTitle>
+        <WidgetSectionTitle>
           {t('widgets.editor.style', { defaultValue: 'Style' })}
-        </SectionTitle>
+        </WidgetSectionTitle>
         <View className="flex-row flex-wrap gap-2">
           {WIDGET_FAMILY_STYLES[draft.family].map((style) => (
-            <Chip
+            <WidgetChip
               key={style}
               label={styleLabels[style]}
               selected={draft.style === style}
@@ -277,87 +258,112 @@ const WidgetEditorScreen: React.FC<WidgetEditorScreenProps> = ({
           ))}
         </View>
 
-        <SectionTitle>
-          {t('widgets.editor.numbers', { defaultValue: 'Numbers' })}
-        </SectionTitle>
-        <Text className="text-xs text-text-muted mb-2">
-          {t('widgets.editor.numbersHelp', {
-            defaultValue:
-              'Pick up to {{max}} for this size. {{selected}} chosen.',
-            max: maxMetrics,
-            selected: draft.metrics.length,
-          })}
-        </Text>
-        <View className="flex-row flex-wrap gap-2">
-          {WIDGET_METRICS.map((metric) => {
-            const selected = draft.metrics.some((m) => m.metric === metric);
-            return (
-              <Chip
-                key={metric}
-                label={metricLabels[metric]}
-                selected={selected}
-                disabled={!selected && metricsFull}
-                onPress={() =>
-                  setDraft((current) => toggleDraftMetric(current, metric))
-                }
+        {draft.style === 'mixed' ? (
+          <WidgetSectionsField
+            draft={draft}
+            reports={reports}
+            reportSections={reportSections}
+            labelOf={labelOf}
+            onChange={setDraft}
+          />
+        ) : (
+          <WidgetPartFields
+            part={draft}
+            max={widgetMaxMetrics(
+              draft.family,
+              draft.style,
+              draft.actions.length > 0
+            )}
+            reports={reports}
+            reportSections={reportSections}
+            labelOf={labelOf}
+            onChange={(change) =>
+              setDraft((current) =>
+                reconcileWidgetDraft({ ...current, ...change(current) })
+              )
+            }
+          />
+        )}
+
+        {maxActions > 0 ? (
+          <>
+            <WidgetSectionTitle>
+              {t('widgets.editor.actions', { defaultValue: 'Buttons' })}
+            </WidgetSectionTitle>
+            <WidgetHelp>
+              {t('widgets.editor.actionsHelp', {
+                defaultValue:
+                  'Pick up to {{max}}. The food buttons open the app; the others work from the widget. A button is hidden while it has nothing to do.',
+                max: maxActions,
+              })}
+            </WidgetHelp>
+            <View className="flex-row flex-wrap gap-2">
+              {WIDGET_ACTIONS.map((action) => {
+                const selected = draft.actions.includes(action);
+                return (
+                  <WidgetChip
+                    key={action}
+                    label={actionLabels[action]}
+                    selected={selected}
+                    disabled={!selected && draft.actions.length >= maxActions}
+                    onPress={() =>
+                      setDraft((current) => toggleDraftAction(current, action))
+                    }
+                  />
+                );
+              })}
+            </View>
+          </>
+        ) : null}
+
+        {draft.family !== 'lockCircular' && draft.family !== 'lockInline' ? (
+          <>
+            <WidgetSectionTitle>
+              {t('widgets.editor.change', {
+                defaultValue: 'Compare with',
+              })}
+            </WidgetSectionTitle>
+            <WidgetHelp>
+              {t('widgets.editor.changeHelp', {
+                defaultValue:
+                  'Shows how much a number went up or down. Daily numbers compare averages of full days, so today is not counted.',
+              })}
+            </WidgetHelp>
+            <View className="flex-row flex-wrap gap-2">
+              <WidgetChip
+                label={t('widgets.editor.changeOff', {
+                  defaultValue: 'Nothing',
+                })}
+                selected={!draft.change}
+                onPress={() => update({ change: undefined })}
               />
-            );
-          })}
-        </View>
+              {WIDGET_CHANGE_PERIODS.map((change) => (
+                <WidgetChip
+                  key={change}
+                  label={changeLabels[change]}
+                  selected={draft.change === change}
+                  onPress={() => update({ change })}
+                />
+              ))}
+            </View>
+          </>
+        ) : null}
 
-        <SectionTitle>
-          {t('widgets.editor.labels', { defaultValue: 'Number names' })}
-        </SectionTitle>
-        <Text className="text-xs text-text-muted mb-2">
-          {t('widgets.editor.labelsHelp', {
-            defaultValue:
-              'Optional. Rename a number to fit your widget, for example "Protein" to "P".',
-          })}
-        </Text>
-        <View className="gap-2">
-          {draft.metrics.map((m) => (
-            <FormInput
-              key={m.metric}
-              value={m.label ?? ''}
-              maxLength={WIDGET_LABEL_MAX_LENGTH}
-              placeholder={metricLabels[m.metric]}
-              accessibilityLabel={t('widgets.editor.labelFor', {
-                defaultValue: 'Name for {{metric}}',
-                metric: metricLabels[m.metric],
-              })}
-              onChangeText={(label) =>
-                setDraft((current) =>
-                  setDraftMetricLabel(current, m.metric, label)
-                )
-              }
-            />
-          ))}
-        </View>
-
-        <SectionTitle>
+        <WidgetSectionTitle>
           {t('widgets.editor.color', { defaultValue: 'Color' })}
-        </SectionTitle>
-        <View className="flex-row flex-wrap gap-3">
-          {WIDGET_ACCENTS.map((accent) => (
-            <Pressable
-              key={accent}
-              accessibilityRole="button"
-              accessibilityLabel={accentLabels[accent]}
-              accessibilityState={{ selected: draft.accent === accent }}
-              onPress={() => update({ accent })}
-              hitSlop={4}
-              className="rounded-full items-center justify-center"
-              style={({ pressed }) => ({
-                width: 36,
-                height: 36,
-                backgroundColor: accentColors[accent],
-                borderWidth: draft.accent === accent ? 3 : 0,
-                borderColor: ringColor,
-                opacity: pressed ? 0.7 : 1,
-              })}
-            />
-          ))}
-        </View>
+        </WidgetSectionTitle>
+        <WidgetColorField
+          value={draft.accent}
+          label={t('widgets.editor.color', { defaultValue: 'Color' })}
+          onChange={(accent) => update({ accent })}
+        />
+
+        {!isLock ? (
+          <WidgetBackgroundField
+            value={draft.background}
+            onChange={(background) => update({ background })}
+          />
+        ) : null}
 
         {!isLock || draft.family === 'small' ? (
           <View className="mt-5">

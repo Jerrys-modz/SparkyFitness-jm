@@ -28,6 +28,55 @@ jest.mock('react-native-toast-message', () => ({
   default: { show: jest.fn() },
 }));
 
+const REPORT_ID = '22222222-2222-4222-8222-222222222222';
+jest.mock('../../src/hooks/useCustomReports', () => ({
+  useCustomReportList: () => ({
+    reports: [
+      {
+        id: '22222222-2222-4222-8222-222222222222',
+        name: 'Protein vs weight',
+        config: { version: 1, bucket: 'day', series: [] },
+      },
+    ],
+  }),
+}));
+jest.mock('../../src/hooks/useCustomReportSources', () => ({
+  useCustomReportSources: () => ({
+    sections: [
+      {
+        title: 'Food',
+        options: [
+          { label: 'Fibre', value: 'fiber' },
+          { label: 'Meditated', value: 'meditated' },
+        ],
+      },
+    ],
+    labelOf: () => 'Fibre',
+    categories: [],
+  }),
+}));
+// The sheet itself is tested on its own: here it is its trigger and its options.
+jest.mock('../../src/components/BottomSheetPicker', () => {
+  const { Pressable, Text, View } = require('react-native');
+  return {
+    __esModule: true,
+    default: ({ options, sections, onSelect, renderTrigger, title }: any) => (
+      <View>
+        {renderTrigger?.({ onPress: () => {}, selectedOption: undefined })}
+        {(options ?? sections.flatMap((s: any) => s.options)).map((o: any) => (
+          <Pressable
+            key={o.value}
+            testID={`${title}/${o.label}`}
+            onPress={() => onSelect(o.value)}
+          >
+            <Text>{`option ${o.label}`}</Text>
+          </Pressable>
+        ))}
+      </View>
+    ),
+  };
+});
+
 let mockIdCounter = 0;
 jest.mock('../../src/utils/ids', () => ({
   newUuid: () => `id-${++mockIdCounter}`,
@@ -224,5 +273,149 @@ describe('WidgetEditorScreen', () => {
     expect(layouts).toHaveLength(1);
     expect(layouts[0]).toMatchObject({ id, name: 'New' });
     expect(layouts[0].metrics).toEqual([{ metric: 'water' }]);
+  });
+
+  describe('custom numbers, colors and charts', () => {
+    const saved = () => useWidgetLayoutStore.getState().layouts[0];
+    const nameAndSave = () => {
+      fireEvent.changeText(
+        screen.getByPlaceholderText('e.g. Morning macros'),
+        'Mine'
+      );
+      press('Save');
+    };
+
+    it('adds a custom report number with its name, and its own color', () => {
+      renderEditor();
+      fireEvent.press(screen.getByTestId('More numbers/Fibre'));
+      press('Color for Fibre');
+      fireEvent.press(
+        within(screen.getByTestId('number-color-report:fiber')).getByRole(
+          'button',
+          { name: 'Pink' }
+        )
+      );
+      nameAndSave();
+      expect(saved()?.metrics).toEqual([
+        { metric: 'calories_remaining' },
+        { metric: 'report:fiber', name: 'Fibre', accent: 'pink' },
+      ]);
+    });
+
+    it('does not offer a metric that only says yes or no', () => {
+      renderEditor();
+      expect(screen.queryByTestId('More numbers/Meditated')).toBeNull();
+    });
+
+    it('charts numbers that have a history, over the days and type picked', () => {
+      renderEditor();
+      press('Medium');
+      press('Chart');
+      // Calories left has no history, so the chart starts from calories eaten.
+      expect(selected('Calories eaten')).toBe(true);
+      expect(
+        screen.getByRole('button', { name: 'Calories left' }).props
+          .accessibilityState.disabled
+      ).toBe(true);
+      press('90 days');
+      // "Bars" is also a widget style; the chart type is the later one.
+      const bars = screen.getAllByRole('button', { name: 'Bars' });
+      fireEvent.press(bars[bars.length - 1]!);
+      nameAndSave();
+      expect(saved()).toMatchObject({
+        style: 'chart',
+        chart: { days: 90, type: 'bar' },
+      });
+    });
+
+    it('draws a saved custom chart in place of the numbers', () => {
+      renderEditor();
+      press('Chart');
+      fireEvent.press(screen.getByTestId('Chart/Protein vs weight'));
+      expect(screen.queryByRole('button', { name: 'Protein' })).toBeNull();
+      nameAndSave();
+      expect(saved()?.chart?.reportId).toBe(REPORT_ID);
+    });
+
+    it('takes any color by its code, and ignores one that is not finished', () => {
+      renderEditor();
+      press('More colors');
+      const code = screen.getByLabelText('Color code: Color');
+      fireEvent.changeText(code, '#3366ff');
+      fireEvent.changeText(code, '#336');
+      nameAndSave();
+      expect(saved()?.accent).toBe('#3366FF');
+    });
+
+    it('sets a gradient background and keeps its first color for a plain one', () => {
+      renderEditor();
+      press('Gradient');
+      fireEvent.changeText(
+        screen.getByLabelText('Color code: First color'),
+        'aa0000'
+      );
+      press('One color');
+      nameAndSave();
+      expect(saved()?.background).toEqual({ kind: 'solid', color: '#AA0000' });
+    });
+
+    it('has no background or buttons on the Lock Screen', () => {
+      renderEditor();
+      press('Add water');
+      press('Lock Screen circle');
+      expect(screen.queryByTestId('widget-background')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Add water' })).toBeNull();
+      nameAndSave();
+      expect(saved()?.actions).toBeUndefined();
+    });
+
+    it('limits buttons to what the size has room for', () => {
+      renderEditor();
+      press('Add water');
+      press('Scan food');
+      expect(
+        screen.getByRole('button', { name: 'Log food' }).props
+          .accessibilityState.disabled
+      ).toBe(true);
+      nameAndSave();
+      expect(saved()?.actions).toEqual(['add_water', 'scan_food']);
+    });
+
+    it('saves the comparison and the goal line', () => {
+      renderEditor();
+      press('Chart');
+      fireEvent(screen.getByLabelText('Goal line'), 'valueChange', true);
+      press('Last month');
+      nameAndSave();
+      expect(saved()).toMatchObject({ change: 'month', chart: { goal: true } });
+    });
+
+    it('builds a mixed widget part by part', () => {
+      renderEditor();
+      press('Large');
+      press('Mixed');
+      const part = (n: number) =>
+        within(screen.getByTestId(`widget-part-${n}`));
+      // Two parts to start with, which is also the fewest.
+      expect(
+        screen.getByRole('button', { name: 'Remove part 1' }).props
+          .accessibilityState.disabled
+      ).toBe(true);
+      press('+ Add a part');
+      fireEvent.press(part(1).getByRole('button', { name: 'Big number' }));
+      press('Move part 3 up');
+      fireEvent.press(part(2).getByRole('button', { name: '7 days' }));
+      nameAndSave();
+      const sections = saved()?.sections ?? [];
+      expect(sections.map((s) => s.style)).toEqual(['value', 'chart', 'bars']);
+      expect(sections[1]?.chart?.days).toBe(7);
+      expect(saved()?.metrics.map((m) => m.metric)).toEqual([
+        'calories_remaining',
+        'weight',
+        'protein',
+        'carbs',
+        'fat',
+      ]);
+    });
   });
 });

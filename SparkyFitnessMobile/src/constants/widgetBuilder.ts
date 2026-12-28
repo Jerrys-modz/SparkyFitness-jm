@@ -1,9 +1,15 @@
-import type {
-  WidgetAccent,
-  WidgetFamily,
-  WidgetMetric,
-  WidgetStyle,
+import {
+  DEFAULT_WIDGET_SECTIONS,
+  type WidgetAccent,
+  type WidgetAction,
+  type WidgetChartOptions,
+  type WidgetFamily,
+  type WidgetMetric,
+  type WidgetSection,
+  type WidgetStyle,
 } from '@workspace/shared';
+
+import type { IconName } from '../components/Icon';
 
 /**
  * The `global.css` color token each widget accent is drawn with in the app
@@ -68,6 +74,27 @@ export const WIDGET_PREVIEW_SAMPLES: Record<WidgetMetric, WidgetPreviewSample> =
     logging_streak: { number: '9' },
   };
 
+/** What the preview draws for a number from the custom reports list. */
+export const WIDGET_PREVIEW_CUSTOM_SAMPLE: WidgetPreviewSample = {
+  number: '42',
+};
+
+/** The change the preview draws beside every number that has a history. */
+export const WIDGET_PREVIEW_CHANGE = '▼ 1.2';
+
+/**
+ * Legend rows a chart has room for, by family; every line is still drawn.
+ * `customChartLegendRows` in customWidget.swift repeats it.
+ */
+export const WIDGET_CHART_LEGEND_ROWS: Record<WidgetFamily, number> = {
+  small: 1,
+  medium: 2,
+  large: 6,
+  lockCircular: 0,
+  lockRectangular: 1,
+  lockInline: 0,
+};
+
 export type WidgetTemplateKey =
   | 'caloriesLeft'
   | 'macros'
@@ -78,7 +105,10 @@ export type WidgetTemplateKey =
   | 'fasting'
   | 'activity'
   | 'lockCalories'
-  | 'lockGlance';
+  | 'lockGlance'
+  | 'weightTrend'
+  | 'stepsWeek'
+  | 'dayBoard';
 
 export interface WidgetTemplate {
   key: WidgetTemplateKey;
@@ -86,6 +116,9 @@ export interface WidgetTemplate {
   style: WidgetStyle;
   metrics: readonly WidgetMetric[];
   accent: WidgetAccent;
+  chart?: Partial<WidgetChartOptions>;
+  sections?: readonly WidgetSection[];
+  actions?: readonly WidgetAction[];
 }
 
 /**
@@ -173,4 +206,39 @@ export const WIDGET_TEMPLATES: readonly WidgetTemplate[] = [
     metrics: ['calories_remaining', 'protein', 'water'],
     accent: 'blue',
   },
+  {
+    key: 'weightTrend',
+    family: 'medium',
+    style: 'chart',
+    metrics: ['weight'],
+    accent: 'purple',
+    chart: { days: 30, type: 'line', trend: true },
+  },
+  {
+    key: 'stepsWeek',
+    family: 'small',
+    style: 'chart',
+    metrics: ['steps'],
+    accent: 'green',
+    chart: { days: 7, type: 'bar' },
+  },
+  {
+    key: 'dayBoard',
+    family: 'large',
+    style: 'mixed',
+    metrics: ['calories_remaining', 'protein', 'carbs', 'fat', 'weight'],
+    accent: 'orange',
+    sections: DEFAULT_WIDGET_SECTIONS,
+    actions: ['add_water', 'scan_food', 'log_food'],
+  },
 ];
+
+/** The icon the preview draws for each button. */
+export const WIDGET_ACTION_ICONS: Record<WidgetAction, IconName> = {
+  add_water: 'add',
+  remove_water: 'remove',
+  fast: 'timer',
+  scan_food: 'scan',
+  log_food: 'food',
+  take_dose: 'checkmark',
+};

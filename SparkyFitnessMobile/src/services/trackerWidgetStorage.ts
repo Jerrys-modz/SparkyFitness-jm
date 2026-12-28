@@ -20,6 +20,8 @@ const DOSE_ACKS_KEY = 'widgetDoseAcks';
 const MEDICATION_STATUS_KEY = 'medicationWidgetStatus';
 const FASTING_WIDGET_KIND = 'fastingWidget';
 const MEDICATION_WIDGET_KIND = 'medicationWidget';
+// Its buttons and fasting timer read both snapshots.
+const CUSTOM_WIDGET_KIND = 'customWidget';
 const FASTING_CONTROL_KINDS = [
   'com.sparkyapps.sparkyfitness.control.startFast',
   'com.sparkyapps.sparkyfitness.control.endFast',
@@ -58,6 +60,7 @@ export async function writeFastingWidgetSnapshot(
   if (!storage) return;
   storage.set(FASTING_KEY, json);
   ExtensionStorage.reloadWidget(FASTING_WIDGET_KIND);
+  ExtensionStorage.reloadWidget(CUSTOM_WIDGET_KIND);
   BackgroundWaterModule?.reloadControls?.(FASTING_CONTROL_KINDS);
 }
 
@@ -87,6 +90,7 @@ export async function writeMedicationWidgetSnapshot(
   storage.set(MEDICATION_KEY, json);
   storage.remove(MEDICATION_STATUS_KEY);
   ExtensionStorage.reloadWidget(MEDICATION_WIDGET_KIND);
+  ExtensionStorage.reloadWidget(CUSTOM_WIDGET_KIND);
 }
 
 /**
@@ -104,6 +108,7 @@ export function clearIosTrackerWidgetSnapshots(): void {
   storage.remove(MEDICATION_STATUS_KEY);
   ExtensionStorage.reloadWidget(FASTING_WIDGET_KIND);
   ExtensionStorage.reloadWidget(MEDICATION_WIDGET_KIND);
+  ExtensionStorage.reloadWidget(CUSTOM_WIDGET_KIND);
 }
 
 function parseDoseResults(json: string | null): WidgetDoseResult[] {

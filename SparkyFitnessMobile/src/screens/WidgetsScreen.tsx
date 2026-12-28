@@ -19,6 +19,7 @@ import {
   capWidgetName,
   widgetFamilyLabels,
   widgetMetricLabels,
+  widgetMetricName,
   widgetStyleLabels,
 } from '../utils/widgetBuilder';
 
@@ -145,7 +146,7 @@ const WidgetsScreen: React.FC<WidgetsScreenProps> = ({ navigation }) => {
         </Text>
         <Text className="text-xs text-text-muted mt-0.5" numberOfLines={1}>
           {item.metrics
-            .map((m) => m.label?.trim() || metricLabels[m.metric])
+            .map((m) => m.label?.trim() || widgetMetricName(m, metricLabels))
             .join(', ')}
         </Text>
       </Pressable>
