@@ -46,6 +46,7 @@ import WorkoutPresetsManager from './WorkoutPresetsManager';
 import EquipmentManager from '@/pages/Exercises/EquipmentManager';
 import FuelingPlanner from '@/pages/Exercises/FuelingPlanner';
 import WorkoutPlansManager from '@/pages/Exercises/WorkoutPlansManager';
+import TrainingCalendarEntry from './TrainingCalendar/TrainingCalendarEntry';
 import TrainingProgramsEntry from '@/pages/Exercises/TrainingPrograms/TrainingProgramsEntry';
 import WorkoutSplitsEntry from '@/pages/Exercises/WorkoutSplits/WorkoutSplitsEntry';
 import {
@@ -750,6 +751,9 @@ const ExerciseDatabaseManager = () => {
 
       {/* Run and walk training programs */}
       <TrainingProgramsEntry />
+
+      {/* Runs and lifting on one calendar */}
+      <TrainingCalendarEntry />
 
       {/* Equipment Section (shoes and their mileage) */}
       <EquipmentManager />
