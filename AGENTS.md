@@ -91,6 +91,10 @@ A recipe is an ordinary saved meal: `meals` carries optional `prep_minutes`, `co
 
 Owner-only `/api/v2/injuries` over `injuries` and `injury_checkins`; contract `shared/src/schemas/api/Injury.api.zod.ts`, areas, pain scale and warning signs in `shared/src/injuries/`. The injury area list is separate from the symptom body map, whose region ids are stored in old entries. Web `pages/Injuries/` plus a Diary card; mobile `screens/Injur*` plus `InjuryCheckinSection` on the run and workout summaries. The question is asked only while an injury is open. Wording records what was logged and never says someone is fit to train. Injury data stays out of social posts, workout cards and challenges. Optional feature `injuries`. Not built yet: suggestions to shorten or pause training, the next-morning reminder, offline logging.
 
+## Saved gyms
+
+`gyms` holds what each place a person trains has (`/api/v2/gyms`, `diary` permission, contract `shared/src/schemas/api/Gyms.api.zod.ts`); `gym_machines.gym_id` and `exercise_preset_entries.gym_id` point at one. Whether an exercise fits is only ever decided by `shared/src/utils/gymFit.ts`. A gym marks and offers swaps, never removes an exercise, and never changes a preset or plan. With no gym saved, nothing shows. Plates per gym are not built yet.
+
 ## Recipe Ingredient Imports
 
 Mealie ingredient meals use `shared/src/schemas/api/RecipeImport.api.zod.ts` and owner-only `/api/v2/recipe-imports` routes. Preview/suggest never create foods or meals; save accepts confirmed accessible local food/variant IDs and uses authoritative nutrition. External candidates follow existing provider detail/import first. Cooked weight changes only the normal meal serving denominator. Nutrition sync previews current saved-meal totals per current Mealie serving and requires explicit confirmation of that state; diary edits never write back.

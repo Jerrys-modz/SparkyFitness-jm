@@ -154,6 +154,8 @@ export const plateInventoryQueryKey = ['plateInventory'] as const;
 /** Root of every bike query (list and detail); invalidate it to refresh all. */
 export const bikesQueryKey = ['bikes'] as const;
 export const gymMachinesQueryKey = ['gymMachines'] as const;
+
+export const gymsQueryKey = ['gyms'] as const;
 export const allergenPreferencesQueryKey = ['allergenPreferences'] as const;
 
 export const goalsQueryKey = (date: string) => ['goals', date] as const;
@@ -404,13 +406,15 @@ export const exerciseAlternativesQueryKeyRoot = [
 export const exerciseAlternativesQueryKey = (
   exerciseId: string,
   mode: string,
-  excludeIds: readonly string[]
+  excludeIds: readonly string[],
+  gymId?: string
 ) =>
   [
     ...exerciseAlternativesQueryKeyRoot,
     exerciseId,
     mode,
     [...excludeIds].sort().join(','),
+    gymId ?? null,
   ] as const;
 
 export const exerciseDetailQueryKey = (exerciseId: string) =>

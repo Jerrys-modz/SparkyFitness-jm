@@ -142,6 +142,7 @@ These tables are managed by Better Auth and are not exposed through family shari
 | `plate_inventories`                 | Bars and plates a person owns, for the plate calculator (one row per user)                                                                         |
 | `exercise_movement_guides`          | A person's own movement guide per exercise for camera rep counting (joint, side, view, ranges; never video)                                        |
 | `gym_machines`                      | Gym machines with number and settings; linked from `workout_preset_exercises.machine_id`                                                           |
+| `gyms` | Places a person trains and what each has; linked from machines and workout sessions |
 | `action_tags`                       | NFC tags: a random tag code plus the saved action a tap runs (owner-only)                                                                          |
 | `calendar_feeds`                    | The private calendar link of a person: hashed secret, what it shows, last read (owner-only)                                                        |
 | `exercise_entry_laps`               | Lap split intervals for workouts                                                                                                                   |

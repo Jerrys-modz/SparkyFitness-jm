@@ -174,6 +174,8 @@ import {
   SafeMovementReview,
   SafeMachines,
   SafeMachineForm,
+  SafeGyms,
+  SafeGymForm,
   SafeAiSettings,
   SafeAiServiceForm,
   SafeFoodSettings,
@@ -1688,6 +1690,16 @@ function AppContent() {
             name="MovementReview"
             component={SafeMovementReview}
             options={createStackScreenOptions(t('repCounting.review.title', { defaultValue: 'Review movement' }), { headerBackButtonDisplayMode: 'minimal' })}
+          />
+          <Stack.Screen
+            name="Gyms"
+            component={SafeGyms}
+            options={createStackScreenOptions(t('gyms.title', { defaultValue: 'Gyms' }), { headerBackTitle: t('equipmentHub.title', { defaultValue: 'Equipment' }) })}
+          />
+          <Stack.Screen
+            name="GymForm"
+            component={SafeGymForm}
+            options={createStackScreenOptions(t('gyms.title', { defaultValue: 'Gyms' }), { headerBackTitle: t('gyms.title', { defaultValue: 'Gyms' }) })}
           />
           <Stack.Screen
             name="Machines"

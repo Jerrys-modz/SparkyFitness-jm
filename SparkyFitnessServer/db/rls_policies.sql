@@ -73,6 +73,7 @@ BEGIN
     'exercise_movement_guides',
     'calendar_feeds',
     'gym_machines',
+    'gyms',
     'custom_reports',
     'user_webhooks',
     'lab_report_scan_jobs',
@@ -994,6 +995,8 @@ SELECT create_owner_policy('plate_inventories');
 -- Gym machines (#3990) are exercise gear like shoes: diary delegates manage
 -- them, report viewers read them.
 SELECT create_diary_policy('gym_machines');
+-- Saved gyms follow the machines in them.
+SELECT create_diary_policy('gyms');
 -- Saved report definitions are the person's own: owner-only, no delegates.
 SELECT create_owner_policy('custom_reports');
 SELECT create_owner_policy('user_webhooks');
