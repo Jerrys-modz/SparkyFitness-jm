@@ -7,6 +7,8 @@ struct exportWidgets: WidgetBundle {
         widget()
         macroWidget()
         waterWidget()
+        fastingWidget()
+        medicationWidget()
         if #available(iOS 17.0, *) {
             customWidget()
         }

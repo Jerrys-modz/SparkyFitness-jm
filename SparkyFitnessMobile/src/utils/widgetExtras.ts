@@ -22,7 +22,7 @@ export function currentLoggingStreak(
   const flags = Array.from({ length: days }, (_, index) =>
     loggedDays.has(addDays(startDate, index))
   );
-  return streaksFromLoggedFlags(flags).current;
+  return streaksFromLoggedFlags(flags, true).current;
 }
 
 /**

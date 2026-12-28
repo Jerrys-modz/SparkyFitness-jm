@@ -51,6 +51,7 @@ describe('Generic Health & Workout Zod Schemas', () => {
       sort_order: 1,
       superset_group: null,
       modality: 'endurance',
+      health_activity_type: null,
       max_heart_rate: 178,
       heart_rate_recovery_1min: 32,
       avg_respiration_brpm: 24.5,
@@ -154,6 +155,7 @@ describe('Generic Health & Workout Zod Schemas', () => {
       elevation_loss_meters: 5.0,
       moving_time_seconds: 280,
       avg_moving_speed_mps: 3.57,
+      lap_type: null,
       created_at: new Date(),
       updated_at: new Date(),
     };

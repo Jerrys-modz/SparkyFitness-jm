@@ -3,6 +3,7 @@ name: Helm Chart Tests
 on:
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "helm/**"
       - ".github/workflows/helm-tests.yml"
@@ -31,7 +32,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install Helm
         run: |
@@ -58,6 +61,26 @@ jobs:
           test "$(grep -c 'startupProbe:' <<< "$out")" = 1
           if helm template t helm/chart --set server.startupProbe=null --show-only templates/server/deployment.yaml | grep -q 'startupProbe:'; then
             echo "server.startupProbe=null should drop the probe"; exit 1
+          fi
+
+      - name: Render — server readiness checks dependencies independently of liveness
+        run: |
+          check_path() {
+            local probe="$1" expected="$2"
+            awk -v probe="$probe:" '
+              $1 == probe { active = 1; next }
+              active && $1 == "path:" { print $2; exit }
+            ' | grep -Fx -- "$expected"
+          }
+          out=$(helm template t helm/chart --show-only templates/server/deployment.yaml)
+          check_path startupProbe /api/health <<< "$out"
+          check_path livenessProbe /api/health <<< "$out"
+          check_path readinessProbe /api/health/ready <<< "$out"
+          out=$(helm template t helm/chart --set server.readinessProbe.httpGet.path=/custom-ready --show-only templates/server/deployment.yaml)
+          check_path readinessProbe /custom-ready <<< "$out"
+          check_path livenessProbe /api/health <<< "$out"
+          if helm template t helm/chart --set server.readinessProbe=null --show-only templates/server/deployment.yaml | grep -q 'readinessProbe:'; then
+            echo "server.readinessProbe=null should drop the probe"; exit 1
           fi
 
       - name: Render — external DB credentials reach the server
@@ -331,7 +354,9 @@ jobs:
         k8s: ["1.28.0", "1.29.0", "1.30.0", "1.31.0"]
     steps:
       - name: Checkout code
-        uses: actions/checkout@v5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install Helm
         run: |
@@ -385,10 +410,12 @@ jobs:
             >> /tmp/manifests.yaml
 
       - name: Validate against k8s ${{ matrix.k8s }}
+        env:
+          K8S_VERSION: ${{ matrix.k8s }}
         run: |
           mkdir -p /tmp/kubeconform-cache
           kubeconform \
-            -kubernetes-version ${{ matrix.k8s }} \
+            -kubernetes-version "$K8S_VERSION" \
             -strict \
             -summary \
             -cache /tmp/kubeconform-cache \
@@ -403,7 +430,9 @@ jobs:
     needs: lint
     steps:
       - name: Checkout code
-        uses: actions/checkout@v5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install Helm
         run: |
@@ -448,7 +477,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout code
-        uses: actions/checkout@v5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install Helm
         run: |
@@ -458,7 +489,7 @@ jobs:
           helm version --short
 
       - name: Create kind cluster
-        uses: helm/kind-action@v1
+        uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
         with:
           version: ${{ env.KIND_VERSION }}
           node_image: ${{ env.K8S_NODE_IMAGE }}

@@ -1,5 +1,6 @@
 import React from 'react';
 import { View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeBottomTabNavigator } from '@bottom-tabs/react-navigation';
@@ -10,6 +11,8 @@ import DashboardScreen from '../screens/DashboardScreen';
 import DiaryScreen from '../screens/DiaryScreen';
 import LibraryScreen from '../screens/LibraryScreen';
 import SettingsScreen from '../screens/SettingsScreen';
+import RecipesTabScreen from '../screens/RecipesTabScreen';
+import { useRecipesTabOn } from '../hooks/useMobileFeatures';
 import type { TabParamList } from '../types/navigation';
 import {
   useBottomTabBarHeight,
@@ -19,13 +22,18 @@ import { withErrorBoundary } from './ScreenErrorBoundary';
 import ActiveWorkoutBar, {
   setActiveWorkoutBarTabBarHeight,
 } from './ActiveWorkoutBar';
+import HideableTabBar from './HideableTabBar';
+import { useTabBarVisibilityStore } from '../stores/tabBarVisibilityStore';
 import CustomTabBar from './CustomTabBar';
+import { useNativeTabBarMinimize } from '../hooks/useNativeTabBarMinimize';
+import { ReadableWidthLayout } from './ReadableWidthLayout';
 import WhatsNewBanner, {
   WhatsNewBannerContent,
   useWhatsNewBannerState,
 } from './WhatsNewBanner';
 import { AnnouncementModal } from './AnnouncementModal';
 import { useNativeIOSTabsActive } from '../services/nativeTabBarPreference';
+import { useConfirmedVerticalBar } from '../hooks/useVerticalBar';
 import { useHeaderActionColors } from '../hooks/useHeaderActionColors';
 import { useTranslation } from 'react-i18next';
 
@@ -72,12 +80,59 @@ const SafeDashboard = withErrorBoundary(DashboardScreen, 'Dashboard');
 const SafeDiary = withErrorBoundary(DiaryScreen, 'Diary');
 const SafeLibrary = withErrorBoundary(LibraryScreen, 'Library');
 const SafeSettings = withErrorBoundary(SettingsScreen, 'Settings');
+const SafeRecipesTab = withErrorBoundary(RecipesTabScreen, 'RecipesTab');
+
+/** Whether the Recipes tab takes the Library tab's place (Settings →
+ * Features). The route stays `Library`, so links and the last-tab memory are
+ * unchanged; only its root screen, label and icon follow the switch. */
+const RECIPES_TAB_ICONS = { Library: 'food' } as const;
+
+/** The Library tab's root: the recipe library while the Recipes tab is on. */
+function LibraryTabRoot(props: React.ComponentProps<typeof SafeLibrary>) {
+  return useRecipesTabOn() ? <SafeRecipesTab /> : <SafeLibrary {...props} />;
+}
 
 // Native iOS Tab Navigator (iOS 26+ Liquid Glass)
 const NativeTab = createNativeBottomTabNavigator<TabParamList>();
 
 // Fallback Tab Navigator (Android / iOS < 26)
 const FallbackTab = createBottomTabNavigator<TabParamList>();
+
+// Centres each native tab's content on wide windows (iPad); see
+// ReadableWidthLayout. Native tabs skip HorizontalInsetsFrame, so these screens
+// pad the side insets themselves.
+function renderReadableWidthScreen({
+  children,
+  route,
+}: {
+  children: React.ReactElement;
+  route: { name: string };
+}) {
+  // Side insets keep tab screens clear of iPhone Duo's vertical bar; the
+  // readable column centres them on wide windows (iPad).
+  return (
+    <ScreenSideInsets>
+      <ReadableWidthLayout routeName={route.name}>
+        {children}
+      </ReadableWidthLayout>
+    </ScreenSideInsets>
+  );
+}
+
+// The fallback tab bar (Android, iOS below 26 or with Liquid Glass off) sits
+// inside App.tsx's HorizontalInsetsFrame, which already pads the side insets,
+// so its screens only take the readable column.
+function renderFallbackTabScreen({
+  children,
+  route,
+}: {
+  children: React.ReactElement;
+  route: { name: string };
+}) {
+  return (
+    <ReadableWidthLayout routeName={route.name}>{children}</ReadableWidthLayout>
+  );
+}
 
 type DashboardStackParamList = {
   DashboardRoot: undefined;
@@ -88,6 +143,21 @@ type DiaryStackParamList = {
 type LibraryStackParamList = { LibraryRoot: undefined };
 type SettingsStackParamList = { SettingsRoot: undefined };
 
+/**
+ * Keeps a tab screen's content clear of the vertical bar iPhone Duo presents on
+ * one side. Left and right only: the native header and tab bar own the top and
+ * bottom. A plain padded View, not a native SafeAreaView: wrapping the screen
+ * in the native one stops UIKit seeing the scroll view's top edge, which drops
+ * the large title and its collapse-on-scroll.
+ */
+const ScreenSideInsets = ({ children }: { children: React.ReactNode }) => {
+  const { left, right } = useSafeAreaInsets();
+  return (
+    <View style={{ flex: 1, paddingLeft: left, paddingRight: right }}>
+      {children}
+    </View>
+  );
+};
 const DashboardStack = createNativeStackNavigator<DashboardStackParamList>();
 const DiaryStack = createNativeStackNavigator<DiaryStackParamList>();
 const LibraryStack = createNativeStackNavigator<LibraryStackParamList>();
@@ -138,7 +208,10 @@ function DashboardStackScreen() {
 
   return (
     <View className="flex-1">
-      <DashboardStack.Navigator screenOptions={screenOptions}>
+      <DashboardStack.Navigator
+        screenOptions={screenOptions}
+        screenLayout={renderReadableWidthScreen}
+      >
         <DashboardStack.Screen
           name="DashboardRoot"
           component={SafeDashboard as React.ComponentType}
@@ -166,7 +239,10 @@ function DiaryStackScreen() {
 
   return (
     <View className="flex-1">
-      <DiaryStack.Navigator screenOptions={screenOptions}>
+      <DiaryStack.Navigator
+        screenOptions={screenOptions}
+        screenLayout={renderReadableWidthScreen}
+      >
         <DiaryStack.Screen
           name="DiaryRoot"
           component={SafeDiary as React.ComponentType}
@@ -183,6 +259,8 @@ function DiaryStackScreen() {
 
 function LibraryStackScreen() {
   const { t } = useTranslation();
+  const recipesTabOn = useRecipesTabOn();
+  const recipesTitle = t('recipes.tab.title', { defaultValue: 'Recipes' });
   const { defaultColor } = useHeaderActionColors();
   const textPrimary = useCSSVariable('--color-text-primary') as string;
   const screenOptions = React.useMemo(
@@ -192,15 +270,22 @@ function LibraryStackScreen() {
 
   return (
     <View className="flex-1">
-      <LibraryStack.Navigator screenOptions={screenOptions}>
+      <LibraryStack.Navigator
+        screenOptions={screenOptions}
+        screenLayout={renderReadableWidthScreen}
+      >
         <LibraryStack.Screen
           name="LibraryRoot"
-          component={SafeLibrary as React.ComponentType}
+          component={LibraryTabRoot as React.ComponentType}
           options={{
             title: t('navigation.library', { defaultValue: 'Library' }),
             headerBackTitle: t('navigation.library', {
               defaultValue: 'Library',
             }),
+            // The Recipes tab takes this tab's place while it is on.
+            ...(recipesTabOn
+              ? { title: recipesTitle, headerBackTitle: recipesTitle }
+              : null),
           }}
         />
       </LibraryStack.Navigator>
@@ -220,7 +305,10 @@ function SettingsStackScreen() {
 
   return (
     <View className="flex-1">
-      <SettingsStack.Navigator screenOptions={screenOptions}>
+      <SettingsStack.Navigator
+        screenOptions={screenOptions}
+        screenLayout={renderReadableWidthScreen}
+      >
         <SettingsStack.Screen
           name="SettingsRoot"
           component={SafeSettings as React.ComponentType}
@@ -254,6 +342,13 @@ export function NativeTabsLayout({
   );
   const inactiveTintColor = resolveColor(tabInactive, '#8E8E93');
   const whatsNewState = useWhatsNewBannerState();
+  // Hide the Add tab only on a confirmed vertical bar, where the native
+  // detached Add button replaces it. Not on side insets (a notched iPhone has
+  // them with a horizontal bar) and not on a guess: until the system has said so
+  // the tab stays, so there is never a moment with no Add control at all.
+  const hasSideBar = useConfirmedVerticalBar();
+  const recipesTabOn = useRecipesTabOn();
+  const minimizeBehavior = useNativeTabBarMinimize();
 
   return (
     <NativeTabsOverlayContext.Provider value={whatsNewState}>
@@ -262,10 +357,12 @@ export function NativeTabsLayout({
         // which swaps and remounts this navigator — keeps the user on the tab
         // they came from. Defaults to Dashboard on a cold start.
         initialRouteName={getLastActiveTab()}
+        minimizeBehavior={minimizeBehavior}
         tabBarActiveTintColor={activeTintColor}
         tabBarInactiveTintColor={inactiveTintColor}
         screenListeners={{
           state: (event) => {
+            useTabBarVisibilityStore.getState().setHidden(false);
             const state = event.data?.state;
             if (!state?.routes) return;
             const route = state.routes[state.index ?? 0];
@@ -297,9 +394,13 @@ export function NativeTabsLayout({
           name="Library"
           component={LibraryStackScreen}
           options={{
-            tabBarLabel: t('navigation.library', { defaultValue: 'Library' }),
+            tabBarLabel: recipesTabOn
+              ? t('recipes.tab.title', { defaultValue: 'Recipes' })
+              : t('navigation.library', { defaultValue: 'Library' }),
             tabBarIcon: () =>
-              ({ sfSymbol: 'books.vertical.fill' }) as unknown as AppleIcon,
+              ({
+                sfSymbol: recipesTabOn ? 'fork.knife' : 'books.vertical.fill',
+              }) as unknown as AppleIcon,
           }}
         />
         <NativeTab.Screen
@@ -320,6 +421,7 @@ export function NativeTabsLayout({
             tabBarLabel: t('navigation.add', { defaultValue: 'Add' }),
             tabBarIcon: () => ADD_TAB_ICON,
             role: 'search',
+            tabBarItemHidden: hasSideBar,
             preventsDefault: true,
           }}
           listeners={{
@@ -342,6 +444,10 @@ export function FallbackTabsLayout({
   getLastActiveTab,
 }: { onAddPress?: () => void } & TabTrackingProps) {
   const { t } = useTranslation();
+  const recipesTabOn = useRecipesTabOn();
+  const libraryTabLabel = recipesTabOn
+    ? t('recipes.tab.title', { defaultValue: 'Recipes' })
+    : t('navigation.library', { defaultValue: 'Library' });
   // The AddSheet is rendered in App.tsx with proper props
   return (
     <FallbackTab.Navigator
@@ -351,6 +457,7 @@ export function FallbackTabsLayout({
       initialRouteName={getLastActiveTab()}
       screenListeners={{
         state: (event) => {
+          useTabBarVisibilityStore.getState().setHidden(false);
           const state = event.data?.state;
           if (!state?.routes) return;
           const route = state.routes[state.index ?? 0];
@@ -360,12 +467,16 @@ export function FallbackTabsLayout({
       screenOptions={{
         headerShown: false,
       }}
+      screenLayout={renderFallbackTabScreen}
       tabBar={(props) => (
-        <View collapsable={false}>
+        <HideableTabBar>
           <WhatsNewBanner reserveAddButtonClearance />
           <ActiveWorkoutBar variant="embedded" />
-          <CustomTabBar {...props} />
-        </View>
+          <CustomTabBar
+            {...props}
+            iconOverrides={recipesTabOn ? RECIPES_TAB_ICONS : undefined}
+          />
+        </HideableTabBar>
       )}
     >
       <FallbackTab.Screen
@@ -407,12 +518,10 @@ export function FallbackTabsLayout({
       </FallbackTab.Screen>
       <FallbackTab.Screen
         name="Library"
-        component={SafeLibrary}
+        component={LibraryTabRoot}
         options={{
-          tabBarLabel: t('navigation.library', { defaultValue: 'Library' }),
-          tabBarAccessibilityLabel: t('navigation.library', {
-            defaultValue: 'Library',
-          }),
+          tabBarLabel: libraryTabLabel,
+          tabBarAccessibilityLabel: libraryTabLabel,
         }}
       />
       <FallbackTab.Screen

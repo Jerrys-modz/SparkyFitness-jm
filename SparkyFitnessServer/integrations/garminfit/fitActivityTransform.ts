@@ -25,7 +25,9 @@ const MAX_DETAIL_DATA_BYTES = 10 * 1024 * 1024;
 // Sports where FIT cadence is strides/min (one leg); steps/min doubles it.
 const DOUBLED_CADENCE_SPORTS = new Set(['running', 'walking', 'hiking']);
 
-export interface FitEntryData {
+// A type alias rather than an interface, so it fits the repository's
+// ExerciseEntryCreateInput, whose index signature carries the telemetry columns.
+export type FitEntryData = {
   duration_minutes: number;
   calories_burned: number;
   entry_date?: string;
@@ -35,7 +37,7 @@ export interface FitEntryData {
   notes: string;
   source_id: string;
   training_load?: number | null;
-}
+};
 
 interface MetricDescriptor {
   key: string;
@@ -57,6 +59,8 @@ interface LapDto {
   distance?: number;
   duration?: number;
   movingDuration?: number;
+  /** Warm-up, active, recovery, ... from the workout step the lap belongs to. */
+  intensityType?: string;
   elapsedDuration?: number;
   averageSpeed?: number;
   averageMovingSpeed?: number;
@@ -105,6 +109,8 @@ export interface FitStrengthExerciseGroup {
   activeDuration: number;
   startTime: number | null;
   endTime: number | null;
+  /** When each entry of `sets` started (ms), or null when the file has none. */
+  setStartTimes?: (number | null)[];
 }
 
 export interface FitWorkoutStepDto {
@@ -301,6 +307,7 @@ function buildLapDtos(laps: LapMesg[], cadenceMultiplier: number): LapDto[] {
     }
     if (lap.totalElapsedTime !== undefined)
       dto.elapsedDuration = lap.totalElapsedTime;
+    if (typeof lap.intensity === 'string') dto.intensityType = lap.intensity;
     const averageSpeed = lap.enhancedAvgSpeed ?? lap.avgSpeed;
     if (averageSpeed !== undefined) {
       dto.averageSpeed = averageSpeed;
@@ -562,6 +569,7 @@ function parseStrengthSets(
         activeDuration: 0,
         startTime: startTimeMs,
         endTime: endTimeMs,
+        setStartTimes: [],
       };
       groups.push(currentGroup);
     }
@@ -583,6 +591,7 @@ function parseStrengthSets(
       notes: '',
     };
     currentGroup.sets.push(setRow);
+    currentGroup.setStartTimes?.push(startTimeMs);
     currentGroup.activeDuration += duration;
     currentGroup.totalDuration += duration;
     if (

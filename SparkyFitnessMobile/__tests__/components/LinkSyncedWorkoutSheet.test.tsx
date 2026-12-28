@@ -5,6 +5,7 @@ import LinkSyncedWorkoutSheet, {
   type LinkSyncedWorkoutSheetRef,
 } from '../../src/components/LinkSyncedWorkoutSheet';
 import i18n, { initializeI18n } from '../../src/localization/i18n';
+import { useEnergyUnit } from '../../src/hooks/useEnergyUnit';
 
 const mockSetLink = jest.fn();
 const mockClearLink = jest.fn();
@@ -56,6 +57,7 @@ describe('LinkSyncedWorkoutSheet', () => {
     await initializeI18n('en');
     await i18n.changeLanguage('en');
     jest.clearAllMocks();
+    jest.mocked(useEnergyUnit).mockReturnValue('kcal');
     mockSetLink.mockResolvedValue({
       applied: [{ entry_id: 'entry-1', calories_applied: null }],
     });
@@ -77,13 +79,48 @@ describe('LinkSyncedWorkoutSheet', () => {
     await waitFor(() => expect(mockSetLink).toHaveBeenCalledTimes(1));
     expect(mockSetLink).toHaveBeenCalledWith({
       synced_entry_id: 'synced-1',
-      resolution: 'sparkyfitness',
+      resolution: 'synced',
     });
     await waitFor(() =>
-      expect(onLinkChange).toHaveBeenCalledWith('sparkyfitness', {
-        'entry-1': null,
-      })
+      expect(onLinkChange).toHaveBeenCalledWith(
+        'synced',
+        { 'entry-1': null },
+        null
+      )
     );
+  });
+
+  it('reports the role stored when two synced workouts are linked', async () => {
+    mockSuggestions = {
+      manual_total_calories: 475,
+      anchor_synced: true,
+      link: null,
+      candidates: [candidate()],
+    };
+    const { view, onLinkChange } = renderSheet();
+
+    fireEvent.press(view.getByText('Link workouts'));
+    await waitFor(() =>
+      expect(onLinkChange).toHaveBeenCalledWith(
+        expect.anything(),
+        { 'entry-1': null },
+        'primary'
+      )
+    );
+  });
+
+  it('defaults to measured calories for a zero-calorie imported workout', async () => {
+    mockSuggestions = {
+      manual_total_calories: 0,
+      link: null,
+      candidates: [candidate({ source: 'Health Connect' })],
+    };
+    const { view } = renderSheet();
+
+    fireEvent.press(view.getByText('Link workouts'));
+
+    await waitFor(() => expect(mockSetLink).toHaveBeenCalledTimes(1));
+    expect(mockSetLink.mock.calls[0][0].resolution).toBe('synced');
   });
 
   it('shows what each choice would count and sends the chosen one', async () => {
@@ -119,7 +156,92 @@ describe('LinkSyncedWorkoutSheet', () => {
 
     fireEvent.press(view.getByText('Unlink'));
     await waitFor(() => expect(mockClearLink).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(onLinkChange).toHaveBeenCalledWith(null, {}));
+    await waitFor(() =>
+      expect(onLinkChange).toHaveBeenCalledWith(null, {}, null)
+    );
+  });
+
+  it.each([350, 0])(
+    'restores and resaves a stored custom total of %s kcal',
+    async (total) => {
+      mockSuggestions = {
+        manual_total_calories: 0,
+        link: {
+          resolution: 'custom',
+          synced_entry_id: 'synced-1',
+          custom_calories: total,
+        },
+        candidates: [candidate()],
+      };
+      const { view } = renderSheet();
+      expect(view.getByTestId('link-custom-calories').props.value).toBe(
+        String(total)
+      );
+      fireEvent.press(view.getByText('Link workouts'));
+      await waitFor(() =>
+        expect(mockSetLink).toHaveBeenCalledWith({
+          synced_entry_id: 'synced-1',
+          resolution: 'custom',
+          custom_calories: total,
+        })
+      );
+    }
+  );
+
+  it('changes the display unit without changing an unedited saved custom total', async () => {
+    mockSuggestions = {
+      manual_total_calories: 0,
+      link: {
+        resolution: 'custom',
+        synced_entry_id: 'synced-1',
+        custom_calories: 350,
+      },
+      candidates: [candidate()],
+    };
+    const { view } = renderSheet();
+    jest.mocked(useEnergyUnit).mockReturnValue('kJ');
+    view.rerender(
+      <LinkSyncedWorkoutSheet entryId="entry-1" entryDate="2026-10-23" />
+    );
+    expect(view.getByTestId('link-custom-calories').props.value).toBe('1464');
+    fireEvent.press(view.getByText('Link workouts'));
+    await waitFor(() =>
+      expect(mockSetLink).toHaveBeenCalledWith({
+        synced_entry_id: 'synced-1',
+        resolution: 'custom',
+        custom_calories: 350,
+      })
+    );
+  });
+
+  it('asks which side supplies what both have, and sends it', async () => {
+    const side = {
+      exercise_count: 1,
+      set_count: 0,
+      duration_minutes: 60,
+      distance: null,
+      steps: null,
+      avg_heart_rate: null,
+      has_route: false,
+    };
+    mockSuggestions = {
+      manual_total_calories: 475,
+      link: null,
+      details: { ...side, set_count: 12, avg_heart_rate: 110 },
+      candidates: [candidate({ details: { ...side, avg_heart_rate: 128 } })],
+    };
+    const { view } = renderSheet();
+
+    expect(view.queryByTestId('link-supply-exercises-this')).toBeNull();
+    fireEvent.press(view.getByTestId('link-supply-heart_rate-this'));
+    fireEvent.press(view.getByText('Link workouts'));
+
+    await waitFor(() => expect(mockSetLink).toHaveBeenCalled());
+    expect(mockSetLink.mock.calls[0][0].supplies).toEqual({
+      exercises: 'this',
+      route: 'other',
+      heart_rate: 'this',
+    });
   });
 
   it('says so when the day has no synced workouts', () => {
@@ -145,6 +267,8 @@ describe('LinkSyncedWorkoutSheet', () => {
 
     fireEvent.press(view.getByText('Unlink'));
     await waitFor(() => expect(mockClearLink).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(onLinkChange).toHaveBeenCalledWith(null, {}));
+    await waitFor(() =>
+      expect(onLinkChange).toHaveBeenCalledWith(null, {}, null)
+    );
   });
 });

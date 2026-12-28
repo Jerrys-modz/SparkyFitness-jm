@@ -33,6 +33,7 @@ const MD4C_FLAGS = { latexMath: false } as const;
 const REMEND_OPTIONS = { katex: false, linkMode: 'text-only' } as const;
 
 function openLink({ url }: LinkPressEvent) {
+  if (!/^https?:\/\//i.test(url)) return;
   Linking.openURL(url).catch((error) => {
     addLog('Failed to open chat link', 'WARNING', [url, String(error)]);
   });
@@ -44,6 +45,7 @@ export default function MarkdownMessage({
   fontSize,
   streaming = true,
   styleOverrides,
+  onLink,
 }: {
   text: string;
   /** Body text color. Defaults to the theme's primary text color. */
@@ -54,6 +56,8 @@ export default function MarkdownMessage({
   streaming?: boolean;
   /** Per-element style overrides merged over the themed defaults. */
   styleOverrides?: MarkdownStyle;
+  /** Handles a link inside the app; answer false to open it as usual. */
+  onLink?: (url: string) => boolean;
 }) {
   const [textPrimary, muted, accent, raised, background, border] =
     useCSSVariable([
@@ -97,7 +101,12 @@ export default function MarkdownMessage({
     [body, muted, accent, raised, background, border, fontSize, styleOverrides]
   );
 
-  const markdown = useMemo(() => remend(text, REMEND_OPTIONS), [text]);
+  // The native API has no image filter. Escaping the image opener blocks
+  // inline and reference images before native code can start a download.
+  const markdown = useMemo(
+    () => remend(text, REMEND_OPTIONS).replace(/\\*!\[/g, '\\!['),
+    [text]
+  );
 
   return (
     <EnrichedMarkdownText
@@ -112,7 +121,9 @@ export default function MarkdownMessage({
       // gone null. Chat copies via the message action bar's Copy button, so we
       // don't need drag-to-select here.
       selectable={false}
-      onLinkPress={openLink}
+      onLinkPress={(event) => {
+        if (!onLink?.(event.url)) openLink(event);
+      }}
     />
   );
 }

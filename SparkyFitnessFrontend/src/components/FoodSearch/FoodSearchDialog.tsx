@@ -20,6 +20,9 @@ interface FoodSearchDialogProps {
   hideDatabaseTab?: boolean;
   hideMealTab?: boolean;
   mealType?: string;
+  allowRecipeImport?: boolean;
+  /** Starts the search with this term (an imported recipe's ingredient). */
+  initialSearchTerm?: string;
 }
 
 const FoodSearchDialog = ({
@@ -31,6 +34,8 @@ const FoodSearchDialog = ({
   hideDatabaseTab = false,
   hideMealTab = false,
   mealType = undefined,
+  allowRecipeImport,
+  initialSearchTerm,
 }: FoodSearchDialogProps) => {
   const { t } = useTranslation();
   return (
@@ -47,6 +52,8 @@ const FoodSearchDialog = ({
           hideDatabaseTab={hideDatabaseTab}
           hideMealTab={hideMealTab}
           mealType={mealType}
+          allowRecipeImport={allowRecipeImport}
+          initialSearchTerm={initialSearchTerm}
         />
       </DialogContent>
     </Dialog>

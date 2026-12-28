@@ -18,12 +18,14 @@ import ExternalProviderList from './ExternalProviderList';
 import GarminConnectSettings from './GarminConnectSettings';
 import { OpenFoodFactsContributionSettingsCard } from './OpenFoodFactsContributionSettingsCard';
 import { usePreferences } from '@/contexts/PreferencesContext';
+import MeasurementSourcePriorityCard from './MeasurementSourcePriorityCard';
 import { useExternalProviders } from '@/hooks/Settings/useExternalProviderSettings';
 import { useAuth } from '@/hooks/useAuth';
 import {
   ALL_PROVIDERS_VALUE,
   resolveSettingsFoodProviderValue,
 } from '@/utils/settings';
+import type { McpServerOptions } from '@workspace/shared';
 
 export interface ExternalDataProvider {
   id: string;
@@ -52,12 +54,18 @@ export interface ExternalDataProvider {
   /** false when the Garmin microservice did not answer the status check. */
   garmin_service_reachable?: boolean | null;
   garmin_token_expires?: string | null;
+  /** Garmin refused the stored Personal API key; a new one is needed. */
+  garmin_key_refused?: boolean;
   withings_last_sync_at?: string | null;
   withings_token_expires?: string | null;
   fitbit_last_sync_at?: string | null;
   fitbit_token_expires?: string | null;
   oura_last_sync_at?: string | null;
   oura_token_expires?: string | null;
+  huawei_last_sync_at?: string | null;
+  huawei_token_expires?: string | null;
+  dexcom_last_sync_at?: string | null;
+  dexcom_token_expires?: string | null;
   polar_last_sync_at?: string | null;
   polar_token_expires?: string | null;
   coros_last_sync_at?: string | null;
@@ -68,12 +76,22 @@ export interface ExternalDataProvider {
   liftosaur_connect_status?: 'connected' | 'disconnected';
   intervals_last_sync_at?: string | null;
   intervals_connect_status?: 'connected' | 'disconnected';
+  intervals_push_nutrition?: boolean;
+  intervals_pushed_days?: number;
+  intervals_pushed_since?: string | null;
+  zeppbridge_last_sync_at?: string | null;
+  zeppbridge_connect_status?: 'connected' | 'disconnected';
   strava_last_sync_at?: string | null;
   strava_token_expires?: string | null;
   googlehealth_last_sync_at?: string | null;
   googlehealth_token_expires?: string | null;
   sort_order?: number;
   supports_barcode?: boolean;
+  /**
+   * MCP tool servers only: which tools chat may use, and whether the server
+   * is told who is chatting.
+   */
+  provider_options?: McpServerOptions | null;
 }
 
 const ExternalProviderSettings = () => {
@@ -275,6 +293,8 @@ const ExternalProviderSettings = () => {
             <ExternalProviderList showAddForm={showAddForm} />
           </CardContent>
         </Card>
+
+        <MeasurementSourcePriorityCard />
       </div>
     </>
   );
