@@ -63,6 +63,7 @@ import {
   pointsWithCoordinates,
   runningPartOfLaps,
   withHeartRateSamples,
+  storedZone2Bounds,
   zone2ShareOfRun,
 } from '@workspace/shared';
 
@@ -74,6 +75,11 @@ interface ActivityReportVisualizerProps {
 }
 
 type XAxisMode = 'timeOfDay' | 'activityDuration' | 'distance';
+
+interface RawHrZone {
+  zoneNumber: number;
+  zoneLowBoundary: number;
+}
 
 const ActivityReportVisualizer = ({
   exerciseEntryId,
@@ -177,7 +183,25 @@ const ActivityReportVisualizer = ({
     useWorkoutHrZones(exerciseEntryId);
   const resolvedZones = useResolvedHeartRateZones(timezone);
   const zone2Share = useMemo(() => {
-    if (!isRun || !dbLaps?.length || resolvedZones.isDefault) return null;
+    if (!isRun || !dbLaps?.length) return null;
+    // The run's own stored zones, as the chart above draws them, come first.
+    const raw: unknown = activityData?.activity?.hr_in_timezones;
+    let storedRows: Parameters<typeof storedZone2Bounds>[0] = [];
+    if (dbHrZones?.length) {
+      storedRows = dbHrZones.map((zone) => ({
+        zone: zone.zone_index,
+        lowerBpm: zone.zone_lower_bpm,
+        upperBpm: zone.zone_upper_bpm,
+      }));
+    } else if (Array.isArray(raw)) {
+      storedRows = raw.map((zone: RawHrZone) => ({
+        zone: zone.zoneNumber,
+        lowerBpm: zone.zoneLowBoundary,
+        upperBpm: null,
+      }));
+    }
+    const stored = storedZone2Bounds(storedRows);
+    if (!stored && resolvedZones.isDefault) return null;
     const trackHr = (gpsPoints ?? []).flatMap((point) =>
       point.hr ? [{ timestamp: Date.parse(point.t), bpm: point.hr }] : []
     );
@@ -188,12 +212,14 @@ const ActivityReportVisualizer = ({
     );
     // The track's readings first; the workout series when they are too few.
     return (
-      zone2ShareOfRun(dbLaps, trackHr, resolvedZones.resolved) ??
-      zone2ShareOfRun(dbLaps, workoutHr, resolvedZones.resolved)
+      zone2ShareOfRun(dbLaps, trackHr, resolvedZones.resolved, stored) ??
+      zone2ShareOfRun(dbLaps, workoutHr, resolvedZones.resolved, stored)
     );
   }, [
     isRun,
     dbLaps,
+    dbHrZones,
+    activityData,
     gpsPoints,
     workoutHrSeries,
     resolvedZones.isDefault,

@@ -34,7 +34,9 @@ Under **Heart Rate Zones** on the same runs, one line says how much of the runni
 
 **Running in Zone 2, last 12 weeks** draws the same share for each week, on the web and in the app. The figure at the top is your latest week with such a run. On the web, point at a bar for that week's split. Every week is measured against the zones you have now, so changing them changes the earlier bars too.
 
-Both need your own zones (a date of birth, a max heart rate or custom zones) and a heart rate for at least half of the running.
+The line needs a heart rate for at least half of the running, and zones. If the run was stored with its own zones, as Garmin runs are, the line uses those, so it always agrees with the zones chart above it. Otherwise it needs your own zones (a date of birth, a max heart rate or custom zones).
+
+The weekly chart needs a heart rate for at least half of the running and your own zones.
 
 ## If it does not work
 
