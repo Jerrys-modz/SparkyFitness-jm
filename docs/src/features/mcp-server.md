@@ -86,6 +86,7 @@ Set targets and get consolidated performance reviews.
 - **Today at a Glance** (`sparky_get_day_status`): "How many calories do I have left, and how many steps have I taken?"
 - **Weekly Reports** (`sparky_get_report`): "Give me a weekly performance summary."
 - **Profile Settings** (`sparky_manage_profile`): "Change my energy unit to kJ."
+- **iPhone Widgets** (`sparky_manage_widgets`): "Make me a medium widget with my protein, carbs and a weight chart." See [Have an assistant build one](/mobile-app/widgets#have-an-assistant-build-one).
 
 ---
 

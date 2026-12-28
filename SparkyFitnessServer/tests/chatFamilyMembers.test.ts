@@ -64,6 +64,7 @@ describe('chat tools for a family member', () => {
       'sparky_scan_label',
       'sparky_manage_profile',
       'sparky_sync_providers',
+      'sparky_manage_widgets',
       'sparky_compare_metrics',
       'sparky_ask_user',
       'sparky_enable_tools',

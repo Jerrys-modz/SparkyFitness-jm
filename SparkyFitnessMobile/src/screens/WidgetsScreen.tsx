@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, FlatList, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,6 +13,7 @@ import StatusView from '../components/StatusView';
 import { reloadWidgets } from '../hooks/useCustomWidgetLayoutSync';
 import { useScreenHeader } from '../hooks/useScreenHeader';
 import { useNativeIOSHeadersActive } from '../services/nativeTabBarPreference';
+import { syncWidgetLayouts } from '../services/widgetLayoutAccountSync';
 import { useWidgetLayoutStore } from '../stores/widgetLayoutStore';
 import type { RootStackScreenProps } from '../types/navigation';
 import {
@@ -43,6 +44,9 @@ const WidgetsScreen: React.FC<WidgetsScreenProps> = ({ navigation }) => {
   const duplicateLayout = useWidgetLayoutStore(
     (state) => state.duplicateLayout
   );
+
+  // Shows one an AI assistant just made without leaving the app first.
+  useEffect(() => void syncWidgetLayouts(), []);
 
   const familyLabels = widgetFamilyLabels(t);
   const styleLabels = widgetStyleLabels(t);

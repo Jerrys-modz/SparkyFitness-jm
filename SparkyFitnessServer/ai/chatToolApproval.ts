@@ -63,6 +63,7 @@ export const DESTRUCTIVE_ACTIONS: Readonly<Record<string, readonly string[]>> =
     sparky_manage_run_program: ['start_run_program', 'realign_run_program'],
     sparky_manage_symptoms: ['delete_definition'],
     sparky_manage_water_containers: ['delete_water_container'],
+    sparky_manage_widgets: ['delete_widget'],
     sparky_manage_workout_plans: ['delete_workout_plan'],
   };
 
@@ -223,6 +224,7 @@ export const OVERRIDE_ACTIONS: Readonly<Record<string, readonly string[]>> = {
   ],
   sparky_manage_symptoms: ['update_definition'],
   sparky_manage_water_containers: ['update_water_container'],
+  sparky_manage_widgets: ['update_widget'],
   sparky_manage_workout_plans: ['update_workout_plan', 'apply_plan_changes'],
   sparky_get_sleep_science: ['recalculate_baseline'],
 };

@@ -78,6 +78,7 @@ const EXPECTED_TOOLS = [
   'sparky_manage_run_program',
   'sparky_manage_symptoms',
   'sparky_manage_water_containers',
+  'sparky_manage_widgets',
   'sparky_manage_workout_plans',
   'sparky_manage_workout_splits',
   'sparky_review_calorie_target',
@@ -199,6 +200,7 @@ describe('chat tool actor', () => {
       'sparky_compare_metrics',
       'sparky_food_assistant_state',
       'sparky_get_blood_alcohol',
+      'sparky_manage_widgets',
       'sparky_sync_providers',
     ];
     const run = vi.mocked(withFixedActor);

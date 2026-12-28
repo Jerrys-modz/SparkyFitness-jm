@@ -240,6 +240,7 @@ describe.runIf(RUN)('RLS permission matrix', () => {
     plate_inventories: 'owner',
     exercise_movement_guides: 'owner',
     custom_reports: 'owner',
+    widget_layouts: 'owner',
     user_webhooks: 'owner',
     lab_report_scan_jobs: 'owner',
     food_source_sync_jobs: 'owner',

@@ -26,7 +26,7 @@ export const CATEGORY_SUMMARIES: Record<ChatToolCategorySlug, string> = {
     'coaching plans, weekly calorie target review, nudges, patterns, and check-in wizard',
   vision: 'analyze food photos and scan nutrition labels',
   profile:
-    'profile details, preferences, units, timezone, habits, connected integrations, and synced-data listing',
+    'profile details, preferences, units, timezone, habits, connected integrations, synced-data listing, and custom iPhone widgets',
   medications: 'medication and GLP-1 tracking',
 };
 
