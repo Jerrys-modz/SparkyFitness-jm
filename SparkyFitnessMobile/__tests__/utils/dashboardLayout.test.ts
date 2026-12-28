@@ -121,6 +121,7 @@ describe('Dashboard layout', () => {
       'mindfulness',
       'labResults',
       'challenges',
+      'milestones',
     ];
     expect(defaults.pages[0].cards.map(({ cardKey }) => cardKey)).toEqual(
       previousHomeOrder
@@ -128,10 +129,10 @@ describe('Dashboard layout', () => {
     expect(
       migrateDashboardLayout({
         dashboardCardOrder: [
-          ...previousHomeOrder.slice(0, -2),
+          ...previousHomeOrder.slice(0, -3),
           'oralCare',
           'routines',
-          ...previousHomeOrder.slice(-2),
+          ...previousHomeOrder.slice(-3),
         ],
       })
     ).toEqual(defaults);
