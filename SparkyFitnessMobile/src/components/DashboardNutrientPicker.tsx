@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import React from 'react';
+import React, { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Text, View } from 'react-native';
 import Toast from 'react-native-toast-message';
@@ -19,10 +19,13 @@ import {
   useServerConnection,
 } from '../hooks';
 import { nutrientDisplayPreferencesQueryKey } from '../hooks/queryKeys';
+import { serverOnScreen } from '../hooks/serverOnScreen';
+import { accountGeneration } from '../offline/accountGeneration';
 import {
   updateNutrientDisplayPreference,
   type NutrientDisplayPreference,
 } from '../services/api/preferencesApi';
+import type { ServerConfig } from '../services/storage';
 import { toggleNutrientVisibility } from '../utils/nutrientUtils';
 
 const SUMMARY_VIEW_GROUP = 'summary';
@@ -30,6 +33,14 @@ const MOBILE_PLATFORM = 'mobile';
 
 const isSummaryRow = (p: NutrientDisplayPreference) =>
   p.view_group === SUMMARY_VIEW_GROUP && p.platform === MOBILE_PLATFORM;
+
+interface SaveVariables {
+  visibleNutrients: string[];
+  /** The server on screen when the switch was pressed. */
+  serverConfig: ServerConfig;
+  /** The account that pressed it. */
+  startedUnder: number;
+}
 
 /** Switches for the nutrients on the Dashboard's Nutrients card. */
 const DashboardNutrientPicker: React.FC = () => {
@@ -46,36 +57,30 @@ const DashboardNutrientPicker: React.FC = () => {
   // 'calories': a PUT replaces the whole list, so it has to start from all of it.
   const picked = preferences.find(isSummaryRow)?.visible_nutrients;
 
+  // Saves run one after another, each carrying the whole list. `latest` is the
+  // list as the last accepted press left it, so a second press before a render
+  // starts from it rather than from the cached list, and `pending` counts the
+  // saves not yet answered, so the list is read again only when all are.
+  // confirmed is the last list the server accepted, put back if the final save
+  // and the refresh after it both fail. All three belong to owner, the account
+  // that pressed, and start over when another account presses.
+  const latest = useRef<string[] | undefined>(undefined);
+  const pending = useRef(0);
+  const confirmed = useRef<string[] | undefined>(undefined);
+  const owner = useRef<number | undefined>(undefined);
+
   const mutation = useMutation({
-    mutationFn: (visibleNutrients: string[]) =>
+    scope: { id: 'dashboard-nutrients' },
+    mutationFn: ({ visibleNutrients, serverConfig }: SaveVariables) =>
       updateNutrientDisplayPreference(
         SUMMARY_VIEW_GROUP,
         MOBILE_PLATFORM,
-        visibleNutrients
+        visibleNutrients,
+        serverConfig
       ),
-    onMutate: async (visibleNutrients) => {
-      await queryClient.cancelQueries({
-        queryKey: nutrientDisplayPreferencesQueryKey,
-      });
-      const previous = queryClient.getQueryData<NutrientDisplayPreference[]>(
-        nutrientDisplayPreferencesQueryKey
-      );
-      queryClient.setQueryData<NutrientDisplayPreference[]>(
-        nutrientDisplayPreferencesQueryKey,
-        (old) =>
-          old?.map((p) =>
-            isSummaryRow(p) ? { ...p, visible_nutrients: visibleNutrients } : p
-          )
-      );
-      return { previous };
-    },
-    onError: (_err, _vars, context) => {
-      if (context?.previous) {
-        queryClient.setQueryData(
-          nutrientDisplayPreferencesQueryKey,
-          context.previous
-        );
-      }
+    onError: (_err, { startedUnder }) => {
+      // A save for an account that has gone says nothing to the one on screen.
+      if (startedUnder !== accountGeneration()) return;
       Toast.show({
         type: 'error',
         text1: t('common.error', { defaultValue: 'Error' }),
@@ -84,13 +89,35 @@ const DashboardNutrientPicker: React.FC = () => {
         }),
       });
     },
-    onSettled: () => {
+    onSuccess: (_data, { visibleNutrients, startedUnder }) => {
+      if (startedUnder === owner.current) confirmed.current = visibleNutrients;
+    },
+    onSettled: (_data, err, { startedUnder }) => {
+      if (
+        startedUnder !== accountGeneration() ||
+        startedUnder !== owner.current
+      ) {
+        return;
+      }
+      pending.current = Math.max(0, pending.current - 1);
+      if (pending.current > 0) return;
+      const restore = err ? confirmed.current : undefined;
+      latest.current = undefined;
+      if (restore) {
+        // The refresh below may fail too, which would leave the unsaved list.
+        queryClient.setQueryData<NutrientDisplayPreference[]>(
+          nutrientDisplayPreferencesQueryKey,
+          (old) =>
+            old?.map((p) =>
+              isSummaryRow(p) ? { ...p, visible_nutrients: restore } : p
+            )
+        );
+      }
       queryClient.invalidateQueries({
         queryKey: nutrientDisplayPreferencesQueryKey,
       });
     },
   });
-
   if (isConnected && (isCustomLoading || isPrefsLoading)) {
     return <StatusView inline loading />;
   }
@@ -109,6 +136,51 @@ const DashboardNutrientPicker: React.FC = () => {
     );
   }
 
+  const toggle = (key: string, value: boolean) => {
+    // The server and account on screen, taken now, not when the request goes.
+    const serverConfig = serverOnScreen(queryClient);
+    if (!serverConfig) {
+      Toast.show({
+        type: 'error',
+        text1: t('common.error', { defaultValue: 'Error' }),
+        text2: t('dashboardSettings.updateFailed', {
+          defaultValue: 'Failed to update setting.',
+        }),
+      });
+      return;
+    }
+    const startedUnder = accountGeneration();
+    if (owner.current !== startedUnder) {
+      owner.current = startedUnder;
+      latest.current = undefined;
+      pending.current = 0;
+      confirmed.current = undefined;
+    }
+    if (latest.current === undefined) confirmed.current = picked;
+    const visibleNutrients = toggleNutrientVisibility(
+      latest.current ?? picked,
+      key,
+      value
+    );
+    latest.current = visibleNutrients;
+    pending.current += 1;
+    void queryClient.cancelQueries({
+      queryKey: nutrientDisplayPreferencesQueryKey,
+    });
+    queryClient.setQueryData<NutrientDisplayPreference[]>(
+      nutrientDisplayPreferencesQueryKey,
+      (old) =>
+        old?.map((p) =>
+          isSummaryRow(p) ? { ...p, visible_nutrients: visibleNutrients } : p
+        )
+    );
+    mutation.mutate({
+      visibleNutrients,
+      serverConfig,
+      startedUnder,
+    });
+  };
+
   const renderRow = (key: string, title: string, unit: string) => (
     <SettingsRow
       key={key}
@@ -119,9 +191,7 @@ const DashboardNutrientPicker: React.FC = () => {
           accessibilityLabel={title}
           testID={`dashboard-nutrient-switch-${key}`}
           value={picked.includes(key)}
-          onValueChange={(value) =>
-            mutation.mutate(toggleNutrientVisibility(picked, key, value))
-          }
+          onValueChange={(value) => toggle(key, value)}
         />
       }
     />
