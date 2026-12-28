@@ -31,6 +31,7 @@ import {
   InvalidRunProgramScheduleError,
   listCustomRunPrograms,
   rateRunProgramWorkout,
+  getRunProgram,
   UnknownRunProgramError,
   updateCustomRunProgram,
   upsertRunProgram,

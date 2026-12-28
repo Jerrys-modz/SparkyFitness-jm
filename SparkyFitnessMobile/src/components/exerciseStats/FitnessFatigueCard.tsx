@@ -4,7 +4,6 @@ import { Text, View } from 'react-native';
 import type {
   FormStatus,
   ReadinessFactor,
-  ReadinessLevel,
   FitnessFatigueResponse,
 } from '@workspace/shared';
 import StatusView from '../StatusView';

@@ -3022,7 +3022,6 @@ function AppContent() {
                     }
                   )}
                 />
-                <Stack.Screen />
                 <Stack.Screen
                   name="MaxDay"
                   component={SafeMaxDay}
