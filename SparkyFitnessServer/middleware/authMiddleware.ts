@@ -117,6 +117,7 @@ async function finishAuthentication<P extends ParamsDictionary>(
   }
 
   req.apiKeyReadOnly = apiKeyReadOnly;
+  req.isImpersonatedSession = Boolean(impersonatedBy);
   req.authenticatedUserId = user.id;
   req.originalUserId = user.id;
   req.user = user;
