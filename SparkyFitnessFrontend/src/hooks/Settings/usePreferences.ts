@@ -75,12 +75,16 @@ export const useUpdatePreferencesMutation = () => {
 
 /** Saves in flight, across every editor: a recovery read waits for the last. */
 let pendingPowerThresholdSaves = 0;
-/** Counts every save started, so only the newest one writes the cache. */
-let latestPowerThresholdSave = 0;
 /** Set when a save left the cache possibly behind the server. */
 let powerThresholdNeedsReread = false;
 
 type PowerThresholdField = 'running_critical_power_watts' | 'cycling_ftp_watts';
+
+/** Counts the saves started per field, so only the newest of a field writes it. */
+const latestPowerThresholdSave: Record<PowerThresholdField, number> = {
+  running_critical_power_watts: 0,
+  cycling_ftp_watts: 0,
+};
 
 /** One of the person's own threshold powers, and a way to save or clear it. */
 const usePowerThreshold = (field: PowerThresholdField) => {
@@ -97,19 +101,38 @@ const usePowerThreshold = (field: PowerThresholdField) => {
       patchUserPreferences({ [field]: value }),
     onMutate: async () => {
       pendingPowerThresholdSaves += 1;
-      latestPowerThresholdSave += 1;
+      const query = queryClient
+        .getQueryCache()
+        .find({ queryKey: preferencesKeys.user() });
+      // Taken now: a save started in the same tick must not read this one's.
+      const order = (latestPowerThresholdSave[field] += 1);
+      // A read still in flight is cancelled below, which may be the recovery
+      // read for an earlier save: keep that need until a read completes.
+      if (queryClient.isFetching({ queryKey: preferencesKeys.user() }) > 0) {
+        powerThresholdNeedsReread = true;
+      }
       // An older read still in flight must not land after the save.
       await queryClient.cancelQueries({ queryKey: preferencesKeys.user() });
       return {
         startedFor: activeUserId.current,
-        order: latestPowerThresholdSave,
+        // A profile switch clears the cache, so its query is a new object:
+        // this one stays correct after the editor that saved has unmounted.
+        query,
+        order,
       };
     },
     onSuccess: (_response, value, saved) => {
       // An answer that lands after the account changed is another account's,
       // and one from a save that a later save has replaced is out of date.
       if (saved.startedFor !== activeUserId.current) return;
-      if (saved.order !== latestPowerThresholdSave) return;
+      const now = queryClient
+        .getQueryCache()
+        .find({ queryKey: preferencesKeys.user() });
+      if (now !== saved.query) {
+        powerThresholdNeedsReread = true;
+        return;
+      }
+      if (saved.order !== latestPowerThresholdSave[field]) return;
       const current = queryClient.getQueryData(preferencesKeys.user());
       if (!current) return;
       // Only this field: the response is a whole row that may be older than
@@ -125,7 +148,7 @@ const usePowerThreshold = (field: PowerThresholdField) => {
       // cached (the first read was cancelled, or a profile switch cleared it)
       // or a save's answer was dropped for a newer one. The read waits until
       // no save is in flight, so it cannot overtake one.
-      const superseded = saved?.order !== latestPowerThresholdSave;
+      const superseded = saved?.order !== latestPowerThresholdSave[field];
       const cached = queryClient.getQueryData(preferencesKeys.user());
       if (error || superseded || !cached) {
         powerThresholdNeedsReread = true;

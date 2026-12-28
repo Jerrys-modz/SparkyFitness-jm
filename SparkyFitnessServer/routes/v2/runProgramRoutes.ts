@@ -187,6 +187,11 @@ router.post('/complete', async (req, res, next) => {
         details: parsed.error.format(),
       });
     }
+    // A client that does not know rides must not advance one it cannot see.
+    const existing = await getRunProgram(req.userId, req.authenticatedUserId);
+    if (existing && !visibleTo(existing, req.query)) {
+      return res.json({ program: null });
+    }
     await completeRunProgramWorkout(
       req.userId,
       parsed.data.index,
@@ -201,7 +206,9 @@ router.post('/complete', async (req, res, next) => {
       req.userId,
       req.authenticatedUserId
     );
-    res.json({ program: await withTimeOff(req.userId, program) });
+    res.json({
+      program: visibleTo(await withTimeOff(req.userId, program), req.query),
+    });
   } catch (error) {
     next(error);
   }

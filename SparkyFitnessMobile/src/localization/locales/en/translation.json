@@ -10800,7 +10800,7 @@
       "buildEnduranceDescription": "Build endurance: eight weeks, three rides a week, for when you can ride an hour. Mostly easy riding with one harder day, and a long ride that grows to two hours. You do not need a power meter.",
       "workoutLabelRide": "{{name}} · Week {{week}}, ride {{ride}}",
       "pickOptionRide": "{{mark}}Ride {{ride}} · {{minutes}} min",
-      "outlineRide": "Week 1: workouts of {{weekOne}} minutes. Builds to {{peak}} minutes of riding."
+      "outlineRide": "Week 1: main sets of {{weekOne}} minutes. Builds to a {{peak}} minute main set, with a warm-up and cool-down on top."
     },
     "watch": {
       "title": "Record with",
@@ -12092,7 +12092,7 @@
       "week": "Week {{week}}",
       "workoutRun": "Run {{number}} · {{total}} min, {{effort}} min of effort",
       "workoutWalk": "Walk {{number}} · {{total}} min, {{effort}} min brisk",
-      "workoutRide": "Ride {{number}} · {{total}} min, {{effort}} min of riding"
+      "workoutRide": "Ride {{number}} · {{total}} min"
     },
     "hero": {
       "active": "Active program",
