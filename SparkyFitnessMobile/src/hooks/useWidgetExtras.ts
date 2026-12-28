@@ -1,5 +1,8 @@
 import { useMemo } from 'react';
-import { dailyHeartRateAverages, type WidgetMetric } from '@workspace/shared';
+import {
+  dailyHeartRateAverages,
+  type WidgetMetricKey,
+} from '@workspace/shared';
 
 import { useWidgetLayoutStore } from '../stores/widgetLayoutStore';
 import type { WidgetMetricExtras } from '../services/widgetMetricSnapshot';
@@ -12,6 +15,7 @@ import { useHeartRateRange } from './useHeartRateRange';
 import { useHeartRateSamples } from './useHeartRateTimelines';
 import { useLoggingStreak } from './useLoggingStreak';
 import { useSleepDay } from './useSleepDay';
+import { useWidgetReportData } from './useWidgetReportData';
 
 interface UseWidgetExtrasOptions {
   /** The day's check-in, already loaded by the caller. */
@@ -32,7 +36,8 @@ const positive = (n: number | null | undefined): number | undefined =>
  * The widget figures the daily summary does not carry, for `useWidgetSync`.
  * Steps and weight come from the check-in the caller already has, so they
  * cost nothing. Everything else is fetched only while a saved widget actually
- * shows it (the fasting timer, sleep, either heart rate, the logging streak),
+ * shows it (the fasting timer, sleep, either heart rate, the logging streak,
+ * custom report numbers and charts),
  * so a person without such a widget makes no extra request.
  *
  * A figure that is missing is left undefined, never zero, and the widget
@@ -48,12 +53,12 @@ export function useWidgetExtras({
   const layouts = useWidgetLayoutStore((state) => state.layouts);
   const used = useMemo(
     () =>
-      new Set<WidgetMetric>(
+      new Set<WidgetMetricKey>(
         layouts.flatMap((layout) => layout.metrics.map((m) => m.metric))
       ),
     [layouts]
   );
-  const on = (metric: WidgetMetric) => enabled && !!date && used.has(metric);
+  const on = (metric: WidgetMetricKey) => enabled && !!date && used.has(metric);
 
   const needsFast = used.has('fasting_elapsed');
   const { data: currentFast } = useCurrentFast({
@@ -71,6 +76,8 @@ export function useWidgetExtras({
     on('heart_rate')
   );
   const loggingStreakDays = useLoggingStreak(date, on('logging_streak'));
+
+  const reportFigures = useWidgetReportData({ date, enabled, waterUnit });
 
   const checkIn =
     measurements && measurements.entry_date === date ? measurements : undefined;
@@ -109,6 +116,8 @@ export function useWidgetExtras({
       restingHeartRate,
       heartRate,
       loggingStreakDays: streakDays,
+      reportValues: reportFigures.values,
+      charts: reportFigures.charts,
     }),
     [
       steps,
@@ -120,6 +129,7 @@ export function useWidgetExtras({
       restingHeartRate,
       heartRate,
       streakDays,
+      reportFigures,
     ]
   );
 }

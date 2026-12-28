@@ -15599,7 +15599,8 @@
       "bars": "Bars",
       "list": "List",
       "grid": "Grid",
-      "value": "Big number"
+      "value": "Big number",
+      "chart": "Chart"
     },
     "accents": {
       "blue": "Blue",
@@ -15638,12 +15639,24 @@
       "showTitle": "Show name",
       "standBy": "Easy to read in StandBy",
       "standByHelp": "Larger numbers and no name, for a charging iPhone on its side.",
-      "labels": "Number names",
-      "labelsHelp": "Optional. Rename a number to fit your widget, for example \"Protein\" to \"P\".",
+      "labels": "Number names and colors",
+      "labelsHelp": "Optional. Rename a number to fit your widget, for example \"Protein\" to \"P\", or tap the dot to give it its own color.",
       "labelFor": "Name for {{metric}}",
       "template": "Start from a template",
       "sizeHelp": "You pick the size when you add the widget, and it adapts. This sets the preview, the styles offered and how many numbers fit.",
-      "savedHint": "Add \"Custom widget\" to your screen, then choose this one in Edit Widget."
+      "savedHint": "Add \"Custom widget\" to your screen, then choose this one in Edit Widget.",
+      "chartOwnNumbers": "Numbers I pick",
+      "colorAuto": "Automatic",
+      "chartSource": "Chart",
+      "chartSourceHelp": "Draw the numbers you pick here, or a custom chart you saved in Reports with its own lines, formulas and colors.",
+      "chartMissing": "This chart is no longer available",
+      "chartRange": "Time shown",
+      "chartDays_one": "{{count}} day",
+      "chartDays_other": "{{count}} days",
+      "chartType": "Drawn as",
+      "chartTrend": "Trend line",
+      "moreNumbers": "More numbers",
+      "colorFor": "Color for {{metric}}"
     },
     "preview": {
       "untitled": "New widget",
@@ -15661,7 +15674,9 @@
       "fasting": "Fasting clock",
       "activity": "Activity",
       "lockCalories": "Lock Screen calories",
-      "lockGlance": "Lock Screen glance"
+      "lockGlance": "Lock Screen glance",
+      "weightTrend": "Weight trend",
+      "stepsWeek": "Steps this week"
     },
     "howToTitle": "Add a widget to your screen",
     "howToStep1": "1. Touch and hold your Home Screen or Lock Screen, tap Add, and choose SparkyFitness.",
@@ -15671,6 +15686,11 @@
     "reloadFailed": "Could not reload the widgets",
     "reloadFailedHelp": "Try again. Settings > View Logs shows what went wrong.",
     "reload": "Reload widgets",
-    "reloadHelp": "Use this if a widget is blank or not showing your latest widgets."
+    "reloadHelp": "Use this if a widget is blank or not showing your latest widgets.",
+    "units": {
+      "oz": "oz",
+      "liter": "L",
+      "ml": "ml"
+    }
   }
 }

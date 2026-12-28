@@ -1,5 +1,6 @@
 import type {
   WidgetAccent,
+  WidgetChartOptions,
   WidgetFamily,
   WidgetMetric,
   WidgetStyle,
@@ -68,6 +69,24 @@ export const WIDGET_PREVIEW_SAMPLES: Record<WidgetMetric, WidgetPreviewSample> =
     logging_streak: { number: '9' },
   };
 
+/** What the preview draws for a number from the custom reports list. */
+export const WIDGET_PREVIEW_CUSTOM_SAMPLE: WidgetPreviewSample = {
+  number: '42',
+};
+
+/**
+ * Legend rows a chart has room for, by family; every line is still drawn.
+ * `customChartLegendRows` in customWidget.swift repeats it.
+ */
+export const WIDGET_CHART_LEGEND_ROWS: Record<WidgetFamily, number> = {
+  small: 1,
+  medium: 2,
+  large: 6,
+  lockCircular: 0,
+  lockRectangular: 1,
+  lockInline: 0,
+};
+
 export type WidgetTemplateKey =
   | 'caloriesLeft'
   | 'macros'
@@ -78,7 +97,9 @@ export type WidgetTemplateKey =
   | 'fasting'
   | 'activity'
   | 'lockCalories'
-  | 'lockGlance';
+  | 'lockGlance'
+  | 'weightTrend'
+  | 'stepsWeek';
 
 export interface WidgetTemplate {
   key: WidgetTemplateKey;
@@ -86,6 +107,7 @@ export interface WidgetTemplate {
   style: WidgetStyle;
   metrics: readonly WidgetMetric[];
   accent: WidgetAccent;
+  chart?: Partial<WidgetChartOptions>;
 }
 
 /**
@@ -172,5 +194,21 @@ export const WIDGET_TEMPLATES: readonly WidgetTemplate[] = [
     style: 'bars',
     metrics: ['calories_remaining', 'protein', 'water'],
     accent: 'blue',
+  },
+  {
+    key: 'weightTrend',
+    family: 'medium',
+    style: 'chart',
+    metrics: ['weight'],
+    accent: 'purple',
+    chart: { days: 30, type: 'line', trend: true },
+  },
+  {
+    key: 'stepsWeek',
+    family: 'small',
+    style: 'chart',
+    metrics: ['steps'],
+    accent: 'green',
+    chart: { days: 7, type: 'bar' },
   },
 ];

@@ -1,6 +1,12 @@
 import fs from 'fs';
 import path from 'path';
-import { WIDGET_METRICS, WIDGET_METRIC_LINK_PATHS } from '@workspace/shared';
+import {
+  CUSTOM_REPORT_METRIC_KEYS,
+  WIDGET_METRICS,
+  WIDGET_METRIC_LINK_PATHS,
+  widgetMetricLinkPath,
+  widgetReportMetric,
+} from '@workspace/shared';
 
 const appSource = fs.readFileSync(
   path.join(__dirname, '../../App.tsx'),
@@ -18,13 +24,17 @@ describe('custom widget tap links', () => {
     );
   });
 
-  it.each([...new Set(Object.values(WIDGET_METRIC_LINK_PATHS))])(
-    'opens a screen registered in the linking config: %s',
-    (linkPath) => {
-      const registered = new RegExp(`:\\s*'${linkPath}'`);
-      expect(appSource).toMatch(registered);
-    }
-  );
+  it.each([
+    ...new Set([
+      ...Object.values(WIDGET_METRIC_LINK_PATHS),
+      ...CUSTOM_REPORT_METRIC_KEYS.map((key) =>
+        widgetMetricLinkPath(widgetReportMetric(key))
+      ),
+    ]),
+  ])('opens a screen registered in the linking config: %s', (linkPath) => {
+    const registered = new RegExp(`:\\s*'${linkPath}'`);
+    expect(appSource).toMatch(registered);
+  });
 
   it('uses only paths that carry no parameters', () => {
     for (const linkPath of Object.values(WIDGET_METRIC_LINK_PATHS)) {

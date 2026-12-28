@@ -6,13 +6,18 @@ import type {
 import {
   widgetMaxMetrics,
   WIDGET_NAME_MAX_LENGTH,
+  DEFAULT_WIDGET_CHART_OPTIONS,
+  isWidgetMetric,
   normalizeWidgetLayout,
+  widgetMetricHistory,
   type WidgetAccent,
+  type WidgetChartOptions,
   type WidgetFamily,
   type WidgetLayout,
   type WidgetLayoutInput,
   type WidgetLayoutMetric,
   type WidgetMetric,
+  type WidgetMetricKey,
   type WidgetStyle,
 } from '@workspace/shared';
 
@@ -25,6 +30,7 @@ export interface WidgetDraft {
   accent: WidgetAccent;
   showTitle: boolean;
   standByFriendly: boolean;
+  chart: WidgetChartOptions;
 }
 
 export function emptyWidgetDraft(): WidgetDraft {
@@ -36,6 +42,7 @@ export function emptyWidgetDraft(): WidgetDraft {
     accent: 'blue',
     showTitle: true,
     standByFriendly: false,
+    chart: DEFAULT_WIDGET_CHART_OPTIONS,
   };
 }
 
@@ -48,6 +55,7 @@ export function draftFromLayout(layout: WidgetLayout): WidgetDraft {
     accent: layout.accent,
     showTitle: layout.showTitle,
     standByFriendly: layout.standByFriendly,
+    chart: layout.chart ?? DEFAULT_WIDGET_CHART_OPTIONS,
   };
 }
 
@@ -80,7 +88,9 @@ export function setDraftFamily(
  */
 export function toggleDraftMetric(
   draft: WidgetDraft,
-  metric: WidgetMetric
+  metric: WidgetMetricKey,
+  /** What the app calls a `report:` number; the built-in ones have names. */
+  name?: string
 ): WidgetDraft {
   if (draft.metrics.some((m) => m.metric === metric)) {
     if (draft.metrics.length <= 1) return draft;
@@ -92,7 +102,38 @@ export function toggleDraftMetric(
   if (draft.metrics.length >= widgetMaxMetrics(draft.family, draft.style)) {
     return draft;
   }
-  return { ...draft, metrics: [...draft.metrics, { metric }] };
+  if (!canShowDraftMetric(draft, metric)) return draft;
+  return {
+    ...draft,
+    metrics: [...draft.metrics, name ? { metric, name } : { metric }],
+  };
+}
+
+/** Whether a number can go on the widget: a chart needs one with a history. */
+export function canShowDraftMetric(
+  draft: Pick<WidgetDraft, 'style'>,
+  metric: WidgetMetricKey
+): boolean {
+  return draft.style !== 'chart' || widgetMetricHistory(metric) !== null;
+}
+
+/** Whether the draft draws a saved custom report instead of its numbers. */
+export function draftShowsReport(draft: WidgetDraft): boolean {
+  return draft.style === 'chart' && draft.chart.reportId !== undefined;
+}
+
+/** Gives a number its own color, or takes it away again. */
+export function setDraftMetricAccent(
+  draft: WidgetDraft,
+  metric: WidgetMetricKey,
+  accent: WidgetAccent | undefined
+): WidgetDraft {
+  return {
+    ...draft,
+    metrics: draft.metrics.map((m) =>
+      m.metric === metric ? { ...m, accent } : m
+    ),
+  };
 }
 
 /**
@@ -102,7 +143,7 @@ export function toggleDraftMetric(
  */
 export function setDraftMetricLabel(
   draft: WidgetDraft,
-  metric: WidgetMetric,
+  metric: WidgetMetricKey,
   label: string
 ): WidgetDraft {
   return {
@@ -120,9 +161,14 @@ export function draftToInput(
   return {
     ...draft,
     name: draft.name.trim(),
-    metrics: draft.metrics.map(({ metric, label }) => {
+    metrics: draft.metrics.map(({ metric, label, name, accent }) => {
       const trimmed = label?.trim();
-      return trimmed ? { metric, label: trimmed } : { metric };
+      return {
+        metric,
+        ...(trimmed ? { label: trimmed } : {}),
+        ...(name ? { name } : {}),
+        ...(accent ? { accent } : {}),
+      };
     }),
   };
 }
@@ -179,6 +225,14 @@ export function widgetMetricLabels(t: TFunction): Record<WidgetMetric, string> {
   };
 }
 
+/** A number's name without the person's own label: the app's, else the one saved with it. */
+export function widgetMetricName(
+  { metric, name }: Pick<WidgetLayoutMetric, 'metric' | 'name'>,
+  labels: Record<WidgetMetric, string>
+): string {
+  return isWidgetMetric(metric) ? labels[metric] : (name ?? '');
+}
+
 export function widgetFamilyLabels(t: TFunction): Record<WidgetFamily, string> {
   return {
     small: t('widgets.families.small', { defaultValue: 'Small' }),
@@ -204,6 +258,7 @@ export function widgetStyleLabels(t: TFunction): Record<WidgetStyle, string> {
     list: t('widgets.styles.list', { defaultValue: 'List' }),
     grid: t('widgets.styles.grid', { defaultValue: 'Grid' }),
     value: t('widgets.styles.value', { defaultValue: 'Big number' }),
+    chart: t('widgets.styles.chart', { defaultValue: 'Chart' }),
   };
 }
 
@@ -237,6 +292,7 @@ export function applyWidgetTemplate(
     style: template.style,
     metrics: template.metrics.map((metric) => ({ metric })),
     accent: template.accent,
+    chart: { ...DEFAULT_WIDGET_CHART_OPTIONS, ...template.chart },
   });
 }
 
@@ -267,6 +323,12 @@ export function widgetTemplateLabels(
     }),
     lockGlance: t('widgets.templates.lockGlance', {
       defaultValue: 'Lock Screen glance',
+    }),
+    weightTrend: t('widgets.templates.weightTrend', {
+      defaultValue: 'Weight trend',
+    }),
+    stepsWeek: t('widgets.templates.stepsWeek', {
+      defaultValue: 'Steps this week',
     }),
   };
 }

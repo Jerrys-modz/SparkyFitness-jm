@@ -629,6 +629,7 @@ function AppContent() {
         SleepAnalytics: 'reports/sleep',
         HeartRateReport: 'reports/heart-rate',
         ExerciseStatistics: 'exercise-statistics',
+        CustomReports: 'reports/custom',
         // Route generation; without a routing provider the screen explains that.
         RouteGenerate: 'routes/generate',
         // Planned against completed training: sparkyfitnessmobile://training-calendar

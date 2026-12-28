@@ -28,6 +28,55 @@ jest.mock('react-native-toast-message', () => ({
   default: { show: jest.fn() },
 }));
 
+const REPORT_ID = '22222222-2222-4222-8222-222222222222';
+jest.mock('../../src/hooks/useCustomReports', () => ({
+  useCustomReportList: () => ({
+    reports: [
+      {
+        id: '22222222-2222-4222-8222-222222222222',
+        name: 'Protein vs weight',
+        config: { version: 1, bucket: 'day', series: [] },
+      },
+    ],
+  }),
+}));
+jest.mock('../../src/hooks/useCustomReportSources', () => ({
+  useCustomReportSources: () => ({
+    sections: [
+      {
+        title: 'Food',
+        options: [
+          { label: 'Fibre', value: 'fiber' },
+          { label: 'Meditated', value: 'meditated' },
+        ],
+      },
+    ],
+    labelOf: () => 'Fibre',
+    categories: [],
+  }),
+}));
+// The sheet itself is tested on its own: here it is its trigger and its options.
+jest.mock('../../src/components/BottomSheetPicker', () => {
+  const { Pressable, Text, View } = require('react-native');
+  return {
+    __esModule: true,
+    default: ({ options, sections, onSelect, renderTrigger, title }: any) => (
+      <View>
+        {renderTrigger?.({ onPress: () => {}, selectedOption: undefined })}
+        {(options ?? sections.flatMap((s: any) => s.options)).map((o: any) => (
+          <Pressable
+            key={o.value}
+            testID={`${title}/${o.label}`}
+            onPress={() => onSelect(o.value)}
+          >
+            <Text>{`option ${o.label}`}</Text>
+          </Pressable>
+        ))}
+      </View>
+    ),
+  };
+});
+
 let mockIdCounter = 0;
 jest.mock('../../src/utils/ids', () => ({
   newUuid: () => `id-${++mockIdCounter}`,
@@ -224,5 +273,62 @@ describe('WidgetEditorScreen', () => {
     expect(layouts).toHaveLength(1);
     expect(layouts[0]).toMatchObject({ id, name: 'New' });
     expect(layouts[0].metrics).toEqual([{ metric: 'water' }]);
+  });
+
+  describe('custom numbers, colors and charts', () => {
+    const saved = () => useWidgetLayoutStore.getState().layouts[0];
+    const nameAndSave = () => {
+      fireEvent.changeText(
+        screen.getByPlaceholderText('e.g. Morning macros'),
+        'Mine'
+      );
+      press('Save');
+    };
+
+    it('adds a custom report number with its name, and its own color', () => {
+      renderEditor();
+      fireEvent.press(screen.getByTestId('More numbers/Fibre'));
+      fireEvent.press(screen.getByTestId('Color for Fibre/Pink'));
+      nameAndSave();
+      expect(saved()?.metrics).toEqual([
+        { metric: 'calories_remaining' },
+        { metric: 'report:fiber', name: 'Fibre', accent: 'pink' },
+      ]);
+    });
+
+    it('does not offer a metric that only says yes or no', () => {
+      renderEditor();
+      expect(screen.queryByTestId('More numbers/Meditated')).toBeNull();
+    });
+
+    it('charts numbers that have a history, over the days and type picked', () => {
+      renderEditor();
+      press('Medium');
+      press('Chart');
+      // Calories left has no history, so the chart starts from calories eaten.
+      expect(selected('Calories eaten')).toBe(true);
+      expect(
+        screen.getByRole('button', { name: 'Calories left' }).props
+          .accessibilityState.disabled
+      ).toBe(true);
+      press('90 days');
+      // "Bars" is also a widget style; the chart type is the later one.
+      const bars = screen.getAllByRole('button', { name: 'Bars' });
+      fireEvent.press(bars[bars.length - 1]!);
+      nameAndSave();
+      expect(saved()).toMatchObject({
+        style: 'chart',
+        chart: { days: 90, type: 'bar' },
+      });
+    });
+
+    it('draws a saved custom chart in place of the numbers', () => {
+      renderEditor();
+      press('Chart');
+      fireEvent.press(screen.getByTestId('Chart/Protein vs weight'));
+      expect(screen.queryByRole('button', { name: 'Protein' })).toBeNull();
+      nameAndSave();
+      expect(saved()?.chart?.reportId).toBe(REPORT_ID);
+    });
   });
 });

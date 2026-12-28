@@ -2,6 +2,7 @@ import {
   MAX_WIDGET_LAYOUTS,
   WIDGET_FAMILY_MAX_METRICS,
   defaultStyleForFamily,
+  isWidgetMetricKey,
   normalizeWidgetLayout,
   parseStoredWidgetLayouts,
   widgetMaxMetrics,
@@ -144,5 +145,56 @@ describe('rings style', () => {
   it('gives each ring its own color, starting at the accent', () => {
     expect(widgetRingAccents('red', 3)).toEqual(['red', 'purple', 'teal']);
     expect(widgetRingAccents('gray', 2)).toEqual(['gray', 'blue']);
+  });
+});
+
+describe('custom report numbers', () => {
+  const base = {
+    id: 'a',
+    name: 'A',
+    family: 'medium' as const,
+    style: 'grid' as const,
+  };
+
+  it('accepts report metrics and own measurements, and refuses anything else', () => {
+    const own = 'report:category:11111111-1111-4111-8111-111111111111';
+    expect(isWidgetMetricKey('report:fiber')).toBe(true);
+    expect(isWidgetMetricKey(own)).toBe(true);
+    for (const bad of [
+      'report:nope',
+      'report:meditated',
+      'fiber',
+      'report:',
+      3,
+    ]) {
+      expect(isWidgetMetricKey(bad)).toBe(false);
+    }
+  });
+
+  it('still reads a layout saved before charts existed', () => {
+    const [old] = parseStoredWidgetLayouts([
+      { ...base, metrics: [{ metric: 'protein' }] },
+    ]);
+    expect(old?.metrics).toEqual([{ metric: 'protein' }]);
+    expect(old?.chart).toBeUndefined();
+  });
+
+  it('gives a chart a number it can draw when none has a history', () => {
+    const chart = normalizeWidgetLayout({
+      ...base,
+      style: 'chart',
+      metrics: [{ metric: 'fasting_elapsed' }],
+    });
+    expect(chart.metrics).toEqual([{ metric: 'calories_eaten' }]);
+  });
+
+  it('keeps the numbers of a widget that draws a saved report', () => {
+    const chart = normalizeWidgetLayout({
+      ...base,
+      style: 'chart',
+      metrics: [{ metric: 'fasting_elapsed' }],
+      chart: { reportId: '11111111-1111-4111-8111-111111111111' },
+    });
+    expect(chart.metrics).toEqual([{ metric: 'fasting_elapsed' }]);
   });
 });

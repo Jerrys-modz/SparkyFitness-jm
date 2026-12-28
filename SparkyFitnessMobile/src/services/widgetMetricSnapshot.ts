@@ -1,8 +1,11 @@
 import {
   WIDGET_METRIC_LINK_PATHS,
+  widgetMetricLinkPath,
   type EnergyUnit,
+  type WidgetChart,
   type WidgetDataSnapshot,
   type WidgetMetric,
+  type WidgetMetricKey,
   type WidgetMetricValue,
 } from '@workspace/shared';
 import type { DailySummary } from '../types/dailySummary';
@@ -40,6 +43,10 @@ export interface WidgetMetricExtras {
   /** Start of the running fast, epoch ms. Absent when not fasting. */
   fastStartedAt?: number;
   loggingStreakDays?: number;
+  /** `report:` numbers, already written out (`useWidgetReportData`). */
+  reportValues?: Record<string, WidgetMetricValue>;
+  /** Charts by layout id. */
+  charts?: Record<string, WidgetChart>;
 }
 
 const clamp01 = (n: number): number => Math.max(0, Math.min(1, n));
@@ -96,6 +103,7 @@ export function buildWidgetDataSnapshot(
 ): WidgetDataSnapshot {
   const metrics: Partial<Record<WidgetMetric, WidgetMetricValue>> = {};
   const balance = summary.calorieBalance;
+  const reportValues = extras.reportValues ?? {};
 
   if (balance) {
     metrics.calories_remaining = {
@@ -164,7 +172,16 @@ export function buildWidgetDataSnapshot(
     date: summary.date,
     lastUpdated,
     energyUnit,
-    metrics,
-    links: WIDGET_METRIC_LINK_PATHS,
+    metrics: { ...metrics, ...reportValues },
+    links: {
+      ...WIDGET_METRIC_LINK_PATHS,
+      ...Object.fromEntries(
+        Object.keys(reportValues).map((metric) => [
+          metric,
+          widgetMetricLinkPath(metric as WidgetMetricKey),
+        ])
+      ),
+    },
+    charts: extras.charts,
   };
 }

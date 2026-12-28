@@ -119,6 +119,7 @@ export function previewBodyHeight(
         (count > 1 ? RING_SECOND_HEIGHT : 0)
       );
     case 'rings':
+    case 'chart':
       return layout.bodyHeight;
     case 'value':
       return (

@@ -1,14 +1,21 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Text, View } from 'react-native';
-import { widgetRingAccents } from '@workspace/shared';
-import Svg, { Circle } from 'react-native-svg';
+import {
+  isWidgetMetric,
+  widgetMetricAccents,
+  type CustomReportResponse,
+} from '@workspace/shared';
+import Svg, { Circle, Path } from 'react-native-svg';
 
 import { useWidgetAccentColors } from '../../hooks/useWidgetAccentColors';
+import { customReportSeriesColor } from '../../constants/customReportPalette';
 import { withAlpha } from '../../utils/colors';
 import {
   WIDGET_PREVIEW_SAMPLES,
+  WIDGET_CHART_LEGEND_ROWS,
   WIDGET_PREVIEW_SIZES,
+  WIDGET_PREVIEW_CUSTOM_SAMPLE,
   type WidgetPreviewSample,
 } from '../../constants/widgetBuilder';
 import {
@@ -16,7 +23,14 @@ import {
   previewLayout,
 } from '../../utils/widgetPreviewLayout';
 import {
+  sampleWidgetPoints,
+  widgetChartPaths,
+  type SampleChartSeries,
+} from '../../utils/widgetChartPath';
+import {
+  draftShowsReport,
   widgetMetricLabels,
+  widgetMetricName,
   type WidgetDraft,
 } from '../../utils/widgetBuilder';
 
@@ -24,6 +38,8 @@ interface PreviewItem {
   key: string;
   label: string;
   sample: WidgetPreviewSample;
+  /** Its own color, else the widget's. */
+  color: string | undefined;
 }
 
 const figure = (sample: WidgetPreviewSample): string =>
@@ -145,12 +161,63 @@ function Bar({
   );
 }
 
+/** The chart style's plot: made-up points in the draft's own types and colors. */
+function ChartPlot({
+  series,
+  width,
+  height,
+}: {
+  series: readonly SampleChartSeries[];
+  width: number;
+  height: number;
+}) {
+  return (
+    <Svg width={width} height={height}>
+      {series.map((s, i) => {
+        const paths = widgetChartPaths(s.type, s.points, width, height);
+        return (
+          <React.Fragment key={i}>
+            {paths.fill ? (
+              <Path
+                d={paths.fill}
+                fill={s.color}
+                fillOpacity={s.type === 'area' ? 0.2 : 0.85}
+              />
+            ) : null}
+            {paths.line ? (
+              <Path
+                d={paths.line}
+                stroke={s.color}
+                strokeWidth={2}
+                fill="none"
+              />
+            ) : null}
+            {s.trend ? (
+              <Path
+                d={`M0 ${height * 0.65} L${width} ${height * 0.35}`}
+                stroke={s.color}
+                strokeOpacity={0.6}
+                strokeDasharray="4 4"
+                fill="none"
+              />
+            ) : null}
+          </React.Fragment>
+        );
+      })}
+    </Svg>
+  );
+}
+
 /**
  * An approximation of the widget the draft describes, drawn with made-up
  * figures. It follows the same rules the widget does (style, metric count and
  * StandBy sizing) but is not pixel-exact: the system draws the real one.
  */
-const WidgetPreview: React.FC<{ draft: WidgetDraft }> = ({ draft }) => {
+const WidgetPreview: React.FC<{
+  draft: WidgetDraft;
+  /** The saved custom report the draft draws, once loaded. */
+  report?: CustomReportResponse;
+}> = ({ draft, report }) => {
   const { t } = useTranslation();
   const labels = widgetMetricLabels(t);
   const accentColors = useWidgetAccentColors();
@@ -162,8 +229,11 @@ const WidgetPreview: React.FC<{ draft: WidgetDraft }> = ({ draft }) => {
 
   const items: PreviewItem[] = draft.metrics.map((m) => ({
     key: m.metric,
-    label: m.label?.trim() || labels[m.metric],
-    sample: WIDGET_PREVIEW_SAMPLES[m.metric],
+    label: m.label?.trim() || widgetMetricName(m, labels),
+    sample: isWidgetMetric(m.metric)
+      ? WIDGET_PREVIEW_SAMPLES[m.metric]
+      : WIDGET_PREVIEW_CUSTOM_SAMPLE,
+    color: m.accent ? accentColors[m.accent] : color,
   }));
   const first = items[0];
   const title = layout.hasTitle
@@ -171,7 +241,34 @@ const WidgetPreview: React.FC<{ draft: WidgetDraft }> = ({ draft }) => {
       t('widgets.preview.untitled', { defaultValue: 'New widget' })
     : null;
 
-  const summary = items.map((i) => `${i.label} ${figure(i.sample)}`).join(', ');
+  const chartAccents = widgetMetricAccents(draft.accent, draft.metrics);
+  const showsReport = draftShowsReport(draft);
+  const allSeries: (SampleChartSeries & { label: string; latest: string })[] =
+    showsReport
+      ? (report?.config.series ?? []).map((s, i) => ({
+          label: s.label,
+          latest: '',
+          color: customReportSeriesColor(s.color),
+          type: s.chart,
+          trend: s.trend ?? false,
+          points: sampleWidgetPoints(i),
+        }))
+      : items.map((item, i) => ({
+          label: item.label,
+          latest: figure(item.sample),
+          color: accentColors[chartAccents[i] ?? draft.accent],
+          type: draft.chart.type,
+          trend: draft.chart.trend,
+          points: sampleWidgetPoints(i),
+        }));
+  const chartSeries = {
+    all: allSeries,
+    legend: allSeries.slice(0, WIDGET_CHART_LEGEND_ROWS[draft.family]),
+  };
+
+  const summary = showsReport
+    ? (report?.name ?? '')
+    : items.map((i) => `${i.label} ${figure(i.sample)}`).join(', ');
 
   const body = () => {
     if (!first) return null;
@@ -188,7 +285,11 @@ const WidgetPreview: React.FC<{ draft: WidgetDraft }> = ({ draft }) => {
       return (
         <View className="items-center justify-center">
           {draft.style === 'ring' && first.sample.progress !== undefined ? (
-            <Ring progress={first.sample.progress} size={56} color={color} />
+            <Ring
+              progress={first.sample.progress}
+              size={56}
+              color={first.color}
+            />
           ) : null}
           <Text
             className="absolute text-sm font-bold text-text-primary"
@@ -200,8 +301,56 @@ const WidgetPreview: React.FC<{ draft: WidgetDraft }> = ({ draft }) => {
       );
     }
 
+    if (draft.style === 'chart') {
+      const legendRow = 16;
+      const plotWidth = width - layout.padding * 2;
+      const plotHeight =
+        layout.bodyHeight - chartSeries.legend.length * legendRow - 6;
+      return (
+        <View style={{ rowGap: 6 }}>
+          <View>
+            {chartSeries.legend.map((s, i) => (
+              <View
+                key={i}
+                className="flex-row items-center"
+                style={{ columnGap: 6, height: legendRow }}
+              >
+                <View
+                  style={{
+                    width: 8,
+                    height: 8,
+                    borderRadius: 4,
+                    backgroundColor: s.color,
+                  }}
+                />
+                <Text
+                  className="text-[11px] text-text-secondary flex-1"
+                  numberOfLines={1}
+                >
+                  {s.label}
+                </Text>
+                {s.latest ? (
+                  <Text
+                    className="text-[11px] font-semibold text-text-primary"
+                    numberOfLines={1}
+                  >
+                    {s.latest}
+                  </Text>
+                ) : null}
+              </View>
+            ))}
+          </View>
+          <ChartPlot
+            series={chartSeries.all}
+            width={plotWidth}
+            height={plotHeight}
+          />
+        </View>
+      );
+    }
+
     if (draft.style === 'rings') {
-      const accents = widgetRingAccents(draft.accent, items.length);
+      const accents = widgetMetricAccents(draft.accent, draft.metrics);
       const colors = accents.map((a) => accentColors[a]);
       // Wide families put the legend beside the rings; small keeps it below.
       const side = draft.family !== 'small';
@@ -267,7 +416,7 @@ const WidgetPreview: React.FC<{ draft: WidgetDraft }> = ({ draft }) => {
             <Ring
               progress={first.sample.progress ?? 0}
               size={layout.ringSize}
-              color={color}
+              color={first.color}
             />
             <View className="absolute items-center">
               <Text className="text-lg font-bold text-text-primary">
@@ -392,7 +541,7 @@ const WidgetPreview: React.FC<{ draft: WidgetDraft }> = ({ draft }) => {
               <View style={{ marginTop: compact ? 0 : 2 }}>
                 <Bar
                   progress={item.sample.progress}
-                  color={color}
+                  color={item.color}
                   height={compact ? 3 : 6}
                 />
               </View>
