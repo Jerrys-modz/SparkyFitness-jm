@@ -82,12 +82,9 @@ const ChallengesCard: React.FC<ChallengesCardProps> = ({ navigation }) => {
       })}
     >
       <View className="flex-row items-center justify-between mb-2">
-        <View className="flex-row items-center gap-2">
-          <Icon name="trophy" size={18} color={accentPrimary} />
-          <Text className="text-base font-bold text-text-primary">
-            {t('challenges.title', { defaultValue: 'Challenges' })}
-          </Text>
-        </View>
+        <Text className="text-md font-bold text-text-secondary">
+          {t('challenges.title', { defaultValue: 'Challenges' })}
+        </Text>
         <Icon name="chevron-forward" size={14} color={accentPrimary} />
       </View>
       {shown.map((challenge, index) => {

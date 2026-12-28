@@ -45,12 +45,9 @@ const OralCareCard: React.FC<OralCareCardProps> = ({
       })}
     >
       <View className="flex-row items-center justify-between mb-2">
-        <View className="flex-row items-center gap-2">
-          <Icon name="oral-care" size={18} color={accentPrimary} />
-          <Text className="text-base font-bold text-text-primary">
-            {t('oralCare.title', { defaultValue: 'Oral care' })}
-          </Text>
-        </View>
+        <Text className="text-md font-bold text-text-secondary">
+          {t('oralCare.title', { defaultValue: 'Oral care' })}
+        </Text>
         <View className="flex-row items-center gap-3">
           <Pressable
             onPress={() =>

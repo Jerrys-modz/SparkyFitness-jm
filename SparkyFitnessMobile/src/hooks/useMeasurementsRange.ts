@@ -19,23 +19,20 @@ export type WeightDataPoint = {
 
 interface UseMeasurementsRangeOptions {
   range: HealthTrendDateRange;
-  /** The window's last day; today when absent. */
-  endDate?: string;
   enabled?: boolean;
 }
 
 export function useMeasurementsRange({
   range,
-  endDate,
   enabled = true,
 }: UseMeasurementsRangeOptions) {
-  const lastDay = endDate ?? getTodayDate();
+  const today = getTodayDate();
   const days = RANGE_DAYS[range];
-  const startDate = addDays(lastDay, -(days - 1));
+  const startDate = addDays(today, -(days - 1));
 
   const query = useQuery({
-    queryKey: measurementsRangeQueryKey(startDate, lastDay),
-    queryFn: () => fetchMeasurementsRange(startDate, lastDay),
+    queryKey: measurementsRangeQueryKey(startDate, today),
+    queryFn: () => fetchMeasurementsRange(startDate, today),
     enabled,
     select: (data) => {
       const stepsMap = new Map<string, number>();
@@ -60,7 +57,7 @@ export function useMeasurementsRange({
 
       // Fill all days in range, chronologically ascending
       for (let i = 0; i < days; i++) {
-        const day = addDays(lastDay, -(days - 1 - i));
+        const day = addDays(today, -(days - 1 - i));
         stepsData.push({ day, steps: stepsMap.get(day) ?? 0 });
         const weight = weightMap.get(day);
         if (weight != null) {
@@ -81,13 +78,13 @@ export function useMeasurementsRange({
     isError: isGoalsError,
     refetch: refetchGoals,
   } = useQuery({
-    queryKey: goalsRangeQueryKey(startDate, lastDay, false),
-    queryFn: () => fetchGoalsRange(startDate, lastDay, false),
+    queryKey: goalsRangeQueryKey(startDate, today, false),
+    queryFn: () => fetchGoalsRange(startDate, today, false),
     enabled,
     select: (goalsByDay) => {
       const resolvedGoals: (number | null)[] = [];
       for (let dayOffset = 0; dayOffset < days; dayOffset++) {
-        const day = addDays(lastDay, -(days - 1 - dayOffset));
+        const day = addDays(today, -(days - 1 - dayOffset));
         const goal = goalsByDay[day]?.target_steps;
         resolvedGoals.push(goal && goal > 0 ? goal : null);
       }

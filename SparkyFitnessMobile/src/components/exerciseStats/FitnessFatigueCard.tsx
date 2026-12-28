@@ -4,14 +4,11 @@ import { Text, View } from 'react-native';
 import type {
   FormStatus,
   ReadinessFactor,
+  ReadinessLevel,
   FitnessFatigueResponse,
 } from '@workspace/shared';
 import StatusView from '../StatusView';
 import { formatLocalizedNumber } from '../../localization';
-import {
-  READINESS_LEVEL_COLOR,
-  readinessFactorLabel,
-} from '../../utils/readinessCopy';
 import {
   weeklyRecoveryLevel,
   weeklyRecoveryWarning,
@@ -26,6 +23,13 @@ interface FitnessFatigueCardProps {
 const BAR_AREA_HEIGHT = 64;
 /** Days of form shown as bars. */
 const FORM_DAYS = 28;
+
+const LEVEL_COLOR: Record<ReadinessLevel, string> = {
+  noData: 'text-text-secondary',
+  low: 'text-text-danger-subtle',
+  moderate: 'text-text-warning',
+  high: 'text-text-success',
+};
 
 /**
  * Seven-night recovery and the fitness / fatigue / form numbers, with
@@ -66,8 +70,26 @@ const FitnessFatigueCard: React.FC<FitnessFatigueCardProps> = ({
     }
   };
 
-  const factorLabel = (factor: ReadinessFactor) =>
-    readinessFactorLabel(factor, t);
+  const factorLabel = (factor: ReadinessFactor): string => {
+    switch (factor) {
+      case 'form':
+        return t('exerciseStatistics.fitness.factor.form', {
+          defaultValue: 'Training form',
+        });
+      case 'sleep':
+        return t('exerciseStatistics.fitness.factor.sleep', {
+          defaultValue: 'Sleep',
+        });
+      case 'restingHeartRate':
+        return t('exerciseStatistics.fitness.factor.restingHeartRate', {
+          defaultValue: 'Resting heart rate',
+        });
+      default:
+        return t('exerciseStatistics.fitness.factor.hrv', {
+          defaultValue: 'HRV',
+        });
+    }
+  };
 
   /**
    * "41 ms over the last 6 nights; your usual is 65 to 72 ms (from 40 nights)
@@ -153,9 +175,7 @@ const FitnessFatigueCard: React.FC<FitnessFatigueCardProps> = ({
             })}
           </Text>
         </View>
-        <Text
-          className={`text-sm mb-3 ${READINESS_LEVEL_COLOR[readiness.level]}`}
-        >
+        <Text className={`text-sm mb-3 ${LEVEL_COLOR[readiness.level]}`}>
           {readiness.level === 'noData' && learning
             ? t('exerciseStatistics.fitness.level.learningUsual', {
                 defaultValue:

@@ -681,8 +681,6 @@ export type RootStackParamList = {
   DashboardSettings: SettingsTargetParams;
   HealthTrendsSettings: undefined;
   CoachSettings: SettingsTargetParams;
-  ActivityRingsSettings: SettingsTargetParams;
-  PinnedMetricsSettings: SettingsTargetParams;
   WatchSettings: SettingsTargetParams;
   GarminSettings: undefined;
   WatchComplications: undefined;

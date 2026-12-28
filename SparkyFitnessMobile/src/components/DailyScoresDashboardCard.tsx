@@ -135,15 +135,12 @@ export const DailyScoresView: React.FC<DailyScoresViewProps> = ({
       className="mb-3 rounded-2xl border border-border-subtle bg-surface px-3 py-2"
     >
       <View className="flex-row items-center justify-between gap-2">
-        <View className="min-w-0 flex-1 flex-row items-center gap-2">
-          <Icon name="heart-rate" size={18} color={accentPrimary} />
-          <Text
-            className="min-w-0 flex-1 text-base font-bold text-text-primary"
-            accessibilityRole="header"
-          >
-            {t('dailyScores.title', { defaultValue: 'Daily Scores' })}
-          </Text>
-        </View>
+        <Text
+          className="min-w-0 flex-1 text-base font-semibold text-text-primary"
+          accessibilityRole="header"
+        >
+          {t('dailyScores.title', { defaultValue: 'Daily Scores' })}
+        </Text>
         <TouchableOpacity
           testID="daily-scores-open-details"
           activeOpacity={0.7}
@@ -368,7 +365,6 @@ const DailyScoresDashboardCard: React.FC<DailyScoresDashboardCardProps> = ({
   const visible = useAppPreferencesStore((s) => s.dailyScoresCardVisible);
   const date = useDiaryDateStore((s) => s.selectedDate);
   const { scores, isLoading, isError } = useDailyScores(date, visible);
-  const accentPrimary = useCSSVariable('--color-accent-primary') as string;
   const morning = useMorningRecovery(date, 7, visible);
 
   if (!scores && isError) {
@@ -377,12 +373,9 @@ const DailyScoresDashboardCard: React.FC<DailyScoresDashboardCardProps> = ({
         testID="daily-scores-dashboard-card-error"
         className="bg-surface rounded-xl p-4 mb-3 shadow-sm"
       >
-        <View className="flex-row items-center gap-2">
-          <Icon name="heart-rate" size={18} color={accentPrimary} />
-          <Text className="text-base font-bold text-text-primary">
-            {t('dailyScores.title', { defaultValue: 'Daily Scores' })}
-          </Text>
-        </View>
+        <Text className="font-bold text-text-secondary">
+          {t('dailyScores.title', { defaultValue: 'Daily Scores' })}
+        </Text>
         <Text className="text-text-secondary text-sm mt-1">
           {t('dailyScores.loadFailed', {
             defaultValue: 'Could not load your daily scores.',

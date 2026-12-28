@@ -11,8 +11,6 @@ import {
 
 interface UseHeartRateRangeOptions {
   range: HealthTrendDateRange;
-  /** The window's last day; today when absent. */
-  endDate?: string;
   enabled?: boolean;
 }
 
@@ -34,16 +32,15 @@ export interface UseHeartRateRangeResult {
  */
 export function useHeartRateRange({
   range,
-  endDate,
   enabled = true,
 }: UseHeartRateRangeOptions): UseHeartRateRangeResult {
-  const lastDay = endDate ?? getTodayDate();
-  const startDate = addDays(lastDay, -(RANGE_DAYS[range] - 1));
+  const today = getTodayDate();
+  const startDate = addDays(today, -(RANGE_DAYS[range] - 1));
 
   const query = useQuery({
-    queryKey: heartRateRangeQueryKey(startDate, lastDay),
+    queryKey: heartRateRangeQueryKey(startDate, today),
     queryFn: async (): Promise<HeartRateDataPoint[]> => {
-      const { points } = await fetchRestingHeartRateSeries(startDate, lastDay);
+      const { points } = await fetchRestingHeartRateSeries(startDate, today);
       return points;
     },
     enabled,

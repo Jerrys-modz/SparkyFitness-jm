@@ -1436,8 +1436,6 @@
     "widgets": "Widgets",
     "widgetEditor": "Widget",
     "fuelingPlan": "Fueling plan",
-    "activityRingsSettings": "Activity Rings",
-    "pinnedMetricsSettings": "At a Glance",
     "yearInReview": "Year in Review",
     "runnerRoutines": "For runners",
     "shareCard": "Share"
@@ -1743,79 +1741,7 @@
     "chooseProfile": "Choose dashboard",
     "myDashboard": "My dashboard",
     "showMyDashboard": "Show my dashboard",
-    "showFamilyDashboard": "Show family dashboard",
-    "askSparkyTabs": {
-      "summary": "Ask Sparky about your day…",
-      "nutrition": "Ask Sparky about meals or macros…",
-      "activity": "Ask Sparky about your training…",
-      "wellness": "Ask Sparky about sleep or recovery…"
-    },
-    "tabs": {
-      "summary": "Summary",
-      "nutrition": "Nutrition",
-      "activity": "Activity",
-      "wellness": "Wellness"
-    },
-    "tabEmpty": "Nothing to show here yet. Tap to choose the cards for this tab.",
-    "sleepCard": {
-      "title": "Sleep",
-      "score": "Score {{score}}",
-      "timeAsleep": "Time asleep",
-      "restingHr": "Resting HR",
-      "hrv": "HRV",
-      "bpm": "{{value}} bpm",
-      "ms": "{{value}} ms",
-      "stages": "Sleep stages"
-    },
-    "readinessCard": {
-      "title": "Readiness",
-      "score": "Readiness score",
-      "levelHigh": "Ready",
-      "levelModerate": "Fine",
-      "levelLow": "Take it easy",
-      "weakest": "Held back most by {{factor}}"
-    },
-    "mealsCard": {
-      "title": "Meals",
-      "logMeal": "Log Meal",
-      "foodsMore": "{{names}} +{{more}}",
-      "target": "Target: ~{{energy}}",
-      "nothingYet": "Nothing logged yet",
-      "add": "+ Add"
-    },
-    "workoutsCard": {
-      "title": "Workouts",
-      "log": "Log",
-      "record": "Record",
-      "empty": "No workouts logged yet.",
-      "planned": "Planned · {{plan}}",
-      "start": "Start"
-    },
-    "stepsCard": {
-      "title": "Steps",
-      "trends": "Trends",
-      "ofGoal": "/ {{goal}} steps ({{percent}}%)",
-      "lastSevenDays": "Last 7 days"
-    },
-    "heartRateCard": {
-      "title": "Heart Rate",
-      "restingBpm": "bpm resting",
-      "vsAverage": "{{delta}} bpm vs 7d avg",
-      "zone": "Zone {{zone}}",
-      "share": "{{percent}}%"
-    },
-    "status": {
-      "readyHard": "Ready for a hard session",
-      "readyNormal": "Ready for a normal session",
-      "takeItEasy": "Take it easy today",
-      "dosesDue_one": "{{count}} dose still due",
-      "dosesDue_other": "{{count}} doses still due",
-      "dosesDone": "All doses taken"
-    },
-    "activityRings": "Activity Rings",
-    "activityRingsSettings": "Settings",
-    "pinnedMetrics": "At a Glance",
-    "pinnedMetricsSettings": "Settings"
+    "showFamilyDashboard": "Show family dashboard"
   },
   "syncScreen": {
     "healthConnectSettings": "Health Connect settings",
@@ -2260,33 +2186,7 @@
     "milestones": "Next milestone",
     "milestonesSubtitle": "Show the milestone you are closest to",
     "routines": "Routines",
-    "routinesSubtitle": "Show today's routines to tick off, with their streaks",
-    "activityRings": "Activity Rings",
-    "activityRingsSubtitle": "Show Move, Exercise, Stand and Steps rings for the day",
-    "pinnedMetrics": "At a Glance",
-    "pinnedMetricsSubtitle": "A slim row of the numbers worth seeing first",
-    "tabs": "Dashboard tabs",
-    "tabsSubtitle": "Split the Dashboard into Summary, Nutrition, Activity and Wellness",
-    "workouts": "Workouts",
-    "workoutsSubtitle": "Show today's logged and planned workouts",
-    "meals": "Meals",
-    "mealsSubtitle": "Show each meal's foods and calories, with a quick way to add more",
-    "sleep": "Sleep",
-    "sleepSubtitle": "Show last night's sleep, its stages and overnight vitals",
-    "readiness": "Readiness",
-    "readinessSubtitle": "Show today's readiness score and what is holding it back",
-    "steps": "Steps",
-    "stepsSubtitle": "Show the day's steps against your goal and the last seven days",
-    "heartRate": "Heart Rate",
-    "heartRateSubtitle": "Show resting heart rate and today's time in each heart rate zone",
-    "tabsDescription": "Drag a card by its handle to reorder its tab. Toggle off to hide it everywhere. Summary repeats the cards you pick from the other tabs.",
-    "askSparkyOnEveryTab": "At the top of every tab",
-    "addToSummary": "Add to Summary",
-    "addCardToSummary": "Add {{name}} to Summary",
-    "add": "Add",
-    "fromTab": "From {{tab}}",
-    "alsoOnTab": "Also on {{tab}}",
-    "turnedOffOnTab": "Turned off on {{tab}}"
+    "routinesSubtitle": "Show today's routines to tick off, with their streaks"
   },
   "diarySettings": {
     "updateFailed": "Failed to update setting.",
@@ -7444,15 +7344,6 @@
         "fading": "Fading back toward the formula",
         "fallback": "Formula estimate (not measured)"
       }
-    },
-    "noTiles": "No tiles chosen. Pick up to 4 graphs in Dashboard Settings.",
-    "tiles": {
-      "stepsUnit": "steps/day",
-      "hoursUnit": "h/night",
-      "energyPerDay": "{{unit}}/day",
-      "bloodPressureUnit": "mmHg",
-      "bpmUnit": "bpm",
-      "vo2Unit": "ml/kg/min"
     }
   },
   "exerciseLibrary": {
@@ -9064,17 +8955,7 @@
     "moveEarlier": "Move {{name}} earlier",
     "moveLater": "Move {{name}} later",
     "customChartsHint": "Your custom charts, shown after the graphs above in the order pinned. Pin up to {{max}}.",
-    "customChartInactive": "Not shown: {{max}} other charts are already on the Dashboard.",
-    "display": "Display",
-    "showRangeControl": "Range selector",
-    "showRangeControlSubtitle": "Show 7d, 30d and 90d above the graphs",
-    "showReportsLink": "Reports link",
-    "showReportsLinkSubtitle": "Show a Reports link beside the heading",
-    "layout": "Layout",
-    "layoutPager": "Swipe",
-    "layoutTiles": "Tiles",
-    "tilesDescription": "Choose up to {{max}} graphs to show as tiles.",
-    "graphs": "Graphs"
+    "customChartInactive": "Not shown: {{max}} other charts are already on the Dashboard."
   },
   "quickActions": {
     "scanFood": "Scan food",
@@ -16656,48 +16537,6 @@
     "errors": {
       "save": "Could not save the routine."
     }
-  },
-  "activityRings": {
-    "move": "Move",
-    "exercise": "Exercise",
-    "steps": "Steps",
-    "minutesUnit": "min",
-    "stepsUnit": "steps",
-    "style": "Style",
-    "styleApple": "Move",
-    "styleCustom": "Custom",
-    "customDescription": "Choose which rings to show.",
-    "settingsDescription": "Rings fill toward your daily goals. Move and Exercise use your exercise goals, Stand and Active points have their own goals, and Steps uses your steps goal.",
-    "styleAppleDescription": "Move (calories), Exercise (minutes) and Stand (hours) rings. Stand shows on iPhone only.",
-    "points": "Active points",
-    "pointsUnit": "pts",
-    "styleGoogle": "Points",
-    "styleGoogleDescription": "Exercise minutes and Active points rings.",
-    "stand": "Stand",
-    "standUnit": "hr",
-    "standGoal": "Stand goal",
-    "standGoalUnit": "hours a day",
-    "standGoalDecrease": "Decrease stand goal",
-    "standGoalIncrease": "Increase stand goal",
-    "standDescription": "Stand hours are read from Apple Health on this device and are not uploaded.",
-    "size": "Size",
-    "sizeStandard": "Standard",
-    "sizeCompact": "Compact"
-  },
-  "pinnedMetrics": {
-    "settingsDescription": "Pick up to {{max}} metrics to show in the At a Glance strip. Rings and goals show today against your target; trends show the latest reading or average.",
-    "rings": "Rings",
-    "trends": "Trends",
-    "ofGoal": "of {{goal}} {{unit}}",
-    "limitReached": "You have pinned {{max}} metrics. Unpin one to choose another.",
-    "calories": "Calories",
-    "protein": "Protein",
-    "carbs": "Carbs",
-    "fat": "Fat",
-    "water": "Water",
-    "goals": "Nutrition & hydration",
-    "auto": "Choose for me",
-    "autoSubtitle": "Show a few useful metrics, skipping anything another card already shows"
   },
   "mfaRequirement": {
     "title": "Two-step sign-in required",

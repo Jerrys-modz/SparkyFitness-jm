@@ -43,8 +43,6 @@ export type SettingsSearchRoute =
   | 'HeartRateZonesSettings'
   | 'HealthTrendsSettings'
   | 'TreadmillSettings'
-  | 'ActivityRingsSettings'
-  | 'PinnedMetricsSettings'
   | 'GarminSettings'
   | 'Widgets';
 
@@ -2159,64 +2157,6 @@ export function buildSettingsSearchIndex(
       title: t('settings.rows.widgets', { defaultValue: 'Widgets' }),
       path: t('settings.rows.app', { defaultValue: 'App Settings' }),
       route: 'Widgets',
-    },
-    a.connected && {
-      id: 'dashboardTabs',
-      title: t('dashboardSettings.tabs', { defaultValue: 'Dashboard tabs' }),
-      path: t('settings.rows.dashboard', { defaultValue: 'Dashboard' }),
-      route: 'DashboardSettings',
-      settingId: 'dashboardTabs',
-    },
-    a.connected && {
-      id: 'activityRings',
-      title: t('screens.activityRingsSettings', {
-        defaultValue: 'Activity Rings',
-      }),
-      path: t('settings.rows.dashboard', { defaultValue: 'Dashboard' }),
-      route: 'ActivityRingsSettings',
-    },
-    a.connected && {
-      id: 'ringSize',
-      title: t('activityRings.size', { defaultValue: 'Size' }),
-      path: t('screens.activityRingsSettings', {
-        defaultValue: 'Activity Rings',
-      }),
-      route: 'ActivityRingsSettings',
-      settingId: 'ringSize',
-    },
-    a.connected && {
-      id: 'ringStyle',
-      title: t('activityRings.style', { defaultValue: 'Style' }),
-      path: t('screens.activityRingsSettings', {
-        defaultValue: 'Activity Rings',
-      }),
-      route: 'ActivityRingsSettings',
-      settingId: 'ringStyle',
-    },
-    a.connected &&
-      a.isIOS && {
-        id: 'standGoal',
-        title: t('activityRings.standGoal', { defaultValue: 'Stand goal' }),
-        path: t('screens.activityRingsSettings', {
-          defaultValue: 'Activity Rings',
-        }),
-        route: 'ActivityRingsSettings',
-        settingId: 'standGoal',
-      },
-    a.connected && {
-      id: 'pinnedMetrics',
-      title: t('screens.pinnedMetricsSettings', {
-        defaultValue: 'At a Glance',
-      }),
-      path: t('settings.rows.dashboard', { defaultValue: 'Dashboard' }),
-      route: 'PinnedMetricsSettings',
-    },
-    a.connected && {
-      id: 'pinnedAuto',
-      title: t('pinnedMetrics.auto', { defaultValue: 'Choose for me' }),
-      path: t('screens.pinnedMetricsSettings', { defaultValue: 'At a Glance' }),
-      route: 'PinnedMetricsSettings',
-      settingId: 'pinnedAuto',
     },
     a.isOn('bodySignals') && {
       id: 'bodySignalsAlert',
