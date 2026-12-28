@@ -128,6 +128,28 @@ private struct LossyDecodable<T: Decodable>: Decodable {
     }
 }
 
+// In an extension so the memberwise initializer stays.
+extension CustomWidgetData {
+    private enum CodingKeys: String, CodingKey {
+        case date, lastUpdated, energyUnit, metrics, links, charts
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        // A chart this version cannot read is dropped on its own, so it never
+        // blanks the numbers of every other widget.
+        let readCharts = try? container.decodeIfPresent([String: LossyDecodable<CustomChart>].self, forKey: .charts)
+        self.init(
+            date: try container.decodeIfPresent(String.self, forKey: .date),
+            lastUpdated: try container.decodeIfPresent(Double.self, forKey: .lastUpdated),
+            energyUnit: try container.decodeIfPresent(String.self, forKey: .energyUnit),
+            metrics: try container.decode([String: CustomMetricValue].self, forKey: .metrics),
+            links: try container.decodeIfPresent([String: String].self, forKey: .links),
+            charts: readCharts?.compactMapValues { $0.value }
+        )
+    }
+}
+
 // MARK: - Loading
 
 /// The storage writes a string for the JSON these keys hold; a build that
@@ -1065,8 +1087,9 @@ struct CustomChartBars: Shape {
     private func barSlot(width: CGFloat) -> CGFloat {
         let xs = points.compactMap { $0.first }
         let closest = zip(xs, xs.dropFirst()).map { $1 - $0 }.filter { $0 > 0 }.min() ?? 1
-        // n slots across the plot leave n - 1 steps between the bar centres.
-        return width / CGFloat(1 / closest + 1)
+        // n slots across the plot leave n - 1 steps between the bar centres. At
+        // most a fifth of the plot, so two far apart readings stay thin bars.
+        return min(width / CGFloat(1 / closest + 1), width / 5)
     }
 }
 
