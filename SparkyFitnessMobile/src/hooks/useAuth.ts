@@ -46,6 +46,7 @@ import {
 } from '../utils/watchTelemetryPersistence';
 import { useFoodSearchSelectionStore } from '../stores/foodSearchSelectionStore';
 import { useGuidedCheckInStore } from '../stores/guidedCheckInStore';
+import { useMaxDayStore } from '../stores/maxDayStore';
 
 export type AuthModalReason = 'session_expired' | 'no_configs' | null;
 
@@ -225,6 +226,7 @@ export function useAuth() {
         // it (its saved flags and its mood check-in id), so the next account is
         // never offered to continue it.
         useGuidedCheckInStore.getState().clearProgress();
+        useMaxDayStore.getState().clear();
         // The cookie jar is the third thing carrying identity, and the only one
         // that survives dropping every cache: it belongs to the native HTTP
         // client and is keyed by host, not by configured server, so two accounts

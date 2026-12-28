@@ -658,6 +658,7 @@ async function getExerciseEntries(
          ee.load_convention AS exercise_load_convention,
          ee.bodyweight_percentage::float8 AS exercise_bodyweight_percentage,
          COALESCE(epe.workout_format, 'standard') AS workout_format,
+         COALESCE(epe.is_max_day, false) AS is_max_day,
          COALESCE(
            (SELECT json_agg(set_data ORDER BY set_data.set_number)
             FROM (

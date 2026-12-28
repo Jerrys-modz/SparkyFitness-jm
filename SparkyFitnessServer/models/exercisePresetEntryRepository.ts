@@ -4,7 +4,7 @@ import { log } from '../config/logging.js';
 import { clearCalorieLinksForPresetEntryWithClient } from '../services/exerciseCalorieLinkService.js';
 const PRESET_ENTRY_SELECT = `
   SELECT id, user_id, workout_preset_id, name, description, entry_date, created_at,
-         updated_at, created_by_user_id, notes, source, location, gym_id, finished_at, revision
+         updated_at, created_by_user_id, notes, source, location, gym_id, finished_at, revision, is_max_day
   FROM exercise_preset_entries
 `;
 
@@ -37,6 +37,7 @@ interface CreateExercisePresetEntryData {
   /** A saved gym of this person; its name fills a blank location. */
   gym_id?: string | null;
   finished_at?: string | null;
+  is_max_day?: boolean;
 }
 
 async function createExercisePresetEntryWithClient(
@@ -50,12 +51,12 @@ async function createExercisePresetEntryWithClient(
     // deletes don't reclassify this session's sets.
     // The gym is looked up under its owner: the foreign key alone would
     // accept someone else's.
-    `INSERT INTO exercise_preset_entries (id, user_id, workout_preset_id, name, description, entry_date, created_by_user_id, notes, source, location, workout_format, finished_at, gym_id)
+    `INSERT INTO exercise_preset_entries (id, user_id, workout_preset_id, name, description, entry_date, created_by_user_id, notes, source, location, workout_format, finished_at, gym_id, is_max_day)
      VALUES (COALESCE($11::uuid, gen_random_uuid()), $1, $2, $3, $4, $5, $6, $7, $8,
              COALESCE($9, (SELECT g.name FROM gyms g WHERE g.id = $12::uuid AND g.user_id = $1)),
              COALESCE((SELECT wp.workout_format FROM workout_presets wp WHERE wp.id = $2), 'standard'),
              $10,
-             (SELECT g.id FROM gyms g WHERE g.id = $12::uuid AND g.user_id = $1))
+             (SELECT g.id FROM gyms g WHERE g.id = $12::uuid AND g.user_id = $1), $13)
      RETURNING id`,
     [
       userId,
@@ -74,6 +75,7 @@ async function createExercisePresetEntryWithClient(
       // across a repeated create; NULL falls back to the column default.
       entryData.id ?? null,
       entryData.gym_id ?? null,
+      entryData.is_max_day ?? false,
     ]
   );
   return getExercisePresetEntryByIdWithClient(

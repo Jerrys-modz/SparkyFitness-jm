@@ -2453,6 +2453,8 @@ async function getBestSetForExercise(
           -- A bodyweight set with no weight is body weight alone: it ranks
           -- as +0 so a plain pull-up can still hold the rep record.
           AND (ees.weight IS NOT NULL OR ee.modality = 'bodyweight_reps')
+          -- A missed max day attempt is saved with 0 reps: never a record.
+          AND NOT (ees.reps = 0 AND ${maxDaySql('ee')})
           AND (ees.set_type IS NULL OR regexp_replace(LOWER(ees.set_type), '[^a-z0-9]', '', 'g') NOT LIKE 'warmup%')
           AND COALESCE(epe.workout_format, 'standard') = 'standard'
           AND ($3::uuid IS NULL OR ee.exercise_preset_entry_id IS DISTINCT FROM $3)
@@ -2473,6 +2475,17 @@ async function getBestSetForExercise(
     client.release();
   }
 }
+/**
+ * True for a set of a max day or meet day. Its heavy singles count as records,
+ * but must not set the next normal workout's weights.
+ */
+function maxDaySql(alias: string): string {
+  return `EXISTS (
+    SELECT 1 FROM exercise_preset_entries max_day
+     WHERE max_day.id = ${alias}.exercise_preset_entry_id AND max_day.is_max_day
+  )`;
+}
+
 async function getLastSetForExercise(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   userId: any,
@@ -2490,6 +2503,7 @@ async function getLastSetForExercise(
           AND ee.exercise_id = $2
           AND (ees.weight IS NOT NULL OR ees.reps IS NOT NULL)
           AND ($3::uuid IS NULL OR ee.exercise_preset_entry_id IS DISTINCT FROM $3)
+          AND NOT ${maxDaySql('ee')}
           AND NOT ${supersededSetsSql('ee')}
         ORDER BY ee.entry_date DESC,
                  ee.created_at DESC,
@@ -2571,6 +2585,7 @@ async function getRecentSessionsForExercise(
                 )
                 AND NOT ${supersededSetsSql('ee')}
                 AND NOT ${shortenedOnPurposeSql('ee')}
+                AND NOT ${maxDaySql('ee')}
            ) THEN $5::integer
            ELSE NULL
          END AS preset_id
@@ -2606,6 +2621,7 @@ async function getRecentSessionsForExercise(
          )
          AND NOT ${supersededSetsSql('ee')}
          AND NOT ${shortenedOnPurposeSql('ee')}
+         AND NOT ${maxDaySql('ee')}
        ORDER BY ee.entry_date DESC, ee.created_at DESC, ee.id DESC
        LIMIT $4`,
       [userId, exerciseId, excludePresetEntryId, limit, presetId]

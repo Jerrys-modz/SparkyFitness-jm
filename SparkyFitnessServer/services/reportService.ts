@@ -124,6 +124,7 @@ interface WorkoutEntry {
   entry_date: string | Date;
   exercise_name: string;
   workout_format?: string;
+  is_max_day?: boolean;
   exercise_id?: string;
   exercise_category?: string;
   exercise_calories_per_hour?: number;
@@ -748,6 +749,8 @@ function calculatePrProgression(
       entry.sets.forEach((set) => {
         const weight = setLoad(entry, set);
         const reps = parseInt(String(set.reps)) || 0;
+        // A missed max day attempt is saved with 0 reps: never a record.
+        if (entry.is_max_day && reps === 0) return;
         const oneRM = epleyOneRepMaxKg(weight, reps);
         if (!progression[entry.exercise_name]) {
           progression[entry.exercise_name] = [];
@@ -1299,20 +1302,24 @@ async function getStrengthVolume(
       range: { min: WEEKLY_HARD_SETS_MIN, max: WEEKLY_HARD_SETS_MAX },
       muscles: volume.rows,
       deload: suggestDeload({
-        entries: deloadEntries.map(
-          (
-            entry: PlannedCheckEntry & {
-              bodyweight_percentage?: number | null;
-              exercise_bodyweight_percentage?: number | null;
-            }
-          ) => ({
-            ...entry,
-            bodyweight_percentage:
-              entry.bodyweight_percentage ??
-              entry.exercise_bodyweight_percentage ??
-              null,
-          })
-        ),
+        // A max day's singles would make the normal weeks after it look like
+        // a drop in strength.
+        entries: deloadEntries
+          .filter((entry: { is_max_day?: boolean }) => !entry.is_max_day)
+          .map(
+            (
+              entry: PlannedCheckEntry & {
+                bodyweight_percentage?: number | null;
+                exercise_bodyweight_percentage?: number | null;
+              }
+            ) => ({
+              ...entry,
+              bodyweight_percentage:
+                entry.bodyweight_percentage ??
+                entry.exercise_bodyweight_percentage ??
+                null,
+            })
+          ),
         today,
         firstDayOfWeek,
         bodyWeights,

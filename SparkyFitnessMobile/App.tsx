@@ -203,6 +203,7 @@ import {
   SafeCalendarLinkSettings,
   SafeWarmupSettings,
   SafeNutrientLevelThresholds,
+  SafeMaxDay,
   SafeTreadmillSettings,
   SafeHeartRateZonesSettings,
   SafeServerSettings,
@@ -1811,6 +1812,13 @@ function AppContent() {
             name="NutrientLevelThresholds"
             component={SafeNutrientLevelThresholds}
             options={createStackScreenOptions(t('nutrientThresholds.title', { defaultValue: 'Your thresholds' }), { headerBackTitle: t('settings.app', { defaultValue: 'App Settings' }) })}
+          />
+          <Stack.Screen
+            />
+            <Stack.Screen
+            name="MaxDay"
+            component={SafeMaxDay}
+            options={createStackScreenOptions(t('maxDay.title', { defaultValue: 'Max day' }), { headerBackButtonDisplayMode: 'minimal' })}
           />
           <Stack.Screen
             name="WarmupSettings"

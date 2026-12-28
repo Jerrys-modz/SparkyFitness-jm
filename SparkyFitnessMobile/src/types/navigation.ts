@@ -698,6 +698,14 @@ export type RootStackParamList = {
   CalendarLinkSettings: undefined;
   WarmupSettings: SettingsTargetParams;
   NutrientLevelThresholds: undefined;
+  /** A max day or meet day; `exercise` is the lift it was opened from. */
+  MaxDay:
+    | {
+        exercise?: Exercise;
+        selectedExercise?: Exercise;
+        selectionNonce?: number;
+      }
+    | undefined;
   TreadmillSettings: { settingId?: string } | undefined;
   HeartRateZonesSettings: SettingsTargetParams;
   ServerSettings: SettingsTargetParams;

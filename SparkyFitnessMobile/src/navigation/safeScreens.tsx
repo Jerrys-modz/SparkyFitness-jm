@@ -142,6 +142,7 @@ import WorkoutSettingsScreen from '../screens/WorkoutSettingsScreen';
 import CalendarLinkSettingsScreen from '../screens/CalendarLinkSettingsScreen';
 import WarmupSettingsScreen from '../screens/WarmupSettingsScreen';
 import NutrientLevelThresholdsScreen from '../screens/NutrientLevelThresholdsScreen';
+import MaxDayScreen from '../screens/MaxDayScreen';
 import TreadmillSettingsScreen from '../screens/TreadmillSettingsScreen';
 import HeartRateZonesSettingsScreen from '../screens/HeartRateZonesSettingsScreen';
 import ServerSettingsScreen from '../screens/ServerSettingsScreen';
@@ -381,6 +382,7 @@ export const SafeCalendarLinkSettings = withErrorBoundary(CalendarLinkSettingsSc
 export const SafeTreadmillSettings = withErrorBoundary(TreadmillSettingsScreen, 'TreadmillSettings', { canGoBack: true });
 export const SafeNutrientLevelThresholds = withErrorBoundary(NutrientLevelThresholdsScreen, 'NutrientLevelThresholds', { canGoBack: true });
 export const SafeWarmupSettings = withErrorBoundary(WarmupSettingsScreen, 'WarmupSettings', { canGoBack: true });
+export const SafeMaxDay = withErrorBoundary(MaxDayScreen, 'MaxDay', { canGoBack: true });
 export const SafeHeartRateZonesSettings = withErrorBoundary(HeartRateZonesSettingsScreen, 'HeartRateZonesSettings', { canGoBack: true });
 export const SafeServerSettings = withErrorBoundary(ServerSettingsScreen, 'ServerSettings', { canGoBack: true });
 export const SafePasskeySettings = withErrorBoundary(PasskeySettingsScreen, 'PasskeySettings', { canGoBack: true });
