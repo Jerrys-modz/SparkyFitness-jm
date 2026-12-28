@@ -53,6 +53,27 @@ function assignmentSport(
   return group === 'other' ? 'strength' : group;
 }
 
+/** Whether an assignment is a run, or a preset that has one in it. */
+export function assignmentHoldsRun(a: {
+  name: string | null;
+  is_preset: boolean;
+  exercises?: ReadonlyArray<{
+    name?: string | null;
+    category?: string | null;
+  }> | null;
+}): boolean {
+  return (
+    assignmentSport(a.name, a.is_preset) === 'running' ||
+    (a.exercises ?? []).some(
+      (x) =>
+        classifyActivitySport({
+          exerciseName: x.name ?? null,
+          category: x.category ?? null,
+        }).sport === 'running'
+    )
+  );
+}
+
 function toEntry(
   row: CalendarEntryRow,
   programIndexByEntry: Map<string, number>
@@ -108,7 +129,7 @@ export function toProgramInput(
 ): ProgramPlanInput {
   return {
     programId: program.program_id,
-    activity: programActivity(program.program_id),
+    activity: program.activity ?? programActivity(program.program_id),
     enabled: program.enabled,
     total: program.workouts.length,
     next: program.next_index,
@@ -164,8 +185,6 @@ export async function loadPlannedTraining(
   const todayOutside =
     compareDays(today, entryStart) < 0 || compareDays(today, entryEnd) > 0;
 
-  const { getPlanAssignmentsLoggedOn } = reportRepository;
-  const loggedPromise = getPlanAssignmentsLoggedOn(targetUserId, today);
   const [windowRows, todayRows, templates, program, zones, pauses] =
     await Promise.all([
       reportRepository.getCalendarEntries(targetUserId, entryStart, entryEnd),
@@ -184,7 +203,10 @@ export async function loadPlannedTraining(
       // Dates only: each route has checked that this person may see them.
       getTimeOffDays(targetUserId, today),
     ]);
-  const loggedAssignments = await loggedPromise;
+  const loggedAssignments = await reportRepository.getPlanAssignmentsLoggedOn(
+    targetUserId,
+    today
+  );
 
   // Which diary entry each finished program workout was done as, and on
   // which local day.
