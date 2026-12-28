@@ -124,6 +124,46 @@ describe('DailyScoresDetailScreen', () => {
     expect(screen.getByText(/does not rule out illness/)).toBeTruthy();
   });
 
+  it.each([
+    { reason: 'the morning request fails', isError: true },
+    { reason: 'the historical date has no recorded night', isError: false },
+  ])('opens the seven-night calculation when $reason', ({ isError }) => {
+    jest.mocked(useMorningRecovery).mockReturnValue({
+      rows: isError
+        ? undefined
+        : [
+            {
+              date: '2026-11-02',
+              score: null,
+              status: 'noData',
+              source: null,
+              missing: ['sleep', 'hrv', 'rhr'],
+              morning: { state: 'historical', score: null, fixedAt: null },
+            },
+          ],
+      isLoading: false,
+      isError,
+      isFuture: false,
+      isUnsupported: false,
+    });
+
+    render(
+      <DailyScoresDetailScreen
+        {...props}
+        route={{ ...props.route, params: { date: '2026-11-02' } }}
+      />
+    );
+
+    expect(screen.getByRole('tab', { name: '7-night recovery' })).toBeTruthy();
+    expect(screen.getByText('97')).toBeTruthy();
+    expect(screen.getByText('High 7-night score')).toBeTruthy();
+    expect(screen.queryByText('Morning recovery unavailable')).toBeNull();
+    expect(
+      screen.queryByText('Morning recovery needs HRV and resting heart rate.')
+    ).toBeNull();
+    expect(useDailyScoresRange).toHaveBeenLastCalledWith('2026-11-02', 7, true);
+  });
+
   it('shows morning recovery and keeps the seven-night calculation collapsed', () => {
     jest.mocked(useMorningRecovery).mockReturnValue({
       isLoading: false,

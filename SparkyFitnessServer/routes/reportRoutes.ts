@@ -56,7 +56,7 @@ async function ensureReportsPermission(
 const dailyScoresRateLimiter = createUserRateLimiter(60, 60_000);
 // A range scores up to a month of days, so it gets a smaller budget.
 const dailyScoresRangeRateLimiter = createUserRateLimiter(20, 60_000);
-const recoveryV4RateLimiter = createUserRateLimiter(20, 60_000);
+const recoveryV4RateLimiter = createUserRateLimiter(60, 60_000);
 const appleHealthNightRateLimiter = createUserRateLimiter(20, 60_000);
 
 function isReportOwner(req: Request, targetUserId: string) {

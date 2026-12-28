@@ -2,6 +2,7 @@ import type { TFunction } from 'i18next';
 import {
   dailyScoreStage,
   morningNeedsSevenNightFallback,
+  type ReadinessLevel,
   type RecoveryScore,
   type StrainScore,
 } from '@workspace/shared';
@@ -19,32 +20,40 @@ export function morningRecoveryScore(day?: MorningRecoveryDay) {
   return day.morning.state === 'historical' ? day.score : day.morning.score;
 }
 
-/** An incomplete morning should not hide a weekly score that already exists. */
+/** An incomplete or failed morning request can fall back to an available weekly score. */
 export function shouldShowWeeklyRecovery(
   weeklyScore: number | null,
   morningDay: MorningRecoveryDay | undefined,
-  query: { isFuture: boolean; isUnsupported: boolean }
+  query: { isFuture: boolean; isUnsupported: boolean; isError: boolean }
 ): boolean {
+  const morningScore = morningRecoveryScore(morningDay);
   return (
     query.isFuture ||
     query.isUnsupported ||
     (weeklyScore !== null &&
-      morningNeedsSevenNightFallback(
-        morningDay,
-        morningRecoveryScore(morningDay)
-      ))
+      ((query.isError && morningScore === null) ||
+        morningNeedsSevenNightFallback(morningDay, morningScore)))
   );
 }
 
 export function morningFallbackReason(t: TFunction, day?: MorningRecoveryDay) {
-  if (!day) return undefined;
-  return day.status === 'learning'
-    ? t('dailyScores.morningFallbackLearning', {
-        defaultValue: 'Morning recovery is still building your baseline.',
-      })
-    : t('dailyScores.morningFallbackMissing', {
-        defaultValue: 'Morning recovery needs HRV and resting heart rate.',
-      });
+  if (!day || !morningNeedsSevenNightFallback(day, morningRecoveryScore(day))) {
+    return undefined;
+  }
+  if (day.status === 'learning') {
+    return t('dailyScores.morningFallbackLearning', {
+      defaultValue: 'Morning recovery is still building your baseline.',
+    });
+  }
+  if (
+    !day.source ||
+    !day.missing?.some((key) => key === 'hrv' || key === 'rhr')
+  ) {
+    return undefined;
+  }
+  return t('dailyScores.morningFallbackMissing', {
+    defaultValue: 'Morning recovery needs HRV and resting heart rate.',
+  });
 }
 
 export function morningRecoverySubLabel(
@@ -112,7 +121,17 @@ export const recoverySubLabel = (
           defaultValue: 'Needs a watch or ring',
         });
   }
-  switch (recovery.readiness.level) {
+  return (
+    weeklyRecoveryLevel(t, recovery.readiness.level) ??
+    t('dailyScores.noData', { defaultValue: 'No data' })
+  );
+};
+
+export function weeklyRecoveryLevel(
+  t: TFunction,
+  level: ReadinessLevel
+): string | undefined {
+  switch (level) {
     case 'high':
       return t('exerciseStatistics.fitness.trendLevel.high', {
         defaultValue: 'High 7-night score',
@@ -125,10 +144,10 @@ export const recoverySubLabel = (
       return t('exerciseStatistics.fitness.trendLevel.low', {
         defaultValue: 'Low 7-night score',
       });
-    default:
-      return t('dailyScores.noData', { defaultValue: 'No data' });
+    case 'noData':
+      return undefined;
   }
-};
+}
 
 export function weeklyRecoveryWarning(
   t: TFunction,

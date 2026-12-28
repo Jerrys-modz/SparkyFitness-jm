@@ -12102,16 +12102,11 @@
     "summaryPoints": "{{value}} pts",
     "title": "Daily scores",
     "morningRecovery": {
-      "savedShort": "Fixed",
       "title": "Morning recovery",
-      "lastNight": "Last night",
       "provisional": "Provisional",
-      "fixed": "Fixed for the day",
       "unavailable": "Morning score pending",
       "learningShort": "Building baseline",
       "loadFailed": "Could not load morning recovery",
-      "calculated": "Calculated from your sleep",
-      "syncing": "May update as sleep data syncs.",
       "details": "Morning recovery details",
       "scaleExplanation": "Around 50 is normal for you. Higher scores indicate better recovery than usual, and lower scores indicate less recovery than usual.",
       "saved": "Saved morning score",
@@ -12122,7 +12117,6 @@
       "measurements": "Night measurements",
       "vitals": "Recovery vitals",
       "restingPulseShort": "Resting HR",
-      "inputsShort": "Morning inputs",
       "sleepDurationCompact": "{{hours}}h {{minutes}}m",
       "wristShort": "Wrist temp.",
       "respiration": "Breathing rate",
@@ -12135,12 +12129,10 @@
       "dailyAverage": "Day average · {{date}}",
       "dailyAverageShort": "Day avg.",
       "lateAverage": "Shown separately from the saved morning inputs.",
-      "lateAverageShort": "Extra day avg.",
       "currentReference": "Current reference range",
       "laterSync": "Later sleep updates would give {{score}}. Your morning score is saved."
     },
     "recoveryV4": {
-      "description": "Calculated from your SparkyFitness sleep and morning records.",
       "days": "{{count}} days",
       "provisional": "Provisional morning recovery. It can change as sleep data syncs.",
       "chart": "Morning recovery history, 0 to 100",
@@ -12164,6 +12156,11 @@
       }
     },
     "weeklyRecovery": {
+      "level": {
+        "high": "High",
+        "moderate": "Moderate",
+        "low": "Low"
+      },
       "title": "Recovery over the last 7 nights",
       "description": "This compares the last seven nights with your usual range. It provides context for your morning score.",
       "outOf100": "Seven-night score · out of 100",

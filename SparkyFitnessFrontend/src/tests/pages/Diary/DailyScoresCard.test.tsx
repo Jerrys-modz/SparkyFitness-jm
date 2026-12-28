@@ -147,7 +147,7 @@ describe('DailyScoresView', () => {
     render(<DailyScoresView data={data()} />);
     const recovery = within(screen.getByTestId('score-card-recovery'));
     expect(recovery.getByText('72')).toBeInTheDocument();
-    expect(recovery.getByText('Well recovered')).toBeInTheDocument();
+    expect(recovery.getByText('High')).toBeInTheDocument();
     expect(recovery.getByText('Heart rate variability')).toBeInTheDocument();
     expect(recovery.getByText('90 / 100')).toBeInTheDocument();
     const strain = within(screen.getByTestId('score-card-strain'));
@@ -439,10 +439,10 @@ it('does not use weekly recovery as a placeholder for a pending morning', () => 
   expect(recovery.queryByText('72')).not.toBeInTheDocument();
 });
 
-it('distinguishes a failed morning request from a pending sleep sync', () => {
+it('labels an unavailable morning when no 7-night score exists', () => {
   render(
     <DailyScoresView
-      data={data()}
+      data={data({ recovery: emptyData().recovery })}
       morningRecovery={{ score: null, loading: false, failed: true }}
     />
   );
@@ -453,6 +453,56 @@ it('distinguishes a failed morning request from a pending sleep sync', () => {
   expect(recovery.queryByText('Morning score pending')).not.toBeInTheDocument();
   expect(recovery.queryByTestId('score-card-footer')).not.toBeInTheDocument();
   expect(recovery.queryByText('72')).not.toBeInTheDocument();
+});
+
+it.each([
+  ['an older server', undefined],
+  ['a failed morning request', { score: null, loading: false, failed: true }],
+] as const)(
+  'shows a capped 7-night score as Moderate on %s',
+  (_, morningRecovery) => {
+    const available = data().recovery;
+    const recoveryScore: DailyScoresResponse['recovery'] = {
+      ...available,
+      score: 69,
+      readiness: { ...available.readiness, score: 69, level: 'moderate' },
+    };
+    render(
+      <DailyScoresView
+        data={data({ recovery: recoveryScore })}
+        morningRecovery={morningRecovery}
+      />
+    );
+    const recovery = within(screen.getByTestId('score-card-recovery'));
+    const button = recovery.getByRole('button', {
+      name: 'View Recovery breakdown',
+    });
+    expect(button).toHaveAccessibleDescription(
+      '69 out of 100. Moderate · 7-night score'
+    );
+    expect(recovery.queryByText('4/5')).not.toBeInTheDocument();
+    expect(recovery.queryByText('Well recovered')).not.toBeInTheDocument();
+  }
+);
+
+it('keeps a saved morning score if refreshing it fails', () => {
+  render(
+    <DailyScoresView
+      data={data()}
+      morningRecovery={{
+        score: 81,
+        state: 'fixed',
+        loading: false,
+        failed: true,
+      }}
+    />
+  );
+  const recovery = within(screen.getByTestId('score-card-recovery'));
+  expect(recovery.getByText('81')).toBeVisible();
+  expect(
+    recovery.getByRole('button', { name: 'View Morning recovery breakdown' })
+  ).toBeVisible();
+  expect(recovery.queryByText('7-night score')).not.toBeInTheDocument();
 });
 
 it('keeps the recovery tile in the same position while a previous day has no score', () => {
@@ -555,13 +605,10 @@ it('shows available weekly recovery on a future date without requesting morning 
   expect(
     recovery.getByText('7-night score', { selector: 'span:not(.sr-only *)' })
   ).toBeVisible();
-  expect(useRecoveryV4).toHaveBeenLastCalledWith(
-    date,
-    7,
-    'subject',
-    false,
-    true
-  );
+  expect(useRecoveryV4).toHaveBeenLastCalledWith(date, 7, 'subject', false, {
+    watchMorning: false,
+    hasWeeklyScore: true,
+  });
 });
 
 it.each([
@@ -630,9 +677,61 @@ it.each([
   }
 );
 
+it.each([true, false])(
+  'uses the available score for a past day without a recorded night (weekly score: %s)',
+  (hasWeeklyScore) => {
+    const end = addDays(todayInZone('UTC'), -1);
+    const rows = calculateNativeRecoveryV4(end, 7, []).map((row) => ({
+      ...row,
+      morning: {
+        state: 'historical' as const,
+        score: null,
+        fixedAt: null,
+        readyAt: null,
+      },
+    }));
+    expect(rows.at(-1)).toMatchObject({ source: null, score: null });
+    jest.mocked(useDailyScores).mockReturnValueOnce({
+      data: data({
+        date: end,
+        recovery: hasWeeklyScore ? data().recovery : emptyData().recovery,
+      }),
+      isLoading: false,
+      isError: false,
+    } as ReturnType<typeof useDailyScores>);
+    jest.mocked(useRecoveryV4).mockReturnValueOnce({
+      data: { end, days: 7, rows },
+      isLoading: false,
+      isError: false,
+    } as ReturnType<typeof useRecoveryV4>);
+
+    render(<DailyScoresCard date={end} userId="subject" />);
+
+    const recovery = within(screen.getByTestId('score-card-recovery'));
+    if (hasWeeklyScore) {
+      expect(recovery.getByText('72')).toBeVisible();
+      expect(
+        recovery.getByRole('button', { name: 'View Recovery breakdown' })
+      ).toHaveAccessibleDescription('72 out of 100. High · 7-night score');
+    } else {
+      expect(recovery.getByText('No data')).toBeVisible();
+      expect(recovery.queryByText('7-night score')).not.toBeInTheDocument();
+    }
+  }
+);
+
 it('keeps the morning score pending until a sleep night arrives', () => {
   const end = todayInZone('UTC');
-  const rows = calculateNativeRecoveryV4(end, 7, []);
+  const rows = calculateNativeRecoveryV4(end, 7, []).map((row) => ({
+    ...row,
+    morning: {
+      state:
+        row.date === end ? ('provisional' as const) : ('historical' as const),
+      score: null,
+      fixedAt: null,
+      readyAt: null,
+    },
+  }));
   jest.mocked(useDailyScores).mockReturnValueOnce({
     data: data({ date: end }),
     isLoading: false,

@@ -9768,10 +9768,6 @@
         "moderate": "Moderate 7-night score",
         "low": "Low 7-night score"
       },
-      "trendWarning": {
-        "respiration": "Your breathing rate last night was well above your usual. This limits the 7-night score.",
-        "skinTemperature": "Your skin temperature has been well above your usual two nights running. This limits the 7-night score."
-      },
       "subtitleWeeklyRecovery": "Compares overnight HRV, resting heart rate and sleep over the last 7 nights with your usual values. Training form is shown separately."
     },
     "paceByZone": {
@@ -12244,7 +12240,6 @@
     "vitalPulseShort": "RHR",
     "vitalWristShort": "Temp.",
     "vitalBreathingShort": "Resp.",
-    "dayAverageShort": "Day avg.",
     "title": "Daily Scores",
     "openA11y": "Open daily scores",
     "openScore": "Open {{title}} details",
@@ -12391,10 +12386,7 @@
     "takeRest": "Take a rest day or an easy session.",
     "ready": "You are rested and ready.",
     "explain": "Adds up how long and how hard your workouts were. Usual is your 4-week average. Bars show the last 4 weeks; green is this week.",
-    "readiness": "Readiness {{score}}",
-    "readinessHigh": "ready for a hard session",
-    "readinessModerate": "fine for a normal session",
-    "readinessLow": "go easy today"
+    "weeklyRecovery": "{{score}} · {{label}}"
   },
   "paceReference": {
     "title": "Your race pace",

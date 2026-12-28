@@ -24,8 +24,8 @@ import BodyBatteryStressCard from './BodyBatteryStressCard';
 import WeightWidgetCard from './WeightWidgetCard';
 import { hasRecoveryReadings, hasVisibleScores } from './dailyScoresVisibility';
 import { useDailyScores } from '@/hooks/Reports/useReports';
-import { useBodyBatteryStress } from '@/hooks/Diary/useBodyBatteryStress';
 import { useRecoveryV4 } from '@/hooks/Reports/useRecoveryV4';
+import { useBodyBatteryStress } from '@/hooks/Diary/useBodyBatteryStress';
 import ChallengeStandingsCard from './ChallengeStandingsCard';
 import MealCard from './MealCard';
 import DiarySelectionActions from './DiarySelectionActions';
@@ -486,7 +486,7 @@ const Diary = () => {
     7,
     activeUserId,
     Boolean(dailyScoresData) && !hasDayScores && selectedDate <= today,
-    selectedDate === today
+    { watchMorning: selectedDate === today }
   );
   const recoveryOnlyDay = recoveryOnlyData?.rows.find(
     (day) => day.date === selectedDate
