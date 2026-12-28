@@ -9,6 +9,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import {
   hasSupplementNutrition,
   isRawSeriesCategory,
+  normalizeEnergyUnit,
   type ExerciseSessionResponse,
 } from '@workspace/shared';
 import React, {
@@ -485,6 +486,10 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ navigation }) => {
     return (
       measurements.weight != null ||
       measurements.body_fat_percentage != null ||
+      measurements.muscle_mass_kg != null ||
+      measurements.bone_mass_kg != null ||
+      measurements.body_water_percentage != null ||
+      measurements.bmr != null ||
       measurements.height != null ||
       measurements.neck != null ||
       measurements.waist != null ||
@@ -902,6 +907,7 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ navigation }) => {
               measurements={measurements}
               customMeasurements={manualCustomMeasurements}
               weightMode={weightMode}
+              energyUnit={normalizeEnergyUnit(preferences?.energy_unit)}
               bodyUnit={bodyUnit}
               heightMode={heightMode}
               onPress={() =>

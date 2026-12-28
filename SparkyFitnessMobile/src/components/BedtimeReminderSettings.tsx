@@ -17,7 +17,13 @@ import {
 import { usePreferences } from '../hooks/usePreferences';
 import { bedtimeQueryKey, preferencesQueryKey } from '../hooks/queryKeys';
 import { queryClient } from '../hooks/queryClient';
-import { updatePreferences } from '../services/api/preferencesApi';
+import {
+  rememberPreferences,
+  updatePreferences,
+} from '../services/api/preferencesApi';
+import { accountGeneration } from '../offline/accountGeneration';
+import { getActiveServerConfigId } from '../services/storage';
+import { serverOnScreen } from '../hooks/serverOnScreen';
 import { syncBedtimeReminders } from '../services/bedtimeReminderService';
 import { requestNotificationPermission } from '../services/notifications';
 import { formatTimeLabel } from '../utils/entryTimeDisplay';
@@ -29,6 +35,7 @@ const BedtimeReminderSettings: React.FC = () => {
   const { t } = useTranslation();
   const { preferences } = usePreferences();
   const timeSheetRef = useRef<TimeSheetRef>(null);
+  const latestSave = useRef(0);
   const enabled = useAppPreferencesStore((s) => s.bedtimeReminderEnabled);
   const lead = useAppPreferencesStore((s) => s.bedtimeReminderLeadMinutes);
   const source = useAppPreferencesStore((s) => s.bedtimeReminderSource);
@@ -54,9 +61,31 @@ const BedtimeReminderSettings: React.FC = () => {
   };
 
   const saveTargetBedtime = async (time: string) => {
+    const save = ++latestSave.current;
     try {
-      await updatePreferences({ target_bedtime: time });
-      await queryClient.invalidateQueries({ queryKey: preferencesQueryKey });
+      // The account the save belongs to, taken before the request goes out.
+      const generation = accountGeneration();
+      const serverConfig = serverOnScreen(queryClient);
+      const serverConfigId =
+        serverConfig?.id ?? (await getActiveServerConfigId().catch(() => null));
+      if (accountGeneration() !== generation) return;
+      // The request goes to the server the screen shows.
+      const data = { target_bedtime: time };
+      const saved = serverConfig
+        ? await updatePreferences(data, serverConfig)
+        : await updatePreferences(data);
+      // An older answer must not replace a newer save's.
+      if (accountGeneration() !== generation || save !== latestSave.current) {
+        return;
+      }
+      // The server's answer is the source of truth: keep it rather than
+      // refetching, which offline could bring back an older snapshot.
+      await queryClient.cancelQueries({ queryKey: preferencesQueryKey });
+      if (accountGeneration() !== generation || save !== latestSave.current) {
+        return;
+      }
+      queryClient.setQueryData(preferencesQueryKey, saved);
+      if (saved) await rememberPreferences(saved, serverConfigId, generation);
       await queryClient.invalidateQueries({ queryKey: bedtimeQueryKey });
       await syncBedtimeReminders();
     } catch {

@@ -117,7 +117,11 @@ const SleepAnalyticsScreen: React.FC<SleepAnalyticsScreenProps> = () => {
     refetch: refetchSleepNeed,
   } = useSleepNeed();
   const days = reportWindow.days;
-  const { data: bedtime } = useBedtime();
+  const {
+    data: bedtime,
+    isError: bedtimeFailed,
+    refetch: refetchBedtime,
+  } = useBedtime();
   const { preferences } = usePreferences();
 
   const header = useScreenHeader({
@@ -301,6 +305,22 @@ const SleepAnalyticsScreen: React.FC<SleepAnalyticsScreenProps> = () => {
   const bedtimeCard =
     isSectionShown('sleep.need') && bedtime ? (
       <BedtimeCard data={bedtime} timeFormat={preferences?.time_format} />
+    ) : isSectionShown('sleep.need') && bedtimeFailed ? (
+      <StatusView
+        icon="sleep-bedtime"
+        iconTone="muted"
+        inline
+        title={t('sleepAnalytics.bedtimeLoadFailed', {
+          defaultValue: "Couldn't load tonight's bedtime",
+        })}
+        action={{
+          label: t('common.retry', { defaultValue: 'Retry' }),
+          onPress: () => {
+            void refetchBedtime();
+          },
+          variant: 'secondary',
+        }}
+      />
     ) : null;
 
   if (!isLoading && !isError && analytics && analytics.nightsWithData === 0) {
@@ -649,6 +669,7 @@ const SleepAnalyticsScreen: React.FC<SleepAnalyticsScreenProps> = () => {
       {isLoading || isError ? (
         <View>
           {sleepNeedCard}
+          {bedtimeCard}
           <StatusView
             loading={isLoading}
             icon="sleep-bedtime"

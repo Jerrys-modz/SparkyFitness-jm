@@ -1,5 +1,7 @@
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useActiveUser } from '@/contexts/ActiveUserContext';
 import {
   useBedtimeQuery,
   useCalculateBaselineMutation,
@@ -27,6 +29,7 @@ const SleepScienceSection: React.FC<SleepScienceSectionProps> = ({
   targetUserId,
 }) => {
   const { t } = useTranslation();
+  const { isActingOnBehalf } = useActiveUser();
 
   const { data: sufficiency, isLoading: suffLoading } =
     useDataSufficiencyQuery(targetUserId);
@@ -41,7 +44,8 @@ const SleepScienceSection: React.FC<SleepScienceSectionProps> = ({
     targetUserId
   );
 
-  const { data: bedtime } = useBedtimeQuery(targetUserId);
+  const { data: bedtime, isLoading: bedtimeLoading } =
+    useBedtimeQuery(targetUserId);
 
   const baselineMutation = useCalculateBaselineMutation();
 
@@ -121,6 +125,16 @@ const SleepScienceSection: React.FC<SleepScienceSectionProps> = ({
         </Card>
       )}
 
+      {/* Tonight's bedtime does not depend on the report's data */}
+      {bedtime && (
+        <BedtimeCard
+          data={bedtime}
+          canChangeSetting={!targetUserId && !isActingOnBehalf}
+        />
+      )}
+
+      {bedtimeLoading && <Skeleton className="h-28 w-full" />}
+
       {/* No Data State */}
       {!isLoading && !hasData && (
         <Card>
@@ -142,12 +156,6 @@ const SleepScienceSection: React.FC<SleepScienceSectionProps> = ({
       {/* Main Content Grid */}
       {hasData && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {bedtime && (
-            <div className="md:col-span-2">
-              <BedtimeCard data={bedtime} canChangeSetting={!targetUserId} />
-            </div>
-          )}
-
           {/* Sleep Debt Ring */}
           {sleepDebt && (
             <Card>
