@@ -1,21 +1,26 @@
 import React from 'react';
-import { Dimensions } from 'react-native';
 import {
   fireEvent,
   render,
+  renderAsync,
   screen,
   within,
 } from '@testing-library/react-native';
 import type { DailyScoresResponse } from '@workspace/shared';
 import DailyScoresDashboardCard, {
   DailyScoresView,
-} from '../../src/components/DailyScoresDashboardCard';
+} from '../../src/components/dashboard/cards/dailyScores/DailyScoresDashboardCard';
+import { Dimensions, View } from 'react-native';
+import { useDailyScoresRange } from '../../src/hooks/useDailyScoresRange';
 import { useDailyScores } from '../../src/hooks/useDailyScores';
 import { useMorningRecovery } from '../../src/hooks/useMorningRecovery';
 import { useTemperatureUnit } from '../../src/hooks/useTemperatureUnit';
 import { RecoveryScoreMetrics } from '../../src/components/DailyScoreMetrics';
 import { initializeI18n } from '../../src/localization/i18n';
-import { useDiaryDateStore } from '../../src/stores/diaryDateStore';
+import DashboardCardHost from '../../src/components/dashboard/DashboardCardHost';
+import { newDashboardCard } from '../../src/utils/dashboardLayout';
+import { refreshDashboardCards } from '../../src/utils/refreshDashboardCards';
+import { QueryClient } from '@tanstack/react-query';
 
 jest.mock('../../src/components/ProgressRing', () => {
   const { View } = require('react-native');
@@ -37,6 +42,10 @@ jest.mock('../../src/components/Icon', () => {
 
 jest.mock('../../src/hooks/useDailyScores', () => ({
   useDailyScores: jest.fn(),
+}));
+
+jest.mock('../../src/hooks/useDailyScoresRange', () => ({
+  useDailyScoresRange: jest.fn(),
 }));
 
 jest.mock('../../src/hooks/useMorningRecovery', () => ({
@@ -877,18 +886,26 @@ describe('DailyScoresView', () => {
   });
 });
 
-describe('DailyScoresDashboardCard', () => {
-  beforeEach(() => {
-    jest.mocked(useMorningRecovery).mockReturnValue(legacyMorning);
-  });
+beforeEach(() => {
+  jest.mocked(useMorningRecovery).mockReturnValue(legacyMorning);
+});
 
+describe('DailyScoresDashboardCard', () => {
+  const card = newDashboardCard('dailyScores');
+  const props = {
+    instanceId: card.id,
+    size: { columnSpan: card.columnSpan, rowSpan: card.rowSpan },
+    date: '2026-11-02',
+    isConnected: true,
+    settings: undefined,
+  };
   it('holds its place with empty rings while the first answer loads', () => {
     jest.mocked(useDailyScores).mockReturnValue({
       scores: undefined,
       isLoading: true,
       isError: false,
     });
-    render(<DailyScoresDashboardCard />);
+    render(<DailyScoresDashboardCard {...props} />);
     const placeholder = screen.getByTestId(
       'daily-scores-dashboard-card-loading'
     );
@@ -907,7 +924,7 @@ describe('DailyScoresDashboardCard', () => {
       isLoading: false,
       isError: false,
     });
-    render(<DailyScoresDashboardCard />);
+    render(<DailyScoresDashboardCard {...props} />);
     expect(
       screen.queryByTestId('daily-scores-dashboard-card-loading')
     ).toBeNull();
@@ -920,13 +937,12 @@ describe('DailyScoresDashboardCard', () => {
       isLoading: false,
       isError: true,
     });
-    render(<DailyScoresDashboardCard />);
+    render(<DailyScoresDashboardCard {...props} />);
     expect(screen.getByText('Could not load your daily scores.')).toBeTruthy();
   });
 
   it('uses the seven-night recovery on a future Dashboard date', () => {
     const date = '2026-11-03';
-    useDiaryDateStore.getState().setSelectedDate(date);
     jest.mocked(useDailyScores).mockReturnValue({
       scores: scores({ date }),
       isLoading: false,
@@ -963,7 +979,7 @@ describe('DailyScoresDashboardCard', () => {
       ],
     });
 
-    render(<DailyScoresDashboardCard />);
+    render(<DailyScoresDashboardCard {...props} date={date} />);
 
     expect(useMorningRecovery).toHaveBeenCalledWith(
       date,
@@ -976,15 +992,23 @@ describe('DailyScoresDashboardCard', () => {
     expect(screen.queryByTestId('recovery-status-overview')).toBeNull();
   });
 
-  it("shows the Dashboard's day and opens the details on it", () => {
+  it("shows the Dashboard's day and opens the details on it", async () => {
     jest.mocked(useDailyScores).mockReturnValue({
       scores: scores(),
       isLoading: false,
       isError: false,
     });
-    useDiaryDateStore.getState().setSelectedDate('2026-11-02');
     const navigate = jest.fn();
-    render(<DailyScoresDashboardCard navigation={{ navigate } as never} />);
+    const host = (date: string) => (
+      <DashboardCardHost
+        card={card}
+        date={date}
+        isConnected
+        navigation={{ navigate } as never}
+      />
+    );
+    const view = await renderAsync(host('2026-11-01'));
+    await view.rerenderAsync(host('2026-11-02'));
     expect(jest.mocked(useDailyScores)).toHaveBeenCalledWith(
       '2026-11-02',
       expect.any(Boolean)
@@ -993,5 +1017,69 @@ describe('DailyScoresDashboardCard', () => {
     expect(navigate).toHaveBeenCalledWith('DailyScoresDetail', {
       date: '2026-11-02',
     });
+    fireEvent.press(screen.getByTestId('daily-score-card-recovery'));
+    expect(navigate).toHaveBeenLastCalledWith('DailyScoresDetail', {
+      date: '2026-11-02',
+      initialTab: 'recovery',
+    });
   });
+
+  it('refreshes active Daily Scores queries only when the card is eligible', async () => {
+    const client = new QueryClient();
+    const invalidate = jest.spyOn(client, 'invalidateQueries');
+    await refreshDashboardCards(
+      [newDashboardCard('hydration')],
+      props.date,
+      client
+    );
+    expect(invalidate).not.toHaveBeenCalled();
+    await refreshDashboardCards([card, card], props.date, client);
+    expect(invalidate).toHaveBeenCalledTimes(1);
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: ['dailyScores'],
+      type: 'active',
+    });
+  });
+});
+
+it('renders both score card keys on the same day and opens the same detail from each', async () => {
+  jest
+    .mocked(useDailyScores)
+    .mockReturnValue({ scores: scores(), isLoading: false, isError: false });
+  jest
+    .mocked(useDailyScoresRange)
+    .mockReturnValue({ days: undefined, isLoading: false, isError: false });
+  const date = '2026-11-02';
+  const navigate = jest.fn();
+  const navigation = { navigate };
+  await renderAsync(
+    <View>
+      <DashboardCardHost
+        card={newDashboardCard('dailyScores')}
+        date={date}
+        isConnected
+        navigation={navigation}
+      />
+      <DashboardCardHost
+        card={{
+          ...newDashboardCard('dailyScoresV2'),
+          settings: { showTitle: false, primary: 'sleep', days: '30' },
+        }}
+        date={date}
+        isConnected
+        navigation={navigation}
+      />
+    </View>
+  );
+  expect(screen.queryByText('Daily Scores (Resizable)')).toBeNull();
+  expect(screen.getAllByText('84')).toHaveLength(2);
+  expect(useDailyScoresRange).toHaveBeenCalledWith(date, 30, false);
+  fireEvent.press(screen.getByTestId('daily-scores-open-details'));
+  fireEvent.press(
+    screen.getByRole('button', { name: 'Daily Scores (Resizable)' })
+  );
+  expect(navigate.mock.calls).toEqual([
+    ['DailyScoresDetail', { date }],
+    ['DailyScoresDetail', { date }],
+  ]);
 });

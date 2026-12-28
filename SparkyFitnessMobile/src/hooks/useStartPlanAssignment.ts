@@ -29,7 +29,8 @@ import { useWorkoutPresets } from './useWorkoutPresets';
  * Starts a workout plan's session as a live workout: every assignment in the same
  * session (sequential plans) or on the same weekday (weekly plans), each preset's sets
  * copied in and tagged with its assignment so finishing counts toward the plan. Shared
- * by the Diary's plan banner and the Dashboard's Workouts card. `enabled` only holds
+ * by the Diary's plan banner and the Dashboard's Next Workout card, which names the
+ * `assignments` still to do. `enabled` only holds
  * back loading the presets ahead of a start, for a screen whose card is not showing.
  */
 export function useStartPlanAssignment(
@@ -38,7 +39,8 @@ export function useStartPlanAssignment(
 ): (
   targetPlan: WorkoutPlanTemplate,
   assignment: WorkoutPlanAssignment,
-  acceptedChanges?: SessionAdjustmentChange[]
+  acceptedChanges?: SessionAdjustmentChange[],
+  assignments?: WorkoutPlanAssignment[]
 ) => Promise<void> {
   const { startLiveWorkout } = useStartLiveWorkout(navigation);
   const { presets: allPresets } = useWorkoutPresets(options);
@@ -47,18 +49,21 @@ export function useStartPlanAssignment(
     async (
       targetPlan: WorkoutPlanTemplate,
       assignment: WorkoutPlanAssignment,
-      acceptedChanges: SessionAdjustmentChange[] = []
+      acceptedChanges: SessionAdjustmentChange[] = [],
+      assignments?: WorkoutPlanAssignment[]
     ) => {
       if (!targetPlan) return;
 
       const isSequential = targetPlan.schedule_type === 'sequential';
-      const sessionAssignments = isSequential
-        ? targetPlan.assignments?.filter(
-            (a) => (a.session_index ?? 1) === (assignment.session_index ?? 1)
-          ) || [assignment]
-        : targetPlan.assignments?.filter(
-            (a) => a.day_of_week === assignment.day_of_week
-          ) || [assignment];
+      const sessionAssignments =
+        assignments ??
+        (isSequential
+          ? targetPlan.assignments?.filter(
+              (a) => (a.session_index ?? 1) === (assignment.session_index ?? 1)
+            ) || [assignment]
+          : targetPlan.assignments?.filter(
+              (a) => a.day_of_week === assignment.day_of_week
+            ) || [assignment]);
 
       const startExercises: PresetSessionExerciseRequest[] = [];
       // Positional with startExercises: the preset's progression/ramp

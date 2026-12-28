@@ -7,23 +7,18 @@ import {
   View,
 } from 'react-native';
 import { useCSSVariable } from 'uniwind';
-import type { CompositeNavigationProp } from '@react-navigation/native';
-import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
   dailyScoreStage,
   sourceDisplayName,
   type DailyScoresResponse,
 } from '@workspace/shared';
 
-import Icon from './Icon';
-import DailyScoreSummary from './DailyScoreSummary';
-import { RecoveryScoreMetrics } from './DailyScoreMetrics';
-import { formatLocalizedNumber } from '../localization';
-import { useDailyScores } from '../hooks/useDailyScores';
-import { useMorningRecovery } from '../hooks/useMorningRecovery';
-import { useAppPreferencesStore } from '../stores/appPreferencesStore';
-import { useDiaryDateStore } from '../stores/diaryDateStore';
+import Icon from '../../../Icon';
+import DailyScoreSummary from '../../../DailyScoreSummary';
+import { RecoveryScoreMetrics } from '../../../DailyScoreMetrics';
+import { formatLocalizedNumber } from '../../../../localization';
+import { useDailyScores } from '../../../../hooks/useDailyScores';
+import { useMorningRecovery } from '../../../../hooks/useMorningRecovery';
 import {
   DAILY_SCORE_COLOR_VARS,
   morningRecoveryScore,
@@ -35,14 +30,9 @@ import {
   sleepAssessment,
   strainSubLabel,
   type DailyScoreTone,
-} from '../utils/dailyScoreCopy';
-import BodySignalsSection from './BodySignalsSection';
-import type { RootStackParamList, TabParamList } from '../types/navigation';
-
-export type DailyScoresDashboardCardNavigation = CompositeNavigationProp<
-  BottomTabNavigationProp<TabParamList, 'Dashboard'>,
-  NativeStackNavigationProp<RootStackParamList>
->;
+} from '../../../../utils/dailyScoreCopy';
+import BodySignalsSection from '../../../BodySignalsSection';
+import type { DashboardCardProps } from '../defineDashboardCard';
 
 interface DailyScoresViewProps {
   scores: DailyScoresResponse;
@@ -349,23 +339,18 @@ const DailyScoresPlaceholder: React.FC = () => {
   );
 };
 
-interface DailyScoresDashboardCardProps {
-  navigation?: DailyScoresDashboardCardNavigation;
-}
-
 /**
  * The Dashboard's Recovery, Strain and Sleep rings for the day the Dashboard
  * shows, so going back a day there shows that day's scores. A failed first
- * request says so; while it loads, empty rings hold the card's place.
+ * request says so; while it loads nothing is drawn, so the card does not flash.
  */
-const DailyScoresDashboardCard: React.FC<DailyScoresDashboardCardProps> = ({
+const DailyScoresDashboardCard: React.FC<DashboardCardProps> = ({
+  date,
   navigation,
 }) => {
   const { t } = useTranslation();
-  const visible = useAppPreferencesStore((s) => s.dailyScoresCardVisible);
-  const date = useDiaryDateStore((s) => s.selectedDate);
-  const { scores, isLoading, isError } = useDailyScores(date, visible);
-  const morning = useMorningRecovery(date, 7, visible);
+  const { scores, isLoading, isError } = useDailyScores(date, true);
+  const morning = useMorningRecovery(date, 7, true);
 
   if (!scores && isError) {
     return (

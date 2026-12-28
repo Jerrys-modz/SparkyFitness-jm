@@ -23,13 +23,12 @@ import { useBodyBatteryStress } from '../hooks/useBodyBatteryStress';
 import { usePreferences } from '../hooks/usePreferences';
 import { formatLocalizedNumber } from '../localization';
 import { fireSelectionHaptic } from '../services/haptics';
-import { useAppPreferencesStore } from '../stores/appPreferencesStore';
-import { useDiaryDateStore } from '../stores/diaryDateStore';
 import { withAlpha } from '../utils/colors';
 import { formatDateToTimeLabel } from '../utils/entryTimeDisplay';
 import { formatSleepDuration } from '../utils/sleepDay';
 import ChartTouchOverlay, { type ChartTouchLayout } from './ChartTouchOverlay';
 import Icon, { type IconName } from './Icon';
+import type { DashboardCardProps } from './dashboard/cards/defineDashboardCard';
 
 const CHART_HEIGHT = 160;
 const LEVEL_LABEL_WIDTH = 28;
@@ -571,11 +570,9 @@ export const BodyBatteryStressView: React.FC<BodyBatteryStressViewProps> = ({
  * reported them. Nothing is drawn for a day without either, so an account
  * without such a watch never sees the card.
  */
-const BodyBatteryStressCard: React.FC = () => {
-  const visible = useAppPreferencesStore((s) => s.bodyBatteryStressCardVisible);
-  const date = useDiaryDateStore((s) => s.selectedDate);
+const BodyBatteryStressCard: React.FC<DashboardCardProps> = ({ date }) => {
   const { preferences } = usePreferences();
-  const { day, timeZone } = useBodyBatteryStress(date, visible);
+  const { day, timeZone } = useBodyBatteryStress(date, true);
   if (!day) return null;
   return (
     <BodyBatteryStressView

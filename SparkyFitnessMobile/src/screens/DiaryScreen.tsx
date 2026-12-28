@@ -107,7 +107,7 @@ import { usePreferences } from '../hooks/usePreferences';
 import { useSleepDay } from '../hooks/useSleepDay';
 import { useNativeIOSTabsActive } from '../services/nativeTabBarPreference';
 import { useVerticalBar } from '../hooks/useVerticalBar';
-import { useDiaryDateStore } from '../stores/diaryDateStore';
+import { useDiaryDateStore, type DiarySection } from '../stores/diaryDateStore';
 import type { FoodEntry } from '../types/foodEntries';
 import type { RootStackParamList, TabParamList } from '../types/navigation';
 import { isManualSource } from '../utils/customMeasurementsForm';
@@ -168,6 +168,32 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ navigation }) => {
   const goToToday = useDiaryDateStore((s) => s.goToToday);
   const syncTodayRollover = useDiaryDateStore((s) => s.syncTodayRollover);
   const scrollViewRef = useRef<ScrollViewInstance>(null);
+  const sectionRequest = useDiaryDateStore((state) => state.sectionRequest);
+  const sectionPositions = useRef<
+    Partial<Record<DiarySection, { date: string; y: number }>>
+  >({});
+  const scrollToSection = useCallback(() => {
+    if (!navigation.isFocused() || sectionRequest?.date !== selectedDate)
+      return;
+    const position = sectionPositions.current[sectionRequest.section];
+    if (position?.date !== selectedDate || !scrollViewRef.current) return;
+    scrollViewRef.current.scrollTo({ y: position.y, animated: true });
+    useDiaryDateStore.getState().clearSectionRequest();
+  }, [navigation, sectionRequest, selectedDate]);
+  useFocusEffect(scrollToSection);
+  const sectionAnchor = (section: DiarySection) => (
+    <View
+      key={`${section}-${selectedDate}`}
+      collapsable={false}
+      onLayout={({ nativeEvent }) => {
+        sectionPositions.current[section] = {
+          date: selectedDate,
+          y: nativeEvent.layout.y,
+        };
+        scrollToSection();
+      }}
+    />
+  );
   const calendarRef = useRef<CalendarSheetRef>(null);
   const servingSheetRef = useRef<ServingAdjustSheetRef>(null);
 
@@ -828,6 +854,7 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ navigation }) => {
             eatenToday={summary.calorieBalance.eaten}
           />
         )}
+        {sectionAnchor('sleep')}
         {!isDayEmpty && (
           <WakeUpCard
             entry={wakeUp}
@@ -835,6 +862,7 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ navigation }) => {
             navigation={navigation}
           />
         )}
+        {sectionAnchor('meals')}
         {/* Keep the meal section mounted when the first copy fills an empty
             day. Its success toast can still open the preference dialog. */}
         {isDayEmpty && mealTypes.length === 0 ? (
@@ -853,6 +881,7 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ navigation }) => {
         ) : (
           renderFoodSection(summary.foodEntries)
         )}
+        {sectionAnchor('exercise')}
         {!isDayEmpty && (
           <>
             <ExerciseSummary

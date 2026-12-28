@@ -163,7 +163,16 @@ describe('BodyBatteryStressCard', () => {
     jest
       .mocked(useBodyBatteryStress)
       .mockReturnValue({ day: null, timeZone: 'UTC' });
-    render(<BodyBatteryStressCard />);
+    render(
+      <BodyBatteryStressCard
+        instanceId="body-battery"
+        date="2026-11-02"
+        size={{ columnSpan: 4, rowSpan: 1 }}
+        isConnected
+        settings={undefined}
+      />
+    );
+    expect(useBodyBatteryStress).toHaveBeenCalledWith('2026-11-02', true);
     expect(screen.queryByTestId('body-battery-stress-card')).toBeNull();
   });
 });
