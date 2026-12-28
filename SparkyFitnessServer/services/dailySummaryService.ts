@@ -30,6 +30,7 @@ import type {
   WeeklyCalorieBudgetDay,
   LactationEnergy,
   MacroGrams,
+  WorkoutRefuelDay,
 } from '@workspace/shared';
 import {
   resolveSupplementTotals,
@@ -309,6 +310,10 @@ export async function getDailySummary({
           exerciseMacroAdded:
             adjustedGoalData.exercise_macro_added as MacroGrams,
         }
+      : {}),
+    // What the day's workouts added to an adaptive goal (Workout refuel).
+    ...(adjustedGoalData?.workout_refuel
+      ? { workoutRefuel: adjustedGoalData.workout_refuel as WorkoutRefuelDay }
       : {}),
     // Exposed separately as well as folded into `calorieBalance.eaten`, so the Diary can
     // show what supplements contributed instead of leaving a gap between the headline

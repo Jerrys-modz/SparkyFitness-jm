@@ -196,6 +196,8 @@ interface PreferencesContextType {
   exerciseMacroSplit: number[];
   /** How overlapping logged and synced workouts count toward the daily burn (#2613). */
   calorieBurnDedupMode: CalorieBurnDedupMode;
+  /** Percentage of logged workouts added to an adaptive goal; 0 is off. */
+  workoutRefuelPercentage: number;
   breastfeedingMode: BreastfeedingMode;
   breastfeedingBabyBirthDate: string | null;
   breastfeedingKcalOverride: number | null;
@@ -368,6 +370,7 @@ export interface DefaultPreferences {
   exercise_macro_split_mode?: ExerciseMacroSplitMode;
   exercise_macro_split?: number[];
   calorie_burn_dedup_mode?: CalorieBurnDedupMode;
+  workout_refuel_percentage?: number;
   breastfeeding_mode?: BreastfeedingMode;
   breastfeeding_baby_birth_date?: string | null;
   breastfeeding_kcal_override?: number | null;
@@ -542,6 +545,8 @@ export const PreferencesProvider: React.FC<{ children: React.ReactNode }> = ({
   ]);
   const [calorieBurnDedupMode, setCalorieBurnDedupModeState] =
     useState<CalorieBurnDedupMode>('off');
+  const [workoutRefuelPercentage, setWorkoutRefuelPercentageState] =
+    useState(0);
   const [breastfeedingMode, setBreastfeedingModeState] =
     useState<BreastfeedingMode>('off');
   const [breastfeedingBabyBirthDate, setBreastfeedingBabyBirthDateState] =
@@ -869,6 +874,7 @@ export const PreferencesProvider: React.FC<{ children: React.ReactNode }> = ({
         calorie_goal_adjustment_mode: 'dynamic' as const,
         energy_unit: 'kcal' as const,
         calorie_burn_dedup_mode: 'off' as const,
+        workout_refuel_percentage: 0,
         auto_scale_open_food_facts_imports: false,
         auto_scale_online_imports: true,
         selected_diet: 'balanced',
@@ -1077,6 +1083,9 @@ export const PreferencesProvider: React.FC<{ children: React.ReactNode }> = ({
               data.exercise_macro_split ?? [...DEFAULT_EXERCISE_MACRO_SPLIT]
             );
             setCalorieBurnDedupModeState(data.calorie_burn_dedup_mode ?? 'off');
+            setWorkoutRefuelPercentageState(
+              data.workout_refuel_percentage ?? 0
+            );
             setBreastfeedingOwnerKey(requestAccount);
             setBreastfeedingModeState(data.breastfeeding_mode ?? 'off');
             setBreastfeedingBabyBirthDateState(
@@ -1376,6 +1385,8 @@ export const PreferencesProvider: React.FC<{ children: React.ReactNode }> = ({
         exercise_macro_split: edits.exerciseMacroSplit ?? exerciseMacroSplit,
         calorie_burn_dedup_mode:
           edits.calorieBurnDedupMode ?? calorieBurnDedupMode,
+        workout_refuel_percentage:
+          edits.workoutRefuelPercentage ?? workoutRefuelPercentage,
         // Sent only when edited: the server refuses a date that has become too
         // old, and a delegate never receives the setting (#1929).
         ...(edits.breastfeedingMode !== undefined
@@ -1526,6 +1537,7 @@ export const PreferencesProvider: React.FC<{ children: React.ReactNode }> = ({
       exerciseMacroSplitMode,
       exerciseMacroSplit,
       calorieBurnDedupMode,
+      workoutRefuelPercentage,
       goalModeCustomPercentage,
       goalModeWeeklyChangeKg,
       calorieSafetyFloorMode,
@@ -1909,6 +1921,7 @@ export const PreferencesProvider: React.FC<{ children: React.ReactNode }> = ({
       exerciseMacroSplitMode,
       exerciseMacroSplit,
       calorieBurnDedupMode,
+      workoutRefuelPercentage,
       goalModeCustomPercentage,
       goalModeWeeklyChangeKg,
       calorieSafetyFloorMode,
@@ -2052,6 +2065,7 @@ export const PreferencesProvider: React.FC<{ children: React.ReactNode }> = ({
       exerciseMacroSplitMode,
       exerciseMacroSplit,
       calorieBurnDedupMode,
+      workoutRefuelPercentage,
       goalModeCustomPercentage,
       goalModeWeeklyChangeKg,
       calorieSafetyFloorMode,

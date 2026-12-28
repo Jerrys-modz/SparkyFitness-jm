@@ -178,6 +178,7 @@ async function updateUserPreferences(
         weekly_calorie_budget_enabled = COALESCE($90, weekly_calorie_budget_enabled),
         weekly_calorie_budget_max_shift_percent = COALESCE($91, weekly_calorie_budget_max_shift_percent),
         cycling_ftp_watts = CASE WHEN $93 THEN $92::integer ELSE cycling_ftp_watts END,
+        workout_refuel_percentage = COALESCE($94, workout_refuel_percentage),
         updated_at = now()
       WHERE user_id = $28
       RETURNING *`,
@@ -277,6 +278,7 @@ async function updateUserPreferences(
         preferenceData.weekly_calorie_budget_max_shift_percent,
         preferenceData.cycling_ftp_watts ?? null,
         'cycling_ftp_watts' in preferenceData,
+        preferenceData.workout_refuel_percentage,
       ]
     );
     return result.rows[0];
@@ -420,6 +422,7 @@ async function upsertUserPreferences(
        weekly_calorie_budget_enabled,
        weekly_calorie_budget_max_shift_percent,
        cycling_ftp_watts,
+       workout_refuel_percentage,
        created_at, updated_at
      ) VALUES (
        $1, COALESCE($2, 'yyyy-MM-dd'), COALESCE($44, 'HH:mm'), COALESCE($3, 'lbs'), COALESCE($4, 'in'), COALESCE($5, 'km'),
@@ -493,6 +496,7 @@ async function upsertUserPreferences(
        COALESCE($90, FALSE),
        COALESCE($91::smallint, 20),
         $92::integer,
+       COALESCE($94, 0),
        now(), now()
      )
      ON CONFLICT (user_id) DO UPDATE SET
@@ -588,6 +592,7 @@ async function upsertUserPreferences(
        weekly_calorie_budget_enabled = COALESCE($90, user_preferences.weekly_calorie_budget_enabled),
        weekly_calorie_budget_max_shift_percent = COALESCE($91, user_preferences.weekly_calorie_budget_max_shift_percent),
         cycling_ftp_watts = CASE WHEN $93 THEN $92::integer ELSE user_preferences.cycling_ftp_watts END,
+       workout_refuel_percentage = COALESCE($94, user_preferences.workout_refuel_percentage),
        updated_at = now()
      RETURNING *`,
       [
@@ -686,6 +691,7 @@ async function upsertUserPreferences(
         preferenceData.weekly_calorie_budget_max_shift_percent,
         preferenceData.cycling_ftp_watts ?? null,
         'cycling_ftp_watts' in preferenceData,
+        preferenceData.workout_refuel_percentage,
       ]
     );
     return result.rows[0];

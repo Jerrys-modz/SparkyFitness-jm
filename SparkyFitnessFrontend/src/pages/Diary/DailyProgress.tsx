@@ -350,6 +350,21 @@ const DailyProgress = ({ selectedDate }: { selectedDate: string }) => {
           amount: cyclingAmount,
         });
 
+  // "+222 kcal from your workouts" when Workout refuel raised this day's goal.
+  const workoutRefuel = summaryData?.workoutRefuel;
+  const refuelLabel = workoutRefuel
+    ? t(
+        'diary.workoutRefuel.added',
+        '+{{amount}} {{unit}} from your workouts',
+        {
+          amount: Math.round(
+            convertEnergy(workoutRefuel.addedKcal, 'kcal', energyUnit)
+          ),
+          unit: getEnergyUnitString(energyUnit),
+        }
+      )
+    : null;
+
   // "+500 kcal breastfeeding" when the day has the extra (#1929).
   const breastfeeding = summaryData?.breastfeeding;
   const breastfeedingLabel =
@@ -582,6 +597,14 @@ const DailyProgress = ({ selectedDate }: { selectedDate: string }) => {
                 >
                   {cyclingLabel}
                 </Badge>
+              )}
+              {refuelLabel && (
+                <div
+                  className="text-[10px] dark:text-slate-500 text-gray-400"
+                  data-testid="workout-refuel-badge"
+                >
+                  {refuelLabel}
+                </div>
               )}
               {breastfeedingLabel && (
                 <div
@@ -1002,6 +1025,7 @@ const DailyProgress = ({ selectedDate }: { selectedDate: string }) => {
               bmrSource={bmrSource}
               calorieCycling={summaryData?.calorieCycling}
               breastfeeding={summaryData?.breastfeeding}
+              workoutRefuel={workoutRefuel}
             />
           </div>
         </div>

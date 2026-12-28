@@ -178,6 +178,25 @@ function validateCalorieBurnDedupMode(
     );
   }
 }
+/** Workout refuel: a whole percentage from 0 (off) to 100. */
+function validateWorkoutRefuel(
+  preferences: Pick<UserPreferencesMutator, 'workout_refuel_percentage'>
+): void {
+  const value = preferences.workout_refuel_percentage;
+  if (
+    value !== undefined &&
+    !userPreferencesMutatorSchema.shape.workout_refuel_percentage.safeParse(
+      value
+    ).success
+  ) {
+    throw Object.assign(
+      new Error(
+        'workout_refuel_percentage must be a whole percentage between 0 and 100.'
+      ),
+      { status: 400 }
+    );
+  }
+}
 function validateExerciseMacroSplit(
   preferences: Pick<
     UserPreferencesMutator,
@@ -645,6 +664,7 @@ function getDefaultPreferences() {
     exercise_macro_split_mode: 'goal',
     exercise_macro_split: [...DEFAULT_EXERCISE_MACRO_SPLIT],
     calorie_burn_dedup_mode: DEFAULT_CALORIE_BURN_DEDUP_MODE,
+    workout_refuel_percentage: 0,
     breastfeeding_mode: 'off',
     breastfeeding_baby_birth_date: null,
     breastfeeding_kcal_override: null,
@@ -699,6 +719,7 @@ async function updateUserPreferences(
     validateNutrientLevelThresholds(preferenceData);
     validateExerciseMacroSplit(preferenceData);
     validateCalorieBurnDedupMode(preferenceData);
+    validateWorkoutRefuel(preferenceData);
     await validateBreastfeeding(targetUserId, preferenceData);
     validateBloodAlcoholPreferences(preferenceData);
     validateWeightTrendPreferences(preferenceData);
@@ -839,6 +860,7 @@ async function upsertUserPreferences(
     validateNutrientLevelThresholds(preferenceData);
     validateExerciseMacroSplit(preferenceData);
     validateCalorieBurnDedupMode(preferenceData);
+    validateWorkoutRefuel(preferenceData);
     await validateBreastfeeding(authenticatedUserId, preferenceData);
     validateBloodAlcoholPreferences(preferenceData);
     validateWeightTrendPreferences(preferenceData);

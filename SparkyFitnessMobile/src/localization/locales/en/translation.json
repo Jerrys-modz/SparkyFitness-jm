@@ -347,7 +347,8 @@
         "guidedCountdown": "guided count in",
         "bedtimeReminder": "sleep, wind down, bedtime",
         "dashboardNutrients": "nutrients card, macros, salt, sodium, sugar, saturated fat, custom nutrients",
-        "chatTimestamps": "date time clock history sparky coach"
+        "chatTimestamps": "date time clock history sparky coach",
+        "workoutRefuel": "exercise eat back run carbs adaptive"
       }
     },
     "rows": {
@@ -2186,6 +2187,14 @@
       "description": "Carry what you ate above or below your targets earlier in the week over the days left. Your week's budget is the sum of its daily targets. Only finished days count, a day with nothing logged counts as on target, and turning it on starts from today.",
       "maxShift": "Largest daily change",
       "maxShiftHint": "A day's target never moves by more than this share of its own target, and never goes below your safety floor. The week starts on your first day of the week."
+    },
+    "workoutRefuel": {
+      "title": "Workout refuel",
+      "hint": "Adds part of the day's logged workouts to your calorie goal, as carbs. Your watch's all-day active calories are not counted. Changes apply from today; earlier days keep their setting.",
+      "amount": "How much to add back",
+      "effect": "Example: with {{workouts}} workouts of {{workout}} {{unit}} a week, {{percentage}}% adds {{added}} {{unit}} on each workout day. Eating it means losing about {{rate}} {{rateUnit}} less a week.",
+      "unavailable": "This does nothing with your current settings. It works with Adaptive goals; Dynamic, Percentage and Device goals already add activity, and Fixed goals stay the same.",
+      "pausedCycling": "Paused while calorie cycling is on, because cycling already gives some days more."
     }
   },
   "dashboardSettings": {
@@ -4601,7 +4610,8 @@
     "surplusEstimate": "Estimated surplus: {{surplus}} {{unit}}",
     "deficitEstimateNote": "Includes resting burn. Rough estimate using {{kcalPerKg}} kcal per kg. Not medical advice.",
     "deficitEstimateTodayNote": "Includes resting burn. Full-day estimate if you eat nothing more today. Rough estimate using {{kcalPerKg}} kcal per kg. Not medical advice.",
-    "deficitEstimateInfoLabel": "About this estimate"
+    "deficitEstimateInfoLabel": "About this estimate",
+    "workoutRefuel": "+{{amount}} {{unit}} from your workouts"
   },
   "dateRange": {
     "removeTitle": "Select a date range to remove",

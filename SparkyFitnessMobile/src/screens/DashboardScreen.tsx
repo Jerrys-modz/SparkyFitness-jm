@@ -1071,6 +1071,15 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
   // The hydration card, shared by the full Dashboard and the one shown with the
   // server away. The history screen reads the server, so it is not offered
   // offline.
+  // A short line under the calorie ring for what moved the day's goal.
+  const ringNote = (daySummary: DailySummary) =>
+    [
+      breastfeedingLabel(daySummary.breastfeeding, energyUnit, t),
+      workoutRefuelLabel(daySummary.workoutRefuel, energyUnit, t),
+    ]
+      .filter(Boolean)
+      .join(' · ') || null;
+
   const renderHydrationGauge = (daySummary: DailySummary) => (
     <HydrationGauge
       key="hydration"
@@ -1145,7 +1154,7 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
             calorieGoal={eaten + remaining}
             remainingCalories={remaining}
             progressPercent={progress / 100}
-            note={breastfeedingLabel(daySummary.breastfeeding, energyUnit, t)}
+            note={ringNote(daySummary)}
           />
         ) : null}
         {hydrationCardVisible ? renderHydrationGauge(daySummary) : null}

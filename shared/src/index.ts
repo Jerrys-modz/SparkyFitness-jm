@@ -273,6 +273,7 @@ export * from './utils/onboardingPlan.ts';
 export * from './utils/dietPhases.ts';
 export * from './utils/maintenanceRange.ts';
 export * from './utils/exerciseMacroSplit.ts';
+export * from './utils/workoutRefuel.ts';
 export * from './utils/lactationEnergy.ts';
 export * from './utils/calorieCycling.ts';
 export * from './utils/weeklyCalorieBudget.ts';
