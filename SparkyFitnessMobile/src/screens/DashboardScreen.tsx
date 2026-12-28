@@ -125,6 +125,7 @@ import { challengesQueryKeyRoot } from '../hooks/useChallenges';
 import ProgressPhotosCard from '../components/ProgressPhotosCard';
 import TrainingLoadDashboardCard from '../components/TrainingLoadDashboardCard';
 import BodyBatteryStressCard from '../components/BodyBatteryStressCard';
+import { useBodyBatteryStress } from '../hooks/useBodyBatteryStress';
 import DailyScoresDashboardCard from '../components/DailyScoresDashboardCard';
 import { DASHBOARD_TWO_COLUMN_MIN_WIDTH } from '../components/ReadableWidthLayout';
 import SegmentedControl, { type Segment } from '../components/SegmentedControl';
@@ -941,6 +942,11 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
   );
   const bodyBatteryStressCardVisible = useAppPreferencesStore(
     (s) => s.bodyBatteryStressCardVisible
+  );
+  // The card draws nothing for a day without readings, so it gets no grid cell.
+  const { day: bodyBatteryStressDay } = useBodyBatteryStress(
+    selectedDate,
+    bodyBatteryStressCardVisible
   );
 
   // The card's day is fetched only while the card can show.
@@ -1782,7 +1788,7 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
             />
           ) : null;
         case 'bodyBatteryStress':
-          return bodyBatteryStressCardVisible ? (
+          return bodyBatteryStressCardVisible && bodyBatteryStressDay ? (
             <BodyBatteryStressCard key="bodyBatteryStress" />
           ) : null;
         case 'labResults':
