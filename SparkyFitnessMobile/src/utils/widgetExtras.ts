@@ -1,5 +1,8 @@
+import type { WidgetGoals } from '../services/widgetReportData';
+import type { DailySummary } from '../types/dailySummary';
 import type { SleepEntry } from '../types/sleep';
 import { addDays } from './dateUtils';
+import { resolveWeightGoal } from './healthTrendGoals';
 import { streaksFromLoggedFlags } from './nutritionReport';
 
 /** How far back the widget's logging streak looks. Longer streaks read as this. */
@@ -41,4 +44,21 @@ export function sleepMinutesForWidget(
       ? entry.time_asleep_in_seconds
       : entry.duration_in_seconds;
   return seconds > 0 ? Math.round(seconds / 60) : null;
+}
+
+/** Today's goals for the widgets' goal line, in stored units (kcal, g, ml, kg). */
+export function widgetGoalsOf(
+  summary: DailySummary,
+  targetWeightKg: string | number | null | undefined
+): WidgetGoals {
+  return {
+    calories: summary.calorieBalance?.goal,
+    protein: summary.protein.goal,
+    carbs: summary.carbs.goal,
+    fat: summary.fat.goal,
+    water: summary.waterGoal,
+    steps: summary.stepsGoal,
+    workoutMinutes: summary.exerciseMinutesGoal,
+    weight: resolveWeightGoal(targetWeightKg, 'kg'),
+  };
 }

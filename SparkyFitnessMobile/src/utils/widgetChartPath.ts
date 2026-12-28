@@ -12,6 +12,7 @@ export interface SampleChartSeries {
   color: string | undefined;
   type: CustomReportChartType;
   trend: boolean;
+  goal: boolean;
   points: readonly WidgetChartPoint[];
 }
 

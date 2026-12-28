@@ -14,6 +14,8 @@ import {
   daysBetween,
   isStandingWidgetSource,
   isWidgetMetric,
+  widgetChangeReach,
+  widgetChangeValues,
   widgetMetricAccents,
   widgetMetricHistory,
   widgetMetricLinkPath,
@@ -25,6 +27,8 @@ import {
   type CustomReportResponse,
   type CustomReportRow,
   type CustomReportSeries,
+  type WidgetChange,
+  type WidgetChangePeriod,
   type WidgetChart,
   type WidgetChartPoint,
   type WidgetChartSeries,
@@ -41,8 +45,8 @@ import { addDays } from '../utils/dateUtils';
 import { volumeFromMl } from '../utils/unitConversions';
 
 /**
- * What custom widgets read from the custom reports data: `report:` numbers and
- * the chart style. Both are worked out here with the custom report code, so the
+ * What custom widgets read from the custom reports data: `report:` numbers,
+ * the chart style and how much a number changed. All are worked out here with the custom report code, so the
  * widget itself only prints text and draws points.
  */
 
@@ -61,8 +65,12 @@ export interface WidgetReportContext {
   firstDayOfWeek: number;
   /** The app's names for the numbers, by metric key. */
   labelOf: (metric: WidgetMetricKey, name?: string) => string;
+  /** Today's goals, in stored units (kcal, g, ml, kg), for the goal line. */
+  goals?: WidgetGoals;
   t: TFunction;
 }
+
+export type WidgetGoals = Partial<Record<CustomReportMetricKey, number>>;
 
 /** The saved report a layout draws, when its chart shows one. */
 function reportOf(
@@ -79,6 +87,7 @@ export function widgetsUseSavedReport(
   return layouts.some((l) => l.style === 'chart' && l.chart?.reportId);
 }
 
+/** What to read for saved widgets, given the parts they draw (`widgetDrawnParts`). */
 export function widgetReportNeeds(
   layouts: readonly WidgetLayout[],
   reports: readonly CustomReportResponse[]
@@ -99,6 +108,13 @@ export function widgetReportNeeds(
         : widgetMetricHistory(metric);
       if (source) {
         add(source, isStandingWidgetSource(source) ? WIDGET_STANDING_DAYS : 1);
+      }
+      const history = layout.change ? widgetMetricHistory(metric) : null;
+      if (layout.change && history) {
+        add(
+          history,
+          widgetChangeReach(layout.change, isStandingWidgetSource(history))
+        );
       }
     }
     if (layout.style !== 'chart') continue;
@@ -224,6 +240,65 @@ export function buildWidgetReportValue(
   return { value, unit: 'text', ...describe(source, value, unit, context) };
 }
 
+/**
+ * How much a number moved against the week or month before, or null when it has
+ * no history or too little of it.
+ */
+export function buildWidgetChange(
+  metric: WidgetMetricKey,
+  period: WidgetChangePeriod,
+  data: CustomReportDataResponse,
+  context: WidgetReportContext
+): WidgetChange | null {
+  const source = widgetMetricHistory(metric);
+  if (!source) return null;
+  const { today, units, t } = context;
+  const daily =
+    source.kind === 'metric'
+      ? data.metrics[source.metric]
+      : data.categories?.[source.categoryId]?.days;
+  if (!daily) return null;
+  const values = widgetChangeValues(
+    daily,
+    today,
+    period,
+    isStandingWidgetSource(source)
+  );
+  if (!values) return null;
+
+  const shown = (value: number) =>
+    source.kind === 'metric'
+      ? customReportDisplayValue(source.metric, value, units)
+      : value;
+  let difference = shown(values.current) - shown(values.previous);
+  let unit =
+    customReportUnitsById(
+      { bucket: 'day', series: [seriesFor(source, 'n', 'n')] },
+      units,
+      t,
+      data.categories
+    ).n ?? '';
+  if (source.kind === 'metric' && source.metric === 'water') {
+    ({ value: difference, unit } = inWaterUnit(
+      difference,
+      context.waterUnit,
+      t
+    ));
+  }
+  const size = Math.abs(difference);
+  // A later bedtime is a number of minutes, not a time of day.
+  const { text, unitText } =
+    source.kind === 'metric' && source.metric === 'bedtime'
+      ? {
+          text: figureText(size),
+          unitText: t('widgets.units.min', { defaultValue: 'min' }),
+        }
+      : describe(source, size, unit, context);
+  const direction =
+    text === figureText(0) ? 'same' : difference > 0 ? 'up' : 'down';
+  return { direction, text, unitText };
+}
+
 /** Water is stored in ml; a widget shows it as the rest of the app does. */
 function inWaterUnit(
   ml: number,
@@ -271,6 +346,9 @@ interface PlottedSeries {
   /** Series that share a scale have the same group. */
   scale: string;
   unit: string;
+  /** The goal line, in the unit the series is shown in. */
+  goal?: number;
+  change?: WidgetChange | null;
 }
 
 function plot(
@@ -306,6 +384,14 @@ function plot(
       ...rows.map((row) => row.values[series.id]),
       ...Object.values(trends.get(series.id)?.fitted ?? {}),
     ]);
+    // Only the goals of series that have something to draw beside them.
+    values.push(
+      ...sharing.map(({ series, goal }) =>
+        rows.some((row) => typeof row.values[series.id] === 'number')
+          ? (goal ?? null)
+          : null
+      )
+    );
     domains.set(
       scale,
       customReportAxisDomain(
@@ -319,7 +405,7 @@ function plot(
     );
   }
 
-  return plotted.flatMap(({ series, color, scale, unit }) => {
+  return plotted.flatMap(({ series, color, scale, unit, goal, change }) => {
     const stats = customReportSeriesStats(rows, series.id);
     if (!stats) return [];
     const [low, high] = domains.get(scale) ?? [0, 1];
@@ -347,6 +433,8 @@ function plot(
         baseline: yOf(0),
         // A straight line needs only its ends.
         ...(first && last ? { trend: [first, last] } : {}),
+        ...(goal !== undefined ? { goal: yOf(goal) } : {}),
+        ...(change ? { change } : {}),
         latest: joinUnit(latest.text, latest.unitText),
       },
     ];
@@ -372,6 +460,15 @@ export function buildWidgetChart(
 
   const report = reportOf(layout, reports);
   if (layout.chart?.reportId && !report) return null;
+
+  /** A daily goal means nothing against a week's total, so only day charts get one. */
+  const goalOf = (source: CustomReportSeries['source']): number | undefined => {
+    if (!layout.chart?.goal || source.kind !== 'metric') return undefined;
+    const goal = context.goals?.[source.metric];
+    return goal !== undefined && goal > 0
+      ? customReportDisplayValue(source.metric, goal, units)
+      : undefined;
+  };
 
   const metrics = windowed(data.metrics, startDate, endDate);
   const categories = Object.fromEntries(
@@ -401,6 +498,7 @@ export function buildWidgetChart(
           color: customReportSeriesColor(series.color),
           scale: series.axis,
           unit: unitById[series.id] ?? '',
+          goal: config.bucket === 'day' ? goalOf(series.source) : undefined,
         })),
         rows,
         config.bucket,
@@ -424,7 +522,22 @@ export function buildWidgetChart(
       chart: layout.chart?.type ?? 'line',
       trend: layout.chart?.trend ?? false,
     };
-    return [{ series, color: accents[i] ?? layout.accent }];
+    const change = layout.change
+      ? buildWidgetChange(m.metric, layout.change, data, context)
+      : null;
+    const goal = goalOf(source);
+    const isWater = source.kind === 'metric' && source.metric === 'water';
+    return [
+      {
+        series,
+        color: accents[i] ?? layout.accent,
+        change,
+        goal:
+          goal !== undefined && isWater
+            ? inWaterUnit(goal, context.waterUnit, t).value
+            : goal,
+      },
+    ];
   });
   const config = {
     version: 1 as const,
@@ -456,9 +569,9 @@ export function buildWidgetChart(
       ? widgetMetricLinkPath(firstMetric)
       : WIDGET_CUSTOM_CHARTS_LINK_PATH,
     series: plot(
-      chosen.map(({ series, color }) => {
+      chosen.map(({ series, color, goal, change }) => {
         const unit = unitById[series.id] ?? '';
-        return { series, color, scale: unit || series.id, unit };
+        return { series, color, scale: unit || series.id, unit, goal, change };
       }),
       rows,
       'day',

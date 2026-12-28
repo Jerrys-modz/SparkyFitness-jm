@@ -1,11 +1,13 @@
 import { useMemo } from 'react';
 import {
   dailyHeartRateAverages,
+  widgetDrawnParts,
   type WidgetMetricKey,
 } from '@workspace/shared';
 
 import { useWidgetLayoutStore } from '../stores/widgetLayoutStore';
 import type { WidgetMetricExtras } from '../services/widgetMetricSnapshot';
+import type { WidgetGoals } from '../services/widgetReportData';
 import type { CheckInMeasurement } from '../types/measurements';
 import type { WeightDisplayMode } from '../utils/unitConversions';
 import { toWatchFast } from '../utils/watchFast';
@@ -27,6 +29,8 @@ interface UseWidgetExtrasOptions {
   weightUnit?: WeightDisplayMode;
   /** The account's water unit, so the widget shows water the way the app does. */
   waterUnit?: string;
+  /** Today's goals for the charts' goal line; keep the object stable. */
+  goals?: WidgetGoals;
 }
 
 const positive = (n: number | null | undefined): number | undefined =>
@@ -49,12 +53,15 @@ export function useWidgetExtras({
   enabled,
   weightUnit,
   waterUnit,
+  goals,
 }: UseWidgetExtrasOptions): WidgetMetricExtras {
   const layouts = useWidgetLayoutStore((state) => state.layouts);
   const used = useMemo(
     () =>
       new Set<WidgetMetricKey>(
-        layouts.flatMap((layout) => layout.metrics.map((m) => m.metric))
+        layouts
+          .flatMap(widgetDrawnParts)
+          .flatMap((part) => part.metrics.map((m) => m.metric))
       ),
     [layouts]
   );
@@ -77,7 +84,12 @@ export function useWidgetExtras({
   );
   const loggingStreakDays = useLoggingStreak(date, on('logging_streak'));
 
-  const reportFigures = useWidgetReportData({ date, enabled, waterUnit });
+  const reportFigures = useWidgetReportData({
+    date,
+    enabled,
+    waterUnit,
+    goals,
+  });
 
   const checkIn =
     measurements && measurements.entry_date === date ? measurements : undefined;
@@ -118,6 +130,7 @@ export function useWidgetExtras({
       loggingStreakDays: streakDays,
       reportValues: reportFigures.values,
       charts: reportFigures.charts,
+      changes: reportFigures.changes,
     }),
     [
       steps,

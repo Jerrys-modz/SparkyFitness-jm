@@ -39,10 +39,14 @@ Settings → App Settings → **Widgets** → **New widget**. Needs iOS 17 or la
 | ---------------------------- | -------------------------------------------------------------------------------------------------------- |
 | Start from a template        | Fills in a ready-made widget to change                                                                   |
 | Designed for                 | Sets the preview and how many numbers fit. You pick the real size when you add the widget                |
-| Style                        | Ring, rings, bars, list, grid, big number or chart. Each size offers the ones that fit                   |
+| Style                        | Ring, rings, bars, list, grid, big number, chart or mixed. Each size offers the ones that fit            |
+| Parts                        | With **Mixed** on medium and large: 2 or 3 parts, each with its own style and numbers. Move or remove them |
 | Numbers                      | The numbers the widget shows                                                                             |
 | More numbers                 | Adds any other number from custom charts, or one of your own measurements                                |
-| Color                        | The widget's main color                                                                                  |
+| Color                        | The widget's main color. **More colors** opens a palette and a box for any color code                    |
+| Background                   | Standard, black, one color or a gradient. Home Screen sizes only                                         |
+| Buttons                      | Add or remove water, start or end a fast, scan food, log food, or mark your next dose taken              |
+| Compare with                 | Shows how much each number went up or down against last week or last month                               |
 | Number names and colors      | Renames a number, or gives it its own color with the dot                                                 |
 | Show name                    | Shows the widget's name at the top                                                                       |
 | Easy to read in StandBy      | Larger numbers and no name                                                                               |
@@ -56,5 +60,8 @@ With the **Chart** style you also choose:
 | Time shown   | 7, 14, 30 or 90 days                                                                             |
 | Drawn as     | How the numbers are drawn, such as a line or bars                                                |
 | Trend line   | Adds a dashed line showing the overall direction                                                 |
+| Goal line    | Adds a dotted line at today's goal, for numbers that have one                                    |
 
 To place it, add **Custom widget** to your screen, touch and hold it, tap **Edit Widget** and choose yours. A dash means there is nothing logged for that number. Weight, body fat and your own measurements show the newest value from the last 30 days. A chart updates when you open the app.
+
+A small widget fits 2 buttons, medium 3 and large 4. The food buttons open the app; the others work from the widget, for the drink and fast length set in the app. A button is hidden while it has nothing to do, for example when no dose is due. A comparison of a daily number uses averages of full days, so today is not counted, and needs at least 3 logged days in each period.

@@ -1,6 +1,11 @@
 import {
   WIDGET_FAMILIES,
-  WIDGET_FAMILY_MAX_METRICS,
+  WIDGET_ACTIONS,
+  WIDGET_FAMILY_MAX_ACTIONS,
+  WIDGET_SECTION_STYLES,
+  widgetMaxMetrics,
+  widgetMaxSections,
+  widgetSectionMaxMetrics,
   WIDGET_FAMILY_STYLES,
   WIDGET_METRICS,
 } from '@workspace/shared';
@@ -10,6 +15,8 @@ import {
   previewBodyHeight,
   previewHasTitle,
   previewLayout,
+  previewSectionHeight,
+  previewSectionLayout,
 } from '../../src/utils/widgetPreviewLayout';
 import {
   emptyWidgetDraft,
@@ -35,18 +42,32 @@ const draftFor = (
 const cases: [string, WidgetDraft][] = [];
 for (const family of WIDGET_FAMILIES) {
   for (const style of WIDGET_FAMILY_STYLES[family]) {
-    for (let count = 1; count <= WIDGET_FAMILY_MAX_METRICS[family]; count++) {
-      for (const showTitle of [true, false]) {
-        for (const standByFriendly of [true, false]) {
-          cases.push([
-            `${family} / ${style} / ${count} numbers / title ${showTitle} / standBy ${standByFriendly}`,
-            draftFor(family, style, count, { showTitle, standByFriendly }),
-          ]);
+    // Without buttons and with as many as fit; with changes shown throughout.
+    for (const buttons of new Set([0, WIDGET_FAMILY_MAX_ACTIONS[family]])) {
+      const most =
+        style === 'mixed' ? 1 : widgetMaxMetrics(family, style, buttons > 0);
+      for (let count = 1; count <= most; count++) {
+        for (const showTitle of [true, false]) {
+          for (const standByFriendly of [true, false]) {
+            cases.push([
+              `${family} / ${style} / ${count} numbers / ${buttons} buttons / title ${showTitle} / standBy ${standByFriendly}`,
+              draftFor(family, style, count, {
+                showTitle,
+                standByFriendly,
+                change: 'week',
+                actions: WIDGET_ACTIONS.slice(0, buttons),
+              }),
+            ]);
+          }
         }
       }
     }
   }
 }
+
+const sectionCases = (['medium', 'large'] as const).flatMap((family) =>
+  WIDGET_SECTION_STYLES.map((style) => [family, style] as const)
+);
 
 describe('previewBodyHeight', () => {
   it.each(cases)('fits in its card: %s', (_name, draft) => {
@@ -61,6 +82,33 @@ describe('previewBodyHeight', () => {
     const families = new Set(cases.map(([name]) => name.split(' / ')[0]));
     expect(families.size).toBe(WIDGET_FAMILIES.length);
   });
+});
+
+describe('previewSectionHeight', () => {
+  it.each(sectionCases)(
+    'fits a %s widget full of %s parts',
+    (family, style) => {
+      const section = {
+        style,
+        metrics: WIDGET_METRICS.slice(
+          0,
+          widgetSectionMaxMetrics(family, style)
+        ).map((metric) => ({ metric })),
+      };
+      const draft = draftFor(family, 'mixed', 1, {
+        sections: Array.from(
+          { length: widgetMaxSections(family) },
+          () => section
+        ),
+        actions: WIDGET_ACTIONS.slice(0, WIDGET_FAMILY_MAX_ACTIONS[family]),
+        change: 'week',
+      });
+      const layout = previewSectionLayout(draft, section);
+      expect(previewSectionHeight(draft, section, layout)).toBeLessThanOrEqual(
+        layout.bodyHeight
+      );
+    }
+  );
 });
 
 describe('previewLayout', () => {

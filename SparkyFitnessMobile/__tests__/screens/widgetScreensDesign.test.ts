@@ -9,6 +9,11 @@ const FILES = [
   'screens/WidgetEditorScreen.tsx',
   'screens/WidgetsScreen.tsx',
   'components/widgets/WidgetPreview.tsx',
+  'components/widgets/WidgetBackgroundField.tsx',
+  'components/widgets/WidgetColorField.tsx',
+  'components/widgets/WidgetFormParts.tsx',
+  'components/widgets/WidgetPartFields.tsx',
+  'components/widgets/WidgetSectionsField.tsx',
   'constants/widgetBuilder.ts',
   'hooks/useWidgetAccentColors.ts',
 ];

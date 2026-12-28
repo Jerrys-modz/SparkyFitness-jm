@@ -72,6 +72,13 @@
 "widget.custom.description" = "A widget you design in SparkyFitness. After adding it, touch and hold it and tap Edit Widget to choose which one.";
 "widget.custom.empty" = "Open SparkyFitness to build a widget";
 "widget.custom.chart.empty" = "No chart data yet. Open SparkyFitness to update.";
+"widget.custom.change.week" = "%@ vs last week";
+"widget.custom.change.month" = "%@ vs last month";
+"widget.custom.change.up" = "Up %@";
+"widget.custom.change.down" = "Down %@";
+"widget.custom.change.same" = "No change";
+"widget.custom.action.scan_food" = "Scan";
+"widget.custom.action.log_food" = "Log food";
 "widget.custom.metric.calories_remaining" = "Calories left";
 "widget.custom.metric.calories_eaten" = "Eaten";
 "widget.custom.metric.calories_burned" = "Burned";

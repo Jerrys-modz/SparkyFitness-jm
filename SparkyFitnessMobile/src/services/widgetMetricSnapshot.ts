@@ -2,6 +2,7 @@ import {
   WIDGET_METRIC_LINK_PATHS,
   widgetMetricLinkPath,
   type EnergyUnit,
+  type WidgetChange,
   type WidgetChart,
   type WidgetDataSnapshot,
   type WidgetMetric,
@@ -47,6 +48,8 @@ export interface WidgetMetricExtras {
   reportValues?: Record<string, WidgetMetricValue>;
   /** Charts by layout id. */
   charts?: Record<string, WidgetChart>;
+  /** How numbers moved, by `widgetChangeKey`. */
+  changes?: Record<string, WidgetChange>;
 }
 
 const clamp01 = (n: number): number => Math.max(0, Math.min(1, n));
@@ -183,5 +186,6 @@ export function buildWidgetDataSnapshot(
       ),
     },
     charts: extras.charts,
+    changes: extras.changes,
   };
 }

@@ -31,6 +31,33 @@ struct CustomChartOptions: Decodable {
     var reportId: String? = nil
 }
 
+/// One part of a "mixed" widget, drawn as a widget of its own style would be.
+struct CustomWidgetSection: Decodable {
+    let style: String
+    let metrics: [CustomWidgetMetricRef]
+    var chart: CustomChartOptions? = nil
+}
+
+/// The background the person picked: "dark", "solid" or "gradient".
+struct CustomWidgetBackground: Decodable {
+    let kind: String
+    var color: String? = nil
+    var color2: String? = nil
+
+    /// The two ends as "#rrggbb", the same for a plain one; nil for a kind this
+    /// version does not know, which then follows the system.
+    var ends: [String]? {
+        switch kind {
+        case "dark": return ["#000000", "#000000"]
+        case "solid": return color.map { [$0, $0] }
+        case "gradient":
+            guard let color, let color2 else { return nil }
+            return [color, color2]
+        default: return nil
+        }
+    }
+}
+
 struct CustomWidgetLayout: Decodable, Identifiable {
     let id: String
     let name: String
@@ -41,15 +68,24 @@ struct CustomWidgetLayout: Decodable, Identifiable {
     let showTitle: Bool
     let standByFriendly: Bool
     let chart: CustomChartOptions?
+    /// The parts of the "mixed" style.
+    let sections: [CustomWidgetSection]
+    /// Buttons, by the names in WIDGET_ACTIONS.
+    let actions: [String]
+    /// "week" or "month": what each number is compared with.
+    let change: String?
+    let background: CustomWidgetBackground?
 
     private enum CodingKeys: String, CodingKey {
         case id, name, family, style, metrics, accent, showTitle, standByFriendly, chart
+        case sections, actions, change, background
     }
 
     init(
         id: String, name: String, family: String, style: String,
         metrics: [CustomWidgetMetricRef], accent: String, showTitle: Bool, standByFriendly: Bool,
-        chart: CustomChartOptions? = nil
+        chart: CustomChartOptions? = nil, sections: [CustomWidgetSection] = [],
+        actions: [String] = [], change: String? = nil, background: CustomWidgetBackground? = nil
     ) {
         self.id = id
         self.name = name
@@ -60,6 +96,10 @@ struct CustomWidgetLayout: Decodable, Identifiable {
         self.showTitle = showTitle
         self.standByFriendly = standByFriendly
         self.chart = chart
+        self.sections = sections
+        self.actions = actions
+        self.change = change
+        self.background = background
     }
 
     init(from decoder: Decoder) throws {
@@ -73,6 +113,21 @@ struct CustomWidgetLayout: Decodable, Identifiable {
         showTitle = try container.decodeIfPresent(Bool.self, forKey: .showTitle) ?? true
         standByFriendly = try container.decodeIfPresent(Bool.self, forKey: .standByFriendly) ?? false
         chart = try? container.decodeIfPresent(CustomChartOptions.self, forKey: .chart)
+        sections = (try? container.decodeIfPresent([CustomWidgetSection].self, forKey: .sections)) ?? []
+        actions = (try? container.decodeIfPresent([String].self, forKey: .actions)) ?? []
+        change = try? container.decodeIfPresent(String.self, forKey: .change)
+        background = try? container.decodeIfPresent(CustomWidgetBackground.self, forKey: .background)
+    }
+
+    /// One section as a layout of its own. Its chart is stored under the
+    /// layout's id and the section's place (`widgetDrawnParts` in shared).
+    func part(_ index: Int) -> CustomWidgetLayout {
+        let section = sections[index]
+        return CustomWidgetLayout(
+            id: "\(id):\(index)", name: name, family: family, style: section.style,
+            metrics: section.metrics, accent: accent, showTitle: false,
+            standByFriendly: false, chart: section.chart, change: change
+        )
     }
 }
 
@@ -87,6 +142,37 @@ struct CustomMetricValue: Decodable {
     var unitText: String? = nil
 }
 
+/// How a number moved, written out by the app: "1.2" and "lb".
+struct CustomChange: Decodable {
+    let direction: String
+    let text: String
+    let unitText: String
+
+    private var sign: String {
+        switch direction {
+        case "up": return "▲ "
+        case "down": return "▼ "
+        default: return "±"
+        }
+    }
+
+    /// "▼ 1.2", beside a figure that already says the unit.
+    var short: String { sign + text }
+
+    /// "▼ 1.2 lb"
+    var full: String { unitText.isEmpty ? short : "\(short) \(unitText)" }
+
+    /// The arrows are not read out, so VoiceOver gets words.
+    var spoken: String {
+        let amount = unitText.isEmpty ? text : "\(text) \(unitText)"
+        switch direction {
+        case "up": return String(format: localizedWidgetString("widget.custom.change.up"), amount)
+        case "down": return String(format: localizedWidgetString("widget.custom.change.down"), amount)
+        default: return localizedWidgetString("widget.custom.change.same")
+        }
+    }
+}
+
 /// One line, bar set or dot set. Points are `[x, y]`, each 0 to 1, y upwards.
 struct CustomChartSeries: Decodable {
     let label: String
@@ -97,6 +183,9 @@ struct CustomChartSeries: Decodable {
     let baseline: Double
     let latest: String
     var trend: [[Double]]? = nil
+    /// Where the goal line goes, on the same 0 to 1 scale.
+    var goal: Double? = nil
+    var change: CustomChange? = nil
 }
 
 struct CustomChart: Decodable {
@@ -115,6 +204,8 @@ struct CustomWidgetData: Decodable {
     let links: [String: String]?
     /// Charts by layout id. Absent from a snapshot written by an older app.
     var charts: [String: CustomChart]? = nil
+    /// How numbers moved, by "<week or month>:<metric>".
+    var changes: [String: CustomChange]? = nil
 
     static let empty = CustomWidgetData(date: nil, lastUpdated: nil, energyUnit: nil, metrics: [:], links: nil)
 }
@@ -131,13 +222,14 @@ private struct LossyDecodable<T: Decodable>: Decodable {
 // In an extension so the memberwise initializer stays.
 extension CustomWidgetData {
     private enum CodingKeys: String, CodingKey {
-        case date, lastUpdated, energyUnit, metrics, links, charts
+        case date, lastUpdated, energyUnit, metrics, links, charts, changes
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         // A chart this version cannot read is dropped on its own, so it never
         // blanks the numbers of every other widget.
+        let readChanges = try? container.decodeIfPresent([String: LossyDecodable<CustomChange>].self, forKey: .changes)
         let readCharts = try? container.decodeIfPresent([String: LossyDecodable<CustomChart>].self, forKey: .charts)
         self.init(
             date: try container.decodeIfPresent(String.self, forKey: .date),
@@ -145,7 +237,8 @@ extension CustomWidgetData {
             energyUnit: try container.decodeIfPresent(String.self, forKey: .energyUnit),
             metrics: try container.decode([String: CustomMetricValue].self, forKey: .metrics),
             links: try container.decodeIfPresent([String: String].self, forKey: .links),
-            charts: readCharts?.compactMapValues { $0.value }
+            charts: readCharts?.compactMapValues { $0.value },
+            changes: readChanges?.compactMapValues { $0.value }
         )
     }
 }
@@ -189,10 +282,60 @@ func loadCustomWidgetData() -> CustomWidgetData {
         // Yesterday's figures are not today's, but a chart of past days still holds.
         return CustomWidgetData(
             date: payload.date, lastUpdated: payload.lastUpdated, energyUnit: payload.energyUnit,
-            metrics: [:], links: payload.links, charts: payload.charts
+            metrics: withTrackers([:]), links: payload.links, charts: payload.charts
         )
     }
-    return payload
+    return CustomWidgetData(
+        date: payload.date, lastUpdated: payload.lastUpdated, energyUnit: payload.energyUnit,
+        metrics: withTrackers(payload.metrics), links: payload.links,
+        charts: payload.charts, changes: payload.changes
+    )
+}
+
+/// The numbers with water and the fast taken from the snapshots of their own
+/// widgets, which the buttons and shortcuts update while the app is closed.
+private func withTrackers(_ metrics: [String: CustomMetricValue]) -> [String: CustomMetricValue] {
+    var updated = metrics
+    let water = loadWaterSnapshot()
+    if let shown = metrics["water"], water.hasData {
+        let value: Double
+        switch shown.unit {
+        case "oz": value = water.consumedMl / 29.5735295625
+        case "liter": value = water.consumedMl / 1000
+        default: value = water.consumedMl
+        }
+        updated["water"] = CustomMetricValue(
+            value: value, goal: shown.goal,
+            progress: shown.progress == nil ? nil : water.progress, unit: shown.unit
+        )
+    }
+    let fasting = loadFastingSnapshot()
+    if fasting.isFasting {
+        updated["fasting_elapsed"] = CustomMetricValue(
+            value: fasting.startMs / 1000, goal: nil, progress: nil, unit: "since"
+        )
+    } else if fasting.state == "none" || fasting.state == "eating" {
+        updated["fasting_elapsed"] = nil
+    }
+    return updated
+}
+
+/// What the buttons act on: the water, fasting and medication widgets' snapshots.
+struct CustomActionState {
+    let water: WaterSnapshot
+    let fasting: FastingSnapshot
+    let doses: MedicationEntry
+
+    static func load() -> CustomActionState {
+        CustomActionState(
+            water: loadWaterSnapshot(), fasting: loadFastingSnapshot(), doses: loadMedicationEntry(at: Date())
+        )
+    }
+
+    static let sample = CustomActionState(
+        water: .empty, fasting: FastingSnapshot(),
+        doses: MedicationEntry(date: Date(), state: "", doses: nil, status: nil)
+    )
 }
 
 // MARK: - Families, styles, metrics
@@ -217,10 +360,22 @@ private let customChartLegendRows: [String: Int] = ["small": 1, "medium": 2, "la
 // Mirrors WIDGET_ACCENTS: ring colors rotate through it from the layout's accent.
 private let customAccentOrder = ["blue", "green", "orange", "red", "purple", "teal", "pink", "gray"]
 
+// Mirrors WIDGET_SECTION_STYLES, WIDGET_MAX_SECTIONS and
+// WIDGET_SECTION_MAX_METRICS: what the parts of a "mixed" widget can be.
+private let customSectionStyles = ["ring", "rings", "bars", "list", "grid", "value", "chart"]
+private let customMaxSections: [String: Int] = ["medium": 2, "large": 3]
+private let customSectionMaxMetrics: [String: [String: Int]] = [
+    "medium": ["ring": 1, "rings": 2, "bars": 3, "list": 3, "grid": 2, "value": 1, "chart": 1],
+    "large": ["ring": 1, "rings": 3, "bars": 3, "list": 3, "grid": 3, "value": 1, "chart": 2],
+]
+
+// Mirrors WIDGET_FAMILY_MAX_ACTIONS.
+private let customMaxActions: [String: Int] = ["small": 2, "medium": 3, "large": 4]
+
 private let customFamilyStyles: [String: [String]] = [
     "small": ["ring", "value", "bars", "rings", "chart"],
-    "medium": ["grid", "bars", "ring", "list", "rings", "chart"],
-    "large": ["list", "grid", "bars", "rings", "chart"],
+    "medium": ["grid", "bars", "ring", "list", "rings", "chart", "mixed"],
+    "large": ["list", "grid", "bars", "rings", "chart", "mixed"],
     "lockCircular": ["ring", "value"],
     "lockRectangular": ["bars", "list", "chart"],
     "lockInline": ["value"],
@@ -301,16 +456,28 @@ func customMetricInfo(for ref: CustomWidgetMetricRef) -> CustomMetricInfo? {
     return CustomMetricInfo(label: ref.name ?? "", symbol: "chart.xyaxis.line")
 }
 
+/// Red, green and blue of "#rrggbb", each 0 to 255.
+private func customRGB(_ value: String) -> [Double]? {
+    guard value.hasPrefix("#"), value.count == 7, let rgb = UInt32(value.dropFirst(), radix: 16) else {
+        return nil
+    }
+    return [Double((rgb >> 16) & 0xFF), Double((rgb >> 8) & 0xFF), Double(rgb & 0xFF)]
+}
+
 /// An accent name, or "#rrggbb".
 func customChartColor(_ value: String) -> Color {
-    guard value.hasPrefix("#"), value.count == 7, let rgb = UInt32(value.dropFirst(), radix: 16) else {
-        return customAccentColor(value)
+    guard let rgb = customRGB(value) else { return customAccentColor(value) }
+    return Color(red: rgb[0] / 255, green: rgb[1] / 255, blue: rgb[2] / 255)
+}
+
+/// Whether text on this background has to be dark: only when both ends are
+/// light. The same rule as `widgetInk` / `isLightColor` in the app.
+private func customBackgroundIsLight(_ ends: [String]) -> Bool {
+    ends.allSatisfy { end in
+        guard let rgb = customRGB(end) else { return false }
+        let brightness: Double = (rgb[0] * 299 + rgb[1] * 587 + rgb[2] * 114) / 1000
+        return brightness > 140
     }
-    return Color(
-        red: Double((rgb >> 16) & 0xFF) / 255,
-        green: Double((rgb >> 8) & 0xFF) / 255,
-        blue: Double(rgb & 0xFF) / 255
-    )
 }
 
 func customAccentColor(_ name: String) -> Color {
@@ -416,6 +583,7 @@ struct CustomMetricItem: Identifiable {
     /// Its own color, else the layout's.
     let color: Color
     let value: CustomMetricValue?
+    var change: CustomChange? = nil
 
     var id: String { key }
 }
@@ -431,23 +599,49 @@ struct CustomRenderPlan {
     let ringColors: [Color]
     let title: String?
     let standBy: Bool
-    let items: [CustomMetricItem]
+    private(set) var items: [CustomMetricItem]
     let energy: WidgetEnergyUnit
     /// Medium and large widgets can link each number; the others have one tap target.
     let linkable: Bool
     /// What the "chart" style draws. Empty until the app has sent the chart.
     let chartSeries: [CustomChartSeries]
     let chartLegendRows: Int
+    /// The parts of a "mixed" widget, empty for any other style.
+    let sections: [CustomRenderPlan]
+    /// Whether this is one of those parts, which has less room.
+    let isSection: Bool
+    let actions: [String]
+    /// "week" or "month" while numbers are compared.
+    let changePeriod: String?
     private let chartLink: String?
     private let links: [String: String]
 
-    init?(layout: CustomWidgetLayout, data: CustomWidgetData, family: WidgetFamily) {
+    init?(layout: CustomWidgetLayout, data: CustomWidgetData, family: WidgetFamily, isSection: Bool = false) {
         guard let familyKey = customFamilyKey(family) else { return nil }
-        let allowed = customFamilyStyles[familyKey] ?? ["value"]
-        let style = allowed.contains(layout.style) ? layout.style : allowed[0]
+        let allowed = isSection ? customSectionStyles : customFamilyStyles[familyKey] ?? ["value"]
+        var style = allowed.contains(layout.style) ? layout.style : allowed[0]
+        var parts: [CustomRenderPlan] = []
+        if style == "mixed" {
+            for index in layout.sections.indices.prefix(customMaxSections[familyKey] ?? 0) {
+                if let part = CustomRenderPlan(
+                    layout: layout.part(index), data: data, family: family, isSection: true
+                ) {
+                    parts.append(part)
+                }
+            }
+            if parts.isEmpty { style = allowed[0] }
+        }
+        let shownActions = Array(layout.actions.prefix(customMaxActions[familyKey] ?? 0))
         var limit = customFamilyMaxMetrics[familyKey] ?? 1
         if style == "rings", let ringsLimit = customRingsMaxMetrics[familyKey] { limit = ringsLimit }
         if style == "chart", let chartLimit = customChartMaxMetrics[familyKey] { limit = chartLimit }
+        if familyKey == "small" && !shownActions.isEmpty {
+            // The buttons take the room of the second figure, or third ring.
+            if style == "ring" || style == "value" { limit = 1 }
+            if style == "rings" { limit = 2 }
+        }
+        let sectionLimits = customSectionMaxMetrics[familyKey] ?? [:]
+        if isSection { limit = sectionLimits[style] ?? 1 }
 
         var seen = Set<String>()
         var built: [CustomMetricItem] = []
@@ -464,18 +658,28 @@ struct CustomRenderPlan {
                     key: ref.metric,
                     label: override.isEmpty ? info.label : override,
                     symbol: info.symbol,
-                    color: customAccentColor(ref.accent ?? layout.accent),
-                    value: data.metrics[ref.metric]
+                    color: customChartColor(ref.accent ?? layout.accent),
+                    value: data.metrics[ref.metric],
+                    change: layout.change.flatMap { data.changes?["\($0):\(ref.metric)"] }
                 )
             )
         }
         guard !built.isEmpty else { return nil }
 
         self.style = style
-        accent = customAccentColor(layout.accent)
-        let start = customAccentOrder.firstIndex(of: layout.accent) ?? 0
-        ringColors = (0..<built.count).map {
-            customAccentColor(ownAccents[$0] ?? customAccentOrder[(start + $0) % customAccentOrder.count])
+        self.isSection = isSection
+        sections = parts
+        actions = isSection ? [] : shownActions
+        changePeriod = layout.change
+        accent = customChartColor(layout.accent)
+        // A picked color has no place in the rotation: it leads, then the
+        // rotation starts (`widgetRingAccents`).
+        let named = customAccentOrder.firstIndex(of: layout.accent)
+        ringColors = (0..<built.count).map { index -> Color in
+            if let own = ownAccents[index] { return customChartColor(own) }
+            if named == nil && index == 0 { return customChartColor(layout.accent) }
+            let place = (named ?? -1) + index
+            return customChartColor(customAccentOrder[place % customAccentOrder.count])
         }
         standBy = layout.standByFriendly
         title = layout.showTitle && !layout.standByFriendly ? layout.name : nil
@@ -487,8 +691,15 @@ struct CustomRenderPlan {
         let chart = style == "chart" ? data.charts?[layout.id] : nil
         let series = chart?.series ?? []
         chartSeries = layout.chart?.reportId == nil ? Array(series.prefix(limit)) : series
-        chartLegendRows = customChartLegendRows[familyKey] ?? 1
+        chartLegendRows = isSection ? sectionLimits["chart"] ?? 1 : customChartLegendRows[familyKey] ?? 1
         chartLink = chart?.link
+    }
+
+    /// The same plan with only its first numbers, for a part with too little room.
+    func keeping(_ count: Int) -> CustomRenderPlan {
+        var copy = self
+        copy.items = Array(items.prefix(count))
+        return copy
     }
 
     /// Where a tap on the chart opens the app.
@@ -598,6 +809,7 @@ struct CustomWidgetEntry: TimelineEntry {
     let date: Date
     let layout: CustomWidgetLayout?
     let data: CustomWidgetData
+    let actions: CustomActionState
 }
 
 enum CustomWidgetSamples {
@@ -617,7 +829,7 @@ enum CustomWidgetSamples {
 @available(iOS 17.0, *)
 struct CustomWidgetProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> CustomWidgetEntry {
-        CustomWidgetEntry(date: Date(), layout: CustomWidgetSamples.layout, data: CustomWidgetSamples.data)
+        CustomWidgetEntry(date: Date(), layout: CustomWidgetSamples.layout, data: CustomWidgetSamples.data, actions: .sample)
     }
 
     func snapshot(for configuration: SelectCustomWidgetIntent, in context: Context) async -> CustomWidgetEntry {
@@ -633,7 +845,7 @@ struct CustomWidgetProvider: AppIntentTimelineProvider {
     private func makeEntry(for configuration: SelectCustomWidgetIntent) -> CustomWidgetEntry {
         let layouts = loadCustomWidgetLayouts()
         let chosen = layouts.first { $0.id == configuration.layout?.id } ?? layouts.first
-        return CustomWidgetEntry(date: Date(), layout: chosen, data: loadCustomWidgetData())
+        return CustomWidgetEntry(date: Date(), layout: chosen, data: loadCustomWidgetData(), actions: .load())
     }
 }
 
@@ -643,6 +855,19 @@ struct CustomWidgetProvider: AppIntentTimelineProvider {
 struct CustomWidgetView: View {
     let entry: CustomWidgetEntry
     @Environment(\.widgetFamily) private var family
+    @Environment(\.colorScheme) private var systemScheme
+    @Environment(\.widgetRenderingMode) private var renderingMode
+    @Environment(\.showsWidgetContainerBackground) private var showsBackground
+
+    /// Light or dark text for the picked background, wherever it is really
+    /// drawn: tinted Home Screens, StandBy and the Lock Screen take it away.
+    private var scheme: ColorScheme {
+        guard
+            showsBackground, renderingMode == .fullColor,
+            let ends = entry.layout?.background?.ends
+        else { return systemScheme }
+        return customBackgroundIsLight(ends) ? .light : .dark
+    }
 
     var body: some View {
         let plan = entry.layout.flatMap { CustomRenderPlan(layout: $0, data: entry.data, family: family) }
@@ -652,12 +877,13 @@ struct CustomWidgetView: View {
                 case .accessoryCircular: CustomLockCircularView(plan: plan)
                 case .accessoryRectangular: CustomLockRectangularView(plan: plan)
                 case .accessoryInline: CustomLockInlineView(plan: plan)
-                default: CustomHomeView(plan: plan)
+                default: CustomHomeView(plan: plan, state: entry.actions)
                 }
             } else {
                 CustomEmptyView()
             }
         }
+        .environment(\.colorScheme, scheme)
         .widgetURL(tapURL(for: plan))
     }
 
@@ -701,7 +927,215 @@ struct CustomTitleView: View {
     }
 }
 
+/// The numbers with the buttons under them, or beside them on a medium widget,
+/// which has width to spare and no height.
+@available(iOS 17.0, *)
 struct CustomHomeView: View {
+    let plan: CustomRenderPlan
+    let state: CustomActionState
+    @Environment(\.widgetFamily) private var family
+
+    var body: some View {
+        let actions = CustomActionsView(plan: plan, state: state)
+        if actions.shown.isEmpty {
+            content
+        } else if family == .systemMedium {
+            HStack(spacing: 12) {
+                content.frame(maxWidth: .infinity, maxHeight: .infinity)
+                actions.frame(width: 84)
+            }
+        } else {
+            VStack(spacing: 6) {
+                content.frame(maxWidth: .infinity, maxHeight: .infinity)
+                actions
+            }
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        if plan.style == "mixed" {
+            CustomMixedView(plan: plan)
+        } else {
+            CustomStyleView(plan: plan)
+        }
+    }
+}
+
+/// The parts of a mixed widget in equal shares: side by side on a medium
+/// widget, one above the other on a large one.
+struct CustomMixedView: View {
+    let plan: CustomRenderPlan
+    @Environment(\.widgetFamily) private var family
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            CustomTitleView(plan: plan)
+            if family == .systemMedium {
+                HStack(spacing: 12) { parts }
+            } else {
+                VStack(spacing: 10) { parts }
+            }
+        }
+    }
+
+    private var parts: some View {
+        ForEach(Array(plan.sections.enumerated()), id: \.offset) { _, section in
+            CustomSectionView(plan: section)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+
+struct CustomSectionView: View {
+    let plan: CustomRenderPlan
+
+    var body: some View {
+        switch plan.style {
+        case "bars", "list":
+            // Three rows are a tight fit on the smallest phones.
+            ViewThatFits(in: .vertical) {
+                CustomStyleView(plan: plan)
+                CustomStyleView(plan: plan.keeping(2))
+                CustomStyleView(plan: plan.keeping(1))
+            }
+        case "chart":
+            if let url = plan.chartURL {
+                Link(destination: url) { CustomStyleView(plan: plan) }
+            } else {
+                CustomStyleView(plan: plan)
+            }
+        default:
+            CustomStyleView(plan: plan)
+        }
+    }
+}
+
+/// The buttons that have something to do right now.
+@available(iOS 17.0, *)
+struct CustomActionsView: View {
+    let plan: CustomRenderPlan
+    let state: CustomActionState
+    @Environment(\.widgetFamily) private var family
+
+    private var nextDose: WidgetDose? {
+        state.doses.state == "on" ? state.doses.due.first : nil
+    }
+
+    var shown: [String] {
+        plan.actions.filter { action in
+            switch action {
+            case "add_water", "remove_water": return state.water.canLog && state.water.drinkMl != nil
+            case "fast":
+                return state.fasting.state == "none" || (state.fasting.isFasting && state.fasting.canEnd)
+            case "take_dose": return nextDose != nil
+            case "scan_food", "log_food": return true
+            default: return false
+            }
+        }
+    }
+
+    var body: some View {
+        if family == .systemMedium {
+            VStack(spacing: 6) { buttons }
+        } else {
+            HStack(spacing: 6) { buttons }
+        }
+    }
+
+    private var buttons: some View {
+        ForEach(shown, id: \.self) { action in
+            button(action).buttonStyle(.plain)
+        }
+    }
+
+    @ViewBuilder private func button(_ action: String) -> some View {
+        switch action {
+        case "add_water":
+            Button(intent: LogWaterIntent()) {
+                pill(["plus", "drop.fill"], localizedWidgetString("widget.water.title"))
+            }
+            .accessibilityLabel(localizedWidgetString("widget.water.add"))
+        case "remove_water":
+            Button(intent: RemoveWaterIntent()) {
+                pill(["minus", "drop.fill"], localizedWidgetString("widget.water.title"))
+                    .opacity(state.water.consumedMl > 0 ? 1 : 0.4)
+            }
+            .disabled(state.water.consumedMl <= 0)
+            .accessibilityLabel(localizedWidgetString("widget.water.remove"))
+        case "fast":
+            fastButton
+        case "scan_food":
+            foodButton("scan", ["barcode.viewfinder"], localizedWidgetString("widget.custom.action.scan_food"))
+        case "log_food":
+            foodButton("search", ["fork.knife"], localizedWidgetString("widget.custom.action.log_food"))
+        case "take_dose":
+            doseButton
+        default:
+            EmptyView()
+        }
+    }
+
+    @ViewBuilder private var fastButton: some View {
+        if state.fasting.isFasting {
+            let title = localizedWidgetString("widget.fasting.end")
+            Button(intent: EndShownFastIntent(fastId: state.fasting.fastId)) { pill(["stop.fill"], title) }
+                .accessibilityLabel(title)
+        } else {
+            let title = localizedWidgetString("widget.fasting.start")
+            Button(intent: StartFastIntent(hours: state.fasting.startHours)) { pill(["timer"], title) }
+                .accessibilityLabel(title)
+        }
+    }
+
+    /// Opens the app on a food screen. A small widget has one link for all of
+    /// it, so there the button runs the Control Center's intent instead.
+    @ViewBuilder private func foodButton(_ path: String, _ symbols: [String], _ title: String) -> some View {
+        if family == .systemSmall {
+            if path == "scan" {
+                Button(intent: ScanFoodControlIntent()) { pill(symbols, title) }.accessibilityLabel(title)
+            } else {
+                Button(intent: LogFoodControlIntent()) { pill(symbols, title) }.accessibilityLabel(title)
+            }
+        } else if let url = URL(string: "sparkyfitnessmobile://" + path) {
+            Link(destination: url) { pill(symbols, title) }.accessibilityLabel(title)
+        }
+    }
+
+    /// Always says which dose it logs, even on a small widget.
+    @ViewBuilder private var doseButton: some View {
+        if let dose = nextDose {
+            let name = dose.name.isEmpty ? localizedWidgetString("widget.medication.dose") : dose.name
+            Button(intent: MarkDoseTakenIntent(
+                medicationId: dose.medicationId, scheduleId: dose.scheduleId,
+                date: snapshotDateFormatter.string(from: state.doses.date),
+                serverId: state.doses.serverId, userId: state.doses.userId
+            )) {
+                pill([state.doses.status == nil ? "checkmark" : "exclamationmark.triangle.fill"], name, named: true)
+                    .privacySensitive()
+            }
+            .accessibilityLabel("\(name), \(localizedWidgetString("widget.medication.taken"))")
+        }
+    }
+
+    private func pill(_ symbols: [String], _ title: String, named: Bool = false) -> some View {
+        HStack(spacing: 3) {
+            ForEach(symbols, id: \.self) { Image(systemName: $0) }
+            if named || family != .systemSmall {
+                Text(verbatim: title).lineLimit(1).minimumScaleFactor(0.7)
+            }
+        }
+        .font(.system(size: 12, weight: .semibold))
+        .foregroundStyle(plan.accent)
+        .padding(.horizontal, 6)
+        .frame(maxWidth: .infinity)
+        .frame(height: 30)
+        .background(Capsule().fill(plan.accent.opacity(0.2)))
+        .contentShape(Capsule())
+        .widgetAccentable()
+    }
+}
+
+struct CustomStyleView: View {
     let plan: CustomRenderPlan
 
     var body: some View {
@@ -717,14 +1151,42 @@ struct CustomHomeView: View {
     }
 }
 
+/// "▼ 1.2" beside a figure, or with its unit and the period under one.
+struct CustomChangeView: View {
+    let change: CustomChange
+    var period: String? = nil
+
+    private var text: String {
+        switch period {
+        case "week": return String(format: localizedWidgetString("widget.custom.change.week"), change.full)
+        case "month": return String(format: localizedWidgetString("widget.custom.change.month"), change.full)
+        default: return change.short
+        }
+    }
+
+    var body: some View {
+        Text(verbatim: text)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .accessibilityLabel(change.spoken)
+    }
+}
+
 /// A figure with its unit beside it, shared by every style.
 struct CustomFigureView: View {
     let item: CustomMetricItem
     let energy: WidgetEnergyUnit
     let size: CGFloat
+    var showsChange = false
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 3) {
+            if showsChange, let change = item.change {
+                CustomChangeView(change: change)
+                    .font(.system(size: max(9, size * 0.6), weight: .medium, design: .rounded))
+                    .padding(.trailing, 2)
+            }
             customValueText(item, energy: energy)
                 .font(.system(size: size, weight: .bold, design: .rounded))
                 .minimumScaleFactor(0.5)
@@ -760,19 +1222,27 @@ struct CustomBarView: View {
 struct CustomValueStyleView: View {
     let plan: CustomRenderPlan
 
+    /// Buttons or other parts share the height, so the symbol goes.
+    private var tight: Bool { plan.isSection || !plan.actions.isEmpty }
+
     var body: some View {
         VStack(spacing: plan.standBy ? 4 : 2) {
             CustomTitleView(plan: plan)
             if let first = plan.items.first {
-                Image(systemName: first.symbol)
-                    .font(.title3)
-                    .foregroundStyle(first.color)
-                    .widgetAccentable()
+                if !tight {
+                    Image(systemName: first.symbol)
+                        .font(.title3)
+                        .foregroundStyle(first.color)
+                        .widgetAccentable()
+                }
                 CustomFigureView(item: first, energy: plan.energy, size: plan.standBy ? 54 : 34)
                 Text(verbatim: first.label)
                     .font(plan.standBy ? .body : .caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                if let change = first.change {
+                    CustomChangeView(change: change, period: plan.changePeriod).font(.caption2)
+                }
             }
             if let second = plan.items.dropFirst().first, !plan.standBy {
                 CustomFigureView(item: second, energy: plan.energy, size: 16)
@@ -817,10 +1287,13 @@ struct CustomRingStyleView: View {
                     .frame(width: size, height: size)
                     .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
                 }
-                Text(verbatim: first.label)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                HStack(spacing: 4) {
+                    Text(verbatim: first.label)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    if let change = first.change { CustomChangeView(change: change) }
+                }
+                .font(.caption2)
             }
             if let second = plan.items.dropFirst().first {
                 HStack(spacing: 4) {
@@ -894,18 +1367,20 @@ struct CustomRingsStyleView: View {
     let plan: CustomRenderPlan
     @Environment(\.widgetFamily) private var family
 
+    private var roomy: Bool { family == .systemLarge && !plan.isSection }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             CustomTitleView(plan: plan)
-            if family == .systemSmall {
+            if family == .systemSmall || (plan.isSection && family == .systemMedium) {
                 // Rings above a compact legend.
                 CustomConcentricRingsView(plan: plan)
                 CustomRingsLegendView(plan: plan, size: 10)
             } else {
                 HStack(spacing: 16) {
                     CustomConcentricRingsView(plan: plan)
-                        .frame(maxWidth: family == .systemLarge ? 160 : 110)
-                    CustomRingsLegendView(plan: plan, size: family == .systemLarge ? 15 : 13)
+                        .frame(maxWidth: roomy ? 160 : 110)
+                    CustomRingsLegendView(plan: plan, size: roomy ? 15 : 13)
                 }
             }
         }
@@ -919,7 +1394,7 @@ struct CustomBarsStyleView: View {
     var body: some View {
         // A medium widget with four bars is tight on height: tighten the
         // spacing and the figures so the fourth is not clipped.
-        let compact = plan.items.count > 3
+        let compact = plan.items.count > 3 || plan.isSection
         VStack(alignment: .leading, spacing: compact ? 4 : 8) {
             CustomTitleView(plan: plan)
             ForEach(plan.items) { item in
@@ -931,7 +1406,7 @@ struct CustomBarsStyleView: View {
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                             Spacer(minLength: 4)
-                            CustomFigureView(item: item, energy: plan.energy, size: compact ? 13 : 15)
+                            CustomFigureView(item: item, energy: plan.energy, size: compact ? 13 : 15, showsChange: true)
                         }
                         if let progress = item.value?.progress {
                             CustomBarView(progress: progress, color: item.color)
@@ -950,7 +1425,7 @@ struct CustomListStyleView: View {
     let plan: CustomRenderPlan
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: plan.isSection ? 3 : 6) {
             CustomTitleView(plan: plan)
             ForEach(plan.items) { item in
                 CustomItemLink(plan: plan, item: item) {
@@ -960,10 +1435,10 @@ struct CustomListStyleView: View {
                             .frame(width: 18)
                             .widgetAccentable()
                         Text(verbatim: item.label)
-                            .font(.subheadline)
+                            .font(plan.isSection ? .caption : .subheadline)
                             .lineLimit(1)
                         Spacer(minLength: 4)
-                        CustomFigureView(item: item, energy: plan.energy, size: 17)
+                        CustomFigureView(item: item, energy: plan.energy, size: plan.isSection ? 14 : 17, showsChange: true)
                     }
                     .accessibilityElement(children: .combine)
                 }
@@ -977,10 +1452,15 @@ struct CustomListStyleView: View {
 struct CustomGridStyleView: View {
     let plan: CustomRenderPlan
 
+    /// A part of a mixed widget has the height of one row.
+    private var columns: [GridItem] {
+        Array(repeating: GridItem(.flexible()), count: plan.isSection ? max(1, plan.items.count) : 2)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             CustomTitleView(plan: plan)
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], alignment: .leading, spacing: 10) {
+            LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
                 ForEach(plan.items) { item in
                     CustomItemLink(plan: plan, item: item) {
                         VStack(alignment: .leading, spacing: 2) {
@@ -994,7 +1474,9 @@ struct CustomGridStyleView: View {
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
                             }
-                            CustomFigureView(item: item, energy: plan.energy, size: 22)
+                            CustomFigureView(
+                                item: item, energy: plan.energy, size: plan.isSection ? 17 : 22, showsChange: true
+                            )
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityElement(children: .combine)
@@ -1131,6 +1613,10 @@ struct CustomChartSeriesView: View {
                 CustomChartLine(points: series.points, type: series.type, baseline: series.baseline)
                     .stroke(color, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
             }
+            if let goal = series.goal {
+                CustomChartLine(points: [[0, goal], [1, goal]], type: "line", baseline: series.baseline)
+                    .stroke(color.opacity(0.8), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
+            }
             if let trend = series.trend {
                 CustomChartLine(points: trend, type: "line", baseline: series.baseline)
                     .stroke(color.opacity(0.6), style: StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
@@ -1163,6 +1649,9 @@ struct CustomChartStyleView: View {
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                         Spacer(minLength: 2)
+                        if let change = series.change {
+                            CustomChangeView(change: change).font(.caption2)
+                        }
                         Text(verbatim: series.latest)
                             .font(.system(.caption, design: .rounded).weight(.semibold))
                             .lineLimit(1)
@@ -1231,6 +1720,7 @@ struct CustomLockRectangularView: View {
                             Image(systemName: item.symbol)
                             Text(verbatim: item.label).lineLimit(1)
                             Spacer(minLength: 2)
+                            if let change = item.change { CustomChangeView(change: change) }
                             customValueText(item, energy: plan.energy)
                         }
                         .font(.caption)
@@ -1241,6 +1731,7 @@ struct CustomLockRectangularView: View {
                         Image(systemName: item.symbol)
                         Text(verbatim: item.label).lineLimit(1)
                         Spacer(minLength: 2)
+                        if let change = item.change { CustomChangeView(change: change) }
                         customValueText(item, energy: plan.energy).fontWeight(.semibold)
                     }
                     .font(.caption)
@@ -1270,13 +1761,30 @@ struct CustomLockInlineView: View {
 // MARK: - Widget
 
 @available(iOS 17.0, *)
+struct CustomBackgroundView: View {
+    let background: CustomWidgetBackground?
+
+    var body: some View {
+        if let ends = background?.ends {
+            LinearGradient(
+                colors: ends.map { customChartColor($0) }, startPoint: .topLeading, endPoint: .bottomTrailing
+            )
+        } else {
+            Rectangle().fill(.fill.tertiary)
+        }
+    }
+}
+
+@available(iOS 17.0, *)
 struct customWidget: Widget {
     let kind: String = "customWidget"
 
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: kind, intent: SelectCustomWidgetIntent.self, provider: CustomWidgetProvider()) { entry in
             CustomWidgetView(entry: entry)
-                .containerBackground(.fill.tertiary, for: .widget)
+                .containerBackground(for: .widget) {
+                    CustomBackgroundView(background: entry.layout?.background)
+                }
         }
         .configurationDisplayName("widget.custom.name")
         .description("widget.custom.description")

@@ -4,16 +4,18 @@ import {
 } from '@workspace/shared';
 import { WIDGET_TEMPLATES } from '../../src/constants/widgetBuilder';
 import {
+  applyWidgetTemplate,
+  capWidgetName,
   draftFromLayout,
   draftIsValid,
   draftToInput,
   emptyWidgetDraft,
-  applyWidgetTemplate,
-  capWidgetName,
+  moveDraftSectionUp,
   reconcileWidgetDraft,
   setDraftFamily,
   setDraftMetricLabel,
   toggleDraftMetric,
+  updateDraftSection,
   type WidgetDraft,
 } from '../../src/utils/widgetBuilder';
 
@@ -25,7 +27,7 @@ const draft = (overrides: Partial<WidgetDraft> = {}): WidgetDraft => ({
 
 describe('toggleDraftMetric', () => {
   it('adds a metric', () => {
-    const next = toggleDraftMetric(draft(), 'protein');
+    const next = toggleDraftMetric(draft(), 'protein', 2);
     expect(next.metrics.map((m) => m.metric)).toEqual([
       'calories_remaining',
       'protein',
@@ -36,14 +38,14 @@ describe('toggleDraftMetric', () => {
     const start = draft({
       metrics: [{ metric: 'protein' }, { metric: 'carbs' }],
     });
-    expect(toggleDraftMetric(start, 'protein').metrics).toEqual([
+    expect(toggleDraftMetric(start, 'protein', 2).metrics).toEqual([
       { metric: 'carbs' },
     ]);
   });
 
   it('never removes the last metric', () => {
     const start = draft();
-    expect(toggleDraftMetric(start, 'calories_remaining')).toBe(start);
+    expect(toggleDraftMetric(start, 'calories_remaining', 2)).toBe(start);
   });
 
   it('does not add past what the family fits', () => {
@@ -52,7 +54,9 @@ describe('toggleDraftMetric', () => {
       metrics: [{ metric: 'protein' }, { metric: 'carbs' }],
     });
     expect(start.metrics).toHaveLength(WIDGET_FAMILY_MAX_METRICS.small);
-    expect(toggleDraftMetric(start, 'fat')).toBe(start);
+    expect(
+      toggleDraftMetric(start, 'fat', WIDGET_FAMILY_MAX_METRICS.small)
+    ).toBe(start);
   });
 });
 
@@ -183,13 +187,34 @@ describe('widget templates', () => {
         style: template.style,
         metrics: template.metrics.map((metric) => ({ metric })),
         accent: template.accent,
+        sections: template.sections,
+        actions: template.actions,
       });
+      expect(normalized.sections ?? []).toEqual(template.sections ?? []);
+      expect(normalized.actions ?? []).toEqual(template.actions ?? []);
       expect(normalized.style).toBe(template.style);
       expect(normalized.metrics.map((m) => m.metric)).toEqual([
         ...template.metrics,
       ]);
     }
   );
+
+  it('applies the day board with its parts and buttons, then clears them', () => {
+    const template = (key: string) =>
+      WIDGET_TEMPLATES.find((item) => item.key === key) ?? WIDGET_TEMPLATES[0]!;
+    const board = applyWidgetTemplate(
+      draft(),
+      template('dayBoard'),
+      'Day board'
+    );
+    expect(board.sections.length).toBeGreaterThanOrEqual(2);
+    expect(board.actions).toEqual(['add_water', 'scan_food', 'log_food']);
+    const saved = normalizeWidgetLayout({ id: 'b', ...draftToInput(board) });
+    expect(draftToInput(draftFromLayout(saved))).toEqual(draftToInput(board));
+    expect(
+      applyWidgetTemplate(board, WIDGET_TEMPLATES[0]!, 'Ring').actions
+    ).toEqual([]);
+  });
 
   it('has one template per key', () => {
     const keys = WIDGET_TEMPLATES.map((template) => template.key);
@@ -234,5 +259,41 @@ describe('widget templates', () => {
     expect(next.name).toBe('Mine');
     expect(next.showTitle).toBe(false);
     expect(next.metrics).toEqual([{ metric: 'fasting_elapsed' }]);
+  });
+});
+
+describe('sections', () => {
+  const mixed = () =>
+    reconcileWidgetDraft(draft({ family: 'large', style: 'mixed' }));
+
+  it('starts a mixed widget with parts that fit', () => {
+    expect(mixed().sections.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('cuts a part to what its new style has room for', () => {
+    const next = updateDraftSection(mixed(), 1, (section) => ({
+      ...section,
+      style: 'value',
+    }));
+    expect(next.sections[1]?.metrics).toHaveLength(1);
+  });
+
+  it('drops the third part on a medium widget', () => {
+    const large = mixed();
+    const three = reconcileWidgetDraft({
+      ...large,
+      sections: [large.sections[0]!, large.sections[1]!, large.sections[0]!],
+    });
+    expect(setDraftFamily(three, 'medium').sections).toHaveLength(2);
+  });
+
+  it('moves a part up, and leaves the first where it is', () => {
+    const start = mixed();
+    const [first, second] = start.sections;
+    expect(moveDraftSectionUp(start, 1).sections.slice(0, 2)).toEqual([
+      second,
+      first,
+    ]);
+    expect(moveDraftSectionUp(start, 0).sections).toEqual(start.sections);
   });
 });

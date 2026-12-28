@@ -4,20 +4,24 @@ import type {
   WidgetTemplateKey,
 } from '../constants/widgetBuilder';
 import {
-  widgetMaxMetrics,
   WIDGET_NAME_MAX_LENGTH,
   DEFAULT_WIDGET_CHART_OPTIONS,
   isWidgetMetric,
   normalizeWidgetLayout,
   widgetMetricHistory,
   type WidgetAccent,
+  type WidgetAction,
+  type WidgetBackground,
+  type WidgetChangePeriod,
   type WidgetChartOptions,
+  type WidgetColor,
   type WidgetFamily,
   type WidgetLayout,
   type WidgetLayoutInput,
   type WidgetLayoutMetric,
   type WidgetMetric,
   type WidgetMetricKey,
+  type WidgetSection,
   type WidgetStyle,
 } from '@workspace/shared';
 
@@ -27,10 +31,15 @@ export interface WidgetDraft {
   family: WidgetFamily;
   style: WidgetStyle;
   metrics: WidgetLayoutMetric[];
-  accent: WidgetAccent;
+  accent: WidgetColor;
   showTitle: boolean;
   standByFriendly: boolean;
   chart: WidgetChartOptions;
+  /** The parts of a mixed widget; kept while another style is picked. */
+  sections: WidgetSection[];
+  actions: WidgetAction[];
+  change?: WidgetChangePeriod;
+  background?: WidgetBackground;
 }
 
 export function emptyWidgetDraft(): WidgetDraft {
@@ -43,6 +52,8 @@ export function emptyWidgetDraft(): WidgetDraft {
     showTitle: true,
     standByFriendly: false,
     chart: DEFAULT_WIDGET_CHART_OPTIONS,
+    sections: [],
+    actions: [],
   };
 }
 
@@ -56,6 +67,10 @@ export function draftFromLayout(layout: WidgetLayout): WidgetDraft {
     showTitle: layout.showTitle,
     standByFriendly: layout.standByFriendly,
     chart: layout.chart ?? DEFAULT_WIDGET_CHART_OPTIONS,
+    sections: layout.sections ?? [],
+    actions: layout.actions ?? [],
+    change: layout.change,
+    background: layout.background,
   };
 }
 
@@ -71,7 +86,52 @@ export function reconcileWidgetDraft(draft: WidgetDraft): WidgetDraft {
     id: 'draft',
     name: draft.name.trim() || 'Widget',
   });
-  return { ...draft, style: normalized.style, metrics: normalized.metrics };
+  return {
+    ...draft,
+    style: normalized.style,
+    metrics: normalized.metrics,
+    sections: normalized.sections ?? [],
+    actions: normalized.actions ?? [],
+  };
+}
+
+/** Turns a button on or off, in the order they were picked. */
+export function toggleDraftAction(
+  draft: WidgetDraft,
+  action: WidgetAction
+): WidgetDraft {
+  return reconcileWidgetDraft({
+    ...draft,
+    actions: draft.actions.includes(action)
+      ? draft.actions.filter((a) => a !== action)
+      : [...draft.actions, action],
+  });
+}
+
+/** Changes one part of a mixed widget. */
+export function updateDraftSection(
+  draft: WidgetDraft,
+  index: number,
+  change: (section: WidgetSection) => WidgetSection
+): WidgetDraft {
+  return reconcileWidgetDraft({
+    ...draft,
+    sections: draft.sections.map((s, i) => (i === index ? change(s) : s)),
+  });
+}
+
+/** Swaps a part with the one before it. */
+export function moveDraftSectionUp(
+  draft: WidgetDraft,
+  index: number
+): WidgetDraft {
+  const moved = draft.sections[index];
+  const above = draft.sections[index - 1];
+  if (!moved || !above) return draft;
+  const sections = [...draft.sections];
+  sections[index - 1] = moved;
+  sections[index] = above;
+  return reconcileWidgetDraft({ ...draft, sections });
 }
 
 export function setDraftFamily(
@@ -86,12 +146,15 @@ export function setDraftFamily(
  * cannot be removed and a full family cannot take another, so the list is
  * never empty and never longer than the widget can show.
  */
-export function toggleDraftMetric(
-  draft: WidgetDraft,
+export function toggleDraftMetric<
+  T extends { style: WidgetStyle; metrics: WidgetLayoutMetric[] },
+>(
+  draft: T,
   metric: WidgetMetricKey,
+  max: number,
   /** What the app calls a `report:` number; the built-in ones have names. */
   name?: string
-): WidgetDraft {
+): T {
   if (draft.metrics.some((m) => m.metric === metric)) {
     if (draft.metrics.length <= 1) return draft;
     return {
@@ -99,9 +162,7 @@ export function toggleDraftMetric(
       metrics: draft.metrics.filter((m) => m.metric !== metric),
     };
   }
-  if (draft.metrics.length >= widgetMaxMetrics(draft.family, draft.style)) {
-    return draft;
-  }
+  if (draft.metrics.length >= max) return draft;
   if (!canShowDraftMetric(draft, metric)) return draft;
   return {
     ...draft,
@@ -123,11 +184,9 @@ export function draftShowsReport(draft: WidgetDraft): boolean {
 }
 
 /** Gives a number its own color, or takes it away again. */
-export function setDraftMetricAccent(
-  draft: WidgetDraft,
-  metric: WidgetMetricKey,
-  accent: WidgetAccent | undefined
-): WidgetDraft {
+export function setDraftMetricAccent<
+  T extends { metrics: WidgetLayoutMetric[] },
+>(draft: T, metric: WidgetMetricKey, accent: WidgetColor | undefined): T {
   return {
     ...draft,
     metrics: draft.metrics.map((m) =>
@@ -141,11 +200,9 @@ export function setDraftMetricAccent(
  * while editing, so a space between two words survives; it is trimmed when
  * saved (`draftToInput`).
  */
-export function setDraftMetricLabel(
-  draft: WidgetDraft,
-  metric: WidgetMetricKey,
-  label: string
-): WidgetDraft {
+export function setDraftMetricLabel<
+  T extends { metrics: WidgetLayoutMetric[] },
+>(draft: T, metric: WidgetMetricKey, label: string): T {
   return {
     ...draft,
     metrics: draft.metrics.map((m) =>
@@ -154,6 +211,19 @@ export function setDraftMetricLabel(
   };
 }
 
+const cleanMetrics = (
+  metrics: readonly WidgetLayoutMetric[]
+): WidgetLayoutMetric[] =>
+  metrics.map(({ metric, label, name, accent }) => {
+    const trimmed = label?.trim();
+    return {
+      metric,
+      ...(trimmed ? { label: trimmed } : {}),
+      ...(name ? { name } : {}),
+      ...(accent ? { accent } : {}),
+    };
+  });
+
 /** The draft as a saveable layout: trimmed name, and only labels that say something. */
 export function draftToInput(
   draft: WidgetDraft
@@ -161,15 +231,14 @@ export function draftToInput(
   return {
     ...draft,
     name: draft.name.trim(),
-    metrics: draft.metrics.map(({ metric, label, name, accent }) => {
-      const trimmed = label?.trim();
-      return {
-        metric,
-        ...(trimmed ? { label: trimmed } : {}),
-        ...(name ? { name } : {}),
-        ...(accent ? { accent } : {}),
-      };
-    }),
+    metrics: cleanMetrics(draft.metrics),
+    sections:
+      draft.sections.length > 0
+        ? draft.sections.map((section) => ({
+            ...section,
+            metrics: cleanMetrics(section.metrics),
+          }))
+        : undefined,
   };
 }
 
@@ -259,6 +328,22 @@ export function widgetStyleLabels(t: TFunction): Record<WidgetStyle, string> {
     grid: t('widgets.styles.grid', { defaultValue: 'Grid' }),
     value: t('widgets.styles.value', { defaultValue: 'Big number' }),
     chart: t('widgets.styles.chart', { defaultValue: 'Chart' }),
+    mixed: t('widgets.styles.mixed', { defaultValue: 'Mixed' }),
+  };
+}
+
+export function widgetActionLabels(t: TFunction): Record<WidgetAction, string> {
+  return {
+    add_water: t('widgets.actions.addWater', { defaultValue: 'Add water' }),
+    remove_water: t('widgets.actions.removeWater', {
+      defaultValue: 'Remove water',
+    }),
+    fast: t('widgets.actions.fast', { defaultValue: 'Start or end fast' }),
+    scan_food: t('widgets.actions.scanFood', { defaultValue: 'Scan food' }),
+    log_food: t('widgets.actions.logFood', { defaultValue: 'Log food' }),
+    take_dose: t('widgets.actions.takeDose', {
+      defaultValue: 'Next dose taken',
+    }),
   };
 }
 
@@ -293,6 +378,8 @@ export function applyWidgetTemplate(
     metrics: template.metrics.map((metric) => ({ metric })),
     accent: template.accent,
     chart: { ...DEFAULT_WIDGET_CHART_OPTIONS, ...template.chart },
+    sections: template.sections ? [...template.sections] : draft.sections,
+    actions: [...(template.actions ?? [])],
   });
 }
 
@@ -329,6 +416,9 @@ export function widgetTemplateLabels(
     }),
     stepsWeek: t('widgets.templates.stepsWeek', {
       defaultValue: 'Steps this week',
+    }),
+    dayBoard: t('widgets.templates.dayBoard', {
+      defaultValue: 'Day board',
     }),
   };
 }

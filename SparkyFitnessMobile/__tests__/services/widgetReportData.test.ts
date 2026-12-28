@@ -1,11 +1,13 @@
 import {
   normalizeWidgetLayout,
+  widgetDrawnParts,
   type CustomReportResponse,
   type WidgetLayoutInput,
   type WidgetMetricKey,
 } from '@workspace/shared';
 
 import {
+  buildWidgetChange,
   buildWidgetChart,
   buildWidgetReportValue,
   widgetReportNeeds,
@@ -249,5 +251,156 @@ describe('buildWidgetChart', () => {
     expect(buildWidgetChart(gone, [], { metrics: {} }, context())).toBeNull();
     const grid = layout({ style: 'grid' });
     expect(buildWidgetChart(grid, [], { metrics: {} }, context())).toBeNull();
+  });
+});
+
+describe('the goal line', () => {
+  const steps = { metrics: { steps: { '2026-12-27': 4000, [TODAY]: 5000 } } };
+
+  it('puts the goal on the scale of its own number', () => {
+    const chart = buildWidgetChart(
+      layout({ chart: { days: 7, type: 'bar', goal: true } }),
+      [],
+      steps,
+      context({ goals: { steps: 10000 } })
+    );
+    const series = chart?.series[0];
+    // Twice today's bar, measured from zero.
+    expect(series?.goal).toBeCloseTo((series?.points[1]?.[1] ?? 0) * 2, 2);
+  });
+
+  it('is left out when it is off, or the number has no goal', () => {
+    const off = buildWidgetChart(
+      layout(),
+      [],
+      steps,
+      context({ goals: { steps: 10000 } })
+    );
+    const none = buildWidgetChart(
+      layout({ chart: { days: 7, type: 'bar', goal: true } }),
+      [],
+      steps,
+      context({ goals: { steps: 0 } })
+    );
+    expect(off?.series[0]?.goal).toBeUndefined();
+    expect(none?.series[0]?.goal).toBeUndefined();
+  });
+
+  it('converts a water goal to the unit the chart is drawn in', () => {
+    const chart = buildWidgetChart(
+      layout({
+        metrics: [{ metric: 'water' }],
+        chart: { days: 7, type: 'bar', goal: true },
+      }),
+      [],
+      { metrics: { water: { [TODAY]: 1000 } } },
+      context({ waterUnit: 'liter', goals: { water: 2000 } })
+    );
+    const series = chart?.series[0];
+    expect(series?.goal).toBeCloseTo((series?.points[0]?.[1] ?? 0) * 2, 2);
+  });
+
+  it('is not drawn against the weeks of a saved report', () => {
+    const series = [
+      {
+        id: 's',
+        label: 'Steps',
+        source: { kind: 'metric', metric: 'steps' },
+        axis: 'left',
+        chart: 'bar',
+        color: 0,
+        smoothing: 'none',
+      },
+    ];
+    const goalOf = (bucket: string) =>
+      buildWidgetChart(
+        layout({
+          chart: { days: 7, type: 'bar', goal: true, reportId: REPORT },
+        }),
+        [report(series, bucket)],
+        steps,
+        context({ goals: { steps: 10000 } })
+      )?.series[0]?.goal;
+    expect(goalOf('day')).toBeGreaterThan(0);
+    expect(goalOf('week')).toBeUndefined();
+  });
+});
+
+describe('buildWidgetChange', () => {
+  it('compares the newest weight with the one a week before, in the shown unit', () => {
+    const data = {
+      metrics: { weight: { '2026-12-19': 81, '2026-12-27': 80 } },
+    };
+    expect(buildWidgetChange('weight', 'week', data, context())).toEqual({
+      direction: 'down',
+      text: '2.2',
+      unitText: 'lbs',
+    });
+  });
+
+  it('says nothing from one old weigh-in', () => {
+    const data = { metrics: { weight: { '2026-12-10': 81 } } };
+    expect(buildWidgetChange('weight', 'week', data, context())).toBeNull();
+  });
+
+  it('compares averages of full days and leaves today out', () => {
+    const days = (from: number, value: number) =>
+      Object.fromEntries([0, 1, 2].map((i) => [`2026-12-${from + i}`, value]));
+    const data = {
+      metrics: {
+        steps: { ...days(15, 4000), ...days(22, 5000), [TODAY]: 90 },
+      },
+    };
+    expect(buildWidgetChange('steps', 'week', data, context())).toEqual({
+      direction: 'up',
+      text: '1,000',
+      unitText: '',
+    });
+  });
+
+  it('needs three days on each side, and a number with a history', () => {
+    const data = {
+      metrics: { steps: { '2026-12-15': 1, '2026-12-26': 2, '2026-12-27': 3 } },
+    };
+    expect(buildWidgetChange('steps', 'week', data, context())).toBeNull();
+    expect(
+      buildWidgetChange('calories_remaining', 'week', data, context())
+    ).toBeNull();
+  });
+});
+
+describe('a mixed widget', () => {
+  it('reads and draws the chart of each part under its own id', () => {
+    const mixed = layout({
+      family: 'large',
+      style: 'mixed',
+      sections: [
+        { style: 'value', metrics: [{ metric: 'weight' }] },
+        {
+          style: 'chart',
+          metrics: [{ metric: 'steps' }],
+          chart: { days: 90 },
+        },
+      ],
+    });
+    const parts = widgetDrawnParts(mixed);
+    expect(parts.map((p) => p.id)).toEqual(['w1:0', 'w1:1']);
+    expect(widgetReportNeeds(parts, [])).toMatchObject({
+      metrics: ['steps'],
+      days: 90,
+    });
+    expect(
+      buildWidgetChart(
+        parts[1]!,
+        [],
+        { metrics: { steps: { [TODAY]: 5000 } } },
+        context()
+      )?.series
+    ).toHaveLength(1);
+  });
+
+  it('reads far enough back for a comparison', () => {
+    const compared = layout({ style: 'grid', change: 'month' });
+    expect(widgetReportNeeds([compared], []).days).toBe(61);
   });
 });

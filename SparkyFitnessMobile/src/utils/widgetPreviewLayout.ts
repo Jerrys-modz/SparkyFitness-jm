@@ -1,4 +1,8 @@
-import type { WidgetFamily } from '@workspace/shared';
+import type {
+  WidgetFamily,
+  WidgetSection,
+  WidgetStyle,
+} from '@workspace/shared';
 import { WIDGET_PREVIEW_SIZES } from '../constants/widgetBuilder';
 import type { WidgetDraft } from './widgetBuilder';
 
@@ -27,6 +31,12 @@ const MIN_RING = 44;
 const MAX_RING = 96;
 const TILE_HEIGHT = 40;
 const TILE_GAP = 8;
+const CHANGE_HEIGHT = 14;
+/** The buttons: a row under the numbers, or a column beside them on medium. */
+export const PREVIEW_ACTION_HEIGHT = 28;
+export const PREVIEW_ACTION_COLUMN = 84;
+export const PREVIEW_ACTION_GAP = 6;
+export const PREVIEW_SECTION_GAP = 10;
 const LOCK_CIRCLE = 56;
 const LOCK_INLINE_HEIGHT = 20;
 
@@ -40,8 +50,9 @@ export interface PreviewLayout {
   hasTitle: boolean;
   /** Card height minus padding. */
   contentHeight: number;
-  /** What is left for the body once the title is drawn. */
+  /** What is left for the body once the title and buttons are drawn. */
   bodyHeight: number;
+  bodyWidth: number;
   ringSize: number;
   row: PreviewRow;
   tileHeight: number;
@@ -63,12 +74,13 @@ export function previewHasTitle(draft: WidgetDraft): boolean {
  */
 function rowDims(
   family: WidgetFamily,
-  style: WidgetDraft['style'],
-  count: number
+  style: WidgetStyle,
+  count: number,
+  hasActions: boolean
 ): PreviewRow {
   if (family === 'lockRectangular') return { height: 17, gap: 1 };
   if (style === 'bars') {
-    return family === 'medium' && count > 3
+    return (family === 'medium' && count > 3) || (hasActions && count > 6)
       ? { height: 24, gap: 4 }
       : { height: 30, gap: 8 };
   }
@@ -76,11 +88,20 @@ function rowDims(
 }
 
 export function previewLayout(draft: WidgetDraft): PreviewLayout {
-  const { height } = WIDGET_PREVIEW_SIZES[draft.family];
+  const { width, height } = WIDGET_PREVIEW_SIZES[draft.family];
   const padding = PADDING[draft.family];
   const hasTitle = previewHasTitle(draft);
   const contentHeight = height - padding * 2;
-  const bodyHeight = contentHeight - (hasTitle ? PREVIEW_TITLE_HEIGHT : 0);
+  const hasActions = draft.actions.length > 0;
+  const beside = hasActions && draft.family === 'medium';
+  const bodyHeight =
+    contentHeight -
+    (hasTitle ? PREVIEW_TITLE_HEIGHT : 0) -
+    (hasActions && !beside ? PREVIEW_ACTION_HEIGHT + PREVIEW_ACTION_GAP : 0);
+  const bodyWidth =
+    width -
+    padding * 2 -
+    (beside ? PREVIEW_ACTION_COLUMN + PREVIEW_SECTION_GAP : 0);
   const count = draft.metrics.length;
 
   // The ring takes what the title, label and second number leave.
@@ -95,11 +116,52 @@ export function previewLayout(draft: WidgetDraft): PreviewLayout {
     hasTitle,
     contentHeight,
     bodyHeight,
+    bodyWidth,
     ringSize,
-    row: rowDims(draft.family, draft.style, count),
+    row: rowDims(draft.family, draft.style, count, hasActions),
     tileHeight: TILE_HEIGHT,
     tileGap: TILE_GAP,
   };
+}
+
+/** One part of a mixed widget: an equal share of the body, with tighter rows. */
+export function previewSectionLayout(
+  draft: WidgetDraft,
+  section: WidgetSection,
+  layout: PreviewLayout = previewLayout(draft)
+): PreviewLayout {
+  const count = Math.max(1, draft.sections.length);
+  const gaps = PREVIEW_SECTION_GAP * (count - 1);
+  const stacked = draft.family === 'large';
+  const bodyHeight = stacked
+    ? (layout.bodyHeight - gaps) / count
+    : layout.bodyHeight;
+  return {
+    ...layout,
+    hasTitle: false,
+    contentHeight: bodyHeight,
+    bodyHeight,
+    bodyWidth: stacked ? layout.bodyWidth : (layout.bodyWidth - gaps) / count,
+    ringSize: Math.min(MAX_RING, bodyHeight - RING_LABEL_HEIGHT),
+    row:
+      section.style === 'bars'
+        ? { height: 25, gap: 3 }
+        : { height: 22, gap: 4 },
+  };
+}
+
+/** The height one part of a mixed widget will take. */
+export function previewSectionHeight(
+  draft: WidgetDraft,
+  section: WidgetSection,
+  layout: PreviewLayout = previewSectionLayout(draft, section)
+): number {
+  // A part puts its tiles in one row.
+  if (section.style === 'grid') return layout.tileHeight;
+  return previewBodyHeight(
+    { ...draft, ...section, chart: section.chart ?? draft.chart },
+    layout
+  );
 }
 
 /** The height the preview body will take for this draft. */
@@ -120,11 +182,13 @@ export function previewBodyHeight(
       );
     case 'rings':
     case 'chart':
+    case 'mixed':
       return layout.bodyHeight;
     case 'value':
       return (
         (draft.standByFriendly ? 52 : 36) +
         16 +
+        (draft.change ? CHANGE_HEIGHT : 0) +
         (count > 1 && !draft.standByFriendly ? 22 : 0)
       );
     case 'grid': {

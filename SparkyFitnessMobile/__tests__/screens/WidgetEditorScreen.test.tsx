@@ -288,7 +288,13 @@ describe('WidgetEditorScreen', () => {
     it('adds a custom report number with its name, and its own color', () => {
       renderEditor();
       fireEvent.press(screen.getByTestId('More numbers/Fibre'));
-      fireEvent.press(screen.getByTestId('Color for Fibre/Pink'));
+      press('Color for Fibre');
+      fireEvent.press(
+        within(screen.getByTestId('number-color-report:fiber')).getByRole(
+          'button',
+          { name: 'Pink' }
+        )
+      );
       nameAndSave();
       expect(saved()?.metrics).toEqual([
         { metric: 'calories_remaining' },
@@ -329,6 +335,87 @@ describe('WidgetEditorScreen', () => {
       expect(screen.queryByRole('button', { name: 'Protein' })).toBeNull();
       nameAndSave();
       expect(saved()?.chart?.reportId).toBe(REPORT_ID);
+    });
+
+    it('takes any color by its code, and ignores one that is not finished', () => {
+      renderEditor();
+      press('More colors');
+      const code = screen.getByLabelText('Color code: Color');
+      fireEvent.changeText(code, '#3366ff');
+      fireEvent.changeText(code, '#336');
+      nameAndSave();
+      expect(saved()?.accent).toBe('#3366FF');
+    });
+
+    it('sets a gradient background and keeps its first color for a plain one', () => {
+      renderEditor();
+      press('Gradient');
+      fireEvent.changeText(
+        screen.getByLabelText('Color code: First color'),
+        'aa0000'
+      );
+      press('One color');
+      nameAndSave();
+      expect(saved()?.background).toEqual({ kind: 'solid', color: '#AA0000' });
+    });
+
+    it('has no background or buttons on the Lock Screen', () => {
+      renderEditor();
+      press('Add water');
+      press('Lock Screen circle');
+      expect(screen.queryByTestId('widget-background')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Add water' })).toBeNull();
+      nameAndSave();
+      expect(saved()?.actions).toBeUndefined();
+    });
+
+    it('limits buttons to what the size has room for', () => {
+      renderEditor();
+      press('Add water');
+      press('Scan food');
+      expect(
+        screen.getByRole('button', { name: 'Log food' }).props
+          .accessibilityState.disabled
+      ).toBe(true);
+      nameAndSave();
+      expect(saved()?.actions).toEqual(['add_water', 'scan_food']);
+    });
+
+    it('saves the comparison and the goal line', () => {
+      renderEditor();
+      press('Chart');
+      fireEvent(screen.getByLabelText('Goal line'), 'valueChange', true);
+      press('Last month');
+      nameAndSave();
+      expect(saved()).toMatchObject({ change: 'month', chart: { goal: true } });
+    });
+
+    it('builds a mixed widget part by part', () => {
+      renderEditor();
+      press('Large');
+      press('Mixed');
+      const part = (n: number) =>
+        within(screen.getByTestId(`widget-part-${n}`));
+      // Two parts to start with, which is also the fewest.
+      expect(
+        screen.getByRole('button', { name: 'Remove part 1' }).props
+          .accessibilityState.disabled
+      ).toBe(true);
+      press('+ Add a part');
+      fireEvent.press(part(1).getByRole('button', { name: 'Big number' }));
+      press('Move part 3 up');
+      fireEvent.press(part(2).getByRole('button', { name: '7 days' }));
+      nameAndSave();
+      const sections = saved()?.sections ?? [];
+      expect(sections.map((s) => s.style)).toEqual(['value', 'chart', 'bars']);
+      expect(sections[1]?.chart?.days).toBe(7);
+      expect(saved()?.metrics.map((m) => m.metric)).toEqual([
+        'calories_remaining',
+        'weight',
+        'protein',
+        'carbs',
+        'fat',
+      ]);
     });
   });
 });

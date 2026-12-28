@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { COMPARE_METRICS } from '../compare/metrics.ts';
+import { daysBetween } from './timezone.ts';
 import {
   CUSTOM_REPORT_CHART_TYPES,
   CUSTOM_REPORT_EXTRA_METRICS,
@@ -191,8 +192,21 @@ export const WIDGET_STYLES = [
   'grid',
   'value',
   'chart',
+  'mixed',
 ] as const;
 export type WidgetStyle = (typeof WIDGET_STYLES)[number];
+
+/** The styles one section of a `mixed` widget can have: any but `mixed`. */
+export const WIDGET_SECTION_STYLES = [
+  'ring',
+  'rings',
+  'bars',
+  'list',
+  'grid',
+  'value',
+  'chart',
+] as const satisfies readonly WidgetStyle[];
+export type WidgetSectionStyle = (typeof WIDGET_SECTION_STYLES)[number];
 
 /** Accent colors are named, not hex, so each theme and tint mode can map them. */
 export const WIDGET_ACCENTS = [
@@ -206,6 +220,58 @@ export const WIDGET_ACCENTS = [
   'gray',
 ] as const;
 export type WidgetAccent = (typeof WIDGET_ACCENTS)[number];
+
+/** A named accent, or any color the person picked, as `#rrggbb`. */
+export type WidgetHexColor = `#${string}`;
+export type WidgetColor = WidgetAccent | WidgetHexColor;
+
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+
+export function isWidgetHexColor(value: unknown): value is WidgetHexColor {
+  return typeof value === 'string' && HEX_COLOR.test(value);
+}
+
+export function isWidgetAccent(value: unknown): value is WidgetAccent {
+  return (WIDGET_ACCENTS as readonly unknown[]).includes(value);
+}
+
+const widgetColorSchema = z.custom<WidgetColor>(
+  (value) => isWidgetAccent(value) || isWidgetHexColor(value),
+  'Unknown color'
+);
+const widgetHexColorSchema = z.custom<WidgetHexColor>(
+  isWidgetHexColor,
+  'Not a #rrggbb color'
+);
+
+/** Buttons a Home Screen widget can carry. They run without opening the app, except the two food ones. */
+export const WIDGET_ACTIONS = [
+  'add_water',
+  'remove_water',
+  'fast',
+  'scan_food',
+  'log_food',
+  'take_dose',
+] as const;
+export type WidgetAction = (typeof WIDGET_ACTIONS)[number];
+
+/** How many buttons each family has room for. The Lock Screen has none. */
+export const WIDGET_FAMILY_MAX_ACTIONS: Record<WidgetFamily, number> = {
+  small: 2,
+  medium: 3,
+  large: 4,
+  lockCircular: 0,
+  lockRectangular: 0,
+  lockInline: 0,
+};
+
+/** Periods a number can be compared with. */
+export const WIDGET_CHANGE_PERIODS = ['week', 'month'] as const;
+export type WidgetChangePeriod = (typeof WIDGET_CHANGE_PERIODS)[number];
+export const WIDGET_CHANGE_DAYS: Record<WidgetChangePeriod, number> = {
+  week: 7,
+  month: 30,
+};
 
 /** How many metrics each family can show legibly. */
 export const WIDGET_FAMILY_MAX_METRICS: Record<WidgetFamily, number> = {
@@ -237,14 +303,55 @@ export const WIDGET_CHART_MAX_METRICS: Partial<Record<WidgetFamily, number>> = {
 };
 
 /** How many numbers a family shows in a style. */
+/**
+ * How many numbers a widget fits. Buttons take the bottom of a small widget, so
+ * its second figure (or third ring) goes; the bigger sizes have the room.
+ */
 export function widgetMaxMetrics(
   family: WidgetFamily,
-  style: WidgetStyle
+  style: WidgetStyle,
+  hasActions = false
 ): number {
   const max = WIDGET_FAMILY_MAX_METRICS[family];
+  if (style === 'mixed') return 8;
   if (style === 'chart') return WIDGET_CHART_MAX_METRICS[family] ?? max;
+  if (family === 'small' && hasActions) {
+    if (style === 'ring' || style === 'value') return 1;
+    if (style === 'rings') return 2;
+  }
   if (style !== 'rings') return max;
   return WIDGET_RINGS_MAX_METRICS[family] ?? max;
+}
+
+/** Families that can stack sections: side by side on medium, one above the other on large. */
+export type WidgetMixedFamily = 'medium' | 'large';
+export const WIDGET_MIN_SECTIONS = 2;
+export const WIDGET_MAX_SECTIONS: Record<WidgetMixedFamily, number> = {
+  medium: 2,
+  large: 3,
+};
+
+/** Numbers one section holds, by the style it is drawn in. */
+export const WIDGET_SECTION_MAX_METRICS: Record<
+  WidgetMixedFamily,
+  Record<WidgetSectionStyle, number>
+> = {
+  medium: { ring: 1, rings: 2, bars: 3, list: 3, grid: 2, value: 1, chart: 1 },
+  large: { ring: 1, rings: 3, bars: 3, list: 3, grid: 3, value: 1, chart: 2 },
+};
+
+const mixedFamily = (family: WidgetFamily): WidgetMixedFamily =>
+  family === 'medium' ? 'medium' : 'large';
+
+export function widgetSectionMaxMetrics(
+  family: WidgetFamily,
+  style: WidgetSectionStyle
+): number {
+  return WIDGET_SECTION_MAX_METRICS[mixedFamily(family)][style];
+}
+
+export function widgetMaxSections(family: WidgetFamily): number {
+  return WIDGET_MAX_SECTIONS[mixedFamily(family)];
 }
 
 /**
@@ -253,9 +360,15 @@ export function widgetMaxMetrics(
  * has its own color and the same layout always draws the same one.
  */
 export function widgetRingAccents(
-  accent: WidgetAccent,
+  accent: WidgetColor,
   count: number
-): WidgetAccent[] {
+): WidgetColor[] {
+  if (!isWidgetAccent(accent)) {
+    // A picked color has no place in the palette: it leads, then the palette.
+    return count > 0
+      ? [accent, ...widgetRingAccents(WIDGET_ACCENTS[0], count - 1)]
+      : [];
+  }
   const start = WIDGET_ACCENTS.indexOf(accent);
   return Array.from(
     { length: count },
@@ -266,11 +379,11 @@ export function widgetRingAccents(
 
 /** Each number's color: its own when one was picked, else its place in the rotation. */
 export function widgetMetricAccents(
-  accent: WidgetAccent,
-  metrics: readonly { accent?: WidgetAccent }[]
-): WidgetAccent[] {
+  accent: WidgetColor,
+  metrics: readonly { accent?: WidgetColor }[]
+): WidgetColor[] {
   const rotation = widgetRingAccents(accent, metrics.length);
-  return metrics.map((m, i) => m.accent ?? (rotation[i] as WidgetAccent));
+  return metrics.map((m, i) => m.accent ?? (rotation[i] as WidgetColor));
 }
 
 /**
@@ -283,8 +396,8 @@ export const WIDGET_FAMILY_STYLES: Record<
   readonly [WidgetStyle, ...WidgetStyle[]]
 > = {
   small: ['ring', 'value', 'bars', 'rings', 'chart'],
-  medium: ['grid', 'bars', 'ring', 'list', 'rings', 'chart'],
-  large: ['list', 'grid', 'bars', 'rings', 'chart'],
+  medium: ['grid', 'bars', 'ring', 'list', 'rings', 'chart', 'mixed'],
+  large: ['list', 'grid', 'bars', 'rings', 'chart', 'mixed'],
   lockCircular: ['ring', 'value'],
   lockRectangular: ['bars', 'list', 'chart'],
   lockInline: ['value'],
@@ -353,7 +466,7 @@ export const widgetLayoutMetricSchema = z.object({
    */
   name: z.string().trim().max(60).optional(),
   /** This number's own color; the layout's accent (or its rotation) without one. */
-  accent: z.enum(WIDGET_ACCENTS).optional(),
+  accent: widgetColorSchema.optional(),
 });
 export type WidgetLayoutMetric = z.infer<typeof widgetLayoutMetricSchema>;
 
@@ -368,6 +481,8 @@ export const widgetChartOptionsSchema = z.object({
   type: z.enum(CUSTOM_REPORT_CHART_TYPES).default('line'),
   /** Draw a fitted straight line through each number. */
   trend: z.boolean().default(false),
+  /** Draw a dashed line at the goal of each number that has one. */
+  goal: z.boolean().default(false),
   /**
    * Draw this saved custom report instead of the layout's numbers, with its own
    * series, formulas, smoothing and colors. The numbers stay for sizes that
@@ -381,7 +496,31 @@ export const DEFAULT_WIDGET_CHART_OPTIONS: WidgetChartOptions = {
   days: 30,
   type: 'line',
   trend: false,
+  goal: false,
 };
+
+/** One part of a `mixed` widget, drawn as a widget of its own style would be. */
+export const widgetSectionSchema = z.object({
+  style: z.enum(WIDGET_SECTION_STYLES),
+  metrics: z.array(widgetLayoutMetricSchema).min(1).max(8),
+  chart: widgetChartOptionsSchema.optional(),
+});
+export type WidgetSection = z.infer<typeof widgetSectionSchema>;
+
+/**
+ * What a Home Screen widget is drawn on. `dark` is black whatever the phone's
+ * appearance; without a background the widget follows the system.
+ */
+export const widgetBackgroundSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('dark') }),
+  z.object({ kind: z.literal('solid'), color: widgetHexColorSchema }),
+  z.object({
+    kind: z.literal('gradient'),
+    color: widgetHexColorSchema,
+    color2: widgetHexColorSchema,
+  }),
+]);
+export type WidgetBackground = z.infer<typeof widgetBackgroundSchema>;
 
 export const widgetLayoutSchema = z.object({
   version: z.literal(WIDGET_LAYOUT_VERSION).default(WIDGET_LAYOUT_VERSION),
@@ -390,12 +529,21 @@ export const widgetLayoutSchema = z.object({
   family: z.enum(WIDGET_FAMILIES),
   style: z.enum(WIDGET_STYLES),
   metrics: z.array(widgetLayoutMetricSchema).min(1).max(8),
-  accent: z.enum(WIDGET_ACCENTS).default('blue'),
+  accent: widgetColorSchema.default('blue'),
   showTitle: z.boolean().default(true),
   /** Larger type and no secondary text, for StandBy and across-the-room use. */
   standByFriendly: z.boolean().default(false),
   /** Read only by the chart style; kept while another style is picked. */
   chart: widgetChartOptionsSchema.optional(),
+  /**
+   * The parts of the `mixed` style. `metrics` then repeats every number in
+   * them, for the sizes that cannot show sections.
+   */
+  sections: z.array(widgetSectionSchema).max(3).optional(),
+  actions: z.array(z.enum(WIDGET_ACTIONS)).max(4).optional(),
+  /** Show each number's change against the week or month before. */
+  change: z.enum(WIDGET_CHANGE_PERIODS).optional(),
+  background: widgetBackgroundSchema.optional(),
   /** Epoch ms of the last edit. Widgets ignore it; the editor sorts by it. */
   updatedAt: z.number().int().nonnegative().default(0),
 });
@@ -423,6 +571,22 @@ export const widgetMetricValueSchema = z.object({
 });
 export type WidgetMetricValue = z.infer<typeof widgetMetricValueSchema>;
 
+/** How a number moved, written out by the app: "1.2" and "lb". */
+export const widgetChangeSchema = z.object({
+  direction: z.enum(['up', 'down', 'same']),
+  text: z.string(),
+  unitText: z.string(),
+});
+export type WidgetChange = z.infer<typeof widgetChangeSchema>;
+
+/** The key of one number's change in a snapshot. */
+export function widgetChangeKey(
+  period: WidgetChangePeriod,
+  metric: WidgetMetricKey
+): string {
+  return `${period}:${metric}`;
+}
+
 /** A point of a widget chart: across the window, then up the scale, each 0 to 1. */
 const widgetChartPointSchema = z.tuple([
   z.number().min(0).max(1),
@@ -439,6 +603,9 @@ export const widgetChartSeriesSchema = z.object({
   /** Where bars and areas start: zero on this series' scale. */
   baseline: z.number().min(0).max(1),
   trend: z.array(widgetChartPointSchema).optional(),
+  /** Where the goal line goes. */
+  goal: z.number().min(0).max(1).optional(),
+  change: widgetChangeSchema.optional(),
   /** The newest value with its unit, written out. */
   latest: z.string(),
 });
@@ -478,13 +645,76 @@ export const widgetDataSnapshotSchema = z.object({
    * written by an older app, in which case a tap opens the app.
    */
   links: z.record(z.string(), z.string()).optional(),
-  /** Charts by layout id. A layout whose chart has not loaded is left out. */
+  /**
+   * Charts by layout id, or `<layout id>:<section index>` for a section
+   * (`widgetDrawnParts`). One that has not loaded is left out.
+   */
   charts: z.record(z.string(), widgetChartSchema).optional(),
+  /** Changes by `widgetChangeKey`. */
+  changes: z.record(z.string(), widgetChangeSchema).optional(),
 });
 export type WidgetDataSnapshot = z.infer<typeof widgetDataSnapshotSchema>;
 
 export function defaultStyleForFamily(family: WidgetFamily): WidgetStyle {
   return WIDGET_FAMILY_STYLES[family][0];
+}
+
+/** The numbers of a list that a style can draw, without repeats, cut to `max`. */
+function fitMetrics(
+  metrics: readonly WidgetLayoutMetric[],
+  style: WidgetStyle,
+  chart: WidgetChartOptions | undefined,
+  max: number
+): WidgetLayoutMetric[] {
+  // A chart of numbers holds only numbers with a history to draw.
+  const needsHistory = style === 'chart' && !chart?.reportId;
+  const seen = new Set<WidgetMetricKey>();
+  const fitted = metrics
+    .filter(({ metric }) => {
+      if (seen.has(metric)) return false;
+      if (needsHistory && !widgetMetricHistory(metric)) return false;
+      seen.add(metric);
+      return true;
+    })
+    .slice(0, max);
+  return fitted.length > 0 ? fitted : [{ metric: 'calories_eaten' }];
+}
+
+/** What a mixed widget starts from, and what a new section is. */
+export const DEFAULT_WIDGET_SECTIONS: readonly [
+  WidgetSection,
+  WidgetSection,
+  WidgetSection,
+] = [
+  { style: 'ring', metrics: [{ metric: 'calories_remaining' }] },
+  {
+    style: 'bars',
+    metrics: [{ metric: 'protein' }, { metric: 'carbs' }, { metric: 'fat' }],
+  },
+  {
+    style: 'chart',
+    metrics: [{ metric: 'weight' }],
+    chart: DEFAULT_WIDGET_CHART_OPTIONS,
+  },
+];
+
+function normalizeSections(
+  family: WidgetFamily,
+  sections: readonly WidgetSection[] | undefined
+): WidgetSection[] {
+  const kept = (sections ?? []).slice(0, widgetMaxSections(family));
+  while (kept.length < WIDGET_MIN_SECTIONS) {
+    kept.push(DEFAULT_WIDGET_SECTIONS[kept.length] as WidgetSection);
+  }
+  return kept.map((section) => ({
+    ...section,
+    metrics: fitMetrics(
+      section.metrics,
+      section.style,
+      section.chart,
+      widgetSectionMaxMetrics(family, section.style)
+    ),
+  }));
 }
 
 /**
@@ -498,24 +728,95 @@ export function normalizeWidgetLayout(layout: WidgetLayoutInput): WidgetLayout {
   const style = WIDGET_FAMILY_STYLES[parsed.family].includes(parsed.style)
     ? parsed.style
     : defaultStyleForFamily(parsed.family);
-
-  // A chart of numbers holds only numbers with a history to draw.
-  const needsHistory = style === 'chart' && !parsed.chart?.reportId;
-  const seen = new Set<WidgetMetricKey>();
-  const metrics = parsed.metrics
-    .filter(({ metric }) => {
-      if (seen.has(metric)) return false;
-      if (needsHistory && !widgetMetricHistory(metric)) return false;
-      seen.add(metric);
-      return true;
-    })
-    .slice(0, widgetMaxMetrics(parsed.family, style));
-
-  return {
+  const actions = [...new Set(parsed.actions ?? [])].slice(
+    0,
+    WIDGET_FAMILY_MAX_ACTIONS[parsed.family]
+  );
+  const sections =
+    style === 'mixed'
+      ? normalizeSections(parsed.family, parsed.sections)
+      : parsed.sections;
+  const layoutOut: WidgetLayout = {
     ...parsed,
     style,
-    metrics: metrics.length > 0 ? metrics : [{ metric: 'calories_eaten' }],
+    metrics: fitMetrics(
+      style === 'mixed' && sections
+        ? sections.flatMap((section) => section.metrics)
+        : parsed.metrics,
+      style,
+      parsed.chart,
+      widgetMaxMetrics(parsed.family, style, actions.length > 0)
+    ),
   };
+  if (sections) layoutOut.sections = sections;
+  if (actions.length > 0) layoutOut.actions = actions;
+  else delete layoutOut.actions;
+  return layoutOut;
+}
+
+/**
+ * The layouts a widget really draws: itself, or for the `mixed` style one per
+ * section, with the id its chart is stored under.
+ */
+export function widgetDrawnParts(layout: WidgetLayout): WidgetLayout[] {
+  if (layout.style !== 'mixed' || !layout.sections) return [layout];
+  return layout.sections.map((section, i) => ({
+    ...layout,
+    ...section,
+    chart: section.chart,
+    id: `${layout.id}:${i}`,
+    sections: undefined,
+  }));
+}
+
+/** Days with a value a comparison needs on each side. */
+const CHANGE_MIN_DAYS = 3;
+
+/** Days back from today that a change reads. */
+export function widgetChangeReach(
+  period: WidgetChangePeriod,
+  standing: boolean
+): number {
+  const days = WIDGET_CHANGE_DAYS[period];
+  return standing ? days + WIDGET_STANDING_DAYS : days * 2 + 1;
+}
+
+/**
+ * The two values a change compares. A standing measure (weight) is its newest
+ * value against its newest one a period earlier. A daily number is the average
+ * of the last full days against the same number of days before them: today is
+ * left out, since it is not over. Null without enough on both sides.
+ */
+export function widgetChangeValues(
+  daily: Record<string, number>,
+  today: string,
+  period: WidgetChangePeriod,
+  standing: boolean
+): { current: number; previous: number } | null {
+  const days = WIDGET_CHANGE_DAYS[period];
+  const logged = Object.entries(daily)
+    .map(([day, value]) => ({ ago: daysBetween(day, today), value }))
+    .filter(({ ago, value }) => ago >= 0 && Number.isFinite(value))
+    .sort((a, b) => a.ago - b.ago);
+  if (standing) {
+    const current = logged[0];
+    const previous = logged.find(({ ago }) => ago >= days);
+    if (!current || !previous) return null;
+    // A single reading old enough to be both sides says nothing moved.
+    if (current.ago >= days) return null;
+    if (previous.ago >= days + WIDGET_STANDING_DAYS) return null;
+    return { current: current.value, previous: previous.value };
+  }
+  const average = (from: number, to: number): number | null => {
+    const values = logged
+      .filter(({ ago }) => ago >= from && ago <= to)
+      .map(({ value }) => value);
+    if (values.length < CHANGE_MIN_DAYS) return null;
+    return values.reduce((sum, value) => sum + value, 0) / values.length;
+  };
+  const current = average(1, days);
+  const previous = average(days + 1, days * 2);
+  return current === null || previous === null ? null : { current, previous };
 }
 
 /**

@@ -4,8 +4,11 @@ import { useTranslation } from 'react-i18next';
 import {
   isWidgetMetric,
   toWeekStart,
+  widgetChangeKey,
+  widgetDrawnParts,
   type CustomReportDataResponse,
   type CustomReportMetricKey,
+  type WidgetChange,
   type WidgetChart,
   type WidgetMetricKey,
   type WidgetMetricValue,
@@ -13,10 +16,12 @@ import {
 
 import { fetchCustomReportData } from '../services/api/customReportsApi';
 import {
+  buildWidgetChange,
   buildWidgetChart,
   buildWidgetReportValue,
   widgetReportNeeds,
   widgetsUseSavedReport,
+  type WidgetGoals,
 } from '../services/widgetReportData';
 import { useWidgetLayoutStore } from '../stores/widgetLayoutStore';
 import { addDays } from '../utils/dateUtils';
@@ -35,11 +40,13 @@ const CATEGORIES_PER_REQUEST = 6;
 export interface WidgetReportFigures {
   /** `report:` numbers by metric key. One with no value is left out. */
   values: Record<string, WidgetMetricValue>;
-  /** Charts by layout id. */
+  /** Charts by layout id, or by section (`widgetDrawnParts`). */
   charts: Record<string, WidgetChart>;
+  /** How numbers moved, by `widgetChangeKey`. */
+  changes: Record<string, WidgetChange>;
 }
 
-const NOTHING: WidgetReportFigures = { values: {}, charts: {} };
+const NOTHING: WidgetReportFigures = { values: {}, charts: {}, changes: {} };
 
 interface DataRequest {
   metrics: CustomReportMetricKey[];
@@ -89,13 +96,16 @@ export function useWidgetReportData({
   date,
   enabled,
   waterUnit,
+  goals,
 }: {
   date: string | undefined;
   enabled: boolean;
   waterUnit?: string;
+  goals?: WidgetGoals;
 }): WidgetReportFigures {
   const { t } = useTranslation();
-  const layouts = useWidgetLayoutStore((state) => state.layouts);
+  const saved = useWidgetLayoutStore((state) => state.layouts);
+  const layouts = useMemo(() => saved.flatMap(widgetDrawnParts), [saved]);
   const { preferences } = usePreferences();
   const energyUnit = useEnergyUnit();
   const weightUnit = normalizeWeightUnit(preferences?.default_weight_unit);
@@ -147,14 +157,32 @@ export function useWidgetReportData({
       firstDayOfWeek,
       labelOf: (metric: WidgetMetricKey, name?: string) =>
         widgetMetricName({ metric, name }, labels),
+      goals,
       t,
     };
-    const figures: WidgetReportFigures = { values: {}, charts: {} };
+    const figures: WidgetReportFigures = {
+      values: {},
+      charts: {},
+      changes: {},
+    };
     for (const layout of layouts) {
       for (const { metric } of layout.metrics) {
         if (isWidgetMetric(metric) || figures.values[metric]) continue;
         const value = buildWidgetReportValue(metric, data, context);
         if (value) figures.values[metric] = value;
+      }
+      if (layout.change) {
+        for (const { metric } of layout.metrics) {
+          const key = widgetChangeKey(layout.change, metric);
+          if (figures.changes[key]) continue;
+          const change = buildWidgetChange(
+            metric,
+            layout.change,
+            data,
+            context
+          );
+          if (change) figures.changes[key] = change;
+        }
       }
       const chart = buildWidgetChart(layout, reports, data, context);
       if (chart) figures.charts[layout.id] = chart;
@@ -169,6 +197,7 @@ export function useWidgetReportData({
     weightUnit,
     waterUnit,
     firstDayOfWeek,
+    goals,
     t,
   ]);
 }

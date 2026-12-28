@@ -67,7 +67,11 @@ describe('useWidgetReportData', () => {
   it('requests nothing for widgets of built-in numbers, or while disabled', () => {
     setLayout('list', ['protein', 'steps']);
     const builtIn = run();
-    expect(builtIn.result.current).toEqual({ values: {}, charts: {} });
+    expect(builtIn.result.current).toEqual({
+      values: {},
+      charts: {},
+      changes: {},
+    });
     builtIn.unmount();
     setLayout('list', ['report:fiber']);
     run(false);
