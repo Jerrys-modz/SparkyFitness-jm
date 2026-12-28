@@ -12,7 +12,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import pg from 'pg';
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { CALORIE_RULE_FIELDS, todayInZone } from '@workspace/shared';
-import type { CalorieRuleField, CalorieRules } from '@workspace/shared';
+import type { CalorieRules } from '@workspace/shared';
 import { endPool } from '../db/poolManager.js';
 import preferenceRepository from '../models/preferenceRepository.js';
 import calorieRuleHistoryRepository from '../models/calorieRuleHistoryRepository.js';
@@ -79,7 +79,7 @@ const before: CalorieRules = {
 };
 
 // Typed by field, so a new calorie rule cannot be added without a value here.
-const changed: Record<CalorieRuleField, CalorieRules[CalorieRuleField]> = {
+const changed: Required<CalorieRules> = {
   goal_mode: 'cut',
   goal_mode_calculation_method: 'adaptive',
   goal_mode_custom_percentage: 10,
