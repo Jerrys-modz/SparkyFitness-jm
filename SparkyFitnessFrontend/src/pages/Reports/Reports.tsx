@@ -1,3 +1,4 @@
+import { ReportsShareMenu } from '@/components/share/ScreenShares';
 import { useNutritionAverages } from '@/hooks/Reports/useNutritionAverages';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -836,6 +837,7 @@ const Reports = () => {
             <>
               <DoctorReportButton />
               <YearInReviewButton />
+              <ReportsShareMenu />
             </>
           }
           allTimeStart={

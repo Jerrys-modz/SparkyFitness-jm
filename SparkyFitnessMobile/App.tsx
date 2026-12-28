@@ -234,6 +234,7 @@ import {
   SafeReportsSettings,
   SafeCardioSession,
   SafeActivityShare,
+  SafeShareCard,
   SafeRecordActivity,
   SafeRunSummary,
   SafeFamilyMembers,
@@ -1400,6 +1401,11 @@ function AppContent() {
               // press-and-drag scrubbing on the charts.
               fullScreenGestureEnabled: false,
             })}
+          />
+          <Stack.Screen
+            name="ShareCard"
+            component={SafeShareCard}
+            options={createStackScreenOptions(t('screens.shareCard', { defaultValue: 'Share' }), { headerBackButtonDisplayMode: 'minimal' })}
           />
           <Stack.Screen
             name="ActivityShare"

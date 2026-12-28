@@ -160,6 +160,15 @@ const HEALTH_ACTIVITY_TYPE_SUBQUERY = `CASE
 const DISTANCE_UNIT_SUBQUERY = `(SELECT ex.distance_unit FROM exercises ex
      WHERE ex.id = ee.exercise_id) AS distance_unit`;
 
+/** The same test as plannedEntrySql: an edited plan row counts as done. */
+function _rowWasEdited(row: Record<string, unknown>): boolean {
+  return (
+    !!row.updated_at &&
+    !!row.created_at &&
+    new Date(row.updated_at as string) > new Date(row.created_at as string)
+  );
+}
+
 /**
  * Transform a raw exercise_entries row (with snapshot columns and inline sets)
  * into the shape expected by exerciseEntryResponseSchema.
@@ -211,6 +220,7 @@ function _buildExerciseEntryWithSnapshot(
   return {
     id: entryData.id as string,
     exercise_id: entryData.exercise_id as string,
+    edited: _rowWasEdited(row),
     duration_minutes: (entryData.duration_minutes as number) ?? 0,
     calories_burned: (entryData.calories_burned as number) ?? 0,
     calories_applied:
@@ -462,7 +472,7 @@ async function getExerciseEntryHistorySessions(
       client
         .query(
           `SELECT id, workout_preset_id, name, description, notes, source, location,
-                  gym_id, finished_at, revision
+                  gym_id, finished_at, revision, created_at, updated_at
            FROM exercise_preset_entries WHERE id = ANY($1::uuid[])`,
           [presetIds]
         )
@@ -629,6 +639,7 @@ async function getExerciseEntryHistorySessions(
         location: (meta.location as string) ?? null,
         gym_id: (meta.gym_id as string) ?? null,
         source: meta.source as string,
+        edited: _rowWasEdited(meta),
         status: lifecycle.status,
         finished_at: lifecycle.finished_at,
         revision: Number(meta.revision ?? 1),
@@ -724,7 +735,7 @@ async function _getExerciseEntriesByDateWithClient(
   const [presetResult, entriesResult] = await Promise.all([
     client.query(
       `SELECT id, workout_preset_id, name, description, notes, source, location, created_at,
-             gym_id, finished_at, revision
+             updated_at, gym_id, finished_at, revision
        FROM exercise_preset_entries
        WHERE user_id = $1 AND entry_date = $2
        ORDER BY created_at ASC`,
@@ -935,6 +946,7 @@ async function _getExerciseEntriesByDateWithClient(
         location: (presetRow.location as string) ?? null,
         gym_id: (presetRow.gym_id as string) ?? null,
         source: presetRow.source as string,
+        edited: _rowWasEdited(presetRow),
         status: lifecycle.status,
         finished_at: lifecycle.finished_at,
         revision: Number(presetRow.revision ?? 1),
@@ -986,7 +998,7 @@ export async function getGroupedExerciseSessionByIdWithClient(
   // exercises first deadlocks against them.
   const metaResult = await client.query(
     `SELECT id, workout_preset_id, name, description, notes, source, entry_date, location,
-           gym_id, finished_at, revision
+           gym_id, finished_at, revision, created_at, updated_at
      FROM exercise_preset_entries
      WHERE user_id = $1 AND id = $2
      ${lockExerciseEntries ? 'FOR NO KEY UPDATE' : ''}`,
@@ -1079,6 +1091,7 @@ export async function getGroupedExerciseSessionByIdWithClient(
     location: (meta.location as string) ?? null,
     gym_id: (meta.gym_id as string) ?? null,
     source: meta.source as string,
+    edited: _rowWasEdited(meta),
     status: lifecycle.status,
     finished_at: lifecycle.finished_at,
     revision: Number(meta.revision ?? 1),

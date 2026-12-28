@@ -1,4 +1,5 @@
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
+import ShareRow from '../components/share/ShareRow';
 import { useCoachUnread } from '../hooks/useCoaches';
 import type { CompositeScreenProps } from '@react-navigation/native';
 import { useFocusEffect } from '@react-navigation/native';
@@ -2024,6 +2025,12 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
         {versionNotice && <VersionWarningBanner warning={versionNotice} />}
         <YearInReviewCard />
         {dashboardTabsEnabled ? renderTabbedCards() : cardsGrid}
+        <ShareRow
+          request={{ kind: 'streak' }}
+          label={t('share.shareStreak', {
+            defaultValue: 'Share logging streak',
+          })}
+        />
       </ScrollView>
     );
   };
