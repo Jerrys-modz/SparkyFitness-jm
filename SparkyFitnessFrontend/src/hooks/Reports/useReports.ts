@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { loadDailySummaryRange } from '@/api/Diary/dailySummaryService';
 import {
   addDays,
@@ -28,7 +29,7 @@ import {
   stressChartPoints,
   type StressSeriesRow,
 } from '@/utils/rawStressSeries';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useCustomCategories } from '../CheckIn/useCheckIn';
 import {
@@ -211,15 +212,23 @@ export const useDailyScores = (date: string, userId?: string | null) => {
   });
 };
 
-/** The scores of the `days` days ending on `end`, for the history chart. */
+/** The longest history the Daily Scores chart shows. */
+const LONGEST_SCORES_RANGE_DAYS = 30;
+
+/**
+ * The scores of the `days` days ending on `end`, for the history chart. Once a
+ * shorter range has loaded, the longest one is fetched too, so switching to it
+ * does not wait.
+ */
 export const useDailyScoresRange = (
   end: string,
   days: number,
   userId?: string | null
 ) => {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
   const start = addDays(end, -(days - 1));
-  return useQuery({
+  const query = useQuery({
     queryKey: reportKeys.dailyScoresRange(start, end, userId ?? undefined),
     queryFn: () => getDailyScoresRange(start, end, userId ?? undefined),
     enabled: !!userId && !!end,
@@ -230,6 +239,19 @@ export const useDailyScoresRange = (
       ),
     },
   });
+
+  const loaded = query.data !== undefined;
+  useEffect(() => {
+    if (!userId || !loaded || days >= LONGEST_SCORES_RANGE_DAYS) return;
+    const longStart = addDays(end, -(LONGEST_SCORES_RANGE_DAYS - 1));
+    // No `meta`, so a failed early fetch shows no error toast.
+    void queryClient.prefetchQuery({
+      queryKey: reportKeys.dailyScoresRange(longStart, end, userId),
+      queryFn: () => getDailyScoresRange(longStart, end, userId),
+    });
+  }, [queryClient, userId, loaded, days, end]);
+
+  return query;
 };
 
 export const useFitnessFatigue = (userId?: string | null) => {

@@ -152,6 +152,7 @@ BEGIN
     'user_dashboard_layouts',
     'sleep_need_calculations',
     'daily_sleep_need',
+    'daily_walking_loads',
     'day_classification_cache',
     'medications',
     'medication_schedules',
@@ -1025,6 +1026,7 @@ SELECT create_diary_policy('bike_components');
 -- Injuries and pain ratings are sensitive health notes: owner-only.
 SELECT create_owner_policy('injuries');
 SELECT create_owner_policy('injury_checkins');
+SELECT create_owner_policy('daily_walking_loads');
 -- Movement guides describe the person's own body (#2758): owner-only.
 SELECT create_owner_policy('exercise_movement_guides');
 -- The link shows the person's whole training plan to whoever holds it: owner-only.
