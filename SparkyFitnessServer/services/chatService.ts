@@ -2516,7 +2516,7 @@ const KEYWORD_RULES: { category: ChatToolCategorySlug; keywords: RegExp }[] = [
   {
     category: 'profile',
     keywords:
-      /\b(profile|habit|habits|preference|preferences|settings|timezone|unit|units|integration\w*|connected\s+(app|service|device|provider)\w*|external\s+provider\w*|wearable\w*|garmin|withings|fitbit|oura|polar|coros|strava|hevy|synced\s+data|delete\s+synced|imported\s+data)\b/i,
+      /\b(profile|habit|habits|preference|preferences|settings|timezone|unit|units|integration\w*|connected\s+(app|service|device|provider)\w*|external\s+provider\w*|wearable\w*|garmin|withings|fitbit|oura|polar|coros|strava|hevy|synced\s+data|delete\s+synced|imported\s+data|widgets?|(home|lock)\s+screen)\b/i,
   },
 ];
 
@@ -2720,7 +2720,7 @@ Available domains:
 - reports: viewing progress charts, summaries, TDEE, reports, the daily dashboard, whether two tracked things go together (e.g. does sleep go with mood), or whether something changed since a habit started.
 - coaching: general coaching advice, guidance, tips, or motivation.
 - vision: analyzing food photos or scanning nutrition labels.
-- profile: changing settings, preferences, timezone, habits, profile details, connected integrations, or synced-data.
+- profile: changing settings, preferences, timezone, habits, profile details, connected integrations, synced-data, or making and changing iPhone widgets.
 - medications: tracking medications and GLP-1.
 
 Your response must contain ONLY the matched domain names as a comma-separated list (e.g., "exercise, food" or "checkin" or "none"). Do not include any other text.`;

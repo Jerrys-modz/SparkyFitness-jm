@@ -49,6 +49,7 @@ import { buildProfileTools } from './profileTools.js';
 import { buildReportTools } from './reportTools.js';
 import { buildVisionTools } from './visionTools.js';
 import type { FoodPhotoEstimateSink } from './foodPhotoEstimateSink.js';
+import { buildWidgetTools } from './widgetTools.js';
 import { buildWizardTools } from './wizardTools.js';
 import { buildWorkoutPlanTools } from './workoutPlanTools.js';
 import { buildRunProgramTools } from './runProgramTools.js';
@@ -168,6 +169,7 @@ const CATEGORY_BUILDERS: Record<
     (u, tz) => buildIntegrationsTools(u, tz),
     (u, tz) => buildProviderSyncTools(u, tz),
     (u, tz) => buildSyncedDataTools(u, tz),
+    (u, tz) => buildWidgetTools(u, tz),
   ],
   reports: [
     (u, tz) => buildReportTools(u, tz),

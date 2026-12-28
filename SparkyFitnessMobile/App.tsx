@@ -46,6 +46,7 @@ import {
 import { isGarminWatchEnabled } from './src/constants/garmin';
 import { useCycleSheetLabel } from './src/hooks/useAddMenuItemLabel';
 import { useCustomWidgetLayoutSync } from './src/hooks/useCustomWidgetLayoutSync';
+import { useWidgetLayoutAccountSync } from './src/hooks/useWidgetLayoutAccountSync';
 import { configureRunLiveActivity } from './src/services/runLiveActivity';
 import { useWatchWorkoutStart } from './src/hooks/useWatchWorkoutStart';
 import { useLiveWorkoutInputsCapture } from './src/hooks/useLiveWorkoutInputsCapture';
@@ -381,6 +382,13 @@ function WatchCheckInGate() {
  */
 function OfflineUploadsGate() {
   useOfflineUploads();
+  return null;
+}
+
+/** Keeps the custom widgets the same on this phone and on the account. */
+function WidgetAccountSyncGate() {
+  const { isConnected: isServerConnected } = useServerConnection();
+  useWidgetLayoutAccountSync(isServerConnected);
   return null;
 }
 
@@ -736,6 +744,7 @@ function AppContent() {
       <WatchCheckInGate />
       <QuickActionsGate />
       <OfflineUploadsGate />
+      <WidgetAccountSyncGate />
       <WatchWorkoutGate />
       <PendingPresetUpdatePrompt />
       <SafeAreaProvider>

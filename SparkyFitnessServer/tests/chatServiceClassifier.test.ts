@@ -42,6 +42,12 @@ describe('classifyByKeywords', () => {
     );
   });
 
+  it('sends widget requests to profile (sparky_manage_widgets)', () => {
+    expect(classifyByKeywords('make me a widget for my protein')).toContain(
+      'profile'
+    );
+  });
+
   it('sends blood alcohol questions to food (sparky_get_blood_alcohol)', () => {
     expect(classifyByKeywords('how drunk am I right now')).toContain('food');
     expect(classifyByKeywords('what is my BAC')).toContain('food');

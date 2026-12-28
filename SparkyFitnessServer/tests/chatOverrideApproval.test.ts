@@ -98,6 +98,7 @@ const ADD_ACTIONS: Readonly<Record<string, readonly string[]>> = {
     'create_water_container',
     'set_primary_water_container',
   ],
+  sparky_manage_widgets: ['create_widget'],
   sparky_manage_workout_plans: ['create_workout_plan'],
   sparky_manage_workout_splits: ['import_workout_split'],
 };

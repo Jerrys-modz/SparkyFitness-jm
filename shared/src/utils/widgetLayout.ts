@@ -19,6 +19,10 @@ import {
  * metric (`WidgetMetricValue`), so changing a layout never needs fresh data
  * and fresh data never rewrites a layout.
  *
+ * Layouts are saved on the account and on the phone (`WidgetLayouts.api.zod.ts`),
+ * and the server's `sparky_manage_widgets` tool writes them too, so an option
+ * added here also goes in that tool's schema.
+ *
  * Layouts are versioned. A reader must ignore what it does not know (an
  * unknown metric, style or family) instead of failing, because the widget
  * extension and the app update independently.

@@ -76,6 +76,7 @@ BEGIN
     'gym_machines',
     'gyms',
     'custom_reports',
+    'widget_layouts',
     'user_webhooks',
     'lab_report_scan_jobs',
     'action_tags',
@@ -1011,6 +1012,8 @@ SELECT create_diary_policy('gym_machines');
 SELECT create_diary_policy('gyms');
 -- Saved report definitions are the person's own: owner-only, no delegates.
 SELECT create_owner_policy('custom_reports');
+-- Custom iPhone widgets are the person's own: owner-only, no delegates.
+SELECT create_owner_policy('widget_layouts');
 SELECT create_owner_policy('user_webhooks');
 SELECT create_owner_policy('lab_report_scan_jobs');
 -- Bulk food source sync jobs belong to the person who started them: owner-only.
