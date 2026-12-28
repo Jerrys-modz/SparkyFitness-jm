@@ -658,6 +658,14 @@ export type RootStackParamList = {
   CustomCategoryEdit: { categoryId?: string } | undefined;
   WorkoutSettings: SettingsTargetParams;
   WarmupSettings: SettingsTargetParams;
+  /** A max day or meet day; `exercise` is the lift it was opened from. */
+  MaxDay:
+    | {
+        exercise?: Exercise;
+        selectedExercise?: Exercise;
+        selectionNonce?: number;
+      }
+    | undefined;
   TreadmillSettings: { settingId?: string } | undefined;
   HeartRateZonesSettings: SettingsTargetParams;
   ServerSettings: SettingsTargetParams;

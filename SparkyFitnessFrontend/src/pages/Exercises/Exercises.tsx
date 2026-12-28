@@ -25,6 +25,7 @@ import {
   Lock,
   Users,
   MoreHorizontal,
+  Trophy,
   Video,
   Search,
   Filter,
@@ -53,6 +54,7 @@ import {
 } from '@/hooks/Exercises/useExercises';
 import { useEditExerciseForm } from '@/hooks/Exercises/useEditExerciseForm';
 import EditExerciseDialog from './EditExerciseDialog';
+import MaxDayCardDialog from './MaxDayCardDialog';
 import { useWebFeatures } from '@/hooks/Settings/useWebFeatures';
 import { useActiveUser } from '@/contexts/ActiveUserContext';
 import { useDeleteExercise } from '@/hooks/Exercises/useDeleteExercise';
@@ -131,6 +133,10 @@ const ExerciseDatabaseManager = () => {
   const { isActingOnBehalf } = useActiveUser();
   // Guides describe the owner's body, so no one acting for them sees this.
   const canUseMovementGuides = !isActingOnBehalf && isEnabled('repCounting');
+  const [maxExercise, setMaxExercise] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
   const [guideExercise, setGuideExercise] = useState<{
     id: string;
     name: string;
@@ -404,6 +410,16 @@ const ExerciseDatabaseManager = () => {
                   <Copy className="mr-2 h-4 w-4" />
                   {t('exercise.databaseManager.duplicateExercise', 'Duplicate')}
                 </DropdownMenuItem>
+                {exercise.modality === 'weight_reps' && (
+                  <DropdownMenuItem
+                    onClick={() =>
+                      setMaxExercise({ id: exercise.id, name: exercise.name })
+                    }
+                  >
+                    <Trophy className="mr-2 h-4 w-4" />
+                    {t('maxDay.planAMax', 'Plan a max')}
+                  </DropdownMenuItem>
+                )}
                 {canUseMovementGuides && (
                   <DropdownMenuItem
                     onClick={() =>
@@ -715,6 +731,13 @@ const ExerciseDatabaseManager = () => {
         })}
         onConfirm={handleBulkDeleteConfirm}
       />
+
+      {maxExercise && (
+        <MaxDayCardDialog
+          exercise={maxExercise}
+          onClose={() => setMaxExercise(null)}
+        />
+      )}
 
       {/* Workout Presets Section */}
       <WorkoutPresetsManager />

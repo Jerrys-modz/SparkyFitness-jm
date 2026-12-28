@@ -71,6 +71,7 @@ import {
   resolveSnapshotModality,
 } from '../utils/workoutSession';
 import { formatDateLabel } from '../utils/dateUtils';
+import PlanMaxSection from '../components/PlanMaxSection';
 import { createInFlightGuard } from '../utils/duplicatePress';
 import { useMobileFeatures } from '../hooks/useMobileFeatures';
 import { useScreenHeader, type HeaderItem } from '../hooks/useScreenHeader';
@@ -1067,6 +1068,12 @@ const ExerciseDetailScreen: React.FC<ExerciseDetailScreenProps> = ({
                   </Button>
                 </>
               )}
+
+              {!hideWorkoutActions &&
+                UUID_REGEX.test(exercise.id) &&
+                resolveSnapshotModality(exercise) === 'weight_reps' && (
+                  <PlanMaxSection exercise={exercise} />
+                )}
 
               {isEnabled('repCounting') && UUID_REGEX.test(exercise.id) && (
                 <Button

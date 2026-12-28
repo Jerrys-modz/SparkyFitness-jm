@@ -325,6 +325,8 @@ export const createPresetSessionRequestSchema = z
     notes: z.string().nullable().optional(),
     location: workoutLocationRequestSchema,
     source: z.string().default('manual'),
+    // A max day or meet day; progression does not read it.
+    is_max_day: z.boolean().optional(),
     exercises: z
       .array(presetSessionExerciseRequestSchema)
       .max(EXERCISE_SESSION_MAX_EXERCISES)
@@ -872,6 +874,8 @@ export const presetSessionResponseSchema = z.object({
   exercises: z.array(exerciseEntryResponseSchema),
   exercise_snapshot: exerciseSnapshotResponseSchema.nullable().optional(),
   activity_details: z.array(activityDetailResponseSchema),
+  /** Logged from the max day planner. Older servers omit it. */
+  is_max_day: z.boolean().optional(),
 });
 
 /** Any session returned by the exercise entries endpoints */

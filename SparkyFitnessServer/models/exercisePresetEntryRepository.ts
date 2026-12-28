@@ -4,7 +4,7 @@ import { log } from '../config/logging.js';
 import { clearCalorieLinksForPresetEntryWithClient } from '../services/exerciseCalorieLinkService.js';
 const PRESET_ENTRY_SELECT = `
   SELECT id, user_id, workout_preset_id, name, description, entry_date, created_at,
-         updated_at, created_by_user_id, notes, source, location, finished_at, revision
+         updated_at, created_by_user_id, notes, source, location, finished_at, revision, is_max_day
   FROM exercise_preset_entries
 `;
 
@@ -35,6 +35,7 @@ interface CreateExercisePresetEntryData {
   source?: string | null;
   location?: string | null;
   finished_at?: string | null;
+  is_max_day?: boolean;
 }
 
 async function createExercisePresetEntryWithClient(
@@ -46,10 +47,10 @@ async function createExercisePresetEntryWithClient(
   const result = await client.query(
     // workout_format is snapshotted from the preset so later preset edits or
     // deletes don't reclassify this session's sets.
-    `INSERT INTO exercise_preset_entries (id, user_id, workout_preset_id, name, description, entry_date, created_by_user_id, notes, source, location, workout_format, finished_at)
+    `INSERT INTO exercise_preset_entries (id, user_id, workout_preset_id, name, description, entry_date, created_by_user_id, notes, source, location, workout_format, finished_at, is_max_day)
      VALUES (COALESCE($11::uuid, gen_random_uuid()), $1, $2, $3, $4, $5, $6, $7, $8, $9,
              COALESCE((SELECT wp.workout_format FROM workout_presets wp WHERE wp.id = $2), 'standard'),
-             $10)
+             $10, $12)
      RETURNING id`,
     [
       userId,
@@ -67,6 +68,7 @@ async function createExercisePresetEntryWithClient(
       // A client-minted id (offline workouts) keeps the session's identity
       // across a repeated create; NULL falls back to the column default.
       entryData.id ?? null,
+      entryData.is_max_day ?? false,
     ]
   );
   return getExercisePresetEntryByIdWithClient(

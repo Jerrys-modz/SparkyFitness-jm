@@ -1,6 +1,6 @@
 # AGENTS.md
 
-_Last updated: 2026-12-26_
+_Last updated: 2026-12-28_
 
 `@workspace/shared` is a source-first TypeScript workspace library package for schemas, constants, and timezone/day helpers consumed by SparkyFitnessServer, SparkyFitnessFrontend, and SparkyFitnessMobile.
 
@@ -111,6 +111,8 @@ _Last updated: 2026-12-26_
 - Chat approval capability: `src/schemas/api/Chat.api.zod.ts` defines `approvals` (default false). Only clients that render and respond to approval cards should send true; clients resend the saved assistant message ID and `approval-responded` tool parts. The same module defines outside-source metadata, saved-row history metadata and `chatApprovalResponsesReady`, which waits for every pending approval before resending.
 
 - Outside tool opt-in contracts: `src/schemas/api/McpServer.api.zod.ts` defines the safe per-person server list and whole-list save request; `UserPreferences.zod.ts` mirrors `chat_mcp_server_ids`.
+
+- `src/utils/attemptPlan.ts` - max day and meet day: attempt styles, warm-ups, the next weight after Good / Hard / Missed and the expected max (1 to 5 reps, last six weeks), in the day's own unit. Tested in `SparkyFitnessServer/tests/attemptPlan.test.ts`.
 
 ## Naming Convention
 

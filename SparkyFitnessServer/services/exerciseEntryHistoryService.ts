@@ -462,7 +462,7 @@ async function getExerciseEntryHistorySessions(
       client
         .query(
           `SELECT id, workout_preset_id, name, description, notes, source, location,
-                  finished_at, revision
+                  finished_at, revision, is_max_day
            FROM exercise_preset_entries WHERE id = ANY($1::uuid[])`,
           [presetIds]
         )
@@ -631,6 +631,7 @@ async function getExerciseEntryHistorySessions(
         status: lifecycle.status,
         finished_at: lifecycle.finished_at,
         revision: Number(meta.revision ?? 1),
+        is_max_day: meta.is_max_day === true,
         total_duration_minutes: totalDuration,
         exercises: children,
         activity_details: presetDetails,
@@ -723,7 +724,7 @@ async function _getExerciseEntriesByDateWithClient(
   const [presetResult, entriesResult] = await Promise.all([
     client.query(
       `SELECT id, workout_preset_id, name, description, notes, source, location, created_at,
-             finished_at, revision
+             finished_at, revision, is_max_day
        FROM exercise_preset_entries
        WHERE user_id = $1 AND entry_date = $2
        ORDER BY created_at ASC`,
@@ -936,6 +937,7 @@ async function _getExerciseEntriesByDateWithClient(
         status: lifecycle.status,
         finished_at: lifecycle.finished_at,
         revision: Number(presetRow.revision ?? 1),
+        is_max_day: presetRow.is_max_day === true,
         total_duration_minutes: totalDuration,
         exercises: children,
         activity_details: presetDetails,
@@ -984,7 +986,7 @@ export async function getGroupedExerciseSessionByIdWithClient(
   // exercises first deadlocks against them.
   const metaResult = await client.query(
     `SELECT id, workout_preset_id, name, description, notes, source, entry_date, location,
-           finished_at, revision
+           finished_at, revision, is_max_day
      FROM exercise_preset_entries
      WHERE user_id = $1 AND id = $2
      ${lockExerciseEntries ? 'FOR NO KEY UPDATE' : ''}`,
@@ -1079,6 +1081,7 @@ export async function getGroupedExerciseSessionByIdWithClient(
     status: lifecycle.status,
     finished_at: lifecycle.finished_at,
     revision: Number(meta.revision ?? 1),
+    is_max_day: meta.is_max_day === true,
     total_duration_minutes: exercises.reduce(
       (sum, exercise) => sum + (exercise.duration_minutes ?? 0),
       0

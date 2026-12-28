@@ -1,3 +1,5 @@
+import { exerciseHistoryResponseSchema } from '@workspace/shared';
+import { apiCall } from '@/api/api';
 import type { CreateLoggedWorkoutRequest } from '@workspace/shared';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -59,6 +61,21 @@ export const useExerciseHistory = (exerciseId: string, limit: number = 5) => {
   return useQuery({
     queryKey: exerciseEntryKeys.history(exerciseId, limit),
     queryFn: () => getExerciseHistory(exerciseId, limit),
+    enabled: !!exerciseId,
+  });
+};
+
+/** A long stretch of one lift's sessions, for the max day card. */
+export const useMaxDayHistory = (exerciseId: string) => {
+  return useQuery({
+    queryKey: [...exerciseEntryKeys.history(exerciseId), 'maxDay'],
+    queryFn: async () => {
+      const response = await apiCall(
+        `/v2/exercise-entries/history?page=1&pageSize=50&exerciseId=${encodeURIComponent(exerciseId)}`,
+        { method: 'GET' }
+      );
+      return exerciseHistoryResponseSchema.parse(response);
+    },
     enabled: !!exerciseId,
   });
 };

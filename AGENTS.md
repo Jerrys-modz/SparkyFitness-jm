@@ -1,6 +1,6 @@
 # AGENTS.md
 
-*Last updated: 2026-12-27*
+_Last updated: 2026-12-28_
 
 This is the repo-root monorepo guide for SparkyFitness. Use it to choose the right package, understand shared repo-level rules, and find the next guide to read.
 
@@ -96,6 +96,10 @@ Posts, follows, likes, comments and re-shares between people on one server: `/ap
 ## Runner routines
 
 Three built-in mobility and strength routines for runners live in `shared/src/utils/runnerRoutines.ts`, apart from `WORKOUT_SPLITS` so the program finder never suggests one. `POST /api/v2/runner-routines/:id` (owner-only) makes one preset; a routine counts as added while the person has a preset with exactly its exercises, so there is no marker column. Never describe them as preventing injury.
+
+## Max day and meet day
+
+A finished max day is an ordinary grouped workout with `exercise_preset_entries.is_max_day`; never a `workout_format` or `source` value. Attempts, warm-ups, the next weight and the expected max come from `shared/src/utils/attemptPlan.ts` (nothing heavier is ever suggested after a miss). A miss is saved as 0 reps with a note and is never a record. Every suggestion query leaves max days out (`maxDaySql` in `SparkyFitnessServer/models/exerciseEntry.ts`, and the deload signals); records and volume keep the made lifts. Mobile runs the day in `MaxDayScreen` (day kept in `stores/maxDayStore.ts`); web offers the printable card (`pages/Exercises/MaxDayCardDialog.tsx`). User guide: `docs/src/features/exercises/max-day.md`.
 
 ## Cross-Package Rules
 

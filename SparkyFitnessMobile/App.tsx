@@ -186,6 +186,7 @@ import {
   SafeCustomCategoryEdit,
   SafeWorkoutSettings,
   SafeWarmupSettings,
+  SafeMaxDay,
   SafeTreadmillSettings,
   SafeHeartRateZonesSettings,
   SafeServerSettings,
@@ -1685,6 +1686,11 @@ function AppContent() {
             name="OfflineSettings"
             component={SafeOfflineSettings}
             options={createStackScreenOptions(t('screens.offlineSettings', { defaultValue: 'Offline' }), { headerBackTitle: t('navigation.settings', { defaultValue: 'Settings' }) })}
+          />
+          <Stack.Screen
+            name="MaxDay"
+            component={SafeMaxDay}
+            options={createStackScreenOptions(t('maxDay.title', { defaultValue: 'Max day' }), { headerBackButtonDisplayMode: 'minimal' })}
           />
           <Stack.Screen
             name="WarmupSettings"
