@@ -54,6 +54,7 @@ import HeartRateChart from '../components/exerciseStats/HeartRateChart';
 import PaceChart from '../components/exerciseStats/PaceChart';
 import ActivityTelemetryCharts from '../components/exerciseStats/ActivityTelemetryCharts';
 import SplitsTable from '../components/recording/SplitsTable';
+import { rateDisplay } from '../utils/rideSpeed';
 import LapsTable from '../components/exerciseStats/LapsTable';
 import { lapRows } from '../utils/activityLaps';
 import RunBestEfforts from '../components/exerciseStats/RunBestEfforts';
@@ -233,6 +234,7 @@ const CardioSessionScreen: React.FC<CardioSessionScreenProps> = ({
     [isRide, detail.route]
   );
   const powerBests = usePowerCurve(rideCurve != null);
+  const rate = rateDisplay(t, isRide, distanceUnit);
   const paceUnitLabel =
     distanceUnit === 'miles'
       ? t('exerciseStatistics.cardio.perMile', { defaultValue: '/mi' })
@@ -508,22 +510,27 @@ const CardioSessionScreen: React.FC<CardioSessionScreenProps> = ({
 
         {!streamPace && paceSeries.length >= 2 ? (
           <Card
-            title={t('exerciseStatistics.cardio.pace', {
-              defaultValue: 'Pace',
-            })}
+            title={
+              isRide
+                ? t('exerciseStatistics.cardio.speed', {
+                    defaultValue: 'Speed',
+                  })
+                : t('exerciseStatistics.cardio.pace', { defaultValue: 'Pace' })
+            }
           >
             <View className="flex-row mb-2">
               <Text className="text-text-secondary text-sm mr-4">
                 {t('exerciseStatistics.cardio.bestPace', {
                   defaultValue: 'Best {{value}}',
-                  value: `${formatPace(
+                  value: rate.text(
                     Math.min(...paceSeries.map((p) => p.paceSeconds))
-                  )} ${paceUnitLabel}`,
+                  ),
                 })}
               </Text>
             </View>
             <PaceChart
               data={paceSeries}
+              asSpeed={isRide}
               xAxisCaption={
                 distanceUnit === 'miles'
                   ? t('exerciseStatistics.cardio.milesAxis', {
@@ -556,6 +563,7 @@ const CardioSessionScreen: React.FC<CardioSessionScreenProps> = ({
           >
             <SplitsTable
               splits={splits}
+              asSpeed={isRide}
               unitMeters={unitMeters}
               unit={distanceUnit}
             />
@@ -593,7 +601,8 @@ const CardioSessionScreen: React.FC<CardioSessionScreenProps> = ({
                         defaultValue: 'km',
                       })
                 }
-                paceUnitLabel={paceUnitLabel}
+                paceUnitLabel={isRide ? rate.unit : paceUnitLabel}
+                asSpeed={isRide}
                 selectedLap={selectedLap}
                 onSelectLap={setSelectedLap}
               />

@@ -9631,7 +9631,8 @@
         "chartA11y": "Share of running in Zone 2 for each of the last 12 weeks",
         "note": "Running laps only, against your current Zone 2 ({{lower}} to {{upper}} bpm). Runs without labelled laps are left out."
       },
-      "beltPaceInvalid": "Enter a pace as minutes and seconds, such as 9:30."
+      "beltPaceInvalid": "Enter a pace as minutes and seconds, such as 9:30.",
+      "rpm": "{{value}} rpm"
     },
     "load": {
       "title": "Training Load",
@@ -10587,7 +10588,11 @@
       "milestoneMarathon": "Marathon distance. Incredible.",
       "customProgramStart": "Workout {{workout}}. {{time}}.",
       "customProgramDone": "Workout {{done}} of {{total}} done. Next up, workout {{next}}.",
-      "programPlaceRide": "Week {{week}}, ride {{day}}"
+      "programPlaceRide": "Week {{week}}, ride {{day}}",
+      "splitKmRide": "{{distance}}. Time {{time}}. Last kilometer at {{speed}} kilometers per hour.",
+      "splitMilesRide": "{{distance}}. Time {{time}}. Last mile at {{speed}} miles per hour.",
+      "checkInKmRide": "{{time}}. {{distance}}. Average speed {{speed}} kilometers per hour.",
+      "checkInMilesRide": "{{time}}. {{distance}}. Average speed {{speed}} miles per hour."
     },
     "autoPause": {
       "title": "Auto-pause",
@@ -10868,7 +10873,11 @@
       "asSet": "Hot and humid ({{temperature}}, dew point {{dewPoint}}): pace ranges as you set them",
       "tooHot": "Too hot and humid for pace targets ({{temperature}}, dew point {{dewPoint}}): run by heart rate or effort, or move the run to a cooler time. Pace targets are off for this run.",
       "tooHotKept": "Too hot and humid for pace targets ({{temperature}}, dew point {{dewPoint}}): run by heart rate or effort, or move the run to a cooler time."
-    }
+    },
+    "avgSpeed": "Avg speed",
+    "speed": "Speed",
+    "kmh": "km/h",
+    "mph": "mph"
   },
   "goals": {
     "title": "Goals",
@@ -11898,8 +11907,7 @@
       "jump": "Make this the next workout",
       "workoutTitleRide": "Week {{week}}, ride {{ride}}",
       "stepTargetWatts": "Heart rate zone {{zone}} · {{min}}–{{max}} W",
-      "stepTarget": "Heart rate zone {{zone}}",
-      "rideTime": "Riding"
+      "stepTarget": "Heart rate zone {{zone}}"
     },
     "custom": {
       "workoutNumber": "Workout {{number}}",

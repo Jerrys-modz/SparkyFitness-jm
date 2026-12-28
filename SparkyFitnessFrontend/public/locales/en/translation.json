@@ -7020,7 +7020,9 @@
       "avgHRBpm": "Avg HR (bpm)",
       "maxHRBpm": "Max HR (bpm)",
       "avgCadenceSpm": "Avg Cadence (spm)",
-      "maxCadenceSpm": "Max Cadence (spm)"
+      "maxCadenceSpm": "Max Cadence (spm)",
+      "avgCadenceRpm": "Avg Cadence (rpm)",
+      "maxCadenceRpm": "Max Cadence (rpm)"
     },
     "noMapDataAvailable": "No map data available.",
     "activityReport": {
@@ -7157,7 +7159,8 @@
       "avgSpeed": "Avg Speed",
       "minHrValue": "Min {{bpm}} bpm",
       "avgHrValue": "Avg {{bpm}} bpm",
-      "maxHrValue": "Max {{bpm}} bpm"
+      "maxHrValue": "Max {{bpm}} bpm",
+      "rideCadenceRpm": "Cadence (rpm)"
     },
     "bodyBattery": "Body Battery",
     "charged": "Charged",
