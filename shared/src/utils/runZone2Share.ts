@@ -36,15 +36,16 @@ const MAX_GAP_MS = 60_000;
 const MIN_COVERAGE = 0.5;
 
 /**
- * The person's zone 2, or null when percentage zones rest on the typical max
- * heart rate, which says nothing about the person.
+ * The person's zone 2, or null when percentage or reserve zones rest on the
+ * typical max heart rate, which says nothing about the person.
  */
 export function ownZone2Range(
   resolved: ResolvedHeartRateZones
 ): { lowerBpm: number; upperBpm: number } | null {
+  // Percent and reserve zones both rest on the maximum; custom ones do not.
   if (
     resolved.maxHrSource === 'fallback' &&
-    resolved.effectiveMethod === 'percent_max'
+    resolved.effectiveMethod !== 'custom'
   ) {
     return null;
   }
