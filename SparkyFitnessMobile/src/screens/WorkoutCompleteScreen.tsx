@@ -11,6 +11,7 @@ import Icon, { type IconName } from '../components/Icon';
 import Button from '../components/ui/Button';
 import WorkoutCompleteHero from '../components/WorkoutCompleteHero';
 import WorkoutCompleteWodCard from '../components/WorkoutCompleteWodCard';
+import SplitResultCard from '../components/SplitResultCard';
 import WorkoutCompleteStatTiles from '../components/WorkoutCompleteStatTiles';
 import WorkoutCompletePrCard from '../components/WorkoutCompletePrCard';
 import WorkoutCompleteExerciseList from '../components/WorkoutCompleteExerciseList';
@@ -98,6 +99,7 @@ function WorkoutCompleteScreen({ navigation, route }: Props) {
     intervalRepsCompleted,
     intervalStatus,
     intervalScalingNotes,
+    splitSummary,
     focusStyle = false,
   } = route.params;
 
@@ -359,8 +361,11 @@ function WorkoutCompleteScreen({ navigation, route }: Props) {
               timeCapSeconds={timeCapSeconds}
               durationMinutes={durationMinutes}
               completedSetCount={summary.completedSetCount}
+              splitSummary={splitSummary}
             />
           )}
+
+          {splitSummary && <SplitResultCard summary={splitSummary} />}
 
           {!focusStyle && (
             <WorkoutCompleteStatTiles
