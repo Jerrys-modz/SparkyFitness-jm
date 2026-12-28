@@ -3060,7 +3060,9 @@
         "activeVisionProvider": "Vision configuration",
         "activeVoiceProvider": "Voice configuration",
         "systemVoiceFree": "System recognition (free)",
-        "sameAsDefault": "Same as Chat configuration"
+        "sameAsDefault": "Same as Chat configuration",
+        "showMessageTimestamps": "Show message timestamps",
+        "showMessageTimestampsDescription": "Display the date and time on Sparky chat and coach messages."
       },
       "test": {
         "successTitle": "Success",
@@ -4449,7 +4451,8 @@
         "tokenStats": "cost",
         "sourceRanking": "measurement priority, duplicate, preferred source",
         "accountHistory": "activity, audit, sign-ins",
-        "recovery": "trusted contacts, forgot password"
+        "recovery": "trusted contacts, forgot password",
+        "messageTimestamps": "date, time, clock, coach"
       },
       "placeholder": "Search settings",
       "clear": "Clear search",
@@ -4472,7 +4475,8 @@
       "voiceModel": "Voice model",
       "autoClearHistory": "Auto clear chat history",
       "aiConversions": "AI-assisted unit conversions",
-      "tokenStats": "Show token usage"
+      "tokenStats": "Show token usage",
+      "messageTimestamps": "Show message timestamps"
     }
   },
   "admin": {
@@ -11942,7 +11946,12 @@
     "refresh": "Refresh",
     "more": "More",
     "exportAsMarkdown": "Export as Markdown",
-    "update": "Update"
+    "update": "Update",
+    "timestamp": {
+      "today": "Today, {{time}}",
+      "yesterday": "Yesterday, {{time}}",
+      "date": "{{date}}, {{time}}"
+    }
   },
   "toolfallback": {
     "result": "Result:",

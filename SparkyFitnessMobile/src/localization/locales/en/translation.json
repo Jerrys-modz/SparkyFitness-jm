@@ -346,7 +346,8 @@
         "guidedRate": "guided speech speed",
         "guidedCountdown": "guided count in",
         "bedtimeReminder": "sleep, wind down, bedtime",
-        "dashboardNutrients": "nutrients card, macros, salt, sodium, sugar, saturated fat, custom nutrients"
+        "dashboardNutrients": "nutrients card, macros, salt, sodium, sugar, saturated fat, custom nutrients",
+        "chatTimestamps": "date time clock history sparky coach"
       }
     },
     "rows": {
@@ -6783,6 +6784,11 @@
       "more_one": "+{{count}} more",
       "more_other": "+{{count}} more",
       "review": "Review & log"
+    },
+    "timestamp": {
+      "today": "Today, {{time}}",
+      "yesterday": "Yesterday, {{time}}",
+      "date": "{{date}}, {{time}}"
     }
   },
   "foodImagePicker": {
@@ -10079,6 +10085,10 @@
         "read_only": "Can't add, change or delete anything. Buttons you tap yourself still work."
       },
       "saveError": "Could not save. Please try again."
+    },
+    "chatTimestamps": {
+      "title": "Show message timestamps",
+      "description": "Display the date and time on Sparky chat and coach messages."
     }
   },
   "customNutrients": {
