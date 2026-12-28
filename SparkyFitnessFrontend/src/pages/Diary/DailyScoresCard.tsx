@@ -61,6 +61,7 @@ interface MorningRecovery {
   useWeeklyIfAvailable?: boolean;
   inputs?: RecoveryMeasurements;
   latest?: RecoveryMeasurements;
+  temperatureDeviation?: number;
 }
 
 interface DailyScoresCardProps {
@@ -549,6 +550,7 @@ export const DailyScoresView = ({
             overview
             inputs={morningRecovery.inputs}
             latest={morningRecovery.latest}
+            temperatureDeviation={morningRecovery.temperatureDeviation}
             onOpen={(event) => {
               breakdownTrigger.current = event.currentTarget;
               setTab('recovery');
@@ -628,6 +630,11 @@ const DailyScoresCard = ({ date, userId }: DailyScoresCardProps): ReactNode => {
                   overnight?.source &&
                   overnight.morning?.point?.source === overnight.source
                     ? overnight.nightInputs
+                    : undefined,
+                temperatureDeviation:
+                  state !== 'fixed' ||
+                  overnight?.morning?.point?.source === overnight?.source
+                    ? overnight?.skinTempDeviationC
                     : undefined,
               }
           : { score: null, loading: false, future: true }

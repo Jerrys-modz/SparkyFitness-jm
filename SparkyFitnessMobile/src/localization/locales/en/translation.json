@@ -12295,6 +12295,7 @@
     "measurementMs": "{{value}} ms",
     "measurementBpm": "{{value}} bpm",
     "measurementTemperature": "{{value}} {{unit}}",
+    "temperatureVsUsual": "Compared with your usual",
     "measurementBreaths": "{{value}} / min",
     "measurementPercent": "{{value}}%",
     "belowRange": "Below usual range",
