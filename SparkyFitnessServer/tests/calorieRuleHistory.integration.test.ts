@@ -110,24 +110,6 @@ const changed: Record<CalorieRuleField, CalorieRules[CalorieRuleField]> = {
   workout_refuel_percentage: 50,
 };
 
-// Replaying an old migration reinstalls the trigger function as it was then.
-// Put the newest definition back, so the database keeps matching the schema.
-async function reapplyLatestTriggerMigration(db: pg.Client) {
-  const dir = new URL('../db/migrations/', import.meta.url);
-  const files = (await readdir(dir)).filter((f) => f.endsWith('.sql')).sort();
-  for (const file of files.reverse()) {
-    const sql = await readFile(new URL(file, dir), 'utf8');
-    if (
-      sql.includes(
-        'CREATE OR REPLACE FUNCTION public.record_calorie_rule_change'
-      )
-    ) {
-      await db.query(sql);
-      return;
-    }
-  }
-}
-
 describe.runIf(RUN)('calorie rule history', () => {
   let db: pg.Client;
   const userId = randomUUID();
@@ -282,13 +264,13 @@ describe.runIf(RUN)('calorie rule history', () => {
       await readFile(new URL(MACRO_MIGRATION, migrationsDir), 'utf8')
     );
     await restoreLaterRuleTriggers();
-    const trigger = await db.query(
-      `SELECT pg_get_triggerdef(oid) AS def FROM pg_trigger
-       WHERE tgname = 'record_calorie_rule_change'`
-    );
-    for (const field of CALORIE_RULE_FIELDS) {
-      expect(trigger.rows[0].def, field).toContain(field);
-    }
+    // The newest version reads its columns from the catalog, so check what it
+    // records rather than how it is written.
+    await preferenceRepository.updateUserPreferences(userId, changed);
+    expect(await history()).toEqual([
+      { ...before, effective_date: '-infinity' },
+      { ...before, ...changed, effective_date: todayInZone('UTC') },
+    ]);
   });
 
   it.each([true, false])(
@@ -320,10 +302,10 @@ describe.runIf(RUN)('calorie rule history', () => {
       try {
         await db.query(migration);
         // Fills the rules added since, which this older migration cannot know.
-        await reapplyLatestTriggerMigration(db);
+        await restoreLaterRuleTriggers();
         expect(await history()).toEqual(enabledHistory);
         await db.query(migration);
-        await reapplyLatestTriggerMigration(db);
+        await restoreLaterRuleTriggers();
         expect(await history()).toEqual(enabledHistory);
 
         await preferenceRepository.updateUserPreferences(userId, {
@@ -336,10 +318,33 @@ describe.runIf(RUN)('calorie rule history', () => {
         ]);
       } finally {
         await restoreLaterRuleTriggers();
-        await reapplyLatestTriggerMigration(db);
       }
     }
   );
+
+  it('an initially enabled weekly budget starts today and leaves earlier days off', async () => {
+    await db.query('DELETE FROM public.user_preferences WHERE user_id = $1', [
+      userId,
+    ]);
+    await db.query(
+      'DELETE FROM public.user_calorie_rule_history WHERE user_id = $1',
+      [userId]
+    );
+    await preferenceRepository.upsertUserPreferences({
+      user_id: userId,
+      ...before,
+      weekly_calorie_budget_enabled: true,
+      timezone: 'UTC',
+    });
+    expect(await history()).toEqual([
+      { ...before, effective_date: '-infinity' },
+      {
+        ...before,
+        weekly_calorie_budget_enabled: true,
+        effective_date: todayInZone('UTC'),
+      },
+    ]);
+  });
 
   it('an initially enabled macro preference starts today and leaves earlier days disabled', async () => {
     await db.query('DELETE FROM public.user_preferences WHERE user_id = $1', [

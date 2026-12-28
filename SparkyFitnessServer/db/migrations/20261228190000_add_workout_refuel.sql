@@ -54,6 +54,7 @@ BEGIN
        AND NEW.exercise_macro_split_mode = 'goal'
        AND NEW.breastfeeding_mode = 'off'
        AND NEW.calorie_burn_dedup_mode = 'off'
+       AND NOT NEW.weekly_calorie_budget_enabled
        AND NEW.workout_refuel_percentage = 0
        AND NOT EXISTS (
          SELECT 1 FROM public.user_calorie_rule_history WHERE user_id = NEW.user_id
@@ -68,6 +69,7 @@ BEGIN
     prior_preferences.exercise_macro_split_mode := 'goal';
     prior_preferences.breastfeeding_mode := 'off';
     prior_preferences.calorie_burn_dedup_mode := 'off';
+    prior_preferences.weekly_calorie_budget_enabled := FALSE;
     prior_preferences.workout_refuel_percentage := 0;
   ELSE
     prior_preferences := OLD;
