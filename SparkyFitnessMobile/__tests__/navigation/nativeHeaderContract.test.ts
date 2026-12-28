@@ -355,11 +355,8 @@ function getStackScreenBlock(
   const start = source.lastIndexOf('<Stack.Screen', routeIndex);
   if (start === -1) return undefined;
 
-  const nextScreen = source.indexOf('\n          <Stack.Screen', routeIndex);
-  const navigatorEnd = source.indexOf(
-    '\n        </Stack.Navigator>',
-    routeIndex
-  );
+  const nextScreen = source.indexOf('<Stack.Screen', routeIndex);
+  const navigatorEnd = source.indexOf('</Stack.Navigator>', routeIndex);
   const candidates = [nextScreen, navigatorEnd].filter((index) => index !== -1);
   const end = candidates.length > 0 ? Math.min(...candidates) : source.length;
 
@@ -498,7 +495,10 @@ describe('native header navigation contract', () => {
       const screenBlock = getStackScreenBlock(appSource, routeName);
       expect(screenBlock).toBeDefined();
       expect(screenBlock).toContain(`component={${component}}`);
-      expect(screenBlock).toContain(optionSnippet);
+      // Line breaks and trailing commas move with the nesting depth.
+      const flat = (code: string | undefined) =>
+        code?.replace(/\s+/g, '').replace(/,(?=[})])/g, '');
+      expect(flat(screenBlock)).toContain(flat(optionSnippet));
       expect(screenBlock).toContain(backOption);
       expect(screenBlock).not.toMatch(/\bpresentation\s*:/);
     }
