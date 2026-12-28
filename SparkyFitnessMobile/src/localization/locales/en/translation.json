@@ -6918,6 +6918,8 @@
     "ingredients": {
       "editRow": "Edit {{name}}",
       "remove": "Remove {{name}}",
+      "removeTitle": "Remove ingredient?",
+      "removeMessage": "“{{name}}” will be left out of this meal. To get it back, you have to add it again.",
       "name": "Name",
       "grams": "Weight (g)",
       "calories": "Calories",
