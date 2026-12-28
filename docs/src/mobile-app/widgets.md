@@ -1,6 +1,6 @@
-# Fasting and Medication Widgets
+# Widgets
 
-See your fast and today's doses on the home screen, and log them without opening the app. Add them the way you add any widget on your phone.
+See your fast, today's doses and the numbers you care about on the home screen. Add them the way you add any widget on your phone. On iPhone you can also [build your own](#build-your-own-iphone).
 
 The widgets show what the app last read. A change made on the web appears after you open the app, or on Android after a background sync.
 
@@ -30,3 +30,31 @@ While a fast runs, a live timer shows on the lock screen (a Live Activity on iPh
 | All doses logged / No doses today | Nothing left to do                                                  |
 
 The iPhone lock screen widget shows a count of doses, never medicine names. **Hide Medication Names** in Settings → Notifications also hides them on the home screen.
+
+## Build your own (iPhone)
+
+Settings → App Settings → **Widgets** → **New widget**. Needs iOS 17 or later. Your widgets are kept on this phone.
+
+| What you see                 | What it does                                                                                             |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Start from a template        | Fills in a ready-made widget to change                                                                   |
+| Designed for                 | Sets the preview and how many numbers fit. You pick the real size when you add the widget                |
+| Style                        | Ring, rings, bars, list, grid, big number or chart. Each size offers the ones that fit                   |
+| Numbers                      | The numbers the widget shows                                                                             |
+| More numbers                 | Adds any other number from custom charts, or one of your own measurements                                |
+| Color                        | The widget's main color                                                                                  |
+| Number names and colors      | Renames a number, or gives it its own color with the dot                                                 |
+| Show name                    | Shows the widget's name at the top                                                                       |
+| Easy to read in StandBy      | Larger numbers and no name                                                                               |
+| Reload widgets               | On the Widgets list. Use it when a widget is blank or out of date                                        |
+
+With the **Chart** style you also choose:
+
+| What you see | What it does                                                                                     |
+| ------------ | ------------------------------------------------------------------------------------------------ |
+| Chart        | Draws the numbers you pick, or a custom chart you saved in Reports with its own lines and colors |
+| Time shown   | 7, 14, 30 or 90 days                                                                             |
+| Drawn as     | How the numbers are drawn, such as a line or bars                                                |
+| Trend line   | Adds a dashed line showing the overall direction                                                 |
+
+To place it, add **Custom widget** to your screen, touch and hold it, tap **Edit Widget** and choose yours. A dash means there is nothing logged for that number. Weight, body fat and your own measurements show the newest value from the last 30 days. A chart updates when you open the app.

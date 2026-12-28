@@ -18,6 +18,17 @@ import WidgetKit
 struct CustomWidgetMetricRef: Decodable {
     let metric: String
     let label: String?
+    /// What the app called a custom report number ("report:..."), which has no
+    /// built-in name here.
+    var name: String? = nil
+    /// This number's own color; the layout's without one.
+    var accent: String? = nil
+}
+
+/// How the "chart" style was set up. Only what the drawing needs: the app works
+/// out the chart itself (`CustomChart`).
+struct CustomChartOptions: Decodable {
+    var reportId: String? = nil
 }
 
 struct CustomWidgetLayout: Decodable, Identifiable {
@@ -29,14 +40,16 @@ struct CustomWidgetLayout: Decodable, Identifiable {
     let accent: String
     let showTitle: Bool
     let standByFriendly: Bool
+    let chart: CustomChartOptions?
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, family, style, metrics, accent, showTitle, standByFriendly
+        case id, name, family, style, metrics, accent, showTitle, standByFriendly, chart
     }
 
     init(
         id: String, name: String, family: String, style: String,
-        metrics: [CustomWidgetMetricRef], accent: String, showTitle: Bool, standByFriendly: Bool
+        metrics: [CustomWidgetMetricRef], accent: String, showTitle: Bool, standByFriendly: Bool,
+        chart: CustomChartOptions? = nil
     ) {
         self.id = id
         self.name = name
@@ -46,6 +59,7 @@ struct CustomWidgetLayout: Decodable, Identifiable {
         self.accent = accent
         self.showTitle = showTitle
         self.standByFriendly = standByFriendly
+        self.chart = chart
     }
 
     init(from decoder: Decoder) throws {
@@ -58,6 +72,7 @@ struct CustomWidgetLayout: Decodable, Identifiable {
         accent = try container.decodeIfPresent(String.self, forKey: .accent) ?? "blue"
         showTitle = try container.decodeIfPresent(Bool.self, forKey: .showTitle) ?? true
         standByFriendly = try container.decodeIfPresent(Bool.self, forKey: .standByFriendly) ?? false
+        chart = try? container.decodeIfPresent(CustomChartOptions.self, forKey: .chart)
     }
 }
 
@@ -66,6 +81,27 @@ struct CustomMetricValue: Decodable {
     let goal: Double?
     let progress: Double?
     let unit: String
+    /// The figure and unit already written out by the app, for custom report
+    /// numbers, whose units are not known here.
+    var text: String? = nil
+    var unitText: String? = nil
+}
+
+/// One line, bar set or dot set. Points are `[x, y]`, each 0 to 1, y upwards.
+struct CustomChartSeries: Decodable {
+    let label: String
+    /// An accent name, or "#rrggbb" from a saved report's palette.
+    let color: String
+    let type: String
+    let points: [[Double]]
+    let baseline: Double
+    let latest: String
+    var trend: [[Double]]? = nil
+}
+
+struct CustomChart: Decodable {
+    let series: [CustomChartSeries]
+    let link: String
 }
 
 struct CustomWidgetData: Decodable {
@@ -77,6 +113,8 @@ struct CustomWidgetData: Decodable {
     /// scheme, sent by the app (WIDGET_METRIC_LINK_PATHS). Absent from a
     /// snapshot written by an older app.
     let links: [String: String]?
+    /// Charts by layout id. Absent from a snapshot written by an older app.
+    var charts: [String: CustomChart]? = nil
 
     static let empty = CustomWidgetData(date: nil, lastUpdated: nil, energyUnit: nil, metrics: [:], links: nil)
 }
@@ -121,10 +159,16 @@ func loadCustomWidgetLayouts() -> [CustomWidgetLayout] {
 func loadCustomWidgetData() -> CustomWidgetData {
     guard
         let data = readCustomJSON("customWidgetData"),
-        let payload = try? JSONDecoder().decode(CustomWidgetData.self, from: data),
-        isToday(payload.date)
+        let payload = try? JSONDecoder().decode(CustomWidgetData.self, from: data)
     else {
         return .empty
+    }
+    guard isToday(payload.date) else {
+        // Yesterday's figures are not today's, but a chart of past days still holds.
+        return CustomWidgetData(
+            date: payload.date, lastUpdated: payload.lastUpdated, energyUnit: payload.energyUnit,
+            metrics: [:], links: payload.links, charts: payload.charts
+        )
     }
     return payload
 }
@@ -141,15 +185,22 @@ private let customFamilyMaxMetrics: [String: Int] = [
 // Mirrors WIDGET_RINGS_MAX_METRICS: the "rings" style shows fewer numbers.
 private let customRingsMaxMetrics: [String: Int] = ["small": 3, "medium": 4, "large": 4]
 
+// Mirrors WIDGET_CHART_MAX_METRICS: how many numbers a chart holds. A saved
+// report draws all of its series.
+private let customChartMaxMetrics: [String: Int] = ["small": 1, "medium": 2, "large": 3, "lockRectangular": 1]
+
+// Mirrors WIDGET_CHART_LEGEND_ROWS in the app: legend rows a chart has room for.
+private let customChartLegendRows: [String: Int] = ["small": 1, "medium": 2, "large": 6, "lockRectangular": 1]
+
 // Mirrors WIDGET_ACCENTS: ring colors rotate through it from the layout's accent.
 private let customAccentOrder = ["blue", "green", "orange", "red", "purple", "teal", "pink", "gray"]
 
 private let customFamilyStyles: [String: [String]] = [
-    "small": ["ring", "value", "bars", "rings"],
-    "medium": ["grid", "bars", "ring", "list", "rings"],
-    "large": ["list", "grid", "bars", "rings"],
+    "small": ["ring", "value", "bars", "rings", "chart"],
+    "medium": ["grid", "bars", "ring", "list", "rings", "chart"],
+    "large": ["list", "grid", "bars", "rings", "chart"],
     "lockCircular": ["ring", "value"],
-    "lockRectangular": ["bars", "list"],
+    "lockRectangular": ["bars", "list", "chart"],
     "lockInline": ["value"],
 ]
 
@@ -220,6 +271,26 @@ func customMetricInfo(_ metric: String) -> CustomMetricInfo? {
     }
 }
 
+/// The label and symbol of any number: a built-in one, or a custom report number
+/// under the name the app saved with it.
+func customMetricInfo(for ref: CustomWidgetMetricRef) -> CustomMetricInfo? {
+    if let info = customMetricInfo(ref.metric) { return info }
+    guard ref.metric.hasPrefix("report:") else { return nil }
+    return CustomMetricInfo(label: ref.name ?? "", symbol: "chart.xyaxis.line")
+}
+
+/// An accent name, or "#rrggbb".
+func customChartColor(_ value: String) -> Color {
+    guard value.hasPrefix("#"), value.count == 7, let rgb = UInt32(value.dropFirst(), radix: 16) else {
+        return customAccentColor(value)
+    }
+    return Color(
+        red: Double((rgb >> 16) & 0xFF) / 255,
+        green: Double((rgb >> 8) & 0xFF) / 255,
+        blue: Double(rgb & 0xFF) / 255
+    )
+}
+
 func customAccentColor(_ name: String) -> Color {
     switch name {
     case "green": return .green
@@ -256,6 +327,10 @@ struct CustomFormatted {
 /// The figure and its unit. Fasting is a running clock and is drawn by
 /// `customValueText` instead.
 func customFormat(metric: String, value: CustomMetricValue, energy: WidgetEnergyUnit) -> CustomFormatted {
+    if let text = value.text {
+        let unit = value.unitText ?? ""
+        return CustomFormatted(number: text, unit: unit.isEmpty ? nil : unit)
+    }
     if metric == "sleep_duration" {
         let totalMinutes = max(0, Int(value.value.rounded()))
         let hours = localizedNumberString(Double(totalMinutes / 60))
@@ -316,6 +391,8 @@ struct CustomMetricItem: Identifiable {
     let key: String
     let label: String
     let symbol: String
+    /// Its own color, else the layout's.
+    let color: Color
     let value: CustomMetricValue?
 
     var id: String { key }
@@ -336,6 +413,10 @@ struct CustomRenderPlan {
     let energy: WidgetEnergyUnit
     /// Medium and large widgets can link each number; the others have one tap target.
     let linkable: Bool
+    /// What the "chart" style draws. Empty until the app has sent the chart.
+    let chartSeries: [CustomChartSeries]
+    let chartLegendRows: Int
+    private let chartLink: String?
     private let links: [String: String]
 
     init?(layout: CustomWidgetLayout, data: CustomWidgetData, family: WidgetFamily) {
@@ -344,20 +425,24 @@ struct CustomRenderPlan {
         let style = allowed.contains(layout.style) ? layout.style : allowed[0]
         var limit = customFamilyMaxMetrics[familyKey] ?? 1
         if style == "rings", let ringsLimit = customRingsMaxMetrics[familyKey] { limit = ringsLimit }
+        if style == "chart", let chartLimit = customChartMaxMetrics[familyKey] { limit = chartLimit }
 
         var seen = Set<String>()
         var built: [CustomMetricItem] = []
+        var ownAccents: [String?] = []
         for ref in layout.metrics {
-            guard built.count < limit, !seen.contains(ref.metric), let info = customMetricInfo(ref.metric) else {
+            guard built.count < limit, !seen.contains(ref.metric), let info = customMetricInfo(for: ref) else {
                 continue
             }
             seen.insert(ref.metric)
+            ownAccents.append(ref.accent)
             let override = ref.label ?? ""
             built.append(
                 CustomMetricItem(
                     key: ref.metric,
                     label: override.isEmpty ? info.label : override,
                     symbol: info.symbol,
+                    color: customAccentColor(ref.accent ?? layout.accent),
                     value: data.metrics[ref.metric]
                 )
             )
@@ -368,7 +453,7 @@ struct CustomRenderPlan {
         accent = customAccentColor(layout.accent)
         let start = customAccentOrder.firstIndex(of: layout.accent) ?? 0
         ringColors = (0..<built.count).map {
-            customAccentColor(customAccentOrder[(start + $0) % customAccentOrder.count])
+            customAccentColor(ownAccents[$0] ?? customAccentOrder[(start + $0) % customAccentOrder.count])
         }
         standBy = layout.standByFriendly
         title = layout.showTitle && !layout.standByFriendly ? layout.name : nil
@@ -376,6 +461,18 @@ struct CustomRenderPlan {
         energy = WidgetEnergyUnit(data.energyUnit)
         linkable = familyKey == "medium" || familyKey == "large"
         links = data.links ?? [:]
+
+        let chart = style == "chart" ? data.charts?[layout.id] : nil
+        let series = chart?.series ?? []
+        chartSeries = layout.chart?.reportId == nil ? Array(series.prefix(limit)) : series
+        chartLegendRows = customChartLegendRows[familyKey] ?? 1
+        chartLink = chart?.link
+    }
+
+    /// Where a tap on the chart opens the app.
+    var chartURL: URL? {
+        guard let path = chartLink, !path.isEmpty else { return nil }
+        return URL(string: "sparkyfitnessmobile://" + path)
     }
 
     /// Where a tap on this number opens the app, or nil when the app sent no link for it.
@@ -440,7 +537,7 @@ struct CustomWidgetLayoutEntity: AppEntity, Identifiable {
         let numbers: [String] = layout.metrics.prefix(3).compactMap { (ref: CustomWidgetMetricRef) -> String? in
             let custom = ref.label ?? ""
             if !custom.isEmpty { return custom }
-            return customMetricInfo(ref.metric)?.label
+            return customMetricInfo(for: ref)?.label
         }
         summary = numbers.isEmpty ? customFamilyDisplayName(layout.family) : numbers.joined(separator: ", ")
     }
@@ -547,6 +644,7 @@ struct CustomWidgetView: View {
     /// background just opens the app.
     private func tapURL(for plan: CustomRenderPlan?) -> URL? {
         let root = URL(string: "sparkyfitnessmobile://")
+        if let plan = plan, plan.style == "chart" { return plan.chartURL ?? root }
         guard let plan = plan, !plan.linkable, let first = plan.items.first else { return root }
         return plan.url(for: first) ?? root
     }
@@ -591,6 +689,7 @@ struct CustomHomeView: View {
         case "bars": CustomBarsStyleView(plan: plan)
         case "list": CustomListStyleView(plan: plan)
         case "grid": CustomGridStyleView(plan: plan)
+        case "chart": CustomChartStyleView(plan: plan, showsTitle: true)
         default: CustomValueStyleView(plan: plan)
         }
     }
@@ -645,7 +744,7 @@ struct CustomValueStyleView: View {
             if let first = plan.items.first {
                 Image(systemName: first.symbol)
                     .font(.title3)
-                    .foregroundStyle(plan.accent)
+                    .foregroundStyle(first.color)
                     .widgetAccentable()
                 CustomFigureView(item: first, energy: plan.energy, size: plan.standBy ? 54 : 34)
                 Text(verbatim: first.label)
@@ -673,10 +772,10 @@ struct CustomRingStyleView: View {
                     let size = min(geometry.size.width, geometry.size.height)
                     let stroke = size * 0.11
                     ZStack {
-                        Circle().stroke(plan.accent.opacity(0.2), lineWidth: stroke)
+                        Circle().stroke(first.color.opacity(0.2), lineWidth: stroke)
                         Circle()
                             .trim(from: 0, to: CGFloat(first.value?.progress ?? 0))
-                            .stroke(plan.accent, style: StrokeStyle(lineWidth: stroke, lineCap: .round))
+                            .stroke(first.color, style: StrokeStyle(lineWidth: stroke, lineCap: .round))
                             .rotationEffect(.degrees(-90))
                         VStack(spacing: 0) {
                             customValueText(first, energy: plan.energy)
@@ -705,7 +804,7 @@ struct CustomRingStyleView: View {
                 HStack(spacing: 4) {
                     Image(systemName: second.symbol)
                         .font(.caption2)
-                        .foregroundStyle(plan.accent)
+                        .foregroundStyle(second.color)
                     CustomFigureView(item: second, energy: plan.energy, size: 13)
                 }
             }
@@ -813,7 +912,7 @@ struct CustomBarsStyleView: View {
                             CustomFigureView(item: item, energy: plan.energy, size: compact ? 13 : 15)
                         }
                         if let progress = item.value?.progress {
-                            CustomBarView(progress: progress, color: plan.accent)
+                            CustomBarView(progress: progress, color: item.color)
                         }
                     }
                     .accessibilityElement(children: .combine)
@@ -835,7 +934,7 @@ struct CustomListStyleView: View {
                 CustomItemLink(plan: plan, item: item) {
                     HStack(spacing: 8) {
                         Image(systemName: item.symbol)
-                            .foregroundStyle(plan.accent)
+                            .foregroundStyle(item.color)
                             .frame(width: 18)
                             .widgetAccentable()
                         Text(verbatim: item.label)
@@ -866,7 +965,7 @@ struct CustomGridStyleView: View {
                             HStack(spacing: 4) {
                                 Image(systemName: item.symbol)
                                     .font(.caption2)
-                                    .foregroundStyle(plan.accent)
+                                    .foregroundStyle(item.color)
                                     .widgetAccentable()
                                 Text(verbatim: item.label)
                                     .font(.caption2)
@@ -883,6 +982,180 @@ struct CustomGridStyleView: View {
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: - Chart
+
+/// Places a series' points in the plot. `widgetChartPaths` in the app's preview
+/// draws the same shapes.
+private func customChartPoints(_ points: [[Double]], in rect: CGRect, inset: CGFloat) -> [CGPoint] {
+    points.compactMap { pair in
+        guard pair.count == 2 else { return nil }
+        return CGPoint(
+            x: rect.minX + inset + CGFloat(pair[0]) * (rect.width - inset * 2),
+            y: rect.minY + (1 - CGFloat(pair[1])) * rect.height
+        )
+    }
+}
+
+private let customChartDotRadius: CGFloat = 2.5
+
+/// The line of a "line", "smooth", "step" or "area" series; with `closed`, the
+/// area between it and its zero.
+struct CustomChartLine: Shape {
+    let points: [[Double]]
+    let type: String
+    let baseline: Double
+    var closed = false
+
+    func path(in rect: CGRect) -> Path {
+        let placed = customChartPoints(points, in: rect, inset: customChartDotRadius)
+        var path = Path()
+        guard let first = placed.first, let last = placed.last else { return path }
+        path.move(to: first)
+        for (before, point) in zip(placed, placed.dropFirst()) {
+            switch type {
+            case "step":
+                path.addLine(to: CGPoint(x: point.x, y: before.y))
+                path.addLine(to: point)
+            case "smooth", "area":
+                let middle = (before.x + point.x) / 2
+                path.addCurve(
+                    to: point,
+                    control1: CGPoint(x: middle, y: before.y),
+                    control2: CGPoint(x: middle, y: point.y)
+                )
+            default:
+                path.addLine(to: point)
+            }
+        }
+        if closed {
+            let zero = rect.minY + (1 - CGFloat(baseline)) * rect.height
+            path.addLine(to: CGPoint(x: last.x, y: zero))
+            path.addLine(to: CGPoint(x: first.x, y: zero))
+            path.closeSubpath()
+        }
+        return path
+    }
+}
+
+struct CustomChartBars: Shape {
+    let points: [[Double]]
+    let baseline: Double
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        guard !points.isEmpty else { return path }
+        let slot = barSlot(width: rect.width)
+        let zero = rect.minY + (1 - CGFloat(baseline)) * rect.height
+        for point in customChartPoints(points, in: rect, inset: slot / 2) {
+            path.addRect(
+                CGRect(
+                    x: point.x - slot * 0.32, y: min(point.y, zero),
+                    width: slot * 0.64, height: abs(zero - point.y)
+                )
+            )
+        }
+        return path
+    }
+
+    /// The room one bar has, from the closest two, so a day without a value
+    /// leaves a gap instead of letting its neighbours overlap.
+    private func barSlot(width: CGFloat) -> CGFloat {
+        let xs = points.compactMap { $0.first }
+        let closest = zip(xs, xs.dropFirst()).map { $1 - $0 }.filter { $0 > 0 }.min() ?? 1
+        // n slots across the plot leave n - 1 steps between the bar centres.
+        return width / CGFloat(1 / closest + 1)
+    }
+}
+
+struct CustomChartDots: Shape {
+    let points: [[Double]]
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        for point in customChartPoints(points, in: rect, inset: customChartDotRadius) {
+            path.addEllipse(
+                in: CGRect(
+                    x: point.x - customChartDotRadius, y: point.y - customChartDotRadius,
+                    width: customChartDotRadius * 2, height: customChartDotRadius * 2
+                )
+            )
+        }
+        return path
+    }
+}
+
+struct CustomChartSeriesView: View {
+    let series: CustomChartSeries
+
+    var body: some View {
+        let color = customChartColor(series.color)
+        ZStack {
+            // One reading has no line to draw, so it shows as a dot.
+            if series.type == "scatter" || (series.type != "bar" && series.points.count == 1) {
+                CustomChartDots(points: series.points).fill(color)
+            } else if series.type == "bar" {
+                CustomChartBars(points: series.points, baseline: series.baseline).fill(color.opacity(0.85))
+            } else {
+                if series.type == "area" {
+                    CustomChartLine(
+                        points: series.points, type: series.type, baseline: series.baseline, closed: true
+                    )
+                    .fill(color.opacity(0.2))
+                }
+                CustomChartLine(points: series.points, type: series.type, baseline: series.baseline)
+                    .stroke(color, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+            }
+            if let trend = series.trend {
+                CustomChartLine(points: trend, type: "line", baseline: series.baseline)
+                    .stroke(color.opacity(0.6), style: StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
+            }
+        }
+    }
+}
+
+/// The lines, bars or dots the app worked out, under a legend with each one's
+/// newest value.
+struct CustomChartStyleView: View {
+    let plan: CustomRenderPlan
+    let showsTitle: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if showsTitle { CustomTitleView(plan: plan) }
+            if plan.chartSeries.isEmpty {
+                Text(verbatim: localizedWidgetString("widget.custom.chart.empty"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .minimumScaleFactor(0.7)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ForEach(Array(plan.chartSeries.prefix(plan.chartLegendRows).enumerated()), id: \.offset) { _, series in
+                    HStack(spacing: 5) {
+                        Circle().fill(customChartColor(series.color)).frame(width: 7, height: 7)
+                        Text(verbatim: series.label)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        Spacer(minLength: 2)
+                        Text(verbatim: series.latest)
+                            .font(.system(.caption, design: .rounded).weight(.semibold))
+                            .lineLimit(1)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                ZStack {
+                    ForEach(Array(plan.chartSeries.enumerated()), id: \.offset) { _, series in
+                        CustomChartSeriesView(series: series)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .widgetAccentable()
+                .accessibilityHidden(true)
+            }
+        }
     }
 }
 
@@ -919,6 +1192,14 @@ struct CustomLockRectangularView: View {
     let plan: CustomRenderPlan
 
     var body: some View {
+        if plan.style == "chart" {
+            CustomChartStyleView(plan: plan, showsTitle: false)
+        } else {
+            rows
+        }
+    }
+
+    private var rows: some View {
         VStack(alignment: .leading, spacing: 2) {
             ForEach(plan.items) { item in
                 if plan.style == "bars", let progress = item.value?.progress {

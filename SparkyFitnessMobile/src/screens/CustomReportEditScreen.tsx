@@ -17,20 +17,13 @@ import {
   CUSTOM_REPORT_SMOOTHING_WINDOW,
   customReportSourceKey,
   customReportSourceOf,
-  isCustomReportCategory,
-  withoutHiddenCategories,
   type CustomReportBucket,
-  type CustomReportChartType,
-  type CustomReportDataSource,
-  type CustomReportMetricKey,
   type CustomReportResponse,
   type CustomReportSeries,
   type CustomReportSmoothing,
   type CustomReportSourceKey,
 } from '@workspace/shared';
-import BottomSheetPicker, {
-  type PickerSection,
-} from '../components/BottomSheetPicker';
+import BottomSheetPicker from '../components/BottomSheetPicker';
 import FormInput from '../components/FormInput';
 import { FooterSaveBar } from '../components/FormScreenChrome';
 import SegmentedControl from '../components/SegmentedControl';
@@ -41,23 +34,22 @@ import {
   CUSTOM_REPORT_PALETTE,
   customReportSeriesColor,
 } from '../constants/customReportPalette';
-import {
-  customMetricLabel,
-  customMetricSections,
-} from '../constants/customReportMetrics';
+import { customReportChartLabels } from '../constants/customReportMetrics';
 import {
   useCustomReportList,
   useDeleteCustomReport,
   useSaveCustomReport,
 } from '../hooks/useCustomReports';
-import { useCustomCategories } from '../hooks/useCustomMeasurements';
+import {
+  CUSTOM_REPORT_LABEL_MAX,
+  useCustomReportSources,
+} from '../hooks/useCustomReportSources';
 import { useMedications } from '../hooks/useMedications';
 import { useMobileFeatures } from '../hooks/useMobileFeatures';
 import { useScreenHeader } from '../hooks/useScreenHeader';
 import { ApiError, getApiErrorMessage } from '../services/api/errors';
 import { useNativeIOSHeadersActive } from '../services/nativeTabBarPreference';
 import { useAppPreferencesStore } from '../stores/appPreferencesStore';
-import type { CustomCategory } from '../types/customMeasurements';
 import type { RootStackScreenProps } from '../types/navigation';
 import {
   MAX_REPORT_SERIES,
@@ -71,7 +63,6 @@ import {
 type CustomReportEditScreenProps = RootStackScreenProps<'CustomReportEdit'>;
 
 const NAME_MAX = 80;
-const LABEL_MAX = 60;
 const FORMULA_MAX = 200;
 
 interface DraftState {
@@ -91,72 +82,6 @@ const draftFromReport = (report: CustomReportResponse): DraftState => ({
   medicationIds: report.config.medicationIds,
 });
 
-const metricsOf = (
-  series: readonly CustomReportSeries[]
-): CustomReportMetricKey[] =>
-  series.flatMap((s) => (s.source.kind === 'metric' ? [s.source.metric] : []));
-
-const categoryLabel = (category: CustomCategory): string =>
-  (category.display_name || category.name).slice(0, LABEL_MAX);
-
-const categoryKey = (id: string): CustomReportSourceKey =>
-  customReportSourceKey({ kind: 'category', categoryId: id });
-
-/**
- * What a series can plot: the metrics, then the person's own numeric measurements. `used`
- * is an existing series, whose choice stays listed when its feature is off or its category
- * was deleted.
- */
-function useSourceOptions(used?: CustomReportSeries) {
-  const { t } = useTranslation();
-  const { isEnabled, hiddenCustomCategories } = useMobileFeatures();
-  const { data } = useCustomCategories();
-  const categories = useMemo(
-    () => (data ?? []).filter(isCustomReportCategory),
-    [data]
-  );
-
-  const sections = useMemo<PickerSection<CustomReportSourceKey>[]>(() => {
-    const own = withoutHiddenCategories(categories, hiddenCustomCategories).map(
-      (category) => ({
-        label: categoryLabel(category),
-        value: categoryKey(category.id),
-      })
-    );
-    if (used?.source.kind === 'category') {
-      const { categoryId } = used.source;
-      const value = categoryKey(categoryId);
-      if (!own.some((option) => option.value === value)) {
-        const category = categories.find((c) => c.id === categoryId);
-        own.push({
-          label: category ? categoryLabel(category) : used.label,
-          value,
-        });
-      }
-    }
-    return [
-      ...customMetricSections(t, isEnabled, used ? metricsOf([used]) : []),
-      ...(own.length > 0
-        ? [
-            {
-              title: t('customReports.edit.ownMeasurements', {
-                defaultValue: 'Your measurements',
-              }),
-              options: own,
-            },
-          ]
-        : []),
-    ];
-  }, [t, isEnabled, hiddenCustomCategories, categories, used]);
-
-  const labelOf = (source: CustomReportDataSource): string | null => {
-    if (source.kind === 'metric') return customMetricLabel(source.metric, t);
-    const category = categories.find((c) => c.id === source.categoryId);
-    return category ? categoryLabel(category) : null;
-  };
-  return { sections, labelOf, categories };
-}
-
 interface SeriesCardProps {
   series: CustomReportSeries;
   index: number;
@@ -175,18 +100,9 @@ const SeriesCard: React.FC<SeriesCardProps> = ({
   onRemove,
 }) => {
   const { t } = useTranslation();
-  const { sections, labelOf } = useSourceOptions(series);
+  const { sections, labelOf } = useCustomReportSources(series);
 
-  const chartLabels: Record<CustomReportChartType, string> = {
-    line: t('customReports.edit.chartLine', { defaultValue: 'Line' }),
-    smooth: t('customReports.edit.chartSmooth', {
-      defaultValue: 'Smooth line',
-    }),
-    step: t('customReports.edit.chartStep', { defaultValue: 'Steps' }),
-    bar: t('customReports.edit.chartBar', { defaultValue: 'Bars' }),
-    area: t('customReports.edit.chartArea', { defaultValue: 'Area' }),
-    scatter: t('customReports.edit.chartScatter', { defaultValue: 'Dots' }),
-  };
+  const chartLabels = customReportChartLabels(t);
   const smoothingLabels: Record<CustomReportSmoothing, string> = {
     none: t('customReports.edit.smoothingNone', { defaultValue: 'None' }),
     sma: t('customReports.edit.smoothingSma', {
@@ -279,7 +195,7 @@ const SeriesCard: React.FC<SeriesCardProps> = ({
       <FormInput
         testID={`custom-report-series-label-${index}`}
         value={series.label}
-        maxLength={LABEL_MAX}
+        maxLength={CUSTOM_REPORT_LABEL_MAX}
         onChangeText={(label) => onChange({ ...series, label })}
       />
 
@@ -535,7 +451,11 @@ const CustomReportEditScreen: React.FC<CustomReportEditScreenProps> = ({
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const usesNativeHeader = useNativeIOSHeadersActive();
-  const { sections: addSections, labelOf, categories } = useSourceOptions();
+  const {
+    sections: addSections,
+    labelOf,
+    categories,
+  } = useCustomReportSources();
   const reportId = route.params?.reportId;
   const isEditing = reportId !== undefined;
 
