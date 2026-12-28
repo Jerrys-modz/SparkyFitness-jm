@@ -202,6 +202,43 @@ describe('GET /api/v2/reports/compare', () => {
   });
 });
 
+describe('GET /api/v2/reports/insights', () => {
+  const getInsights = vi.mocked(insightsService.getInsights);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    getInsights.mockResolvedValue({
+      through: '2026-09-30',
+      tested: 0,
+      findings: [],
+      needed: [],
+    });
+  });
+
+  it('passes the platform through for the signed-in user', async () => {
+    const res = await request(app).get(
+      '/api/v2/reports/insights?platform=mobile'
+    );
+    expect(res.statusCode).toBe(200);
+    expect(getInsights).toHaveBeenCalledWith('user-1', 'mobile');
+  });
+
+  it('refuses someone acting for the owner', async () => {
+    const res = await request(app)
+      .get('/api/v2/reports/insights')
+      .set('x-test-delegated', '1');
+    expect(res.statusCode).toBe(403);
+    expect(getInsights).not.toHaveBeenCalled();
+  });
+
+  it('400 for an unknown platform', async () => {
+    const res = await request(app).get(
+      '/api/v2/reports/insights?platform=watch'
+    );
+    expect(res.statusCode).toBe(400);
+  });
+});
+
 describe('GET /api/v2/reports/compare?mode=sinceMedication', () => {
   const MED = '11111111-1111-4111-8111-111111111111';
   const getMedication = vi.mocked(compareService.getCompareSinceMedication);
@@ -242,42 +279,5 @@ describe('GET /api/v2/reports/compare?mode=sinceMedication', () => {
       )
       .set('x-test-delegated', '1');
     expect(res.statusCode).toBe(403);
-  });
-});
-
-describe('GET /api/v2/reports/insights', () => {
-  const getInsights = vi.mocked(insightsService.getInsights);
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-    getInsights.mockResolvedValue({
-      through: '2026-09-30',
-      tested: 0,
-      findings: [],
-      needed: [],
-    });
-  });
-
-  it('passes the platform through for the signed-in user', async () => {
-    const res = await request(app).get(
-      '/api/v2/reports/insights?platform=mobile'
-    );
-    expect(res.statusCode).toBe(200);
-    expect(getInsights).toHaveBeenCalledWith('user-1', 'mobile');
-  });
-
-  it('refuses someone acting for the owner', async () => {
-    const res = await request(app)
-      .get('/api/v2/reports/insights')
-      .set('x-test-delegated', '1');
-    expect(res.statusCode).toBe(403);
-    expect(getInsights).not.toHaveBeenCalled();
-  });
-
-  it('400 for an unknown platform', async () => {
-    const res = await request(app).get(
-      '/api/v2/reports/insights?platform=watch'
-    );
-    expect(res.statusCode).toBe(400);
   });
 });

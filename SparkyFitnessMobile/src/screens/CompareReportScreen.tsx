@@ -220,6 +220,12 @@ const CompareReportScreen: React.FC<CompareReportScreenProps> = () => {
     </>
   );
 
+  // An opened finding reads the same days the finding did, so it says the same.
+  const openFinding = (next: CompareQuestion) => {
+    setSpans(DEFAULT_COMPARE_SPAN);
+    setQuestion(next);
+  };
+
   if (asksMedication) {
     return (
       <ReportScreenLayout header={header}>
