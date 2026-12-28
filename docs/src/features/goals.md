@@ -87,6 +87,26 @@ You can also pick an optional **target date**: the day you want to reach your go
 
 When your setting is too slow, too fast, or points the wrong way, you can tap **Use … a week** to switch your calorie goal to **Weekly weight change** at that pace (or **Use High cut** when its pace is close). Nothing changes until you tap. If the pace would put calories under your safety floor, the calorie engine would raise the target back to the floor, so that pace is not offered: you see the warning and the earliest reachable date, and a **Use the fastest allowed** button for the fastest pace the floor permits. With the floor **Disabled** nothing holds the target back, so the warning is shown but the button for the pace stays. Once the date passes, you are asked to pick a new one; the date is never moved for you. When your trend reaches the goal, you are offered to switch the calorie goal to Maintain.
 
+## Keeping weight off
+
+Once your Goal Mode is maintenance (also through a diet phase), you can pick a **range to stay in**. It is offered at 3% either side of your weight trend, and you can change it. **No thanks** turns the question off.
+
+![The weight report with the heads-up card for a trend above the range](/screenshots/goals/cards/maintenance-range.png)
+
+You find the range on the **Goals** page, and on the web Reports → Measurements weight chart it is a light band. The mobile app shows the same card on the Dashboard and the Measurements report.
+
+| What you see               | When                                                                                                     |
+| -------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Pick a range to stay in    | You are maintaining and have not picked or declined a range                                              |
+| A heads-up above the range | Your smoothed trend has been above it for 7 days, with at least 5 weigh-ins in the last 14               |
+| A note below the range     | The same, below it. It suggests telling your doctor if you were not trying to lose                       |
+| **See my last 4 weeks**    | On the heads-up above: average calories, days logged, steps and workout days, against the 4 weeks before |
+| **Change my range**        | Edits both ends                                                                                          |
+| **Not now**                | Hides the card for 30 days, sooner only if the trend moves another 1.5%                                  |
+| In your range for N months | On the first day of a month, after a full month inside                                                   |
+
+A single weigh-in never counts, and with too few weigh-ins nothing is said. The card stays quiet if your body fat readings show it steady or down, if you are under 18, during a pregnancy and for 12 months after one unless you save a range since. It never suggests losing weight to someone who is underweight, or towards a goal weight that would be. If you stopped a weight-loss medicine that you track, the heads-up adds that some gain is common after stopping. Your calorie target is never changed.
+
 ## Body Fat Goal
 
 If you are doing body recomposition (losing fat while keeping or building muscle), your weight can stay flat while your body changes, so a goal weight alone does not show progress. Set a **Body Fat Goal** under **Goals**, next to Goal Weight, on the website or in the mobile app (Settings → Goals). Enter a percentage from 3% to 60%, to one decimal place. On the website it has its own **Save** and **Clear** buttons, like Goal Weight. In the mobile app it is saved with the rest of your goals when you tap **Save** at the top of the screen; empty the field and tap **Save** to remove it.

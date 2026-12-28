@@ -88,6 +88,8 @@ import {
   resolveGlanceCandidates,
 } from '../utils/pinnedMetrics';
 import WeightPlateauCard from '../components/WeightPlateauCard';
+import MaintenanceRangeCard from '../components/MaintenanceRangeCard';
+import { useMaintenanceRange } from '../hooks/useMaintenanceRange';
 import { useCustomReportList } from '../hooks/useCustomReports';
 import { selectPinnedCustomReports } from '../utils/pinnedCustomReports';
 import { useWeightTrendOptions } from '../hooks/useWeightTrendOptions';
@@ -354,6 +356,8 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
     refetchOnFocus: true,
   });
   const hasFamilyUsers = isConnected && familyUsers.length > 0;
+  // One weight card at a time: no plateau note while maintaining.
+  const maintenance = useMaintenanceRange({ enabled: isConnected });
   // Derived from the live member list, so a member whose access was revoked
   // drops out of the toggle without an effect.
   const viewingFamilyUser =
@@ -1618,7 +1622,10 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
                 <HealthTrendTiles {...trendsData} tileTrends={tileTrends} />
               )}
               {showsPager && trendsPager}
-              <WeightPlateauCard enabled={isConnected} />
+              <MaintenanceRangeCard place="reports" enabled={isConnected} />
+              <WeightPlateauCard
+                enabled={isConnected && !maintenance?.maintaining}
+              />
             </View>
           ) : null;
         case 'trainingLoad':

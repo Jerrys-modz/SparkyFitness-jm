@@ -236,6 +236,8 @@ This choice works with Adaptive Goal, Dynamic Goal, Fixed Goal, Percentage Earn-
 
 ### Diet phases
 
+![The Diet Phases section with a current maintenance phase and a later cut](/screenshots/goals/cards/diet-phases.png)
+
 A [diet phase plan](/features/goals#diet-phases) sets Goal Mode by date range (for example cut, then maintain, then cut). On a day a phase covers, its weekly weight change replaces the Goal Mode chosen here; on every other day this setting applies. Calculation Settings shows a note when a phase sets your Goal Mode today. The precedence with weekly goal plans, goal presets and calorie cycling is described [there](/features/goals#how-phases-weekly-plans-presets-and-calorie-cycling-fit-together).
 
 ### Percentage-Based Modes
