@@ -2,24 +2,19 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
-import type { CompositeNavigationProp } from '@react-navigation/native';
-import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useAchievementFormat } from '../../hooks/useAchievementFormat';
 import {
   useAchievements,
   useAchievementsStatus,
 } from '../../hooks/useAchievements';
-import type { RootStackParamList, TabParamList } from '../../types/navigation';
+import type { RootStackParamList } from '../../types/navigation';
 import { rankName } from '../../utils/achievementCopy';
 import Icon from '../Icon';
 import LevelRing from './LevelRing';
 
 interface AchievementsCardProps {
-  navigation: CompositeNavigationProp<
-    BottomTabNavigationProp<TabParamList, 'Dashboard'>,
-    NativeStackNavigationProp<RootStackParamList>
-  >;
+  navigation: Pick<NativeStackNavigationProp<RootStackParamList>, 'navigate'>;
 }
 
 /** Level, today's XP and this week; the whole card opens the screen. */
