@@ -129,9 +129,9 @@ it('saves the workout refuel percentage and keeps an omitted one', async () => {
   await preferenceRepository.upsertUserPreferences({ user_id: 'user-1' });
   const [update, upsert] = query.mock.calls;
   for (const [sql, params] of [update, upsert]) {
-    expect(sql).toContain('workout_refuel_percentage = COALESCE($91,');
-    expect(params).toHaveLength(91);
+    expect(sql).toContain('workout_refuel_percentage = COALESCE($94,');
+    expect(params).toHaveLength(94);
   }
-  expect(update[1][90]).toBe(50);
-  expect(upsert[1][90]).toBeUndefined();
+  expect(update[1][93]).toBe(50);
+  expect(upsert[1][93]).toBeUndefined();
 });
