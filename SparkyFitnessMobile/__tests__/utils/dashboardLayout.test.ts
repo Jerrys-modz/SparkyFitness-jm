@@ -121,6 +121,7 @@ describe('Dashboard layout', () => {
       'mindfulness',
       'labResults',
       'challenges',
+      'achievements',
       'shareLoggingStreak',
     ];
     expect(defaults.pages[0].cards.map(({ cardKey }) => cardKey)).toEqual(
