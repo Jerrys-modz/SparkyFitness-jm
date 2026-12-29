@@ -44,8 +44,8 @@ export interface RunnerWeek {
 /**
  * The kind of run each weekday has. A weekday counts as long or hard when any
  * week still to come has such a run on it, because the strength days stay the
- * same for the whole plan. Where no run is long enough for the clash rules yet,
- * the longest run of each week stands in for it.
+ * same for the whole plan. In a week with no run long enough for the clash rules
+ * yet, that week's longest run stands in for it.
  */
 export function runnerWeekOf(
   slots: readonly PlanSlot[],
@@ -55,26 +55,29 @@ export function runnerWeekOf(
     (slot) => slot.source === 'runProgram' && slot.sport === 'running'
   );
   const ids = longRunIds(runs, firstDayOfWeek);
-  const long = new Set(
-    runs.filter((run) => ids.has(run.id)).map((run) => dayOfWeek(run.day))
+  const longRuns = runs.filter((run) => ids.has(run.id));
+  const long = new Set(longRuns.map((run) => dayOfWeek(run.day)));
+  // A week with no long run of its own is judged on its own: the longest run
+  // of that week stands in, whatever the other weeks have.
+  const weeksWithLong = new Set(
+    longRuns.map((run) => weekStartOf(run.day, firstDayOfWeek))
   );
-  if (long.size === 0) {
-    const longest = new Map<string, PlanSlot | null>();
-    for (const run of runs) {
-      const week = weekStartOf(run.day, firstDayOfWeek);
-      const best = longest.get(week);
-      const minutes = run.plannedMinutes ?? 0;
-      const bestMinutes = best?.plannedMinutes ?? 0;
-      if (minutes > bestMinutes) longest.set(week, run);
-    }
-    for (const [week, run] of longest) {
-      const ties = runs.filter(
-        (other) =>
-          weekStartOf(other.day, firstDayOfWeek) === week &&
-          other.plannedMinutes === run?.plannedMinutes
-      );
-      if (run && ties.length === 1) long.add(dayOfWeek(run.day));
-    }
+  const longest = new Map<string, PlanSlot | null>();
+  for (const run of runs) {
+    const week = weekStartOf(run.day, firstDayOfWeek);
+    if (weeksWithLong.has(week)) continue;
+    const best = longest.get(week);
+    const minutes = run.plannedMinutes ?? 0;
+    const bestMinutes = best?.plannedMinutes ?? 0;
+    if (minutes > bestMinutes) longest.set(week, run);
+  }
+  for (const [week, run] of longest) {
+    const ties = runs.filter(
+      (other) =>
+        weekStartOf(other.day, firstDayOfWeek) === week &&
+        other.plannedMinutes === run?.plannedMinutes
+    );
+    if (run && ties.length === 1) long.add(dayOfWeek(run.day));
   }
   const hard = new Set<number>();
   const easy = new Set<number>();
@@ -210,6 +213,52 @@ export function runnerStrengthPhases(
   return { start, afterRace, phases };
 }
 
+/** Days a plan may span: the longest range a plan with an end date can have. */
+export const RUNNER_MAX_PLAN_DAYS = 366;
+
+/** A phase, or a part of one too long for a single plan. */
+export interface RunnerPlanRange extends RunnerPhase {
+  /** 1 for the first plan of the phase. */
+  part: number;
+}
+
+/**
+ * The phases as plan date ranges. A phase longer than a plan can span, such as
+ * a build phase before a race years away, is cut into plans that follow each
+ * other, numbered from the second.
+ */
+export function runnerPlanRanges(
+  phases: readonly RunnerPhase[]
+): RunnerPlanRange[] {
+  return phases.flatMap((phase) => {
+    const parts: RunnerPlanRange[] = [];
+    let start = phase.start;
+    while (
+      phase.end !== null &&
+      daysBetween(start, phase.end) + 1 > RUNNER_MAX_PLAN_DAYS
+    ) {
+      const end = addDays(start, RUNNER_MAX_PLAN_DAYS - 1);
+      parts.push({ ...phase, start, end, part: parts.length + 1 });
+      start = addDays(end, 1);
+    }
+    parts.push({ ...phase, start, part: parts.length + 1 });
+    return parts;
+  });
+}
+
+/** How many of the weekdays fall in a closed range of days. */
+export function countRunnerSessions(
+  start: string,
+  end: string,
+  weekdays: readonly number[]
+): number {
+  let count = 0;
+  for (let day = start; compareDays(day, end) <= 0; day = addDays(day, 1)) {
+    if (weekdays.includes(dayOfWeek(day))) count++;
+  }
+  return count;
+}
+
 /** The phase a day falls in, or null when it has no strength. */
 export function runnerPhaseOn(
   phases: readonly RunnerPhase[],
@@ -273,6 +322,25 @@ function halveSets(session: WorkoutSplitSession): WorkoutSplitSession {
 }
 
 /**
+ * Whether a phase has a day the person trains on, so a build phase that no
+ * session falls in does not count as the one the taper follows. Without the
+ * training days, any phase counts.
+ */
+function hasTrainingDay(
+  phase: RunnerPhase,
+  trainingDays: readonly number[] | undefined
+): boolean {
+  // No weekdays means the plan is not scheduled: its sessions still come.
+  if (!trainingDays || trainingDays.length === 0) return true;
+  if (phase.end === null) return trainingDays.length > 0;
+  const days = Math.min(daysBetween(phase.start, phase.end) + 1, 7);
+  for (let i = 0; i < days; i++) {
+    if (trainingDays.includes(dayOfWeek(addDays(phase.start, i)))) return true;
+  }
+  return false;
+}
+
+/**
  * The program's sessions as done in one phase. Someone who has not lifted yet
  * gets no jumps in the first weeks. Before a race it is half of what came
  * before, so a person whose race ends the first weeks early never goes heavy.
@@ -281,11 +349,15 @@ export function runnerPhaseSessions(
   split: WorkoutSplit,
   kind: RunnerPhaseKind,
   phases: readonly RunnerPhase[],
-  newToLifting: boolean
+  newToLifting: boolean,
+  trainingDays?: readonly number[]
 ): WorkoutSplitSession[] {
   const learning =
     kind === 'learn' ||
-    (kind === 'taper' && !phases.some((phase) => phase.kind === 'build'));
+    (kind === 'taper' &&
+      !phases.some(
+        (phase) => phase.kind === 'build' && hasTrainingDay(phase, trainingDays)
+      ));
   const sessions = learning
     ? split.sessions.map((session) => ({
         ...session,

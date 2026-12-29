@@ -7,6 +7,7 @@ import {
   TRAINER_DAYS_PER_WEEK,
   trainerFitsSessions,
   WORKOUT_SPLITS,
+  runnerPlanRanges,
   workoutSplitExerciseIds,
   type RunnerPhaseKind,
   type WorkoutSplit,
@@ -219,9 +220,12 @@ Adding needs confirmed=true after the user has agreed. Ask their goal, experienc
                   focus: args.focus,
                 }
               : undefined;
-          if (trainer && !splitFitsVenue(split, trainer.venue)) {
+          // A runner's program is not fitted to a session length, but a venue
+          // the user named is still checked.
+          const venue = trainer?.venue ?? (forRunner ? args.venue : undefined);
+          if (venue !== undefined && !splitFitsVenue(split, venue)) {
             return ERRORS.VALIDATION(
-              `${humanize(split.id)} needs more equipment than "${trainer.venue}" has. Pick a program that fits where the user trains.`
+              `${humanize(split.id)} needs more equipment than "${venue}" has. Pick a program that fits where the user trains.`
             );
           }
           const program = trainer ? applyTrainerOptions(split, trainer) : split;
@@ -230,6 +234,8 @@ Adding needs confirmed=true after the user has agreed. Ask their goal, experienc
             const days = schedule.trainingDays
               .map((day) => WEEKDAYS[day])
               .join(' and ');
+            // A phase longer than a year is made as several plans.
+            const plans = runnerPlanRanges(schedule.phases).length;
             const phases = schedule.phases
               .map(
                 (phase) =>
@@ -237,7 +243,7 @@ Adding needs confirmed=true after the user has agreed. Ask their goal, experienc
               )
               .join(', then ');
             return confirmFirst(
-              `This will add ${workoutSplitExerciseIds(split).length} exercises to the user's library (the ones they do not have yet) and ${schedule.phases.length} dated workout plans named after "${planName}" with ${schedule.phases.length * split.sessions.length} presets: ${phases}. Suggested days: ${days || 'none fit beside their runs'}${schedule.hasRunDays ? ', to suit their runs' : ' (no run days found)'}.${schedule.afterRace ? ` Their race on ${schedule.raceDay} is within three weeks, so it starts after it.` : ''} ${activate ? 'The plans will be active.' : 'The plans will not be active.'} Remind the user to check with a doctor or healthcare professional before starting a new workout program, especially with a medical condition or an injury.`
+              `This will add ${workoutSplitExerciseIds(split).length} exercises to the user's library (the ones they do not have yet) and ${plans} dated workout plans named after "${planName}" with ${plans * split.sessions.length} presets: ${phases}. Suggested days: ${days || 'none fit beside their runs'}${schedule.hasRunDays ? ', to suit their runs' : ' (no run days found)'}.${schedule.afterRace ? ` Their race on ${schedule.raceDay} is within three weeks, so it starts after it.` : ''} ${activate ? 'The plans will be active.' : 'The plans will not be active.'} Remind the user to check with a doctor or healthcare professional before starting a new workout program, especially with a medical condition or an injury.`
             );
           }
           if (args.confirmed !== true) {
@@ -279,7 +285,7 @@ Adding needs confirmed=true after the user has agreed. Ask their goal, experienc
           });
           if (forRunner) {
             return formatConfirmation(
-              `Added "${planName}" as dated workout plans with ${Object.keys(result.presetIds).length} presets (first plan id ${result.planId})${activate ? ', now active' : ''}. ${result.addedExerciseCount} exercises were added to the library. The user sets their starting weights as they log their first workout.`
+              `Added "${planName}" as dated workout plans with ${result.createdPresetCount ?? Object.keys(result.presetIds).length} presets (first plan id ${result.planId})${activate ? ', now active' : ''}. ${result.addedExerciseCount} exercises were added to the library. The user sets their starting weights as they log their first workout.`
             );
           }
           return formatConfirmation(

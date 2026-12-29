@@ -607,7 +607,9 @@ export function programSlots(
   input: ProgramPlanInput,
   today: string,
   start: string,
-  end: string
+  end: string,
+  /** Most workouts projected ahead; a calendar needs few, a plan all. */
+  limit: number = MAX_PROJECTED
 ): PlanSlot[] {
   const { schedule } = input;
   const sport = byProgramActivity<LoadSportGroup>(input.activity, {
@@ -644,7 +646,7 @@ export function programSlots(
         schedule,
         today,
         doneToday,
-        limit: MAX_PROJECTED,
+        limit,
       })) {
         if (compareDays(run.day, from) >= 0 && compareDays(run.day, end) <= 0) {
           slots.push(slot(run.index, run.day));
