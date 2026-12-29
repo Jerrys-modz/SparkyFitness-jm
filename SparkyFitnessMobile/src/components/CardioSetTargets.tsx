@@ -1,4 +1,5 @@
 import {
+  TARGET_PACE_MAX,
   TARGET_RPE_MAX,
   TARGET_RPE_MIN,
   cardioPaceUnit,
@@ -82,11 +83,17 @@ export function cardioTargetsText(
     .join(' · ');
 }
 
-/** Typed RPE: undefined while it is not a value from 1 to 10, null when empty. */
-function parseRpe(text: string): number | null | undefined {
+/**
+ * Typed RPE: undefined while it is not a value from min to 10, null when
+ * empty. A target starts at 1; the effort felt can be 0 (rest).
+ */
+function parseRpe(
+  text: string,
+  min: number = TARGET_RPE_MIN
+): number | null | undefined {
   if (text.trim() === '') return null;
   const value = parseDecimalInput(text);
-  return value >= TARGET_RPE_MIN && value <= TARGET_RPE_MAX ? value : undefined;
+  return value >= min && value <= TARGET_RPE_MAX ? value : undefined;
 }
 
 /**
@@ -122,6 +129,8 @@ export default function CardioSetTargets({
     return (
       <View className="px-1 pb-2 flex-row items-end gap-3">
         <TargetField
+          // A new unit shows the pace in it, not the text typed in the old one.
+          key={`pace-${unit}`}
           label={t('cardioTargets.targetPace', {
             defaultValue: 'Target pace (m:ss /{{unit}})',
             unit,
@@ -137,12 +146,12 @@ export default function CardioSetTargets({
           clean={fillMinutesSeconds}
           onCommit={(text) => {
             const seconds = filledSeconds(text);
-            onCommitTargets(setId, {
-              // A pace of 0:00 is no pace.
-              targetPace: seconds
-                ? paceToSecondsPerKm(seconds, paceUnit)
-                : null,
-            });
+            // A pace of 0:00 is no pace; one over the limit is not taken, since
+            // the server refuses it.
+            const pace = seconds ? paceToSecondsPerKm(seconds, paceUnit) : null;
+            if (pace === null || pace <= TARGET_PACE_MAX) {
+              onCommitTargets(setId, { targetPace: pace });
+            }
           }}
         />
         <TargetField
@@ -234,7 +243,7 @@ export default function CardioSetTargets({
             keyboardType="decimal-pad"
             value={set.rpe != null ? String(set.rpe) : ''}
             onCommit={(text) => {
-              const rpe = parseRpe(text);
+              const rpe = parseRpe(text, 0);
               if (rpe !== undefined) onCommitField(setId, { rpe });
             }}
           />

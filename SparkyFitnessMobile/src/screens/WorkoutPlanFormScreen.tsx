@@ -266,14 +266,26 @@ const WorkoutPlanFormScreen: React.FC<WorkoutPlanFormScreenProps> = ({
     setDraft((current) => addDraftSet(current, key));
   }, []);
 
-  const removeSet = useCallback(
-    (key: string, setIndex: number) => {
-      clearRawSetInputs(key);
-      setDraft((current) => removeDraftSet(current, key, setIndex));
-    },
-    [clearRawSetInputs]
-  );
-
+  const removeSet = useCallback((key: string, setIndex: number) => {
+    // Other text is dropped with the removal, but a distance that did not
+    // parse stays on screen, so it moves to its set's new place.
+    const prefix = key + ':';
+    setRawSetInputs((current) => {
+      const next: Record<string, string> = {};
+      for (const [inputKey, text] of Object.entries(current)) {
+        if (!inputKey.startsWith(prefix)) {
+          next[inputKey] = text;
+          continue;
+        }
+        const [index, field] = inputKey.slice(prefix.length).split(':');
+        const at = Number(index);
+        if (field !== 'distance' || at === setIndex) continue;
+        next[rawSetKey(key, at > setIndex ? at - 1 : at, 'distance')] = text;
+      }
+      return next;
+    });
+    setDraft((current) => removeDraftSet(current, key, setIndex));
+  }, []);
   const changeSetNumber = useCallback(
     (
       key: string,
@@ -372,6 +384,7 @@ const WorkoutPlanFormScreen: React.FC<WorkoutPlanFormScreenProps> = ({
         activeSetKeys.add(rawSetKey(assignment.key, i, 'reps'));
         activeSetKeys.add(rawSetKey(assignment.key, i, 'weight'));
         activeSetKeys.add(rawSetKey(assignment.key, i, 'rest_time'));
+        activeSetKeys.add(rawSetKey(assignment.key, i, 'distance'));
       }
     }
     const hasInvalidSetInput = Object.entries(rawSetInputs).some(
@@ -732,6 +745,13 @@ const WorkoutPlanFormScreen: React.FC<WorkoutPlanFormScreenProps> = ({
               ...(duration !== undefined ? { duration } : {}),
               ...(distance !== undefined ? { distance } : {}),
             })
+          }
+          // Text that does not parse commits as no distance, so Save checks it.
+          onDistanceText={(text) =>
+            setRawSetInputs((current) => ({
+              ...current,
+              [rawSetKey(assignment.key, setIndex, 'distance')]: text,
+            }))
           }
         />
         <CardioSetTargets
