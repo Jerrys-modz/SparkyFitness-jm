@@ -91,6 +91,7 @@ import {
   SafeInjuryDetail,
   SafeInjuryForm,
   SafeLabReportImport,
+  SafeLabImportRowEdit,
   SafeBloodPressure,
   SafeBloodPressureAdd,
   SafeLabResultAdd,
@@ -1490,6 +1491,22 @@ function AppContent() {
                   )}
                 />
                 <Stack.Screen
+                  name="LabImportRowEdit"
+                  component={SafeLabImportRowEdit}
+                  options={createStackScreenOptions(
+                    t('screens.labImportRowEdit', {
+                      defaultValue: 'Edit result',
+                    }),
+                    {
+                      presentation: 'modal',
+                      headerBackButtonDisplayMode: 'minimal',
+                      ...(Platform.OS === 'android'
+                        ? androidModalAnimation
+                        : {}),
+                    }
+                  )}
+                />
+                <Stack.Screen
                   name="WatchRunLive"
                   component={SafeWatchRunLive}
                   options={createStackScreenOptions(
@@ -2797,15 +2814,31 @@ function AppContent() {
                   )}
                 />
                 <Stack.Screen
-            name="DashboardPages"
-            component={SafeDashboardPages}
-            options={createStackScreenOptions(t('dashboardPages.title', { defaultValue: 'Dashboard pages' }), { headerBackTitle: t('screens.dashboardSettings', { defaultValue: 'Dashboard Settings' }) })}
-          />
-          <Stack.Screen
-            name="DashboardPageEditor"
-            component={SafeDashboardPageEditor}
-            options={createStackScreenOptions(t('dashboardPages.edit', { defaultValue: 'Edit page' }), { headerBackTitle: t('dashboardPages.title', { defaultValue: 'Dashboard pages' }) })}
-          />
+                  name="DashboardPages"
+                  component={SafeDashboardPages}
+                  options={createStackScreenOptions(
+                    t('dashboardPages.title', {
+                      defaultValue: 'Dashboard pages',
+                    }),
+                    {
+                      headerBackTitle: t('screens.dashboardSettings', {
+                        defaultValue: 'Dashboard Settings',
+                      }),
+                    }
+                  )}
+                />
+                <Stack.Screen
+                  name="DashboardPageEditor"
+                  component={SafeDashboardPageEditor}
+                  options={createStackScreenOptions(
+                    t('dashboardPages.edit', { defaultValue: 'Edit page' }),
+                    {
+                      headerBackTitle: t('dashboardPages.title', {
+                        defaultValue: 'Dashboard pages',
+                      }),
+                    }
+                  )}
+                />
                 <Stack.Screen
                   name="CoachSettings"
                   component={SafeCoachSettings}

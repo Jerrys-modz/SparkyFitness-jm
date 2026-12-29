@@ -270,6 +270,7 @@ const HIDDEN_ROUTES = new Set<string>([
   'LabReportImport',
   'WidgetEditor',
   'WorkoutSplitImport',
+  'LabImportRowEdit',
   'Chat',
   'ActiveWorkout',
   // Rep counting: the camera and review screens have their own bottom buttons.

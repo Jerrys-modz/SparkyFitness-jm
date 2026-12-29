@@ -8,13 +8,16 @@ export const labResultSourceSchema = z.enum(['manual', 'report', 'fhir']);
 export type LabResultSource = z.infer<typeof labResultSourceSchema>;
 
 export const dateStringSchema = calendarDaySchema;
+export const LAB_UNIT_MAX_LENGTH = 40;
+export const unitSchema = z.string().trim().max(LAB_UNIT_MAX_LENGTH);
+/** The longest name one of the user's own markers can have. */
+export const LAB_MARKER_NAME_MAX_LENGTH = 120;
 
 /**
  * Whether the sample was taken fasting. Null is "not recorded", which is not
  * the same as "not fasting": results saved before the flag existed have none.
  */
 export const labFastingSchema = z.boolean().nullable();
-export const unitSchema = z.string().trim().max(40);
 export const rangeBoundSchema = z.number().finite().nullable().optional();
 
 type RangeFields = {
@@ -34,7 +37,7 @@ const refRangeOrderedIssue = {
 
 export const createLabMarkerBodySchema = z
   .object({
-    name: z.string().trim().min(1).max(120),
+    name: z.string().trim().min(1).max(LAB_MARKER_NAME_MAX_LENGTH),
     unit: unitSchema.default(''),
     ref_range_low: rangeBoundSchema,
     ref_range_high: rangeBoundSchema,
@@ -44,7 +47,7 @@ export type CreateLabMarkerBody = z.infer<typeof createLabMarkerBodySchema>;
 
 export const updateLabMarkerBodySchema = z
   .object({
-    name: z.string().trim().min(1).max(120).optional(),
+    name: z.string().trim().min(1).max(LAB_MARKER_NAME_MAX_LENGTH).optional(),
     unit: unitSchema.optional(),
     ref_range_low: rangeBoundSchema,
     ref_range_high: rangeBoundSchema,
@@ -77,7 +80,13 @@ export const createLabResultBodySchema = z
      * (any case) and created with this result's unit and range otherwise, in
      * the same transaction as the result.
      */
-    custom_marker_name: z.string().trim().min(1).max(120).nullable().optional(),
+    custom_marker_name: z
+      .string()
+      .trim()
+      .min(1)
+      .max(LAB_MARKER_NAME_MAX_LENGTH)
+      .nullable()
+      .optional(),
     entry_date: dateStringSchema,
     value_numeric: z.number().finite().nullable().optional(),
     value_text: z.string().trim().min(1).max(200).nullable().optional(),
@@ -184,7 +193,13 @@ const importResultSchema = z
       .nullable()
       .optional(),
     /** ...the name of one of the user's own markers, created when it is new. */
-    marker_name: z.string().trim().min(1).max(120).nullable().optional(),
+    marker_name: z
+      .string()
+      .trim()
+      .min(1)
+      .max(LAB_MARKER_NAME_MAX_LENGTH)
+      .nullable()
+      .optional(),
     value_numeric: z.number().finite(),
     unit: unitSchema.default(''),
     ref_range_low: rangeBoundSchema,
