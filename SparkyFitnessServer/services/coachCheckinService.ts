@@ -545,7 +545,6 @@ async function runCheckinForUser(
   let wins = winsToday;
   if (budget <= 0) return;
 
-  const milestonesOn = milestonesOnFor(candidate);
   const options = await signalOptions(userId, coaches);
   const firstOfDay =
     treatAsFirst ||
@@ -725,7 +724,6 @@ async function runWorkoutScanForUser(
       return;
     }
 
-    const milestonesOn = milestonesOnFor(candidate);
     const day = instantToDay(now, tz);
     const { hour, minute } = instantHourMinute(now, tz);
     const slot = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
@@ -821,7 +819,7 @@ async function runWorkoutScanForUser(
       const matches = coaches
         .map((coach) => ({
           coach,
-          match: evaluateCoachRules(rulesOf(coach, milestonesOn), signals, {
+          match: evaluateCoachRules(rulesOf(coach), signals, {
             part: slotPartOf(slot),
             afterWorkout: true,
           })[0],
