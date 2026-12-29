@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useCSSVariable } from 'uniwind';
 import Icon from '../Icon';
 
-export default function DashboardNutrientsCard({
+export default function DashboardNutrientsFrame({
   children,
   onPressDetails,
 }: {
@@ -19,9 +19,12 @@ export default function DashboardNutrientsCard({
         onPress={onPressDetails}
         className="flex-row justify-between items-center mb-2 px-1"
       >
-        <Text className="text-md font-bold text-text-secondary">
-          {t('dashboard.nutrients', { defaultValue: 'Nutrients' })}
-        </Text>
+        <View className="flex-row items-center gap-2">
+          <Icon name="food" size={18} color={accent} />
+          <Text className="text-base font-bold text-text-primary">
+            {t('dashboard.nutrients', { defaultValue: 'Nutrients' })}
+          </Text>
+        </View>
         <View className="flex-row items-center">
           <Text className="text-xs font-semibold text-accent-primary mr-1">
             {t('common.details', { defaultValue: 'Details' })}

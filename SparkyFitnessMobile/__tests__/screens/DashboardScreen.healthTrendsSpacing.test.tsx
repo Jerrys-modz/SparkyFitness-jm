@@ -267,6 +267,9 @@ jest.mock('../../src/components/YearInReviewCard', () => ({
   __esModule: true,
   default: () => null,
 }));
+jest.mock('../../src/hooks/useBodyBatteryStress', () => ({
+  useBodyBatteryStress: () => ({ day: null, timeZone: 'UTC' }),
+}));
 jest.mock('../../src/hooks/useWaitingWaterSummary', () => ({
   useWaitingWaterSummary: jest.fn(() => undefined),
 }));
@@ -345,8 +348,18 @@ const renderDashboard = (
   );
 };
 
+function seedLayout(
+  update: Parameters<
+    ReturnType<typeof useAppPreferencesStore.getState>['updateDashboardLayout']
+  >[0]
+) {
+  useAppPreferencesStore.setState(({ dashboardLayout }) => ({
+    dashboardLayout: update(dashboardLayout),
+  }));
+}
+
 function setCards(...keys: DashboardInstanceKey[]) {
-  useAppPreferencesStore.getState().updateDashboardLayout((layout) => ({
+  seedLayout((layout) => ({
     ...layout,
     isCustomized: true,
     pages: [
@@ -367,6 +380,13 @@ describe('DashboardScreen cards', () => {
     // Health Trends missing its own bottom margin, unlike every other card --
     // is observable without mocking every other card's data dependencies.
     setCards('healthTrends', 'askSparky');
+  });
+
+  it('offers editing when the only card has no Body Battery or stress readings', () => {
+    setCards('bodyBatteryStress');
+    renderDashboard();
+
+    expect(screen.getByRole('button', { name: 'Edit page' })).toBeOnTheScreen();
   });
 
   it('shares the logging streak even on a page with no cards', () => {
@@ -579,8 +599,7 @@ describe('DashboardScreen cards', () => {
   });
 
   it('switches page data without changing the date and leaves inactive queries disabled', () => {
-    const store = useAppPreferencesStore.getState();
-    store.updateDashboardLayout((layout) => ({
+    seedLayout((layout) => ({
       ...layout,
       isCustomized: true,
       pages: [
@@ -619,7 +638,7 @@ describe('DashboardScreen cards', () => {
   });
 
   it('restores a selected page on launch when Last used page is selected', () => {
-    useAppPreferencesStore.getState().updateDashboardLayout((layout) => ({
+    seedLayout((layout) => ({
       ...layout,
       openingMode: 'lastUsed',
       lastUsedPageId: 'sleep',
@@ -918,7 +937,7 @@ describe('DashboardScreen pull to refresh', () => {
       await refresh.props.onRefresh();
     });
 
-    expect(invalidate).not.toHaveBeenCalledWith(
+    expect(invalidate).toHaveBeenCalledWith(
       expect.objectContaining({ queryKey: waterContainersQueryKey })
     );
     expect(invalidate).toHaveBeenCalledWith(

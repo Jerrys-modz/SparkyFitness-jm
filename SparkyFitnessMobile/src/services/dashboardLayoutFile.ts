@@ -1,19 +1,25 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
+import { newUuid } from '../utils/ids';
 import {
   DASHBOARD_BACKUP_LIMIT,
   DashboardBackupError,
   type DashboardImport,
 } from '../utils/dashboardBackup';
-import { deleteDashboardImage, restoreDashboardImage } from './dashboardImages';
+import {
+  deleteDashboardImage,
+  restoreDashboardImage,
+  withDashboardImageImport,
+} from './dashboardImages';
 
 const FILE_NAME = 'sparky-dashboard.json';
 
 export async function shareDashboardLayout(json: string) {
   // The receiving Android app may read the attachment after the chooser
   // closes. Keep the shared file in cache for it to open.
-  const file = new File(Paths.cache, FILE_NAME);
+  const file = new File(Paths.cache, `sparky-dashboard-${newUuid()}.json`);
+  file.create();
   await file.write(json);
   if ((file.size ?? 0) > DASHBOARD_BACKUP_LIMIT) {
     if (file.exists) file.delete();
@@ -53,13 +59,15 @@ export async function stageDashboardImages(
   commit: (ids: ReadonlyMap<string, string>) => void | Promise<void>,
   restore = restoreDashboardImage
 ) {
-  const ids = new Map<string, string>();
-  try {
-    for (const [key, data] of Object.entries(backup.images))
-      ids.set(key, await restore(data));
-    await commit(ids);
-  } catch (error) {
-    for (const id of ids.values()) deleteDashboardImage(id);
-    throw error;
-  }
+  await withDashboardImageImport(async () => {
+    const ids = new Map<string, string>();
+    try {
+      for (const [key, data] of Object.entries(backup.images))
+        ids.set(key, await restore(data));
+      await commit(ids);
+    } catch (error) {
+      for (const id of ids.values()) deleteDashboardImage(id);
+      throw error;
+    }
+  });
 }

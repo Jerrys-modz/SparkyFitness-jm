@@ -1,7 +1,4 @@
-import type {
-  BottomTabNavigationProp,
-  BottomTabScreenProps,
-} from '@react-navigation/bottom-tabs';
+import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import MealReminderReconciler from '../components/MealReminderReconciler';
 import MacroAlertReconciler from '../components/MacroAlertReconciler';
 import { useMeasurements } from '../hooks/useMeasurements';
@@ -355,24 +352,6 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
     scrollViewRef.current?.scrollTo({ y: 0, animated: false });
   };
   useEffect(() => {
-    const tabs: BottomTabNavigationProp<TabParamList> | undefined =
-      navigation.getState().type === 'tab'
-        ? navigation
-        : navigation.getParent<BottomTabNavigationProp<TabParamList>>();
-    if (!tabs) return;
-    let previousTab = tabs.getState().routes[tabs.getState().index]?.name;
-    return tabs.addListener('state', () => {
-      const state = tabs.getState();
-      const tab = state.routes[state.index]?.name;
-      if (tab === 'Dashboard' && tab !== previousTab) {
-        const current = useAppPreferencesStore.getState().dashboardLayout;
-        setSelectedPageId(openingDashboardPage(current));
-        scrollViewRef.current?.scrollTo({ y: 0, animated: false });
-      }
-      previousTab = tab;
-    });
-  }, [navigation]);
-  useEffect(() => {
     let mounted = true;
     void whenPreferencesHydrated().then(() => {
       if (mounted && useAppPreferencesStore.persist.hasHydrated()) {
@@ -547,7 +526,7 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
           Promise.all([refetchCustomNutrients(), refetchNutrientPrefs()]),
         hasCard('caffeine') && refetchCaffeine(),
         hasCard('bloodAlcohol') && invalidate(bloodAlcoholRootQueryKey),
-        dependencies.has('water') && invalidate(waterContainersQueryKey),
+        (isConnected || isOffline) && invalidate(waterContainersQueryKey),
         hasCard('fasting') && invalidate(fastingRootQueryKey),
         hasCard('medications') && invalidate(medicationsRootQueryKey),
         hasCard('mindfulness') && invalidate(['mindfulness']),

@@ -32,10 +32,7 @@ import { useDashboardCards } from '../hooks/useDashboardCards';
 import { useMobileFeatures } from '../hooks/useMobileFeatures';
 import { useServerConnection } from '../hooks/useServerConnection';
 import { useScreenHeader } from '../hooks/useScreenHeader';
-import {
-  cleanDashboardImages,
-  deleteDashboardImage,
-} from '../services/dashboardImages';
+import { deleteDashboardImage } from '../services/dashboardImages';
 import { useAppPreferencesStore } from '../stores/appPreferencesStore';
 import { useDiaryDateStore } from '../stores/diaryDateStore';
 import type { RootStackScreenProps } from '../types/navigation';
@@ -111,6 +108,8 @@ export default function DashboardPageEditorScreen({
     navigation,
   });
   const selectedCard = visibleCards.find((card) => card.id === selected);
+  // Feature choices can hide the card while its settings are open.
+  if (sheet === 'settings' && !selectedCard) setSheet(undefined);
   const destinations = base
     .filter((item) => item.id !== page.id)
     .map((item) => movedPages.find((moved) => moved.id === item.id) ?? item);
@@ -161,6 +160,7 @@ export default function DashboardPageEditorScreen({
   const complete = async () => {
     if (
       writing.current ||
+      sheet ||
       !title.trim() ||
       !page.cards.length ||
       (!pageId && !page.name.trim())
@@ -201,9 +201,6 @@ export default function DashboardPageEditorScreen({
         }
         return { ...layout, pages, isCustomized: true };
       });
-      cleanDashboardImages(
-        useAppPreferencesStore.getState().dashboardLayout.pages
-      );
       setLeaving(true);
     } catch {
       Alert.alert(
@@ -222,13 +219,14 @@ export default function DashboardPageEditorScreen({
     right: {
       kind: 'primary',
       label: t('common.done', { defaultValue: 'Done' }),
-      disabled: !page.cards.length || (!pageId && !page.name.trim()),
+      disabled: !!sheet || !page.cards.length || (!pageId && !page.name.trim()),
       busy: saving,
       onPress: () => void complete(),
     },
   });
   const close = () => setSheet(undefined);
   const modifyCard = (card: DashboardCardInstance) => {
+    if (writing.current) return;
     setPage((current) =>
       canPlace(card, current.cards)
         ? {
@@ -244,6 +242,7 @@ export default function DashboardPageEditorScreen({
     cards: DashboardCardInstance[],
     sourceCards: DashboardCardInstance[]
   ) => {
+    if (writing.current) return;
     setPage((current) =>
       current.cards === sourceCards ? { ...current, cards } : current
     );
@@ -278,7 +277,10 @@ export default function DashboardPageEditorScreen({
       <View className="px-4 pt-3">
         <Pressable
           accessibilityRole="button"
-          onPress={() => setSheet('identity')}
+          disabled={saving}
+          onPress={() => {
+            if (!writing.current) setSheet('identity');
+          }}
           className="flex-row items-center gap-3 p-3 rounded-xl bg-surface"
         >
           <DashboardIcon icon={page.icon} />
@@ -300,31 +302,34 @@ export default function DashboardPageEditorScreen({
           </Text>
         )}
       </View>
-      <DashboardCanvas
-        allCards={page.cards}
-        cards={visibleCards}
-        date={selectedDate}
-        wide={width >= DASHBOARD_TWO_COLUMN_MIN_WIDTH}
-        renderCard={renderCard}
-        selected={selected}
-        onCommit={modifyCard}
-        onCommitLayout={commitLayout}
-        onSelect={(id, settings) => {
-          setSelected(id);
-          if (settings) setSheet('settings');
-        }}
-      />
+      <View className="flex-1" pointerEvents={saving ? 'none' : 'auto'}>
+        <DashboardCanvas
+          allCards={page.cards}
+          cards={visibleCards}
+          date={selectedDate}
+          wide={width >= DASHBOARD_TWO_COLUMN_MIN_WIDTH}
+          renderCard={renderCard}
+          selected={selected}
+          onCommit={modifyCard}
+          onCommitLayout={commitLayout}
+          onSelect={(id, settings) => {
+            if (writing.current) return;
+            setSelected(id);
+            if (settings) setSheet('settings');
+          }}
+        />
+      </View>
       <View
         className="px-4 pt-3 bg-surface border-t border-border-subtle"
         style={{ paddingBottom: insets.bottom + activeWorkoutPadding + 12 }}
       >
         <Button
           accessibilityRole="button"
-          onPress={() =>
-            pageId || page.name.trim()
-              ? setSheet('picker')
-              : setSheet('identity')
-          }
+          disabled={saving}
+          onPress={() => {
+            if (writing.current) return;
+            setSheet(pageId || page.name.trim() ? 'picker' : 'identity');
+          }}
         >
           {t('dashboardPages.addCard', { defaultValue: 'Add card' })}
         </Button>

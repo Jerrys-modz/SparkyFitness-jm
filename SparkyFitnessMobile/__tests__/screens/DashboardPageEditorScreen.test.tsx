@@ -1,5 +1,6 @@
 import React from 'react';
-import { Alert } from 'react-native';
+import { Alert, Modal } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   act,
   fireEvent,
@@ -17,7 +18,10 @@ import {
   useAppPreferencesStore,
 } from '../../src/stores/appPreferencesStore';
 import { HOME_ICON, newDashboardCard } from '../../src/utils/dashboardLayout';
+import { findHeaderItem, pressAction } from './helpers/nativeHeaderTestUtils';
 
+let mockNativeHeader = false;
+let mockFastingEnabled = true;
 let mockPrevent: {
   enabled: boolean;
   show: (event: { data: { action: object } }) => void;
@@ -25,6 +29,7 @@ let mockPrevent: {
 jest.mock('@react-navigation/native', () => ({
   ...jest.requireActual('@react-navigation/native'),
   useIsFocused: () => true,
+  useNavigation: () => mockNavigation,
   usePreventRemove: (enabled: boolean, show: typeof mockPrevent.show) => {
     mockPrevent = { enabled, show };
   },
@@ -42,27 +47,10 @@ jest.mock('../../src/hooks/useDashboardCards', () => {
     }),
   };
 });
-jest.mock('../../src/hooks/useScreenHeader', () => {
-  const { Pressable, Text } = jest.requireActual('react-native');
-  return {
-    useScreenHeader: ({
-      right,
-    }: {
-      right?: { disabled: boolean; onPress: () => void };
-    }) =>
-      right ? (
-        <Pressable
-          accessibilityRole="button"
-          disabled={right.disabled}
-          onPress={right.onPress}
-        >
-          <Text>Save test draft</Text>
-        </Pressable>
-      ) : null,
-  };
-});
 jest.mock('../../src/hooks/useMobileFeatures', () => ({
-  useMobileFeatures: () => ({ isEnabled: () => true }),
+  useMobileFeatures: () => ({
+    isEnabled: (feature: string) => feature !== 'fasting' || mockFastingEnabled,
+  }),
 }));
 jest.mock('../../src/hooks/useServerConnection', () => ({
   useServerConnection: () => ({ isConnected: true }),
@@ -74,64 +62,72 @@ jest.mock('../../src/components/ActiveWorkoutBar', () => ({
   useActiveWorkoutBarPadding: () => 0,
 }));
 jest.mock('../../src/services/nativeTabBarPreference', () => ({
-  useNativeIOSHeadersActive: () => false,
+  useNativeIOSHeadersActive: () => mockNativeHeader,
+  useNativeIOSTabsActive: () => false,
 }));
 
-const navigation = {
+const mockNavigation = {
   navigate: jest.fn(),
   dispatch: jest.fn(),
   goBack: jest.fn(),
+  setOptions: jest.fn(),
 };
 const prefs = () => useAppPreferencesStore.getState();
 const wrap = (component: React.ReactNode) =>
-  render(
-    <SafeAreaProvider
-      initialMetrics={{
-        frame: { x: 0, y: 0, width: 390, height: 844 },
-        insets: { top: 0, bottom: 0, left: 0, right: 0 },
-      }}
-    >
-      <QueryClientProvider
-        client={
-          new QueryClient({
-            defaultOptions: { queries: { enabled: false } },
-          })
-        }
+  render(component, {
+    wrapper: ({ children }) => (
+      <SafeAreaProvider
+        initialMetrics={{
+          frame: { x: 0, y: 0, width: 390, height: 844 },
+          insets: { top: 0, bottom: 0, left: 0, right: 0 },
+        }}
       >
-        {component}
-      </QueryClientProvider>
-    </SafeAreaProvider>
-  );
+        <QueryClientProvider
+          client={
+            new QueryClient({
+              defaultOptions: { queries: { enabled: false, gcTime: Infinity } },
+            })
+          }
+        >
+          {children}
+        </QueryClientProvider>
+      </SafeAreaProvider>
+    ),
+  });
 const editor = (pageId?: string) =>
   wrap(
     <DashboardPageEditorScreen
-      {...({ navigation, route: { params: { pageId } } } as never)}
+      {...({
+        navigation: mockNavigation,
+        route: { params: { pageId } },
+      } as never)}
     />
+  );
+
+const pressSheetDone = () =>
+  fireEvent.press(
+    within(screen.UNSAFE_getByType(Modal)).getByRole('button', { name: 'Done' })
   );
 
 describe('Dashboard page editing', () => {
   beforeAll(async () => {
     await initializeI18n('en');
   });
-  beforeEach(() => {
-    __resetAppPreferencesStoreForTests();
+  beforeEach(async () => {
+    mockNativeHeader = false;
+    mockFastingEnabled = true;
+    await __resetAppPreferencesStoreForTests();
     jest.clearAllMocks();
   });
   afterEach(() => jest.restoreAllMocks());
 
   it('adds a page as a draft and saves only after naming it and assigning a card', async () => {
+    mockNativeHeader = true;
     editor();
-    expect(
-      screen.getByRole('button', { name: 'Save test draft' })
-    ).toBeDisabled();
+    expect(findHeaderItem(mockNavigation, 'Done')?.disabled).toBe(true);
     fireEvent.changeText(screen.getByLabelText('Page name'), '  Training  ');
     fireEvent.press(screen.getByRole('button', { name: 'Done' }));
-    expect(
-      screen.getByRole('button', {
-        name: 'Save test draft',
-        includeHiddenElements: true,
-      })
-    ).toBeDisabled();
+    expect(findHeaderItem(mockNavigation, 'Done')?.disabled).toBe(true);
     fireEvent.changeText(screen.getByLabelText('Search cards'), 'Caffeine');
     expect(screen.getByText('Auto-hide')).toBeOnTheScreen();
     fireEvent.changeText(screen.getByLabelText('Search cards'), 'Hydration');
@@ -139,7 +135,7 @@ describe('Dashboard page editing', () => {
     fireEvent.press(screen.getByText('Hydration'));
     expect(prefs().dashboardLayout.pages).toHaveLength(1);
     await act(async () => {
-      fireEvent.press(screen.getByRole('button', { name: 'Save test draft' }));
+      pressAction(screen, mockNavigation, 'Done');
     });
     expect(prefs().dashboardLayout.pages).toHaveLength(2);
     expect(prefs().dashboardLayout.pages[1]).toMatchObject({
@@ -151,8 +147,71 @@ describe('Dashboard page editing', () => {
         (card) => card.cardKey === 'hydration'
       )
     ).toBe(true);
-    expect(navigation.goBack).toHaveBeenCalledTimes(1);
+    expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
   });
+
+  it('dismisses card settings and enables Done when feature choices hide the card', async () => {
+    mockNativeHeader = true;
+    await prefs().updateDashboardLayout((layout) => ({
+      ...layout,
+      pages: [{ ...layout.pages[0], cards: [newDashboardCard('fasting')] }],
+    }));
+    const props = {
+      navigation: mockNavigation,
+      route: { params: { pageId: 'home' } },
+    } as never;
+    const { rerender } = editor('home');
+
+    fireEvent.press(screen.getByRole('button', { name: 'Fasting' }));
+    expect(findHeaderItem(mockNavigation, 'Done')?.disabled).toBe(true);
+
+    mockFastingEnabled = false;
+    rerender(<DashboardPageEditorScreen {...props} />);
+    expect(screen.UNSAFE_queryByType(Modal)).toBeNull();
+    expect(findHeaderItem(mockNavigation, 'Done')?.disabled).toBe(false);
+    await act(async () => {
+      pressAction(screen, mockNavigation, 'Done');
+    });
+    expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([false, true])(
+    'locks the draft during persistence with native header enabled = %s',
+    async (nativeHeader) => {
+      mockNativeHeader = nativeHeader;
+      editor('home');
+      fireEvent.press(screen.getByText('Page name and icon'));
+      fireEvent.changeText(screen.getByLabelText('Page name'), 'Training');
+      pressSheetDone();
+
+      let finishWrite!: () => void;
+      const pendingWrite = new Promise<void>((resolve) => {
+        finishWrite = resolve;
+      });
+      jest.mocked(AsyncStorage.setItem).mockReturnValueOnce(pendingWrite);
+      pressAction(screen, mockNavigation, 'Done');
+
+      try {
+        if (nativeHeader) {
+          expect(findHeaderItem(mockNavigation, 'Saving…')?.disabled).toBe(
+            true
+          );
+        } else {
+          expect(screen.getByRole('button', { name: 'Done' })).toBeDisabled();
+        }
+        expect(screen.getByRole('button', { name: 'Add card' })).toBeDisabled();
+        expect(
+          screen.getByRole('button', { name: 'Page name and icon' })
+        ).toBeDisabled();
+        expect(mockNavigation.goBack).not.toHaveBeenCalled();
+      } finally {
+        await act(async () => finishWrite());
+      }
+
+      expect(prefs().dashboardLayout.pages[0].name).toBe('Training');
+      expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
+    }
+  );
 
   it('offers a choice on Back and leaves the saved layout untouched on discard', () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
@@ -160,7 +219,7 @@ describe('Dashboard page editing', () => {
     editor('home');
     fireEvent.press(screen.getByText('Page name and icon'));
     fireEvent.changeText(screen.getByLabelText('Page name'), 'Unsaved');
-    fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+    pressSheetDone();
     expect(mockPrevent.enabled).toBe(true);
     const action = { type: 'GO_BACK' };
     act(() => mockPrevent.show({ data: { action } }));
@@ -170,12 +229,12 @@ describe('Dashboard page editing', () => {
       'Discard',
     ]);
     act(() => buttons?.[1].onPress?.());
-    expect(navigation.dispatch).toHaveBeenCalledWith(action);
+    expect(mockNavigation.dispatch).toHaveBeenCalledWith(action);
     expect(prefs().dashboardLayout).toBe(before);
   });
 
-  it('keeps a self-hiding card in the grid and restores its preview when it renders', () => {
-    prefs().updateDashboardLayout((layout) => ({
+  it('keeps a self-hiding card in the grid and restores its preview when it renders', async () => {
+    await prefs().updateDashboardLayout((layout) => ({
       ...layout,
       pages: [{ ...layout.pages[0], cards: [newDashboardCard('hydration')] }],
     }));
@@ -199,7 +258,7 @@ describe('Dashboard page editing', () => {
   });
 
   it('moves cards through editor accessibility actions and keeps placement out of settings', async () => {
-    prefs().updateDashboardLayout((layout) => ({
+    await prefs().updateDashboardLayout((layout) => ({
       ...layout,
       pages: [
         {
@@ -245,9 +304,9 @@ describe('Dashboard page editing', () => {
     fireEvent.press(card);
     expect(screen.queryByText('Move down')).toBeNull();
     expect(screen.queryByLabelText('Row')).toBeNull();
-    fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+    pressSheetDone();
     await act(async () => {
-      fireEvent.press(screen.getByRole('button', { name: 'Save test draft' }));
+      pressAction(screen, mockNavigation, 'Done');
     });
     expect(prefs().dashboardLayout.pages[0].cards).toEqual(
       expect.arrayContaining([
@@ -258,7 +317,7 @@ describe('Dashboard page editing', () => {
   });
 
   it('shows edge handles only on the selected resizable card', async () => {
-    prefs().updateDashboardLayout((layout) => ({
+    await prefs().updateDashboardLayout((layout) => ({
       ...layout,
       pages: [
         {
@@ -282,9 +341,9 @@ describe('Dashboard page editing', () => {
     }
   });
 
-  it('confirms deletion and keeps at least one page', () => {
+  it('confirms deletion and keeps at least one page', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
-    prefs().updateDashboardLayout((layout) => ({
+    await prefs().updateDashboardLayout((layout) => ({
       ...layout,
       lastUsedPageId: 'training',
       pages: [
@@ -297,14 +356,18 @@ describe('Dashboard page editing', () => {
         },
       ],
     }));
-    wrap(<DashboardPagesScreen {...({ navigation, route: {} } as never)} />);
+    wrap(
+      <DashboardPagesScreen
+        {...({ navigation: mockNavigation, route: {} } as never)}
+      />
+    );
     fireEvent.press(screen.getByRole('button', { name: 'Delete Training' }));
     expect(prefs().dashboardLayout.pages).toHaveLength(2);
-    act(() =>
+    await act(async () => {
       alert.mock.lastCall?.[2]
         ?.find((button) => button.style === 'destructive')
-        ?.onPress?.()
-    );
+        ?.onPress?.();
+    });
     expect(prefs().dashboardLayout.pages).toHaveLength(1);
     expect(prefs().dashboardLayout.lastUsedPageId).toBeNull();
     expect(screen.getByRole('button', { name: 'Delete Home' })).toBeDisabled();

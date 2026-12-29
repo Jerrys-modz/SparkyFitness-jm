@@ -13,10 +13,9 @@ import { SportMark } from '../../../trainingCalendar/DayMarks';
 import { dailySummaryQueryKey } from '../../../../hooks/queryKeys';
 import { useToday } from '../../../../hooks/useDeviceClock';
 import { usePreferences } from '../../../../hooks/usePreferences';
-import { useActiveWorkoutPlans } from '../../../../hooks/useActiveWorkoutPlan';
 import { useStartPlanAssignment } from '../../../../hooks/useStartPlanAssignment';
 import { useTrainingCalendar } from '../../../../hooks/useTrainingCalendar';
-import { useWorkoutPlans } from '../../../../hooks/useWorkoutPlans';
+import { useActiveWorkoutPlans } from '../../../../hooks/useActiveWorkoutPlan';
 import { useAppLocale } from '../../../../localization';
 import {
   buildDailySummary,
@@ -68,14 +67,9 @@ export default function NextWorkoutCard({
   const past = date < today;
   const { data, isLoading, isError } = useTrainingCalendar(
     date,
-    past ? date : addDays(date, 28),
-    isConnected
+    past ? date : addDays(date, 28)
   );
-  const upcoming = useTrainingCalendar(
-    today,
-    addDays(today, 28),
-    past && isConnected
-  );
+  const upcoming = useTrainingCalendar(today, addDays(today, 28), past);
   const calendarToday = data?.today ?? upcoming.data?.today ?? today;
   const sport = (item: PlannedItem | CompletedItem) =>
     settings.sport === 'all' || item.sport === settings.sport;
@@ -109,31 +103,19 @@ export default function NextWorkoutCard({
       Number(b.planned?.status === 'upcoming') -
         Number(a.planned?.status === 'upcoming')
   );
-  const { workoutPlans } = useWorkoutPlans({
-    enabled:
-      isConnected && planned.some((item) => item.source === 'workoutPlan'),
-  });
-  // What is still to do in a rotating plan's session: the plan itself lists the
-  // whole session, so a start from it would log the finished parts again.
-  const { plans: activePlans } = useActiveWorkoutPlans(calendarToday, {
-    enabled:
-      isConnected &&
-      planned.some(
-        (item) =>
-          item.day === calendarToday &&
-          item.status === 'upcoming' &&
-          item.source === 'workoutPlan'
-      ),
+  const hasDueWorkoutPlan =
+    isConnected &&
+    planned.some(
+      (item) =>
+        item.day === calendarToday &&
+        item.status === 'upcoming' &&
+        item.source === 'workoutPlan'
+    );
+  const { plans: workoutPlans } = useActiveWorkoutPlans(calendarToday, {
+    enabled: hasDueWorkoutPlan,
   });
   const startAssignment = useStartPlanAssignment(navigation, {
-    enabled:
-      isConnected &&
-      planned.some(
-        (item) =>
-          item.day === calendarToday &&
-          item.status === 'upcoming' &&
-          item.source === 'workoutPlan'
-      ),
+    enabled: hasDueWorkoutPlan,
   });
   const runProgram = useRunProgram(
     isConnected &&
@@ -190,25 +172,25 @@ export default function NextWorkoutCard({
     const status = slot ? slot.status : logged.plannedItemId ? 'done' : 'extra';
     const [, planId, , sessionIndex] =
       slot?.source === 'workoutPlan' ? slot.id.split(':') : [];
+    const slotSessionIndex = Number(sessionIndex);
     const plan = workoutPlans.find(
       (candidate) => String(candidate.id) === planId
     );
+    const sequential = plan?.schedule_type === 'sequential';
+    const candidates = sequential
+      ? (plan.next_assignments ??
+        (plan.next_assignment ? [plan.next_assignment] : []))
+      : plan?.assignments;
     const assignments =
-      plan?.assignments?.filter(
+      candidates?.filter(
         (assignment) =>
-          (plan.schedule_type === 'sequential' ||
-            assignment.day_of_week === dayOfWeek(item.day)) &&
-          (assignment.session_index ?? 0) === Number(sessionIndex)
+          (sequential || assignment.day_of_week === dayOfWeek(item.day)) &&
+          // The calendar can encode an unindexed sequential session as 0 or 1.
+          (sequential && assignment.session_index == null
+            ? slotSessionIndex === 0 || slotSessionIndex === 1
+            : (assignment.session_index ?? 0) === slotSessionIndex)
       ) ?? [];
-    const due =
-      plan?.schedule_type === 'sequential'
-        ? activePlans.find((active) => String(active.id) === planId)
-            ?.next_assignments
-        : assignments;
-    const toStart = assignments.filter((assignment) =>
-      due?.some((other) => String(other.id) === String(assignment.id))
-    );
-    const firstAssignment = toStart[0];
+    const firstAssignment = assignments[0];
     const slotCompletion =
       slot && data?.completed.find((entry) => slot.entryIds.includes(entry.id));
     const historical =
@@ -238,7 +220,7 @@ export default function NextWorkoutCard({
     }
     const start =
       plan && firstAssignment && canStart
-        ? () => void startAssignment(plan, firstAssignment, [], toStart)
+        ? () => void startAssignment(plan, firstAssignment, [], assignments)
         : canStartRun
           ? () =>
               navigation.navigate('RecordActivity', { programWorkout: true })

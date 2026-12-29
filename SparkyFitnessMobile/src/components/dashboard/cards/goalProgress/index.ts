@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import type { TFunction } from 'i18next';
-import { dailySummaryRootQueryKey } from '../../../../hooks/queryKeys';
+import {
+  dailySummaryRootQueryKey,
+  nutrientGoalPreferencesQueryKey,
+} from '../../../../hooks/queryKeys';
 
 import { loadAdditionEditor, loadAdditionPreview } from '../additionResources';
 import { additionLabels } from '../additionLabels';
@@ -38,7 +41,10 @@ export default defineDashboardCard({
   maxSize: { columnSpan: 4, rowSpan: 2 },
   heightMode: 'grid',
   offline: true,
-  refreshKeys: () => [dailySummaryRootQueryKey],
+  refreshKeys: () => [
+    dailySummaryRootQueryKey,
+    nutrientGoalPreferencesQueryKey,
+  ],
 
   settings: {
     schema,

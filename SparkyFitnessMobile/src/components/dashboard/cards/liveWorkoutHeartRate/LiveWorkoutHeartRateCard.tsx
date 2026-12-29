@@ -110,7 +110,7 @@ export default function LiveWorkoutHeartRateCard({
   const gps = !strength && recording?.status !== 'finished' ? recording : null;
   const active = strength || gps != null;
   const paused = strength ? intervalPause != null : gps?.status === 'paused';
-  const strengthBpm = useLiveHeartRate(exercise ? String(exercise.id) : null);
+  const strengthBpm = useLiveHeartRate();
   const gpsBpm = useRecordingHeartRate(gps?.id ?? null);
   const live = strength ? strengthBpm : gpsBpm;
   const floors = useWatchHeartRateZoneFloors(settings.zone && live != null);
@@ -162,6 +162,11 @@ export default function LiveWorkoutHeartRateCard({
                 day: 'numeric',
                 hour: 'numeric',
                 minute: '2-digit',
+                ...(preferences?.time_format === 'HH:mm'
+                  ? { hourCycle: 'h23' }
+                  : preferences?.time_format
+                    ? { hour12: true }
+                    : {}),
               }).format(new Date(latest.t)),
             })
           : showLatest
@@ -195,7 +200,11 @@ export default function LiveWorkoutHeartRateCard({
     strength ? workout.name : activity,
     exercise?.exercise_snapshot?.name,
     distance != null && distance > 0
-      ? `${number(distance, 2)} ${distanceUnit}`
+      ? distance.toLocaleString(locale, {
+          style: 'unit',
+          unit: distanceUnit === 'miles' ? 'mile' : 'kilometer',
+          maximumFractionDigits: 2,
+        })
       : null,
   ]
     .filter(Boolean)
@@ -255,7 +264,9 @@ export function Sample({
       elapsed={1122}
       zone={showLatest ? null : 3}
       context={
-        t('recordActivity.activity.run', { defaultValue: 'Run' }) + ' · 3.2 km'
+        t('recordActivity.activity.run', { defaultValue: 'Run' }) +
+        ' · ' +
+        (3.2).toLocaleString(locale, { style: 'unit', unit: 'kilometer' })
       }
     />
   );
