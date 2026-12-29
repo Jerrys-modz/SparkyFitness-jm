@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // @ts-expect-error TS7016 supertest typing
 import request from 'supertest';
 import express from 'express';
-import type { TrainingSeason } from '@workspace/shared';
+import type { PlannedSeason } from '@workspace/shared';
 
 const repo = vi.hoisted(() => ({
   getSeason: vi.fn(),
@@ -11,18 +11,17 @@ const repo = vi.hoisted(() => ({
   replaceWaitingBlocks: vi.fn(),
   skipBlock: vi.fn(),
   startBlock: vi.fn(),
+  isLatestStart: vi.fn(),
   getRotatingPlans: vi.fn(),
 }));
 const mocks = vi.hoisted(() => ({
   getRunGoals: vi.fn(),
-  upsertRunGoals: vi.fn(),
   getLatestFitnessTest: vi.fn(),
   updateWorkoutPlanTemplate: vi.fn(),
 }));
 vi.mock('../models/seasonPlanRepository.js', () => repo);
 vi.mock('../models/runGoalRepository.js', () => ({
   getRunGoals: mocks.getRunGoals,
-  upsertRunGoals: mocks.upsertRunGoals,
 }));
 vi.mock('../models/fitnessTestRepository.js', () => ({
   getLatestFitnessTest: mocks.getLatestFitnessTest,
@@ -61,7 +60,7 @@ app.use('/season', seasonPlanRoutes);
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const RACE_ID = '22222222-2222-4222-8222-222222222222';
-const season: TrainingSeason = {
+const season: PlannedSeason = {
   race_date: '2026-05-10',
   race_distance: '10k',
   level: 'some',
@@ -127,6 +126,7 @@ beforeEach(() => {
   repo.getRotatingPlans.mockResolvedValue([
     { id: '7', name: 'Gym', training_days: [5] },
   ]);
+  repo.isLatestStart.mockResolvedValue(true);
   mocks.getRunGoals.mockResolvedValue(null);
   mocks.getLatestFitnessTest.mockResolvedValue(null);
   mocks.updateWorkoutPlanTemplate.mockResolvedValue({});
@@ -177,21 +177,10 @@ describe('season plan routes', () => {
           expect.objectContaining({ programId: 'zone2Base' }),
           expect.objectContaining({ kind: 'race', endDay: '2026-05-10' }),
         ],
-      })
-    );
-    expect(mocks.upsertRunGoals).toHaveBeenCalledWith('owner', {
-      race_date: '2026-05-10',
-      race_distance_km: 10,
-      race_name: null,
-    });
-    // The race already counted down to keeps its name.
-    mocks.getRunGoals.mockResolvedValue({
-      race_date: '2026-05-10',
-      race_name: 'City',
-    });
-    await request(app).post('/season').send(body);
-    expect(mocks.upsertRunGoals.mock.lastCall![1]).not.toHaveProperty(
-      'race_name'
+      }),
+      // Saved in the same transaction as the season, which also decides
+      // whether the race name stays.
+      { race_date: '2026-05-10', race_distance_km: 10 }
     );
   });
 
@@ -243,7 +232,6 @@ describe('season plan routes', () => {
       earliest_race_date: '2026-03-01',
     });
     expect(repo.replaceSeason).not.toHaveBeenCalled();
-    expect(mocks.upsertRunGoals).not.toHaveBeenCalled();
   });
 
   it('starts a program block and sets the lifting days', async () => {
@@ -263,6 +251,23 @@ describe('season plan routes', () => {
     expect(mocks.updateWorkoutPlanTemplate).toHaveBeenCalledWith('owner', '7', {
       training_days: [1, 3],
     });
+  });
+
+  it('leaves the lifting days alone when a later block started first', async () => {
+    startAt(0);
+    repo.isLatestStart.mockResolvedValue(false);
+    const res = await request(app).post(`/season/blocks/${ID}/start`).send({});
+    expect(res.status).toBe(200);
+    expect(res.body.lifting).toBe('unchanged');
+    expect(mocks.updateWorkoutPlanTemplate).not.toHaveBeenCalled();
+  });
+
+  it('still says the block started when the guard itself fails', async () => {
+    startAt(0);
+    repo.isLatestStart.mockRejectedValue(new Error('no connection'));
+    const res = await request(app).post(`/season/blocks/${ID}/start`).send({});
+    expect(res.status).toBe(200);
+    expect(res.body.lifting).toBe('failed');
   });
 
   it('still says the block started when the lifting days fail', async () => {
@@ -381,6 +386,8 @@ describe('sparky_plan_season', () => {
     const preview = await call(create);
     expect(preview).toContain('zone2Base: 2026-01-05 to');
     expect(preview).toContain('runs on Sun, Tue, Thu');
+    // The season's lifting days show, as every block takes them when saved.
+    expect(preview).toContain('lifts on Mon, Wed');
     expect(preview).toContain('Nothing was saved');
     expect(repo.replaceSeason).not.toHaveBeenCalled();
     expect(await call({ ...create, confirmed: true })).toContain(

@@ -2,13 +2,16 @@ import type {
   CustomRunProgramInput,
   RaceDistance,
   RaceLevel,
-  TrainingSeason,
+  PlannedSeason,
   SeasonBlock,
   SeasonBlockResponse,
+  UpsertRunGoalsBody,
   UpsertRunProgramBody,
 } from '@workspace/shared';
 import { customProgramId } from '@workspace/shared';
 import { getClient } from '../db/poolManager.js';
+import { upsertRunGoalsWith } from './runGoalRepository.js';
+import { lockTrainingInTransaction } from '../utils/trainingLocks.js';
 import {
   createCustomRunProgramWith,
   upsertRunProgramWith,
@@ -48,7 +51,7 @@ const mapBlock = (row: Row): SeasonBlockResponse => ({
 });
 
 /** Null when the person has none. */
-function mapSeason(rows: Row[]): TrainingSeason | null {
+function mapSeason(rows: Row[]): PlannedSeason | null {
   const race = rows.at(-1);
   if (!race?.race_distance || !race.start_level) return null;
   return {
@@ -63,7 +66,7 @@ async function readSeason(
   client: Client,
   userId: string,
   lock = ''
-): Promise<TrainingSeason | null> {
+): Promise<PlannedSeason | null> {
   const result = await client.query(
     `SELECT ${COLUMNS} FROM training_blocks
       WHERE user_id = $1 ORDER BY position ${lock}`,
@@ -95,9 +98,7 @@ async function inTransaction<T>(
   }
 }
 
-export async function getSeason(
-  userId: string
-): Promise<TrainingSeason | null> {
+export async function getSeason(userId: string): Promise<PlannedSeason | null> {
   const client = await getClient(userId);
   try {
     return await readSeason(client, userId);
@@ -141,16 +142,39 @@ async function insertBlocks(
   }
 }
 
-/** Saves a season in place of the one there is. */
+/**
+ * Saves a season in place of the one there is, and the race goals that go
+ * with it in the same transaction: both are saved or neither. The race name
+ * is kept only for the same race day, judged on the row this write updates.
+ */
 export async function replaceSeason(
   userId: string,
-  season: Parameters<typeof insertBlocks>[2]
+  season: Parameters<typeof insertBlocks>[2],
+  goals?: UpsertRunGoalsBody
 ): Promise<void> {
   await inTransaction(userId, async (client) => {
     await client.query('DELETE FROM training_blocks WHERE user_id = $1', [
       userId,
     ]);
     await insertBlocks(client, userId, season);
+    if (goals) {
+      // A row to lock, so the decision below reads the one that is updated.
+      await client.query(
+        `INSERT INTO run_goals (user_id) VALUES ($1)
+         ON CONFLICT ON CONSTRAINT uq_run_goals_user DO NOTHING`,
+        [userId]
+      );
+      const current = await client.query(
+        `SELECT to_char(race_date, 'YYYY-MM-DD') AS race_day
+           FROM run_goals WHERE user_id = $1 FOR UPDATE`,
+        [userId]
+      );
+      const sameRace = current.rows[0]?.race_day === goals.race_date;
+      await upsertRunGoalsWith(client, userId, {
+        ...goals,
+        ...(!sameRace && { race_name: null }),
+      });
+    }
   });
 }
 
@@ -168,7 +192,7 @@ export async function deleteSeason(userId: string): Promise<void> {
 export async function replaceWaitingBlocks(
   userId: string,
   waiting: readonly string[],
-  blocksFor: (season: TrainingSeason) => readonly SeasonBlock[]
+  blocksFor: (season: PlannedSeason) => readonly SeasonBlock[]
 ): Promise<boolean> {
   return inTransaction(userId, async (client) => {
     const season = await readSeason(client, userId);
@@ -237,10 +261,13 @@ export async function startBlock(
   id: string,
   programFor: (
     block: SeasonBlockResponse,
-    season: TrainingSeason
+    season: PlannedSeason
   ) => BlockProgram
 ): Promise<SeasonBlockResponse | null> {
   return inTransaction(userId, async (client) => {
+    // The lock every other change to the run program takes, so none of them
+    // saves against the program this start is about to replace.
+    await lockTrainingInTransaction(client, userId);
     const season = await readSeason(client, userId, 'FOR UPDATE');
     const block = season?.blocks.find((b) => b.status === 'waiting');
     if (!season || block?.id !== id) return null;
@@ -250,6 +277,12 @@ export async function startBlock(
           (await createCustomRunProgramWith(client, userId, custom)).id
         )
       : (program.program_id ?? '');
+    // A block starts a fresh program: the same one already running would
+    // otherwise keep its adjusted workouts, efforts and completed days.
+    await client.query(
+      'DELETE FROM run_programs WHERE user_id = $1 AND program_id = $2',
+      [userId, programId]
+    );
     await upsertRunProgramWith(client, userId, {
       ...program,
       program_id: programId,
@@ -261,6 +294,26 @@ export async function startBlock(
       [userId, id, programId]
     );
     return { ...block, status: 'started', started_program_id: programId };
+  });
+}
+
+/**
+ * Whether this block is still the one to set the lifting days: false when the
+ * season was removed or replaced, or a later block has started with lifting
+ * days of its own, which the earlier block must not overwrite. The check
+ * releases its connection before returning, so the caller's own queries take
+ * theirs from the pool and never wait on this one.
+ */
+export async function isLatestStart(
+  userId: string,
+  id: string
+): Promise<boolean> {
+  return inTransaction(userId, async (client) => {
+    const season = await readSeason(client, userId);
+    const started = season?.blocks.filter((b) => b.status === 'started') ?? [];
+    const at = started.findIndex((b) => b.id === id);
+    if (at < 0) return false;
+    return !started.slice(at + 1).some((b) => b.lifting_days.length > 0);
   });
 }
 

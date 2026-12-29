@@ -11,6 +11,7 @@ import {
   skipSeasonBlock,
   startSeasonBlock,
 } from '../services/api/seasonPlanApi';
+import { accountGeneration } from '../offline/accountGeneration';
 import {
   customRunProgramsQueryKey,
   runGoalsQueryKey,
@@ -20,6 +21,28 @@ import {
 } from './queryKeys';
 import { useRefetchOnFocus } from './useRefetchOnFocus';
 import { useInvalidateWorkoutPlans } from './useWorkoutPlans';
+
+/**
+ * Runs a request and drops its answer when the account changed meanwhile, so
+ * one account's season is never put in the cache of the next.
+ */
+const askedUnder = new WeakMap<object, number>();
+
+const underAccount =
+  <A extends unknown[], R>(call: (...args: A) => Promise<R>) =>
+  async (...args: A): Promise<R> => {
+    const generation = accountGeneration();
+    const answer = await call(...args);
+    if (accountGeneration() !== generation) {
+      throw new Error('The account changed while the season was saving.');
+    }
+    // Checked again just before the cache is written: the account can change
+    // between here and there.
+    if (typeof answer === 'object' && answer !== null) {
+      askedUnder.set(answer, generation);
+    }
+    return answer;
+  };
 
 /** The person's season plan. A server older than it has none to show. */
 export function useSeasonPlan() {
@@ -35,8 +58,9 @@ export function useSeasonPlan() {
   const options = {
     // One at a time, so an older answer never lands on a newer one.
     scope: { id: 'season-plan' },
-    onSuccess: (plan: SeasonPlanResponse) => {
-      void queryClient.cancelQueries({ queryKey: seasonPlanQueryKey });
+    onSuccess: async (plan: SeasonPlanResponse) => {
+      await queryClient.cancelQueries({ queryKey: seasonPlanQueryKey });
+      if (askedUnder.get(plan) !== accountGeneration()) return;
       queryClient.setQueryData(seasonPlanQueryKey, plan);
     },
     // After a refusal too: it means what is on screen was out of date. A
@@ -59,14 +83,28 @@ export function useSeasonPlan() {
     plan: query.data ?? null,
     isError: query.isError,
     refetch: query.refetch,
-    create: useMutation({ mutationFn: createSeasonPlan, ...options }),
-    remove: useMutation({ mutationFn: deleteSeasonPlan, ...options }),
-    change: useMutation({ mutationFn: changeSeasonBlocks, ...options }),
-    start: useMutation({
-      mutationFn: ({ id, ...body }: StartSeasonBlockBody & { id: string }) =>
-        startSeasonBlock(id, body),
+    create: useMutation({
+      mutationFn: underAccount(createSeasonPlan),
       ...options,
     }),
-    skip: useMutation({ mutationFn: skipSeasonBlock, ...options }),
+    remove: useMutation({
+      mutationFn: underAccount(deleteSeasonPlan),
+      ...options,
+    }),
+    change: useMutation({
+      mutationFn: underAccount(changeSeasonBlocks),
+      ...options,
+    }),
+    start: useMutation({
+      mutationFn: underAccount(
+        ({ id, ...body }: StartSeasonBlockBody & { id: string }) =>
+          startSeasonBlock(id, body)
+      ),
+      ...options,
+    }),
+    skip: useMutation({
+      mutationFn: underAccount(skipSeasonBlock),
+      ...options,
+    }),
   };
 }

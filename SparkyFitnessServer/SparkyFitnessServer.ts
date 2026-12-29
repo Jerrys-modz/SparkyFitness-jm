@@ -995,6 +995,7 @@ export function createApp(): express.Express {
   app.use('/api/v2/run-program', runProgramRoutesV2);
   app.use('/api/v2/training-planner', trainingPlannerRoutesV2);
   app.use('/api/v2/fitness-tests', fitnessTestRoutesV2);
+  app.use('/api/v2/season-plan', seasonPlanRoutesV2);
   app.use('/api/v2/run-goals', runGoalRoutesV2);
   app.use('/api/v2/training-breaks', trainingBreakRoutesV2);
   app.use('/api/v2/workout-splits', workoutSplitRoutesV2);

@@ -13,7 +13,7 @@ import {
   type ChangeSeasonBlocksBody,
   type CreateSeasonPlanBody,
   type RaceDistance,
-  type TrainingSeason,
+  type PlannedSeason,
   type SeasonBlock,
   type SeasonBlockDraft,
   type SeasonBlockResponse,
@@ -25,7 +25,7 @@ import {
 } from '@workspace/shared';
 import { log } from '../config/logging.js';
 import { getLatestFitnessTest } from '../models/fitnessTestRepository.js';
-import { getRunGoals, upsertRunGoals } from '../models/runGoalRepository.js';
+import { getRunGoals } from '../models/runGoalRepository.js';
 import {
   deleteSeason,
   getRotatingPlans,
@@ -34,6 +34,7 @@ import {
   replaceWaitingBlocks,
   skipBlock,
   startBlock,
+  isLatestStart,
   type BlockProgram,
 } from '../models/seasonPlanRepository.js';
 import { loadUserTimezone } from '../utils/timezoneLoader.js';
@@ -150,25 +151,26 @@ async function createSeasonPlan(
 ): Promise<SeasonPlanResponse> {
   const plan = await previewSeasonPlan(userId, body);
   if (plan.problem) throw new SeasonNotPossibleError(plan);
-  await replaceSeason(userId, {
-    distance: body.race_distance,
-    level: body.level,
-    blocks: plan.blocks,
-    liftingDays: uniqueDays(body.lifting_days ?? []),
-  });
-  const goals = await getRunGoals(userId);
-  await upsertRunGoals(userId, {
-    race_date: body.race_date,
-    race_distance_km: RACE_KM[body.race_distance],
-    // The name belongs to the race on its own day.
-    ...(goals?.race_date !== body.race_date && { race_name: null }),
-  });
+  // The season and the race it leads to are saved together.
+  await replaceSeason(
+    userId,
+    {
+      distance: body.race_distance,
+      level: body.level,
+      blocks: plan.blocks,
+      liftingDays: uniqueDays(body.lifting_days ?? []),
+    },
+    {
+      race_date: body.race_date,
+      race_distance_km: RACE_KM[body.race_distance],
+    }
+  );
   return getSeasonPlan(userId);
 }
 
 /** The person's choice of blocks still to come, on the calendar. */
 function arrangeWaiting(
-  season: TrainingSeason,
+  season: PlannedSeason,
   blocks: SeasonBlocksInput,
   today: string
 ): SeasonBlock[] {
@@ -232,7 +234,7 @@ const DEFAULT_TITLES: NonNullable<StartSeasonBlockBody['titles']> = {
 /** The run program a block turns into on the day it starts. */
 function programFor(
   block: SeasonBlockResponse,
-  season: TrainingSeason,
+  season: PlannedSeason,
   {
     today,
     titles = DEFAULT_TITLES,
@@ -332,7 +334,18 @@ async function startSeasonBlock(
     })
   );
   if (!block) throw new SeasonBlockChangedError();
-  const lifting = await applyLiftingDays(userId, block.lifting_days, today);
+  // Not when a later start came first and has set days of its own, which
+  // these must not overwrite. The start has committed, so a failure here, the
+  // check's included, undoes nothing.
+  let lifting: StartSeasonBlockResponse['lifting'];
+  try {
+    lifting = (await isLatestStart(userId, block.id))
+      ? await applyLiftingDays(userId, block.lifting_days, today)
+      : 'unchanged';
+  } catch (error) {
+    log('error', '[Season Plan] Could not change the lifting days:', error);
+    lifting = 'failed';
+  }
   return { ...(await getSeasonPlan(userId)), lifting };
 }
 

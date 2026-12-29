@@ -44,14 +44,27 @@ const blockLine = (block: SeasonBlock): string =>
     block.liftingDays?.length ? `, lifts on ${dayList(block.liftingDays)}` : ''
   }`;
 
-function describePreview(plan: SeasonPlan): string {
+/**
+ * A block without lifting days of its own takes the season's when it is saved,
+ * so the preview shows those.
+ */
+function describePreview(
+  plan: SeasonPlan,
+  liftingDays: readonly number[] = []
+): string {
+  const inherited = [...new Set(liftingDays)].sort((a, b) => a - b);
   if (plan.problem === 'tooFewDays') {
     return 'Not possible: at least two days to run are needed.';
   }
   if (plan.problem === 'tooShort') {
     return `Not enough time: ${plan.weeksLeft} whole weeks are left and at least ${plan.minWeeks} are needed. The earliest race day is ${plan.earliestRaceDay}.`;
   }
-  return ['Blocks, first to last:', ...plan.blocks.map(blockLine)].join('\n');
+  return [
+    'Blocks, first to last:',
+    ...plan.blocks.map((block) =>
+      blockLine({ ...block, liftingDays: block.liftingDays ?? inherited })
+    ),
+  ].join('\n');
 }
 
 async function describeSeason(
@@ -153,7 +166,16 @@ Ask how much they run now rather than guessing the level, and never argue for a 
             const change = { waiting: args.waiting, blocks: args.blocks };
             if (args.confirmed !== true) {
               const blocks = await previewSeasonBlocks(userId, change);
-              return `Blocks still to come, first to last:\n${blocks.map(blockLine).join('\n')}\nNothing was saved. If the user agrees, call this action again with confirmed=true.`;
+              // A block that names none keeps the days the last waiting block
+              // had, as it will when saved.
+              const kept =
+                (await getSeasonPlan(userId)).season?.blocks
+                  .filter((b) => b.status === 'waiting')
+                  .at(-1)?.lifting_days ?? [];
+              const lines = blocks.map((block) =>
+                blockLine({ ...block, liftingDays: block.liftingDays ?? kept })
+              );
+              return `Blocks still to come, first to last:\n${lines.join('\n')}\nNothing was saved. If the user agrees, call this action again with confirmed=true.`;
             }
             return formatConfirmation(
               `The season was changed.\n${await describeSeason(
@@ -187,7 +209,7 @@ Ask how much they run now rather than guessing the level, and never argue for a 
             args.action === 'preview_season_plan' ||
             args.confirmed !== true
           ) {
-            return `${describePreview(await previewSeasonPlan(userId, body))}\nNothing was saved.`;
+            return `${describePreview(await previewSeasonPlan(userId, body), body.lifting_days)}\nNothing was saved.`;
           }
           return formatConfirmation(
             `Season planned.\n${await describeSeason(
