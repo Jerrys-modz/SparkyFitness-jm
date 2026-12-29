@@ -305,6 +305,7 @@ const CheckIn = () => {
             muscleMassKg={muscleMassKg}
             bmr={bmr}
             customCategories={formCustomCategories}
+            selectedDate={selectedDate}
             customNotes={customNotes}
             customPlaceholders={customPlaceholders}
             customValues={customValues}

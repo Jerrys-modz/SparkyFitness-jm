@@ -32,6 +32,7 @@ import InjuriesScreen from '../screens/InjuriesScreen';
 import InjuryDetailScreen from '../screens/InjuryDetailScreen';
 import InjuryFormScreen from '../screens/InjuryFormScreen';
 import LabReportImportScreen from '../screens/LabReportImportScreen';
+import BodyCompositionScanScreen from '../screens/BodyCompositionScanScreen';
 import LabImportRowEditScreen from '../screens/LabImportRowEditScreen';
 import BloodPressureAddScreen from '../screens/BloodPressureAddScreen';
 import BloodPressureScreen from '../screens/BloodPressureScreen';
@@ -222,1021 +223,230 @@ import { withErrorBoundary } from '../components/ScreenErrorBoundary';
 export const SafeOnboarding = withErrorBoundary(OnboardingScreen, 'Onboarding');
 
 // Stack screens — with Go Back
-export const SafeFoodsLibrary = withErrorBoundary(
-  FoodsLibraryScreen,
-  'FoodsLibrary',
-  { canGoBack: true }
-);
-export const SafeRecipeImport = withErrorBoundary(
-  RecipeImportScreen,
-  'RecipeImport',
-  { canGoBack: true }
-);
-export const SafeRecipeSourceImport = withErrorBoundary(
-  RecipeSourceImportScreen,
-  'RecipeSourceImport',
-  { canGoBack: true }
-);
-export const SafeCookMode = withErrorBoundary(CookModeScreen, 'CookMode', {
-  canGoBack: true,
-});
-export const SafeShoppingList = withErrorBoundary(
-  ShoppingListScreen,
-  'ShoppingList',
-  { canGoBack: true }
-);
-export const SafeMealsLibrary = withErrorBoundary(
-  MealsLibraryScreen,
-  'MealsLibrary',
-  { canGoBack: true }
-);
-export const SafeLibraryHub = withErrorBoundary(
-  LibraryHubScreen,
-  'LibraryHub',
-  { canGoBack: true }
-);
-export const SafeMealPlans = withErrorBoundary(MealPlansScreen, 'MealPlans', {
-  canGoBack: true,
-});
-export const SafeWatchRunLive = withErrorBoundary(
-  WatchRunLiveScreen,
-  'WatchRunLive',
-  { canGoBack: true }
-);
-export const SafeLabReportImport = withErrorBoundary(
-  LabReportImportScreen,
-  'LabReportImport',
-  { canGoBack: true }
-);
-export const SafeInjuries = withErrorBoundary(InjuriesScreen, 'Injuries', {
-  canGoBack: true,
-});
-export const SafeInjuryDetail = withErrorBoundary(
-  InjuryDetailScreen,
-  'InjuryDetail',
-  { canGoBack: true }
-);
-export const SafeInjuryForm = withErrorBoundary(
-  InjuryFormScreen,
-  'InjuryForm',
-  { canGoBack: true }
-);
-export const SafeLabImportRowEdit = withErrorBoundary(
-  LabImportRowEditScreen,
-  'LabImportRowEdit',
-  { canGoBack: true }
-);
-export const SafeImmunizations = withErrorBoundary(
-  ImmunizationsScreen,
-  'Immunizations',
-  { canGoBack: true }
-);
-export const SafeImmunizationForm = withErrorBoundary(
-  ImmunizationFormScreen,
-  'ImmunizationForm',
-  { canGoBack: true }
-);
-export const SafeImmunizationImport = withErrorBoundary(
-  ImmunizationImportScreen,
-  'ImmunizationImport',
-  { canGoBack: true }
-);
-export const SafeBloodPressure = withErrorBoundary(
-  BloodPressureScreen,
-  'BloodPressure',
-  { canGoBack: true }
-);
-export const SafeBloodPressureAdd = withErrorBoundary(
-  BloodPressureAddScreen,
-  'BloodPressureAdd',
-  { canGoBack: true }
-);
-export const SafeLabResults = withErrorBoundary(
-  LabResultsScreen,
-  'LabResults',
-  { canGoBack: true }
-);
-export const SafeSocial = withErrorBoundary(SocialScreen, 'Social', {
-  canGoBack: true,
-});
-export const SafeSocialPost = withErrorBoundary(
-  SocialPostScreen,
-  'SocialPost',
-  { canGoBack: true }
-);
-export const SafeSocialComposer = withErrorBoundary(
-  SocialComposerScreen,
-  'SocialComposer',
-  { canGoBack: true }
-);
-export const SafeSocialProfile = withErrorBoundary(
-  SocialProfileScreen,
-  'SocialProfile',
-  { canGoBack: true }
-);
-export const SafeSocialPeople = withErrorBoundary(
-  SocialPeopleScreen,
-  'SocialPeople',
-  { canGoBack: true }
-);
-export const SafeSocialNotifications = withErrorBoundary(
-  SocialNotificationsScreen,
-  'SocialNotifications',
-  { canGoBack: true }
-);
-export const SafeChallenges = withErrorBoundary(
-  ChallengesScreen,
-  'Challenges',
-  { canGoBack: true }
-);
-export const SafeChallengeDetail = withErrorBoundary(
-  ChallengeDetailScreen,
-  'ChallengeDetail',
-  { canGoBack: true }
-);
-export const SafeChallengeJoin = withErrorBoundary(
-  ChallengeJoinScreen,
-  'ChallengeJoin',
-  { canGoBack: true }
-);
-export const SafeLabResultDetail = withErrorBoundary(
-  LabResultDetailScreen,
-  'LabResultDetail',
-  { canGoBack: true }
-);
-export const SafeLabResultAdd = withErrorBoundary(
-  LabResultAddScreen,
-  'LabResultAdd',
-  { canGoBack: true }
-);
-export const SafePersonalRecords = withErrorBoundary(
-  PersonalRecordsScreen,
-  'PersonalRecords',
-  { canGoBack: true }
-);
-export const SafeTrainingCalendar = withErrorBoundary(
-  TrainingCalendarScreen,
-  'TrainingCalendar',
-  { canGoBack: true }
-);
-export const SafeRunPrograms = withErrorBoundary(
-  RunProgramsScreen,
-  'RunPrograms',
-  { canGoBack: true }
-);
-export const SafeRunProgramBrowse = withErrorBoundary(
-  RunProgramBrowseScreen,
-  'RunProgramBrowse',
-  { canGoBack: true }
-);
-export const SafeFuelingPlan = withErrorBoundary(
-  FuelingPlanScreen,
-  'FuelingPlan',
-  { canGoBack: true }
-);
-export const SafeWorkoutSplits = withErrorBoundary(
-  WorkoutSplitsScreen,
-  'WorkoutSplits',
-  { canGoBack: true }
-);
-export const SafeRunnerRoutines = withErrorBoundary(
-  RunnerRoutinesScreen,
-  'RunnerRoutines',
-  { canGoBack: true }
-);
-export const SafeWorkoutFinder = withErrorBoundary(
-  WorkoutFinderScreen,
-  'WorkoutFinder',
-  { canGoBack: true }
-);
-export const SafeWorkoutSplitImport = withErrorBoundary(
-  WorkoutSplitImportScreen,
-  'WorkoutSplitImport',
-  { canGoBack: true }
-);
-export const SafeWorkoutProgramImport = withErrorBoundary(
-  WorkoutProgramImportScreen,
-  'WorkoutProgramImport',
-  { canGoBack: true }
-);
-export const SafeTimeOff = withErrorBoundary(TimeOffScreen, 'TimeOff', {
-  canGoBack: true,
-});
-export const SafeRunProgramRace = withErrorBoundary(
-  RunProgramRaceScreen,
-  'RunProgramRace',
-  { canGoBack: true }
-);
-export const SafeSeasonPlan = withErrorBoundary(
-  SeasonPlanScreen,
-  'SeasonPlan',
-  { canGoBack: true }
-);
-export const SafeFitnessTest = withErrorBoundary(
-  FitnessTestScreen,
-  'FitnessTest',
-  { canGoBack: true }
-);
-export const SafeFitnessTestResult = withErrorBoundary(
-  FitnessTestResultScreen,
-  'FitnessTestResult',
-  { canGoBack: true }
-);
-export const SafeRoutes = withErrorBoundary(RoutesScreen, 'Routes', {
-  canGoBack: true,
-});
-export const SafeRouteDetail = withErrorBoundary(
-  RouteDetailScreen,
-  'RouteDetail',
-  { canGoBack: true }
-);
-export const SafeRouteDraw = withErrorBoundary(RouteDrawScreen, 'RouteDraw', {
-  canGoBack: true,
-});
-export const SafeRouteGenerate = withErrorBoundary(
-  RouteGenerateScreen,
-  'RouteGenerate',
-  { canGoBack: true }
-);
-export const SafeRunProgramEdit = withErrorBoundary(
-  RunProgramEditScreen,
-  'RunProgramEdit',
-  { canGoBack: true }
-);
-export const SafeRunProgramWorkout = withErrorBoundary(
-  RunProgramWorkoutScreen,
-  'RunProgramWorkout',
-  { canGoBack: true }
-);
-export const SafeMealPlanForm = withErrorBoundary(
-  MealPlanFormScreen,
-  'MealPlanForm',
-  { canGoBack: true }
-);
-export const SafeWorkoutPlans = withErrorBoundary(
-  WorkoutPlansScreen,
-  'WorkoutPlans',
-  { canGoBack: true }
-);
-export const SafeWorkoutPlanForm = withErrorBoundary(
-  WorkoutPlanFormScreen,
-  'WorkoutPlanForm',
-  { canGoBack: true }
-);
-export const SafeWorkoutPlanDetail = withErrorBoundary(
-  WorkoutPlanDetailScreen,
-  'WorkoutPlanDetail',
-  { canGoBack: true }
-);
-export const SafeWaterContainers = withErrorBoundary(
-  WaterContainersScreen,
-  'WaterContainers',
-  { canGoBack: true }
-);
-export const SafeWaterLog = withErrorBoundary(WaterLogScreen, 'WaterLog', {
-  canGoBack: true,
-});
-export const SafeWaterContainerEdit = withErrorBoundary(
-  WaterContainerEditScreen,
-  'WaterContainerEdit',
-  { canGoBack: true }
-);
-export const SafeActionTags = withErrorBoundary(
-  ActionTagsScreen,
-  'ActionTags',
-  { canGoBack: true }
-);
-export const SafeActionTagForm = withErrorBoundary(
-  ActionTagFormScreen,
-  'ActionTagForm',
-  { canGoBack: true }
-);
-export const SafeActionTagScan = withErrorBoundary(
-  ActionTagScanScreen,
-  'ActionTagScan',
-  { canGoBack: true }
-);
-export const SafeExercisesLibrary = withErrorBoundary(
-  ExercisesLibraryScreen,
-  'ExercisesLibrary',
-  { canGoBack: true }
-);
-export const SafeWorkoutPresetsLibrary = withErrorBoundary(
-  WorkoutPresetsLibraryScreen,
-  'WorkoutPresetsLibrary',
-  { canGoBack: true }
-);
-export const SafeFoodDetail = withErrorBoundary(
-  FoodDetailScreen,
-  'FoodDetail',
-  { canGoBack: true }
-);
-export const SafeMealDetail = withErrorBoundary(
-  MealDetailScreen,
-  'MealDetail',
-  { canGoBack: true }
-);
-export const SafeExerciseDetail = withErrorBoundary(
-  ExerciseDetailScreen,
-  'ExerciseDetail',
-  { canGoBack: true }
-);
-export const SafeWorkoutPresetDetail = withErrorBoundary(
-  WorkoutPresetDetailScreen,
-  'WorkoutPresetDetail',
-  { canGoBack: true }
-);
-export const SafeFoodSearch = withErrorBoundary(
-  FoodSearchScreen,
-  'FoodSearch',
-  { canGoBack: true }
-);
-export const SafeFoodEntryAdd = withErrorBoundary(
-  FoodEntryAddScreen,
-  'FoodEntryAdd',
-  { canGoBack: true }
-);
+export const SafeFoodsLibrary = withErrorBoundary(FoodsLibraryScreen, 'FoodsLibrary', { canGoBack: true });
+export const SafeRecipeImport = withErrorBoundary(RecipeImportScreen, 'RecipeImport', { canGoBack: true });
+export const SafeRecipeSourceImport = withErrorBoundary(RecipeSourceImportScreen, 'RecipeSourceImport', { canGoBack: true });
+export const SafeCookMode = withErrorBoundary(CookModeScreen, 'CookMode', { canGoBack: true });
+export const SafeShoppingList = withErrorBoundary(ShoppingListScreen, 'ShoppingList', { canGoBack: true });
+export const SafeMealsLibrary = withErrorBoundary(MealsLibraryScreen, 'MealsLibrary', { canGoBack: true });
+export const SafeLibraryHub = withErrorBoundary(LibraryHubScreen, 'LibraryHub', { canGoBack: true });
+export const SafeMealPlans = withErrorBoundary(MealPlansScreen, 'MealPlans', { canGoBack: true });
+export const SafeWatchRunLive = withErrorBoundary(WatchRunLiveScreen, 'WatchRunLive', { canGoBack: true });
+export const SafeLabReportImport = withErrorBoundary(LabReportImportScreen, 'LabReportImport', { canGoBack: true });
+export const SafeInjuries = withErrorBoundary(InjuriesScreen, 'Injuries', { canGoBack: true });
+export const SafeInjuryDetail = withErrorBoundary(InjuryDetailScreen, 'InjuryDetail', { canGoBack: true });
+export const SafeInjuryForm = withErrorBoundary(InjuryFormScreen, 'InjuryForm', { canGoBack: true });
+export const SafeBodyCompositionScan = withErrorBoundary(BodyCompositionScanScreen, 'BodyCompositionScan', { canGoBack: true });
+export const SafeLabImportRowEdit = withErrorBoundary(LabImportRowEditScreen, 'LabImportRowEdit', { canGoBack: true });
+export const SafeImmunizations = withErrorBoundary(ImmunizationsScreen, 'Immunizations', { canGoBack: true });
+export const SafeImmunizationForm = withErrorBoundary(ImmunizationFormScreen, 'ImmunizationForm', { canGoBack: true });
+export const SafeImmunizationImport = withErrorBoundary(ImmunizationImportScreen, 'ImmunizationImport', { canGoBack: true });
+export const SafeBloodPressure = withErrorBoundary(BloodPressureScreen, 'BloodPressure', { canGoBack: true });
+export const SafeBloodPressureAdd = withErrorBoundary(BloodPressureAddScreen, 'BloodPressureAdd', { canGoBack: true });
+export const SafeLabResults = withErrorBoundary(LabResultsScreen, 'LabResults', { canGoBack: true });
+export const SafeSocial = withErrorBoundary(SocialScreen, 'Social', { canGoBack: true });
+export const SafeSocialPost = withErrorBoundary(SocialPostScreen, 'SocialPost', { canGoBack: true });
+export const SafeSocialComposer = withErrorBoundary(SocialComposerScreen, 'SocialComposer', { canGoBack: true });
+export const SafeSocialProfile = withErrorBoundary(SocialProfileScreen, 'SocialProfile', { canGoBack: true });
+export const SafeSocialPeople = withErrorBoundary(SocialPeopleScreen, 'SocialPeople', { canGoBack: true });
+export const SafeSocialNotifications = withErrorBoundary(SocialNotificationsScreen, 'SocialNotifications', { canGoBack: true });
+export const SafeChallenges = withErrorBoundary(ChallengesScreen, 'Challenges', { canGoBack: true });
+export const SafeChallengeDetail = withErrorBoundary(ChallengeDetailScreen, 'ChallengeDetail', { canGoBack: true });
+export const SafeChallengeJoin = withErrorBoundary(ChallengeJoinScreen, 'ChallengeJoin', { canGoBack: true });
+export const SafeLabResultDetail = withErrorBoundary(LabResultDetailScreen, 'LabResultDetail', { canGoBack: true });
+export const SafeLabResultAdd = withErrorBoundary(LabResultAddScreen, 'LabResultAdd', { canGoBack: true });
+export const SafePersonalRecords = withErrorBoundary(PersonalRecordsScreen, 'PersonalRecords', { canGoBack: true });
+export const SafeTrainingCalendar = withErrorBoundary(TrainingCalendarScreen, 'TrainingCalendar', { canGoBack: true });
+export const SafeRunPrograms = withErrorBoundary(RunProgramsScreen, 'RunPrograms', { canGoBack: true });
+export const SafeRunProgramBrowse = withErrorBoundary(RunProgramBrowseScreen, 'RunProgramBrowse', { canGoBack: true });
+export const SafeFuelingPlan = withErrorBoundary(FuelingPlanScreen, 'FuelingPlan', { canGoBack: true });
+export const SafeWorkoutSplits = withErrorBoundary(WorkoutSplitsScreen, 'WorkoutSplits', { canGoBack: true });
+export const SafeRunnerRoutines = withErrorBoundary(RunnerRoutinesScreen, 'RunnerRoutines', { canGoBack: true });
+export const SafeWorkoutFinder = withErrorBoundary(WorkoutFinderScreen, 'WorkoutFinder', { canGoBack: true });
+export const SafeWorkoutSplitImport = withErrorBoundary(WorkoutSplitImportScreen, 'WorkoutSplitImport', { canGoBack: true });
+export const SafeWorkoutProgramImport = withErrorBoundary(WorkoutProgramImportScreen, 'WorkoutProgramImport', { canGoBack: true });
+export const SafeTimeOff = withErrorBoundary(TimeOffScreen, 'TimeOff', { canGoBack: true });
+export const SafeRunProgramRace = withErrorBoundary(RunProgramRaceScreen, 'RunProgramRace', { canGoBack: true });
+export const SafeSeasonPlan = withErrorBoundary(SeasonPlanScreen, 'SeasonPlan', { canGoBack: true });
+export const SafeFitnessTest = withErrorBoundary(FitnessTestScreen, 'FitnessTest', { canGoBack: true });
+export const SafeFitnessTestResult = withErrorBoundary(FitnessTestResultScreen, 'FitnessTestResult', { canGoBack: true });
+export const SafeRoutes = withErrorBoundary(RoutesScreen, 'Routes', { canGoBack: true });
+export const SafeRouteDetail = withErrorBoundary(RouteDetailScreen, 'RouteDetail', { canGoBack: true });
+export const SafeRouteDraw = withErrorBoundary(RouteDrawScreen, 'RouteDraw', { canGoBack: true });
+export const SafeRouteGenerate = withErrorBoundary(RouteGenerateScreen, 'RouteGenerate', { canGoBack: true });
+export const SafeRunProgramEdit = withErrorBoundary(RunProgramEditScreen, 'RunProgramEdit', { canGoBack: true });
+export const SafeRunProgramWorkout = withErrorBoundary(RunProgramWorkoutScreen, 'RunProgramWorkout', { canGoBack: true });
+export const SafeMealPlanForm = withErrorBoundary(MealPlanFormScreen, 'MealPlanForm', { canGoBack: true });
+export const SafeWorkoutPlans = withErrorBoundary(WorkoutPlansScreen, 'WorkoutPlans', { canGoBack: true });
+export const SafeWorkoutPlanForm = withErrorBoundary(WorkoutPlanFormScreen, 'WorkoutPlanForm', { canGoBack: true });
+export const SafeWorkoutPlanDetail = withErrorBoundary(WorkoutPlanDetailScreen, 'WorkoutPlanDetail', { canGoBack: true });
+export const SafeWaterContainers = withErrorBoundary(WaterContainersScreen, 'WaterContainers', { canGoBack: true });
+export const SafeWaterLog = withErrorBoundary(WaterLogScreen, 'WaterLog', { canGoBack: true });
+export const SafeWaterContainerEdit = withErrorBoundary(WaterContainerEditScreen, 'WaterContainerEdit', { canGoBack: true });
+export const SafeActionTags = withErrorBoundary(ActionTagsScreen, 'ActionTags', { canGoBack: true });
+export const SafeActionTagForm = withErrorBoundary(ActionTagFormScreen, 'ActionTagForm', { canGoBack: true });
+export const SafeActionTagScan = withErrorBoundary(ActionTagScanScreen, 'ActionTagScan', { canGoBack: true });
+export const SafeExercisesLibrary = withErrorBoundary(ExercisesLibraryScreen, 'ExercisesLibrary', { canGoBack: true });
+export const SafeWorkoutPresetsLibrary = withErrorBoundary(WorkoutPresetsLibraryScreen, 'WorkoutPresetsLibrary', { canGoBack: true });
+export const SafeFoodDetail = withErrorBoundary(FoodDetailScreen, 'FoodDetail', { canGoBack: true });
+export const SafeMealDetail = withErrorBoundary(MealDetailScreen, 'MealDetail', { canGoBack: true });
+export const SafeExerciseDetail = withErrorBoundary(ExerciseDetailScreen, 'ExerciseDetail', { canGoBack: true });
+export const SafeWorkoutPresetDetail = withErrorBoundary(WorkoutPresetDetailScreen, 'WorkoutPresetDetail', { canGoBack: true });
+export const SafeFoodSearch = withErrorBoundary(FoodSearchScreen, 'FoodSearch', { canGoBack: true });
+export const SafeFoodEntryAdd = withErrorBoundary(FoodEntryAddScreen, 'FoodEntryAdd', { canGoBack: true });
 // Kept on one line: nativeHeaderContract.test.ts statically maps
 // withErrorBoundary(Component, 'Name') registrations by regex.
 // A multi-add batch may still have requests in flight whose outcomes the
 // user must see recorded — scoped here rather than in the shared boundary
 // so no other screen's crash recovery can be dead-ended by it.
-export const SafeFoodEntryMultiAdd = withErrorBoundary(
-  FoodEntryMultiAddScreen,
-  'FoodEntryMultiAdd',
-  {
-    canGoBack: true,
-    goBackGuard: () => !useFoodSearchSelectionStore.getState().isSubmitting,
-  }
-);
-export const SafeFoodForm = withErrorBoundary(FoodFormScreen, 'FoodForm', {
+export const SafeFoodEntryMultiAdd = withErrorBoundary(FoodEntryMultiAddScreen, 'FoodEntryMultiAdd', {
   canGoBack: true,
+  goBackGuard: () => !useFoodSearchSelectionStore.getState().isSubmitting,
 });
-export const SafeEditBarcode = withErrorBoundary(
-  EditBarcodeScreen,
-  'EditBarcode',
-  { canGoBack: true }
-);
-export const SafeExerciseForm = withErrorBoundary(
-  ExerciseFormScreen,
-  'ExerciseForm',
-  { canGoBack: true }
-);
-export const SafeWorkoutPresetForm = withErrorBoundary(
-  WorkoutPresetFormScreen,
-  'WorkoutPresetForm',
-  { canGoBack: true }
-);
-export const SafeFoodScan = withErrorBoundary(FoodScanScreen, 'FoodScan', {
-  canGoBack: true,
-});
-export const SafeFoodPhotoIntro = withErrorBoundary(
-  FoodPhotoIntroScreen,
-  'FoodPhotoIntro',
-  { canGoBack: true }
-);
-export const SafeMealAdd = withErrorBoundary(MealAddScreen, 'MealAdd', {
-  canGoBack: true,
-});
-export const SafeFoodEntryView = withErrorBoundary(
-  FoodEntryViewScreen,
-  'FoodEntryView',
-  { canGoBack: true }
-);
-export const SafeEditLoggedMeal = withErrorBoundary(
-  EditLoggedMealScreen,
-  'EditLoggedMeal',
-  { canGoBack: true }
-);
-export const SafeMealTypeDetail = withErrorBoundary(
-  MealTypeDetailScreen,
-  'MealTypeDetail',
-  { canGoBack: true }
-);
-export const SafeExerciseSearch = withErrorBoundary(
-  ExerciseSearchScreen,
-  'ExerciseSearch',
-  { canGoBack: true }
-);
-export const SafeWorkoutReorder = withErrorBoundary(
-  WorkoutReorderScreen,
-  'WorkoutReorder',
-  { canGoBack: true }
-);
-export const SafePresetSearch = withErrorBoundary(
-  PresetSearchScreen,
-  'PresetSearch',
-  { canGoBack: true }
-);
-export const SafeWorkoutAdd = withErrorBoundary(
-  WorkoutAddScreen,
-  'WorkoutAdd',
-  { canGoBack: true }
-);
-export const SafeActivityAdd = withErrorBoundary(
-  ActivityAddScreen,
-  'ActivityAdd',
-  { canGoBack: true }
-);
-export const SafeWorkoutDetail = withErrorBoundary(
-  WorkoutDetailScreen,
-  'WorkoutDetail',
-  { canGoBack: true }
-);
-export const SafeActiveWorkout = withErrorBoundary(
-  ActiveWorkoutScreen,
-  'ActiveWorkout',
-  { canGoBack: true }
-);
-export const SafeWorkoutComplete = withErrorBoundary(
-  WorkoutCompleteScreen,
-  'WorkoutComplete',
-  { canGoBack: true }
-);
-export const SafeActivityDetail = withErrorBoundary(
-  ActivityDetailScreen,
-  'ActivityDetail',
-  { canGoBack: true }
-);
-export const SafeFastingDetail = withErrorBoundary(
-  FastingDetailScreen,
-  'FastingDetail',
-  { canGoBack: true }
-);
-export const SafeFastingSettings = withErrorBoundary(
-  FastingSettingsScreen,
-  'FastingSettings',
-  { canGoBack: true }
-);
-export const SafeMindfulnessDetail = withErrorBoundary(
-  MindfulnessDetailScreen,
-  'MindfulnessDetail',
-  { canGoBack: true }
-);
-export const SafeSleepDetail = withErrorBoundary(
-  SleepDetailScreen,
-  'SleepDetail',
-  { canGoBack: true }
-);
-export const SafeLogs = withErrorBoundary(LogScreen, 'Logs', {
-  canGoBack: true,
-});
-export const SafeSync = withErrorBoundary(SyncScreen, 'Sync', {
-  canGoBack: true,
-});
-export const SafeImportHistory = withErrorBoundary(
-  ImportHistoryScreen,
-  'ImportHistory',
-  { canGoBack: true }
-);
-export const SafeMeasurementsAdd = withErrorBoundary(
-  MeasurementsAddScreen,
-  'MeasurementsAdd',
-  { canGoBack: true }
-);
-export const SafeMindfulnessLog = withErrorBoundary(
-  MindfulnessLogScreen,
-  'MindfulnessLog',
-  { canGoBack: true }
-);
-export const SafeOralCare = withErrorBoundary(OralCareScreen, 'OralCare', {
-  canGoBack: true,
-});
-export const SafeOralCareLog = withErrorBoundary(
-  OralCareLogScreen,
-  'OralCareLog',
-  { canGoBack: true }
-);
-export const SafeProgressPhotos = withErrorBoundary(
-  ProgressPhotosScreen,
-  'ProgressPhotos',
-  { canGoBack: true }
-);
-export const SafeProgressPhotoCompare = withErrorBoundary(
-  ProgressPhotoCompareScreen,
-  'ProgressPhotoCompare',
-  { canGoBack: true }
-);
-export const SafeProgressPhotoTimelapse = withErrorBoundary(
-  ProgressPhotoTimelapseScreen,
-  'ProgressPhotoTimelapse',
-  { canGoBack: true }
-);
-export const SafeChat = withErrorBoundary(ChatScreen, 'Chat', {
-  canGoBack: true,
-});
-export const SafeChatSettings = withErrorBoundary(
-  ChatSettingsScreen,
-  'ChatSettings',
-  { canGoBack: true }
-);
-export const SafeGoals = withErrorBoundary(GoalsScreen, 'Goals', {
-  canGoBack: true,
-});
-export const SafeWeeklyGoalPlanEdit = withErrorBoundary(
-  WeeklyGoalPlanEditScreen,
-  'WeeklyGoalPlanEdit',
-  { canGoBack: true }
-);
-export const SafeDietPhaseEdit = withErrorBoundary(
-  DietPhaseEditScreen,
-  'DietPhaseEdit',
-  { canGoBack: true }
-);
-export const SafeCalorieSettings = withErrorBoundary(
-  CalorieSettingsScreen,
-  'CalorieSettings',
-  { canGoBack: true }
-);
-export const SafeMealTypeSettings = withErrorBoundary(
-  MealTypeSettingsScreen,
-  'MealTypeSettings',
-  { canGoBack: true }
-);
-export const SafeEquipment = withErrorBoundary(EquipmentScreen, 'Equipment', {
-  canGoBack: true,
-});
-export const SafeShoes = withErrorBoundary(ShoesScreen, 'Shoes', {
-  canGoBack: true,
-});
-export const SafeShoeForm = withErrorBoundary(ShoeFormScreen, 'ShoeForm', {
-  canGoBack: true,
-});
-export const SafePlateInventory = withErrorBoundary(
-  PlateInventoryScreen,
-  'PlateInventory',
-  { canGoBack: true }
-);
-export const SafeBikes = withErrorBoundary(BikesScreen, 'Bikes', {
-  canGoBack: true,
-});
-export const SafeBikeForm = withErrorBoundary(BikeFormScreen, 'BikeForm', {
-  canGoBack: true,
-});
-export const SafeBikeDetail = withErrorBoundary(
-  BikeDetailScreen,
-  'BikeDetail',
-  { canGoBack: true }
-);
-export const SafeBikeComponentForm = withErrorBoundary(
-  BikeComponentFormScreen,
-  'BikeComponentForm',
-  { canGoBack: true }
-);
-export const SafeRepCamera = withErrorBoundary(RepCameraScreen, 'RepCamera', {
-  canGoBack: true,
-});
-export const SafeMovementGuide = withErrorBoundary(
-  MovementGuideScreen,
-  'MovementGuide',
-  { canGoBack: true }
-);
-export const SafeMovementReview = withErrorBoundary(
-  MovementReviewScreen,
-  'MovementReview',
-  { canGoBack: true }
-);
-export const SafeMachines = withErrorBoundary(MachinesScreen, 'Machines', {
-  canGoBack: true,
-});
-export const SafeMachineForm = withErrorBoundary(
-  MachineFormScreen,
-  'MachineForm',
-  { canGoBack: true }
-);
-export const SafeGyms = withErrorBoundary(GymsScreen, 'Gyms', {
-  canGoBack: true,
-});
-export const SafeGymForm = withErrorBoundary(GymFormScreen, 'GymForm', {
-  canGoBack: true,
-});
-export const SafeAiSettings = withErrorBoundary(
-  AiSettingsScreen,
-  'AiSettings',
-  { canGoBack: true }
-);
-export const SafeAiServiceForm = withErrorBoundary(
-  AiServiceFormScreen,
-  'AiServiceForm',
-  { canGoBack: true }
-);
-export const SafeFoodSettings = withErrorBoundary(
-  FoodSettingsScreen,
-  'FoodSettings',
-  { canGoBack: true }
-);
-export const SafeCustomNutrients = withErrorBoundary(
-  CustomNutrientsScreen,
-  'CustomNutrients',
-  { canGoBack: true }
-);
-export const SafeCustomNutrientForm = withErrorBoundary(
-  CustomNutrientFormScreen,
-  'CustomNutrientForm',
-  { canGoBack: true }
-);
-export const SafeNutrientDisplaySettings = withErrorBoundary(
-  NutrientDisplaySettingsScreen,
-  'NutrientDisplaySettings',
-  { canGoBack: true }
-);
-export const SafeAllergenSettings = withErrorBoundary(
-  AllergenSettingsScreen,
-  'AllergenSettings',
-  { canGoBack: true }
-);
-export const SafeDashboardPages = withErrorBoundary(
-  DashboardPagesScreen,
-  'DashboardPages',
-  { canGoBack: true }
-);
-export const SafeDashboardPageEditor = withErrorBoundary(
-  DashboardPageEditorScreen,
-  'DashboardPageEditor',
-  { canGoBack: true }
-);
-export const SafeDashboardSettings = withErrorBoundary(
-  DashboardSettingsScreen,
-  'DashboardSettings',
-  { canGoBack: true }
-);
-export const SafeCoachSettings = withErrorBoundary(
-  CoachSettingsScreen,
-  'CoachSettings',
-  { canGoBack: true }
-);
-export const SafeHealthTrendsSettings = withErrorBoundary(
-  HealthTrendsSettingsScreen,
-  'HealthTrendsSettings',
-  { canGoBack: true }
-);
-export const SafeWatchSettings = withErrorBoundary(
-  WatchSettingsScreen,
-  'WatchSettings',
-  { canGoBack: true }
-);
-export const SafeGarminSettings = withErrorBoundary(
-  GarminSettingsScreen,
-  'GarminSettings',
-  { canGoBack: true }
-);
-export const SafeWatchComplications = withErrorBoundary(
-  WatchComplicationsScreen,
-  'WatchComplications',
-  { canGoBack: true }
-);
-export const SafeWatchComplicationEdit = withErrorBoundary(
-  WatchComplicationEditScreen,
-  'WatchComplicationEdit',
-  { canGoBack: true }
-);
-export const SafeAddMenuSettings = withErrorBoundary(
-  AddMenuSettingsScreen,
-  'AddMenuSettings',
-  { canGoBack: true }
-);
-export const SafeWidgets = withErrorBoundary(WidgetsScreen, 'Widgets', {
-  canGoBack: true,
-});
-export const SafeWidgetEditor = withErrorBoundary(
-  WidgetEditorScreen,
-  'WidgetEditor',
-  { canGoBack: true }
-);
-export const SafeDiarySettings = withErrorBoundary(
-  DiarySettingsScreen,
-  'DiarySettings',
-  { canGoBack: true }
-);
-export const SafeOfflineSettings = withErrorBoundary(
-  OfflineSettingsScreen,
-  'OfflineSettings',
-  { canGoBack: true }
-);
-export const SafeCustomCategories = withErrorBoundary(
-  CustomCategoriesScreen,
-  'CustomCategories',
-  { canGoBack: true }
-);
-export const SafeCustomCategoryEdit = withErrorBoundary(
-  CustomCategoryEditScreen,
-  'CustomCategoryEdit',
-  { canGoBack: true }
-);
-export const SafeWorkoutSettings = withErrorBoundary(
-  WorkoutSettingsScreen,
-  'WorkoutSettings',
-  { canGoBack: true }
-);
-export const SafeCalendarLinkSettings = withErrorBoundary(
-  CalendarLinkSettingsScreen,
-  'CalendarLinkSettings',
-  { canGoBack: true }
-);
-export const SafeTreadmillSettings = withErrorBoundary(
-  TreadmillSettingsScreen,
-  'TreadmillSettings',
-  { canGoBack: true }
-);
-export const SafeNutrientLevelThresholds = withErrorBoundary(
-  NutrientLevelThresholdsScreen,
-  'NutrientLevelThresholds',
-  { canGoBack: true }
-);
-export const SafeWarmupSettings = withErrorBoundary(
-  WarmupSettingsScreen,
-  'WarmupSettings',
-  { canGoBack: true }
-);
-export const SafeMaxDay = withErrorBoundary(MaxDayScreen, 'MaxDay', {
-  canGoBack: true,
-});
-export const SafeHeartRateZonesSettings = withErrorBoundary(
-  HeartRateZonesSettingsScreen,
-  'HeartRateZonesSettings',
-  { canGoBack: true }
-);
-export const SafeServerSettings = withErrorBoundary(
-  ServerSettingsScreen,
-  'ServerSettings',
-  { canGoBack: true }
-);
-export const SafePasskeySettings = withErrorBoundary(
-  PasskeySettingsScreen,
-  'PasskeySettings',
-  { canGoBack: true }
-);
-export const SafeChangePassword = withErrorBoundary(
-  ChangePasswordScreen,
-  'ChangePassword',
-  { canGoBack: true }
-);
-export const SafeAppSettings = withErrorBoundary(
-  AppSettingsScreen,
-  'AppSettings',
-  { canGoBack: true }
-);
-export const SafeNotificationSettings = withErrorBoundary(
-  NotificationSettingsScreen,
-  'NotificationSettings',
-  { canGoBack: true }
-);
-export const SafeAbout = withErrorBoundary(AboutScreen, 'About', {
-  canGoBack: true,
-});
-export const SafeWhatsNew = withErrorBoundary(WhatsNewScreen, 'WhatsNew', {
-  canGoBack: true,
-});
-export const SafeDailyNutritionDetails = withErrorBoundary(
-  DailyNutritionDetailsScreen,
-  'DailyNutritionDetails',
-  { canGoBack: true }
-);
-export const SafeNutrientTrends = withErrorBoundary(
-  NutrientTrendsScreen,
-  'NutrientTrends',
-  { canGoBack: true }
-);
-export const SafeExerciseStatistics = withErrorBoundary(
-  ExerciseStatisticsScreen,
-  'ExerciseStatistics',
-  { canGoBack: true }
-);
-export const SafeDailyScoresDetail = withErrorBoundary(
-  DailyScoresDetailScreen,
-  'DailyScoresDetail',
-  { canGoBack: true }
-);
-export const SafeRecordActivity = withErrorBoundary(
-  RecordActivityScreen,
-  'RecordActivity',
-  { canGoBack: true }
-);
-export const SafeReports = withErrorBoundary(ReportsScreen, 'Reports', {
-  canGoBack: true,
-});
-export const SafeNutritionReport = withErrorBoundary(
-  NutritionReportScreen,
-  'NutritionReport',
-  { canGoBack: true }
-);
-export const SafeSleepAnalytics = withErrorBoundary(
-  SleepAnalyticsScreen,
-  'SleepAnalytics',
-  { canGoBack: true }
-);
-export const SafeReportsSettings = withErrorBoundary(
-  ReportsSettingsScreen,
-  'ReportsSettings',
-  { canGoBack: true }
-);
-export const SafeHydrationReport = withErrorBoundary(
-  HydrationReportScreen,
-  'HydrationReport',
-  { canGoBack: true }
-);
-export const SafeOralCareReport = withErrorBoundary(
-  OralCareReportScreen,
-  'OralCareReport',
-  { canGoBack: true }
-);
-export const SafeMilestones = withErrorBoundary(
-  MilestonesScreen,
-  'Milestones',
-  { canGoBack: true }
-);
-export const SafeHealthAgeReport = withErrorBoundary(
-  HealthAgeReportScreen,
-  'HealthAgeReport',
-  { canGoBack: true }
-);
-export const SafeSubstancesReport = withErrorBoundary(
-  SubstancesReportScreen,
-  'SubstancesReport',
-  { canGoBack: true }
-);
-export const SafeMeasurementsReport = withErrorBoundary(
-  MeasurementsReportScreen,
-  'MeasurementsReport',
-  { canGoBack: true }
-);
-export const SafeMoodReport = withErrorBoundary(
-  MoodReportScreen,
-  'MoodReport',
-  { canGoBack: true }
-);
-export const SafeHeartRateReport = withErrorBoundary(
-  HeartRateReportScreen,
-  'HeartRateReport',
-  { canGoBack: true }
-);
-export const SafeCompareReport = withErrorBoundary(
-  CompareReportScreen,
-  'CompareReport',
-  { canGoBack: true }
-);
-export const SafeCustomReports = withErrorBoundary(
-  CustomReportsScreen,
-  'CustomReports',
-  { canGoBack: true }
-);
-export const SafeYearInReview = withErrorBoundary(
-  YearInReviewScreen,
-  'YearInReview',
-  { canGoBack: true }
-);
-export const SafeCustomReportEdit = withErrorBoundary(
-  CustomReportEditScreen,
-  'CustomReportEdit',
-  { canGoBack: true }
-);
-export const SafeRunSummary = withErrorBoundary(
-  RunSummaryScreen,
-  'RunSummary',
-  { canGoBack: true }
-);
-export const SafeCardioSession = withErrorBoundary(
-  CardioSessionScreen,
-  'CardioSession',
-  { canGoBack: true }
-);
-export const SafeShareCard = withErrorBoundary(ShareCardScreen, 'ShareCard', {
-  canGoBack: true,
-});
-export const SafeActivityShare = withErrorBoundary(
-  ActivityShareScreen,
-  'ActivityShare',
-  { canGoBack: true }
-);
-export const SafeFamilyMembers = withErrorBoundary(
-  FamilyMembersScreen,
-  'FamilyMembers',
-  { canGoBack: true }
-);
-export const SafeFamilyDiary = withErrorBoundary(
-  FamilyDiaryScreen,
-  'FamilyDiary',
-  { canGoBack: true }
-);
-export const SafeFamilyMealDetail = withErrorBoundary(
-  FamilyMealDetailScreen,
-  'FamilyMealDetail',
-  { canGoBack: true }
-);
-export const SafeFamilyCopyReview = withErrorBoundary(
-  FamilyCopyReviewScreen,
-  'FamilyCopyReview',
-  { canGoBack: true }
-);
+export const SafeFoodForm = withErrorBoundary(FoodFormScreen, 'FoodForm', { canGoBack: true });
+export const SafeEditBarcode = withErrorBoundary(EditBarcodeScreen, 'EditBarcode', { canGoBack: true });
+export const SafeExerciseForm = withErrorBoundary(ExerciseFormScreen, 'ExerciseForm', { canGoBack: true });
+export const SafeWorkoutPresetForm = withErrorBoundary(WorkoutPresetFormScreen, 'WorkoutPresetForm', { canGoBack: true });
+export const SafeFoodScan = withErrorBoundary(FoodScanScreen, 'FoodScan', { canGoBack: true });
+export const SafeFoodPhotoIntro = withErrorBoundary(FoodPhotoIntroScreen, 'FoodPhotoIntro', { canGoBack: true });
+export const SafeMealAdd = withErrorBoundary(MealAddScreen, 'MealAdd', { canGoBack: true });
+export const SafeFoodEntryView = withErrorBoundary(FoodEntryViewScreen, 'FoodEntryView', { canGoBack: true });
+export const SafeEditLoggedMeal = withErrorBoundary(EditLoggedMealScreen, 'EditLoggedMeal', { canGoBack: true });
+export const SafeMealTypeDetail = withErrorBoundary(MealTypeDetailScreen, 'MealTypeDetail', { canGoBack: true });
+export const SafeExerciseSearch = withErrorBoundary(ExerciseSearchScreen, 'ExerciseSearch', { canGoBack: true });
+export const SafeWorkoutReorder = withErrorBoundary(WorkoutReorderScreen, 'WorkoutReorder', { canGoBack: true });
+export const SafePresetSearch = withErrorBoundary(PresetSearchScreen, 'PresetSearch', { canGoBack: true });
+export const SafeWorkoutAdd = withErrorBoundary(WorkoutAddScreen, 'WorkoutAdd', { canGoBack: true });
+export const SafeActivityAdd = withErrorBoundary(ActivityAddScreen, 'ActivityAdd', { canGoBack: true });
+export const SafeWorkoutDetail = withErrorBoundary(WorkoutDetailScreen, 'WorkoutDetail', { canGoBack: true });
+export const SafeActiveWorkout = withErrorBoundary(ActiveWorkoutScreen, 'ActiveWorkout', { canGoBack: true });
+export const SafeWorkoutComplete = withErrorBoundary(WorkoutCompleteScreen, 'WorkoutComplete', { canGoBack: true });
+export const SafeActivityDetail = withErrorBoundary(ActivityDetailScreen, 'ActivityDetail', { canGoBack: true });
+export const SafeFastingDetail = withErrorBoundary(FastingDetailScreen, 'FastingDetail', { canGoBack: true });
+export const SafeFastingSettings = withErrorBoundary(FastingSettingsScreen, 'FastingSettings', { canGoBack: true });
+export const SafeMindfulnessDetail = withErrorBoundary(MindfulnessDetailScreen, 'MindfulnessDetail', { canGoBack: true });
+export const SafeSleepDetail = withErrorBoundary(SleepDetailScreen, 'SleepDetail', { canGoBack: true });
+export const SafeLogs = withErrorBoundary(LogScreen, 'Logs', { canGoBack: true });
+export const SafeSync = withErrorBoundary(SyncScreen, 'Sync', { canGoBack: true });
+export const SafeImportHistory = withErrorBoundary(ImportHistoryScreen, 'ImportHistory', { canGoBack: true });
+export const SafeMeasurementsAdd = withErrorBoundary(MeasurementsAddScreen, 'MeasurementsAdd', { canGoBack: true });
+export const SafeMindfulnessLog = withErrorBoundary(MindfulnessLogScreen, 'MindfulnessLog', { canGoBack: true });
+export const SafeOralCare = withErrorBoundary(OralCareScreen, 'OralCare', { canGoBack: true });
+export const SafeOralCareLog = withErrorBoundary(OralCareLogScreen, 'OralCareLog', { canGoBack: true });
+export const SafeProgressPhotos = withErrorBoundary(ProgressPhotosScreen, 'ProgressPhotos', { canGoBack: true });
+export const SafeProgressPhotoCompare = withErrorBoundary(ProgressPhotoCompareScreen, 'ProgressPhotoCompare', { canGoBack: true });
+export const SafeProgressPhotoTimelapse = withErrorBoundary(ProgressPhotoTimelapseScreen, 'ProgressPhotoTimelapse', { canGoBack: true });
+export const SafeChat = withErrorBoundary(ChatScreen, 'Chat', { canGoBack: true });
+export const SafeChatSettings = withErrorBoundary(ChatSettingsScreen, 'ChatSettings', { canGoBack: true });
+export const SafeGoals = withErrorBoundary(GoalsScreen, 'Goals', { canGoBack: true });
+export const SafeWeeklyGoalPlanEdit = withErrorBoundary(WeeklyGoalPlanEditScreen, 'WeeklyGoalPlanEdit', { canGoBack: true });
+export const SafeDietPhaseEdit = withErrorBoundary(DietPhaseEditScreen, 'DietPhaseEdit', { canGoBack: true });
+export const SafeCalorieSettings = withErrorBoundary(CalorieSettingsScreen, 'CalorieSettings', { canGoBack: true });
+export const SafeMealTypeSettings = withErrorBoundary(MealTypeSettingsScreen, 'MealTypeSettings', { canGoBack: true });
+export const SafeEquipment = withErrorBoundary(EquipmentScreen, 'Equipment', { canGoBack: true });
+export const SafeShoes = withErrorBoundary(ShoesScreen, 'Shoes', { canGoBack: true });
+export const SafeShoeForm = withErrorBoundary(ShoeFormScreen, 'ShoeForm', { canGoBack: true });
+export const SafePlateInventory = withErrorBoundary(PlateInventoryScreen, 'PlateInventory', { canGoBack: true });
+export const SafeBikes = withErrorBoundary(BikesScreen, 'Bikes', { canGoBack: true });
+export const SafeBikeForm = withErrorBoundary(BikeFormScreen, 'BikeForm', { canGoBack: true });
+export const SafeBikeDetail = withErrorBoundary(BikeDetailScreen, 'BikeDetail', { canGoBack: true });
+export const SafeBikeComponentForm = withErrorBoundary(BikeComponentFormScreen, 'BikeComponentForm', { canGoBack: true });
+export const SafeRepCamera = withErrorBoundary(RepCameraScreen, 'RepCamera', { canGoBack: true });
+export const SafeMovementGuide = withErrorBoundary(MovementGuideScreen, 'MovementGuide', { canGoBack: true });
+export const SafeMovementReview = withErrorBoundary(MovementReviewScreen, 'MovementReview', { canGoBack: true });
+export const SafeMachines = withErrorBoundary(MachinesScreen, 'Machines', { canGoBack: true });
+export const SafeMachineForm = withErrorBoundary(MachineFormScreen, 'MachineForm', { canGoBack: true });
+export const SafeGyms = withErrorBoundary(GymsScreen, 'Gyms', { canGoBack: true });
+export const SafeGymForm = withErrorBoundary(GymFormScreen, 'GymForm', { canGoBack: true });
+export const SafeAiSettings = withErrorBoundary(AiSettingsScreen, 'AiSettings', { canGoBack: true });
+export const SafeAiServiceForm = withErrorBoundary(AiServiceFormScreen, 'AiServiceForm', { canGoBack: true });
+export const SafeFoodSettings = withErrorBoundary(FoodSettingsScreen, 'FoodSettings', { canGoBack: true });
+export const SafeCustomNutrients = withErrorBoundary(CustomNutrientsScreen, 'CustomNutrients', { canGoBack: true });
+export const SafeCustomNutrientForm = withErrorBoundary(CustomNutrientFormScreen, 'CustomNutrientForm', { canGoBack: true });
+export const SafeNutrientDisplaySettings = withErrorBoundary(NutrientDisplaySettingsScreen, 'NutrientDisplaySettings', { canGoBack: true });
+export const SafeAllergenSettings = withErrorBoundary(AllergenSettingsScreen, 'AllergenSettings', { canGoBack: true });
+export const SafeDashboardPages = withErrorBoundary(DashboardPagesScreen, 'DashboardPages', { canGoBack: true });
+export const SafeDashboardPageEditor = withErrorBoundary(DashboardPageEditorScreen, 'DashboardPageEditor', { canGoBack: true });
+export const SafeDashboardSettings = withErrorBoundary(DashboardSettingsScreen, 'DashboardSettings', { canGoBack: true });
+export const SafeCoachSettings = withErrorBoundary(CoachSettingsScreen, 'CoachSettings', { canGoBack: true });
+export const SafeHealthTrendsSettings = withErrorBoundary(HealthTrendsSettingsScreen, 'HealthTrendsSettings', { canGoBack: true });
+export const SafeWatchSettings = withErrorBoundary(WatchSettingsScreen, 'WatchSettings', { canGoBack: true });
+export const SafeGarminSettings = withErrorBoundary(GarminSettingsScreen, 'GarminSettings', { canGoBack: true });
+export const SafeWatchComplications = withErrorBoundary(WatchComplicationsScreen, 'WatchComplications', { canGoBack: true });
+export const SafeWatchComplicationEdit = withErrorBoundary(WatchComplicationEditScreen, 'WatchComplicationEdit', { canGoBack: true });
+export const SafeAddMenuSettings = withErrorBoundary(AddMenuSettingsScreen, 'AddMenuSettings', { canGoBack: true });
+export const SafeWidgets = withErrorBoundary(WidgetsScreen, 'Widgets', { canGoBack: true });
+export const SafeWidgetEditor = withErrorBoundary(WidgetEditorScreen, 'WidgetEditor', { canGoBack: true });
+export const SafeDiarySettings = withErrorBoundary(DiarySettingsScreen, 'DiarySettings', { canGoBack: true });
+export const SafeOfflineSettings = withErrorBoundary(OfflineSettingsScreen, 'OfflineSettings', { canGoBack: true });
+export const SafeCustomCategories = withErrorBoundary(CustomCategoriesScreen, 'CustomCategories', { canGoBack: true });
+export const SafeCustomCategoryEdit = withErrorBoundary(CustomCategoryEditScreen, 'CustomCategoryEdit', { canGoBack: true });
+export const SafeWorkoutSettings = withErrorBoundary(WorkoutSettingsScreen, 'WorkoutSettings', { canGoBack: true });
+export const SafeCalendarLinkSettings = withErrorBoundary(CalendarLinkSettingsScreen, 'CalendarLinkSettings', { canGoBack: true });
+export const SafeTreadmillSettings = withErrorBoundary(TreadmillSettingsScreen, 'TreadmillSettings', { canGoBack: true });
+export const SafeNutrientLevelThresholds = withErrorBoundary(NutrientLevelThresholdsScreen, 'NutrientLevelThresholds', { canGoBack: true });
+export const SafeWarmupSettings = withErrorBoundary(WarmupSettingsScreen, 'WarmupSettings', { canGoBack: true });
+export const SafeMaxDay = withErrorBoundary(MaxDayScreen, 'MaxDay', { canGoBack: true });
+export const SafeHeartRateZonesSettings = withErrorBoundary(HeartRateZonesSettingsScreen, 'HeartRateZonesSettings', { canGoBack: true });
+export const SafeServerSettings = withErrorBoundary(ServerSettingsScreen, 'ServerSettings', { canGoBack: true });
+export const SafePasskeySettings = withErrorBoundary(PasskeySettingsScreen, 'PasskeySettings', { canGoBack: true });
+export const SafeChangePassword = withErrorBoundary(ChangePasswordScreen, 'ChangePassword', { canGoBack: true });
+export const SafeAppSettings = withErrorBoundary(AppSettingsScreen, 'AppSettings', { canGoBack: true });
+export const SafeNotificationSettings = withErrorBoundary(NotificationSettingsScreen, 'NotificationSettings', { canGoBack: true });
+export const SafeAbout = withErrorBoundary(AboutScreen, 'About', { canGoBack: true });
+export const SafeWhatsNew = withErrorBoundary(WhatsNewScreen, 'WhatsNew', { canGoBack: true });
+export const SafeDailyNutritionDetails = withErrorBoundary(DailyNutritionDetailsScreen, 'DailyNutritionDetails', { canGoBack: true });
+export const SafeNutrientTrends = withErrorBoundary(NutrientTrendsScreen, 'NutrientTrends', { canGoBack: true });
+export const SafeExerciseStatistics = withErrorBoundary(ExerciseStatisticsScreen, 'ExerciseStatistics', { canGoBack: true });
+export const SafeDailyScoresDetail = withErrorBoundary(DailyScoresDetailScreen, 'DailyScoresDetail', { canGoBack: true });
+export const SafeRecordActivity = withErrorBoundary(RecordActivityScreen, 'RecordActivity', { canGoBack: true });
+export const SafeReports = withErrorBoundary(ReportsScreen, 'Reports', { canGoBack: true });
+export const SafeNutritionReport = withErrorBoundary(NutritionReportScreen, 'NutritionReport', { canGoBack: true });
+export const SafeSleepAnalytics = withErrorBoundary(SleepAnalyticsScreen, 'SleepAnalytics', { canGoBack: true });
+export const SafeReportsSettings = withErrorBoundary(ReportsSettingsScreen, 'ReportsSettings', { canGoBack: true });
+export const SafeHydrationReport = withErrorBoundary(HydrationReportScreen, 'HydrationReport', { canGoBack: true });
+export const SafeOralCareReport = withErrorBoundary(OralCareReportScreen, 'OralCareReport', { canGoBack: true });
+export const SafeMilestones = withErrorBoundary(MilestonesScreen, 'Milestones', { canGoBack: true });
+export const SafeHealthAgeReport = withErrorBoundary(HealthAgeReportScreen, 'HealthAgeReport', { canGoBack: true });
+export const SafeSubstancesReport = withErrorBoundary(SubstancesReportScreen, 'SubstancesReport', { canGoBack: true });
+export const SafeMeasurementsReport = withErrorBoundary(MeasurementsReportScreen, 'MeasurementsReport', { canGoBack: true });
+export const SafeMoodReport = withErrorBoundary(MoodReportScreen, 'MoodReport', { canGoBack: true });
+export const SafeHeartRateReport = withErrorBoundary(HeartRateReportScreen, 'HeartRateReport', { canGoBack: true });
+export const SafeCompareReport = withErrorBoundary(CompareReportScreen, 'CompareReport', { canGoBack: true });
+export const SafeCustomReports = withErrorBoundary(CustomReportsScreen, 'CustomReports', { canGoBack: true });
+export const SafeYearInReview = withErrorBoundary(YearInReviewScreen, 'YearInReview', { canGoBack: true });
+export const SafeCustomReportEdit = withErrorBoundary(CustomReportEditScreen, 'CustomReportEdit', { canGoBack: true });
+export const SafeRunSummary = withErrorBoundary(RunSummaryScreen, 'RunSummary', { canGoBack: true });
+export const SafeCardioSession = withErrorBoundary(CardioSessionScreen, 'CardioSession', { canGoBack: true });
+export const SafeShareCard = withErrorBoundary(ShareCardScreen, 'ShareCard', { canGoBack: true });
+export const SafeActivityShare = withErrorBoundary(ActivityShareScreen, 'ActivityShare', { canGoBack: true });
+export const SafeFamilyMembers = withErrorBoundary(FamilyMembersScreen, 'FamilyMembers', { canGoBack: true });
+export const SafeFamilyDiary = withErrorBoundary(FamilyDiaryScreen, 'FamilyDiary', { canGoBack: true });
+export const SafeFamilyMealDetail = withErrorBoundary(FamilyMealDetailScreen, 'FamilyMealDetail', { canGoBack: true });
+export const SafeFamilyCopyReview = withErrorBoundary(FamilyCopyReviewScreen, 'FamilyCopyReview', { canGoBack: true });
 
-export const SafeCycleSettings = withErrorBoundary(
-  CycleSettingsScreen,
-  'CycleSettings',
-  { canGoBack: true }
-);
-export const SafeFeatureSettings = withErrorBoundary(
-  FeatureSettingsScreen,
-  'FeatureSettings',
-  { canGoBack: true }
-);
-export const SafeCycleOnboarding = withErrorBoundary(
-  CycleOnboardingScreen,
-  'CycleOnboarding',
-  { canGoBack: true }
-);
-export const SafeGoalSetup = withErrorBoundary(GoalSetupScreen, 'GoalSetup', {
-  canGoBack: true,
-});
-export const SafeCycleHub = withErrorBoundary(CycleHubScreen, 'CycleHub', {
-  canGoBack: true,
-});
-export const SafeCycleLogModal = withErrorBoundary(
-  CycleLogModalScreen,
-  'CycleLogModal',
-  { canGoBack: true }
-);
-export const SafePregnancySetup = withErrorBoundary(
-  PregnancySetupScreen,
-  'PregnancySetup',
-  { canGoBack: true }
-);
-export const SafeMedicationsList = withErrorBoundary(
-  MedicationsListScreen,
-  'MedicationsList',
-  { canGoBack: true }
-);
-export const SafeMedicationAdherence = withErrorBoundary(
-  MedicationAdherenceScreen,
-  'MedicationAdherence',
-  { canGoBack: true }
-);
-export const SafeMedicationEntryEdit = withErrorBoundary(
-  MedicationEntryEditScreen,
-  'MedicationEntryEdit',
-  { canGoBack: true }
-);
-export const SafeMedicationDetail = withErrorBoundary(
-  MedicationDetailScreen,
-  'MedicationDetail',
-  { canGoBack: true }
-);
-export const SafeMedicationForm = withErrorBoundary(
-  MedicationFormScreen,
-  'MedicationForm',
-  { canGoBack: true }
-);
-export const SafeMedicationScheduleForm = withErrorBoundary(
-  MedicationScheduleFormScreen,
-  'MedicationScheduleForm',
-  { canGoBack: true }
-);
-export const SafeGlp1Tracker = withErrorBoundary(
-  Glp1TrackerScreen,
-  'Glp1Tracker',
-  { canGoBack: true }
-);
-export const SafeGlp1PenForm = withErrorBoundary(
-  Glp1PenFormScreen,
-  'Glp1PenForm',
-  { canGoBack: true }
-);
-export const SafeGlp1TitrationForm = withErrorBoundary(
-  Glp1TitrationFormScreen,
-  'Glp1TitrationForm',
-  { canGoBack: true }
-);
+export const SafeCycleSettings = withErrorBoundary(CycleSettingsScreen, 'CycleSettings', { canGoBack: true });
+export const SafeFeatureSettings = withErrorBoundary(FeatureSettingsScreen, 'FeatureSettings', { canGoBack: true });
+export const SafeCycleOnboarding = withErrorBoundary(CycleOnboardingScreen, 'CycleOnboarding', { canGoBack: true });
+export const SafeGoalSetup = withErrorBoundary(GoalSetupScreen, 'GoalSetup', { canGoBack: true });
+export const SafeCycleHub = withErrorBoundary(CycleHubScreen, 'CycleHub', { canGoBack: true });
+export const SafeCycleLogModal = withErrorBoundary(CycleLogModalScreen, 'CycleLogModal', { canGoBack: true });
+export const SafePregnancySetup = withErrorBoundary(PregnancySetupScreen, 'PregnancySetup', { canGoBack: true });
+export const SafeMedicationsList = withErrorBoundary(MedicationsListScreen, 'MedicationsList', { canGoBack: true });
+export const SafeMedicationAdherence = withErrorBoundary(MedicationAdherenceScreen, 'MedicationAdherence', { canGoBack: true });
+export const SafeMedicationEntryEdit = withErrorBoundary(MedicationEntryEditScreen, 'MedicationEntryEdit', { canGoBack: true });
+export const SafeMedicationDetail = withErrorBoundary(MedicationDetailScreen, 'MedicationDetail', { canGoBack: true });
+export const SafeMedicationForm = withErrorBoundary(MedicationFormScreen, 'MedicationForm', { canGoBack: true });
+export const SafeMedicationScheduleForm = withErrorBoundary(MedicationScheduleFormScreen, 'MedicationScheduleForm', { canGoBack: true });
+export const SafeGlp1Tracker = withErrorBoundary(Glp1TrackerScreen, 'Glp1Tracker', { canGoBack: true });
+export const SafeGlp1PenForm = withErrorBoundary(Glp1PenFormScreen, 'Glp1PenForm', { canGoBack: true });
+export const SafeGlp1TitrationForm = withErrorBoundary(Glp1TitrationFormScreen, 'Glp1TitrationForm', { canGoBack: true });
 
-export const SafeJournal = withErrorBoundary(JournalScreen, 'Journal', {
-  canGoBack: true,
-});
-export const SafeMoodLog = withErrorBoundary(MoodLogScreen, 'MoodLog', {
-  canGoBack: true,
-});
-export const SafeMoodDay = withErrorBoundary(MoodDayScreen, 'MoodDay', {
-  canGoBack: true,
-});
-export const SafeSymptomLog = withErrorBoundary(
-  SymptomLogScreen,
-  'SymptomLog',
-  { canGoBack: true }
-);
-export const SafeSymptomHistory = withErrorBoundary(
-  SymptomHistoryScreen,
-  'SymptomHistory',
-  { canGoBack: true }
-);
-export const SafeSymptomEpisodeDetail = withErrorBoundary(
-  SymptomEpisodeDetailScreen,
-  'SymptomEpisodeDetail',
-  { canGoBack: true }
-);
-export const SafeManageSymptoms = withErrorBoundary(
-  ManageSymptomsScreen,
-  'ManageSymptoms',
-  { canGoBack: true }
-);
-export const SafeSymptomDefinitionEditor = withErrorBoundary(
-  SymptomDefinitionEditorScreen,
-  'SymptomDefinitionEditor',
-  { canGoBack: true }
-);
+export const SafeJournal = withErrorBoundary(JournalScreen, 'Journal', { canGoBack: true });
+export const SafeMoodLog = withErrorBoundary(MoodLogScreen, 'MoodLog', { canGoBack: true });
+export const SafeMoodDay = withErrorBoundary(MoodDayScreen, 'MoodDay', { canGoBack: true });
+export const SafeSymptomLog = withErrorBoundary(SymptomLogScreen, 'SymptomLog', { canGoBack: true });
+export const SafeSymptomHistory = withErrorBoundary(SymptomHistoryScreen, 'SymptomHistory', { canGoBack: true });
+export const SafeSymptomEpisodeDetail = withErrorBoundary(SymptomEpisodeDetailScreen, 'SymptomEpisodeDetail', { canGoBack: true });
+export const SafeManageSymptoms = withErrorBoundary(ManageSymptomsScreen, 'ManageSymptoms', { canGoBack: true });
+export const SafeSymptomDefinitionEditor = withErrorBoundary(SymptomDefinitionEditorScreen, 'SymptomDefinitionEditor', { canGoBack: true });

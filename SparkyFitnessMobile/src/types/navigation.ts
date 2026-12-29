@@ -26,6 +26,7 @@ import type {
   PresetSessionResponse,
   RaceDistance,
   SharedPregnancy,
+  PregnancyPrefill,
   TrainerOptions,
   WorkoutSplitGoal,
   WorkoutFormat,
@@ -140,7 +141,14 @@ export type RootStackParamList = {
   GoalSetup: { fromSignIn?: boolean } | undefined;
   CycleHub: undefined;
   CycleLogModal: { date?: string } | undefined;
-  PregnancySetup: { pregnancy?: SharedPregnancy } | undefined;
+  PregnancySetup:
+    | {
+        pregnancy?: SharedPregnancy;
+        /** Opened from a positive test: saving also switches to pregnancy mode. */
+        fromPositiveTest?: boolean;
+        prefill?: PregnancyPrefill;
+      }
+    | undefined;
   FoodsLibrary: undefined;
   MealsLibrary: undefined;
   LibraryHub: undefined;
@@ -235,6 +243,8 @@ export type RootStackParamList = {
       note: string | null;
     };
   };
+  /** `date` is used when the sheet shows none. */
+  BodyCompositionScan: { date: string };
   /** `rowEdit` is a correction handed back by `LabImportRowEdit`. */
   LabReportImport:
     | {

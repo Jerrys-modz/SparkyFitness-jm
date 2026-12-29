@@ -270,6 +270,7 @@ const HIDDEN_ROUTES = new Set<string>([
   'LabReportImport',
   'WidgetEditor',
   'WorkoutSplitImport',
+  'BodyCompositionScan',
   'LabImportRowEdit',
   'Chat',
   'ActiveWorkout',
