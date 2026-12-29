@@ -1,4 +1,13 @@
-import { abvFromLabelText, labelAlcoholGrams } from '@workspace/shared';
+import {
+  abvFromLabelText,
+  caffeineFromLabelText,
+  caffeineStatedPerServing,
+  foodVolumeToMl,
+  labelAlcoholGrams,
+  labelCaffeineMg,
+  labelServingInMl,
+  labelWaterMl,
+} from '@workspace/shared';
 import OnDeviceNutritionModule, {
   type OnDeviceAvailabilityStatus,
   type OnDeviceDownloadProgressEvent,
@@ -982,6 +991,17 @@ export function isGroundedInLabelText(r: OnDeviceLabelExtraction): boolean {
   );
 }
 
+/**
+ * Whether the label's serving size line prints this serving, in any spelling of
+ * the unit. A volume printed elsewhere, such as the "per 100 ml" header, does
+ * not count.
+ */
+function printsServing(text: string, size: number, unit: string): boolean {
+  const target = resolveTargetUnit('serving_size', unit);
+  return quantitiesBeside(text, 'serving_size').some((printed) =>
+    quantityMatches(printed, size, target)
+  );
+}
 export function toLabelScanResult(r: OnDeviceLabelExtraction): LabelScanResult {
   const rawUnit = (r.serving_unit ?? '').trim().toLowerCase();
   const normalizedUnit = normalizeUnitToken(rawUnit);
@@ -995,8 +1015,43 @@ export function toLabelScanResult(r: OnDeviceLabelExtraction): LabelScanResult {
         : 'g'
       : rawUnit || 'g',
   };
-  // The model is not asked for the strength; it is read from the label's text.
-  const abvPercent = abvFromLabelText(r.ocr_text ?? '');
+  // The model is not asked for the strength or the caffeine; both are read from
+  // the label's text.
+  const text = r.ocr_text ?? '';
+  const abvPercent = abvFromLabelText(text);
+  // An unknown unit stays unknown for the calculations; the 'g' above is only
+  // for display.
+  const calcServing = {
+    serving_size: serving.serving_size,
+    serving_unit: per100 ? serving.serving_unit : rawUnit || null,
+  };
+  const alcohol = labelAlcoholGrams({
+    ...calcServing,
+    alcohol_g: null,
+    abv_percent: abvPercent,
+  });
+  const caffeine = caffeineFromLabelText(text);
+  if (per100 && caffeine.caffeine_mg !== null) {
+    // The amount is for the printed serving, which is not the 100 returned.
+    // Only one the label says is for the serving can be scaled; a bare amount
+    // may be for the whole can.
+    const volume =
+      r.serving_size && rawUnit
+        ? labelServingInMl(r.serving_size, rawUnit)
+        : null;
+    const printed = volume ? foodVolumeToMl(volume[0], volume[1]) : null;
+    if (
+      caffeineStatedPerServing(text) &&
+      printed &&
+      r.serving_size &&
+      printsServing(text, r.serving_size, rawUnit) &&
+      caffeine.caffeine_mg_per_100ml === null
+    ) {
+      caffeine.caffeine_mg_per_100ml =
+        Math.round((caffeine.caffeine_mg / printed) * 1000) / 10;
+    }
+    caffeine.caffeine_mg = null;
+  }
   return {
     name: r.name,
     brand: r.brand,
@@ -1014,13 +1069,15 @@ export function toLabelScanResult(r: OnDeviceLabelExtraction): LabelScanResult {
     potassium: r.potassium,
     calcium: r.calcium,
     iron: r.iron,
-    caffeine_mg: null,
-    water_ml: null,
-    alcohol_g: labelAlcoholGrams({
-      ...serving,
-      alcohol_g: null,
-      abv_percent: abvPercent,
+    caffeine_mg: labelCaffeineMg({ ...caffeine, ...calcServing }),
+    caffeine_mg_per_100ml: caffeine.caffeine_mg_per_100ml,
+    water_ml: labelWaterMl({
+      ...r,
+      ...calcServing,
+      water_ml: null,
+      alcohol_g: alcohol,
     }),
+    alcohol_g: alcohol,
     abv_percent: abvPercent,
     vitamin_a: null,
     vitamin_c: null,
