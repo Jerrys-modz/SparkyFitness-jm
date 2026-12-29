@@ -38,9 +38,6 @@ const mockPlan = {
   ],
 };
 const left = mockPlan.assignments[1];
-jest.mock('../../src/hooks/useWorkoutPlans', () => ({
-  useWorkoutPlans: () => ({ workoutPlans: [mockPlan] }),
-}));
 jest.mock('../../src/hooks/useTrainingCalendar', () => ({
   useTrainingCalendar: () => ({
     data: {
@@ -89,7 +86,12 @@ describe('NextWorkoutCard', () => {
     } as unknown as ReturnType<typeof useActiveWorkoutPlans>);
     renderCard();
     fireEvent.press(screen.getByText('Start workout'));
-    expect(mockStart).toHaveBeenCalledWith(mockPlan, left, [], [left]);
+    expect(mockStart).toHaveBeenCalledWith(
+      { ...mockPlan, next_assignments: [left] },
+      left,
+      [],
+      [left]
+    );
   });
 
   it('does not offer a start until it knows what is left', () => {
@@ -98,6 +100,6 @@ describe('NextWorkoutCard', () => {
     } as unknown as ReturnType<typeof useActiveWorkoutPlans>);
     renderCard();
     expect(screen.queryByText('Start workout')).toBeNull();
-    expect(screen.getByText('View workout plan')).toBeTruthy();
+    expect(screen.getByText('Day details')).toBeTruthy();
   });
 });

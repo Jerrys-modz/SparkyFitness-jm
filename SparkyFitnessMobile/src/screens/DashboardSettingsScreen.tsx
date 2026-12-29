@@ -336,9 +336,15 @@ const DashboardSettingsScreen: React.FC<DashboardSettingsScreenProps> = ({
         </SettingsRowGroup>
 
         <SettingsTarget id="dashboardNutrients" spaced>
-          <Text className="text-base font-semibold text-text-primary mb-4">
-            {t('dashboardSettings.customNutrientDisplay', {
-              defaultValue: 'Custom Nutrient Display',
+          <Text className="text-base font-semibold text-text-primary mb-1">
+            {t('dashboardSettings.nutrientsHeading', {
+              defaultValue: 'Dashboard Nutrients',
+            })}
+          </Text>
+          <Text className="text-text-secondary text-sm mb-4">
+            {t('dashboardSettings.nutrientsDescription', {
+              defaultValue:
+                'Choose which nutrients show on the Nutrients card. Tap one on the Dashboard to see where the day’s amount came from.',
             })}
           </Text>
         </SettingsTarget>

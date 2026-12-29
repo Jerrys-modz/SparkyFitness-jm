@@ -424,6 +424,7 @@ describe('planLabImport with corrections', () => {
         unit: 'mg/dL',
         ref_range_low: 65,
         ref_range_high: 100,
+        fasting: true,
       },
     ]);
   });
