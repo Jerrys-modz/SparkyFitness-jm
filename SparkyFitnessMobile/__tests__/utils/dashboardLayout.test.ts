@@ -130,10 +130,11 @@ describe('Dashboard layout', () => {
     expect(
       migrateDashboardLayout({
         dashboardCardOrder: [
-          ...previousHomeOrder.slice(0, -3),
+          ...previousHomeOrder.slice(0, -4),
           'oralCare',
           'routines',
-          ...previousHomeOrder.slice(-3, -1),
+          'labResults',
+          'challenges',
         ],
       })
     ).toEqual(defaults);
