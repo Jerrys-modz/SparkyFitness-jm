@@ -294,20 +294,6 @@ const catalog = [
     preview: 'trophy',
     defaultVisible: true,
   },
-  {
-    key: 'milestones',
-    hidesWithoutData: true,
-    title: (t) =>
-      t('dashboardSettings.milestones', { defaultValue: 'Next milestone' }),
-    description: (t) =>
-      t('dashboardSettings.milestonesSubtitle', {
-        defaultValue: 'Show the milestone you are closest to',
-      }),
-    category: 'activity',
-    preview: 'trophy',
-    defaultVisible: true,
-    feature: 'milestones',
-  },
   activityHeart,
   bodyComposition,
   goalProgress,

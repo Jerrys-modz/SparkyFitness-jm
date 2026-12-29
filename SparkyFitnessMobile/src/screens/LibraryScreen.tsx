@@ -646,16 +646,6 @@ const LibraryScreen: React.FC<LibraryScreenProps> = ({
             }),
             onPress: () => navigation.navigate('PersonalRecords'),
           },
-          isFeatureOn('milestones') && {
-            key: 'milestones',
-            title: t('screens.library.milestones', {
-              defaultValue: 'Milestones',
-            }),
-            subtitle: t('screens.library.milestonesSubtitle', {
-              defaultValue: 'What you have earned and what comes next',
-            }),
-            onPress: () => navigation.navigate('Milestones'),
-          },
           ...(social.isAvailable
             ? [
                 {

@@ -137,9 +137,6 @@ export function buildSettingsSearchIndex(
     seasonal: t('featureSettings.seasonal.title', {
       defaultValue: 'Seasonal effects',
     }),
-    milestones: t('featureSettings.milestones.title', {
-      defaultValue: 'Milestones',
-    }),
     appetite: t('featureSettings.appetite.title', {
       defaultValue: 'Hunger and cravings',
     }),
@@ -2242,17 +2239,6 @@ export function buildSettingsSearchIndex(
       }),
       route: 'NotificationSettings',
       settingId: a.alerts ? 'macroAlerts' : 'allowNotifications',
-    },
-    a.isOn('milestones') && {
-      id: 'milestoneAlerts',
-      title: t('notificationSettings.milestones', {
-        defaultValue: 'Milestones',
-      }),
-      path: t('settings.notifications.title', {
-        defaultValue: 'Notifications',
-      }),
-      route: 'NotificationSettings',
-      settingId: a.alerts ? 'milestoneAlerts' : 'allowNotifications',
     },
     a.connected && {
       id: 'weeklyBudget',

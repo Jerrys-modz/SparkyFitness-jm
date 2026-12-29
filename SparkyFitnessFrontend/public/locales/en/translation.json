@@ -4201,9 +4201,6 @@
       "recipesTab": {
         "label": "Recipes tab"
       },
-      "milestones": {
-        "description": "Earn milestones for streaks, totals and firsts, such as a 30-day logging streak or a first 10K, and see what comes next in Reports."
-      },
       "appetite": {
         "label": "Hunger and cravings",
         "description": "Log hunger, fullness and cravings in Check-In and follow the trend in Reports."
@@ -8801,7 +8798,6 @@
       "offOnWebsite": "Currently off on the website",
       "skip": "Skip this step",
       "appetite": "How hungry or full you are, and cravings",
-      "milestones": "Streaks, totals and firsts",
       "recipeBook": "Recipes and cooking steps",
       "social": "Share meals and workouts with people on this server",
       "healthAge": "How your habits compare for your age",

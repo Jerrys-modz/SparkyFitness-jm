@@ -232,7 +232,6 @@ describe('FeatureSettingsScreen', () => {
       'feature-row-nutriScore',
       'feature-row-repCounting',
       'feature-row-mindfulness',
-      'feature-row-milestones',
       'feature-row-aiCoaches',
       'feature-row-seasonal',
       'feature-row-social',

@@ -1,5 +1,4 @@
 import express from 'express';
-import { refreshMilestonesInBackground } from '../services/milestoneTrigger.js';
 import fastingRepository, {
   FASTING_LOG_CLIENT_ID_INDEX,
 } from '../models/fastingRepository.js';
@@ -568,7 +567,6 @@ router.post('/end', async (req, res) => {
         mood?.notes,
         end_time
       );
-      refreshMilestonesInBackground(userId);
       return res.json(outcomeResult.resultFast);
     }
 
@@ -620,7 +618,6 @@ router.post('/end', async (req, res) => {
         mood?.notes,
         end_time
       );
-      refreshMilestonesInBackground(userId);
     }
     res.json(updatedFast);
   } catch (error) {

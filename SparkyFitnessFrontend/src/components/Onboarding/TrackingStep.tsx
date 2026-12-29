@@ -35,7 +35,6 @@ const TRACKING_FEATURES = [
   'recipeBook',
   'mindfulness',
   'appetite',
-  'milestones',
   'social',
 ] as const satisfies readonly ChoiceFeatureKey[];
 type TrackingFeature = (typeof TRACKING_FEATURES)[number];
@@ -87,8 +86,6 @@ function trackingHint(t: TFunction, feature: TrackingFeature): string {
         'onboarding.tracking.appetite',
         'How hungry or full you are, and cravings'
       );
-    case 'milestones':
-      return t('onboarding.tracking.milestones', 'Streaks, totals and firsts');
     case 'social':
       return t(
         'onboarding.tracking.social',

@@ -44,7 +44,6 @@ describe('optional features registry', () => {
       'injuries',
       'fasting',
       'mindfulness',
-      'milestones',
       'aiCoaches',
       'recipeBook',
       'recipesTab',

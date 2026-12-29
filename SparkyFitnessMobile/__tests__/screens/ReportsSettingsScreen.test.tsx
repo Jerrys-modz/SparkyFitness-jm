@@ -88,7 +88,6 @@ describe('ReportsSettingsScreen', () => {
       'oralCare',
       'healthAge',
       'compare',
-      'milestones',
       'custom',
     ]);
   });
@@ -116,7 +115,6 @@ describe('ReportsSettingsScreen', () => {
         'exercise',
         'heartRate',
         'oralCare',
-        'milestones',
         'healthAge',
         'custom',
       ],
@@ -171,12 +169,11 @@ describe('ReportsSettingsScreen', () => {
       );
 
       const order = useAppPreferencesStore.getState().reportOrder;
-      expect(order.slice(-6)).toEqual([
+      expect(order.slice(-5)).toEqual([
         'heartRate',
         'oralCare',
         'compare',
         'healthAge',
-        'milestones',
         'custom',
       ]);
     });
@@ -192,7 +189,6 @@ describe('ReportsSettingsScreen', () => {
           'mood',
           'exercise',
           'heartRate',
-          'milestones',
           'healthAge',
           'custom',
         ],
@@ -212,11 +208,10 @@ describe('ReportsSettingsScreen', () => {
 
       mockFeaturesOff = new Set();
       renderScreen();
-      expect(orderedRowKeys().slice(-5)).toEqual([
+      expect(orderedRowKeys().slice(-4)).toEqual([
         'oralCare',
         'healthAge',
         'compare',
-        'milestones',
         'custom',
       ]);
       expect(

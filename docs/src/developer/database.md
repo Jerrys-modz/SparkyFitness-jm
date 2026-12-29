@@ -311,7 +311,6 @@ Written only by the server (owner pool) after `services/challengeService.ts` has
 | `ai_service_settings`        | User-defined custom assistant configurations                                                                                                             |
 | `garmin_weight_pushes`       | The weight and body fat last sent to Garmin Connect for each day, one row per user per day, so a weigh-in is sent once and a changed value is sent again |
 | `diet_phases`                | Dated diet plan (loss / maintenance / gain phases with a weekly rate, end date or weeks, optional target weight) that sets Goal Mode per day             |
-| `user_milestones`            | Milestones a person earned (streaks, totals, firsts), when, and whether the apps showed them; plus a `_history` marker from the first evaluation         |
 
 ### Admin & System (Tier 1: Admin-Only or Public)
 

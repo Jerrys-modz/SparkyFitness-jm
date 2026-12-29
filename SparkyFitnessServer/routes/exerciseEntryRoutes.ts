@@ -1,5 +1,4 @@
 import express from 'express';
-import { refreshMilestonesInBackground } from '../services/milestoneTrigger.js';
 import {
   importFitResponseSchema,
   attachExerciseEntryWatchTelemetryRequestSchema,
@@ -521,7 +520,6 @@ router.post(
           // assignment+date dedup that must still apply.
           { skipDuplicateCheck: !workout_plan_assignment_id }
         );
-      if (!replayed) refreshMilestonesInBackground(targetUserId);
       // A repeat keeps the stored entry as it was, so the image this request
       // uploaded is referenced by nothing; removeUnusedEntryImage leaves any
       // file an entry still points at.

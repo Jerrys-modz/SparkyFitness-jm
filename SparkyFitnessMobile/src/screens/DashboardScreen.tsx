@@ -91,7 +91,6 @@ import {
   coachUnreadQueryKey,
   checkInPhotosRootQueryKey,
   externalProvidersQueryKey,
-  milestonesQueryKey,
   bloodAlcoholRootQueryKey,
 } from '../hooks/queryKeys';
 import { refreshCycleSettings } from '../hooks/useCycleSettings';
@@ -546,7 +545,6 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
             pregnancyOverviewQueryKey
           ),
         hasCard('challenges') && invalidate(challengesQueryKeyRoot),
-        hasCard('milestones') && invalidate(milestonesQueryKey),
         hasCard('trainingLoad') &&
           invalidate(trainingLoadRootQueryKey, fitnessFatigueRootQueryKey),
         hasCard('progressPhotos') && invalidate(checkInPhotosRootQueryKey),

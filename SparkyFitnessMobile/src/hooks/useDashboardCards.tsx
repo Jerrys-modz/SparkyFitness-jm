@@ -29,7 +29,6 @@ import { workoutRefuelLabel } from '../utils/workoutRefuelLabel';
 import WeeklyCalorieBudgetCard from '../components/WeeklyCalorieBudgetCard';
 import MaintenanceRangeCard from '../components/MaintenanceRangeCard';
 import { useMaintenanceRange } from './useMaintenanceRange';
-import NextMilestoneCard from '../components/milestones/NextMilestoneCard';
 import MedicationsCard from '../components/MedicationsCard';
 import { MindfulnessCard } from '../components/mindfulness/MindfulnessCard';
 import SymptomsCard from '../components/SymptomsCard';
@@ -733,13 +732,6 @@ export function useDashboardCards({
         ) : null;
       case 'challenges':
         return <ChallengesCard key="challenges" navigation={navigation} />;
-      case 'milestones':
-        return (
-          <NextMilestoneCard
-            key="milestones"
-            onPress={() => navigation.navigate('Milestones')}
-          />
-        );
       case 'mindfulness':
         return (
           <MindfulnessCard

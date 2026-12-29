@@ -30,9 +30,6 @@ vi.mock('../services/providerSyncScheduler.js', () => ({
 vi.mock('../services/coachCheckinService.js', () => ({
   runCoachCheckins: vi.fn(),
 }));
-vi.mock('../services/milestoneService.js', () => ({
-  runMilestoneJob: vi.fn(),
-}));
 vi.mock('../services/demoSeedService.js', () => ({
   scheduleDemoMidnightReset: mocks.demoReset,
 }));
@@ -131,11 +128,6 @@ describe('scheduleBackgroundJobs', () => {
       '* * * * *',
       expect.any(Function),
       expect.objectContaining({ name: 'ai-coach-checkins', distributed: true })
-    );
-    expect(mocks.schedule).toHaveBeenCalledWith(
-      '20 4 * * *',
-      expect.any(Function),
-      expect.objectContaining({ name: 'milestones-daily', distributed: true })
     );
     expect(mocks.schedule).toHaveBeenCalledWith(
       '*/10 * * * *',

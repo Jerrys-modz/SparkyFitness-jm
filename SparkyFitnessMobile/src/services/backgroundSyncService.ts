@@ -5,7 +5,6 @@ import {
   notifyNewCoachMessages,
   waitForCoachIdentityReady,
 } from './coachNotificationService';
-import { notifyNewMilestones } from './milestoneNotificationService';
 import { notifyBodySignals } from './bodySignalNotificationService';
 import * as BackgroundTask from 'expo-background-task';
 import type {
@@ -482,17 +481,6 @@ const runBackgroundSync = async (
         );
       }
 
-      // Milestones: one earned since the last run shows as a local
-      // notification, once. Its failures never reach the sync above.
-      try {
-        await notifyNewMilestones();
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        await addLog(
-          `[Background Sync] Milestone notifications failed: ${message}`,
-          'ERROR'
-        );
-      }
       // Body signals: one morning notification when last night was an alert,
       // after the upload above so the night it judges is the synced one.
       await notifyBodySignals();

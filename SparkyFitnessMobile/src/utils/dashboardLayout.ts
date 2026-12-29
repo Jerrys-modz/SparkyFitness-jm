@@ -339,7 +339,6 @@ const legacyOrder = [
   'routines',
   'labResults',
   'challenges',
-  'milestones',
 ] as const;
 const legacyVisible = (key: (typeof legacyOrder)[number]) =>
   key !== 'oralCare' && key !== 'routines';

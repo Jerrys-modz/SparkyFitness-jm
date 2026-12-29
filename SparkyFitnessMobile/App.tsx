@@ -257,7 +257,6 @@ import {
   SafeCustomReportEdit,
   SafeHydrationReport,
   SafeOralCareReport,
-  SafeMilestones,
   SafeHealthAgeReport,
   SafeSubstancesReport,
   SafeMeasurementsReport,
@@ -309,7 +308,6 @@ import { FullWindowOverlay } from 'react-native-screens';
 import type { RootStackParamList } from './src/types/navigation';
 import type { WorkoutCelebration } from './src/utils/workoutCelebration';
 import AddSheet, { addSheetRef } from './src/components/AddSheet';
-import MilestoneCelebrationSheet from './src/components/milestones/MilestoneCelebrationSheet';
 import { toastConfig } from './src/components/ui/toastConfig';
 import { TabsLayout } from './src/components/TabsLayout';
 import { createIOSSmallNativeHeaderOptions } from './src/utils/nativeHeaderItems';
@@ -2115,14 +2113,6 @@ function AppContent() {
                   )}
                 />
                 <Stack.Screen
-                  name="Milestones"
-                  component={SafeMilestones}
-                  options={createStackScreenOptions(
-                    t('milestones.title', { defaultValue: 'Milestones' }),
-                    { headerBackButtonDisplayMode: 'minimal' }
-                  )}
-                />
-                <Stack.Screen
                   name="HealthAgeReport"
                   component={SafeHealthAgeReport}
                   options={createStackScreenOptions(
@@ -3577,7 +3567,6 @@ function AppContent() {
               isPending={copyFromYesterdayPending}
               onCopy={copyFromYesterday}
             />
-            <MilestoneCelebrationSheet />
             <ReauthModal
               visible={showReauthModal}
               expiredConfigId={expiredConfigId}

@@ -499,13 +499,6 @@ const NotificationSettingsScreen: React.FC<NotificationSettingsScreenProps> = ({
     [setOralCareRemindersEnabled]
   );
 
-  const milestoneNotificationsEnabled = useAppPreferencesStore(
-    (s) => s.milestoneNotificationsEnabled
-  );
-  const setMilestoneNotificationsEnabled = useAppPreferencesStore(
-    (s) => s.setMilestoneNotificationsEnabled
-  );
-
   const routineRemindersEnabled = useAppPreferencesStore(
     (s) => s.routineRemindersEnabled
   );
@@ -684,7 +677,6 @@ const NotificationSettingsScreen: React.FC<NotificationSettingsScreenProps> = ({
   const fastingOn = isFeatureOn('fasting');
   const medicationsOn = isFeatureOn('medications');
   const oralCareOn = isFeatureOn('oralCare');
-  const milestonesOn = isFeatureOn('milestones');
   const routinesOn = isFeatureOn('routines');
   const { isConnected } = useServerConnection();
   const featuresOffNoticeAt = !fastingOn
@@ -693,11 +685,9 @@ const NotificationSettingsScreen: React.FC<NotificationSettingsScreenProps> = ({
       ? 'medications'
       : !oralCareOn
         ? 'oralCare'
-        : !milestonesOn
-          ? 'milestones'
-          : !routinesOn
-            ? 'routines'
-            : null;
+        : !routinesOn
+          ? 'routines'
+          : null;
   const featuresOffNotice = (
     <FeaturesOffNotice
       className="mb-4"
@@ -1459,38 +1449,6 @@ const NotificationSettingsScreen: React.FC<NotificationSettingsScreenProps> = ({
           </SettingsRowGroup>
         )}
 
-        {notificationsEnabled &&
-          featuresOffNoticeAt === 'milestones' &&
-          featuresOffNotice}
-
-        {notificationsEnabled && milestonesOn && (
-          <SettingsRowGroup
-            title={t('notificationSettings.milestonesGroup', {
-              defaultValue: 'Milestones',
-            })}
-          >
-            <SettingsTarget id="milestoneAlerts">
-              <SettingsRow
-                title={t('notificationSettings.milestones', {
-                  defaultValue: 'Milestones',
-                })}
-                subtitle={t('notificationSettings.milestonesSubtitle', {
-                  defaultValue: 'Alert when you earn a milestone.',
-                })}
-                subtitleNumberOfLines={0}
-                rightAccessory={
-                  <Switch
-                    accessibilityLabel={t('notificationSettings.milestones', {
-                      defaultValue: 'Milestones',
-                    })}
-                    value={milestoneNotificationsEnabled}
-                    onValueChange={setMilestoneNotificationsEnabled}
-                  />
-                }
-              />
-            </SettingsTarget>
-          </SettingsRowGroup>
-        )}
         {notificationsEnabled && <BedtimeReminderSettings />}
       </SettingsTargetScrollView>
 

@@ -144,8 +144,6 @@ export function choiceFeatureLabel(
     case 'mindfulness':
       // No module tab: named like its Check-In tab, its only place.
       return t('checkIn.tabs.mindfulness', 'Mindfulness');
-    case 'milestones':
-      return t('milestones.title', 'Milestones');
     case 'appetite':
       // No tab of its own: it lives on Check-In and Reports.
       return t('settings.features.appetite.label', 'Hunger and cravings');

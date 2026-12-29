@@ -101,7 +101,6 @@ describe('ReportsScreen', () => {
       'oralCare',
       'healthAge',
       'compare',
-      'milestones',
       'custom',
     ]);
     expect(queryByTestId('reports-link-sleep')).toBeNull();
@@ -145,7 +144,6 @@ describe('ReportsScreen', () => {
         'exercise',
         'heartRate',
         'compare',
-        'milestones',
         'custom',
       ],
     });

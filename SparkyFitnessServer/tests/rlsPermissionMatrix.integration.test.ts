@@ -240,7 +240,6 @@ describe.runIf(RUN)('RLS permission matrix', () => {
     coach_profile: 'owner',
     user_coaches: 'owner',
     coach_nudges: 'owner',
-    user_milestones: 'owner',
     plate_inventories: 'owner',
     exercise_movement_guides: 'owner',
     calendar_feeds: 'owner',

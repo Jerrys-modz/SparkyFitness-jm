@@ -177,7 +177,6 @@ export const PREFERENCE_DEFAULTS = {
   coachNotificationsEnabled: true,
   bodySignalsNotificationsEnabled: false,
   mutedCoachNotificationIds: [] as string[],
-  milestoneNotificationsEnabled: true,
   oralCareReminderTimes: [...DEFAULT_ORAL_CARE_REMINDER_TIMES] as string[],
   bedtimeReminderEnabled: false,
   bedtimeReminderLeadMinutes: 30 as BedtimeReminderLead,
@@ -310,8 +309,6 @@ export type AppPreferencesData = {
   bodySignalsNotificationsEnabled: boolean;
   /** Coaches whose messages do not notify; they still arrive in chat. */
   mutedCoachNotificationIds: string[];
-  /** Phone notifications for newly earned milestones. */
-  milestoneNotificationsEnabled: boolean;
   oralCareReminderTimes: string[];
   bedtimeReminderEnabled: boolean;
   /** How long before the bedtime the reminder arrives. */
@@ -552,7 +549,6 @@ export interface AppPreferencesState extends AppPreferencesData {
   setCoachNotificationsEnabled: (enabled: boolean) => void;
   setBodySignalsNotificationsEnabled: (enabled: boolean) => void;
   setCoachNotificationMuted: (coachId: string, muted: boolean) => void;
-  setMilestoneNotificationsEnabled: (enabled: boolean) => void;
   setOralCareReminderTimes: (times: string[]) => void;
   setBedtimeReminderEnabled: (enabled: boolean) => void;
   setBedtimeReminderLeadMinutes: (minutes: BedtimeReminderLead) => void;
@@ -824,8 +820,6 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
         set({ immunizationRemindersEnabled: enabled }),
       setCoachNotificationsEnabled: (enabled) =>
         set({ coachNotificationsEnabled: enabled }),
-      setMilestoneNotificationsEnabled: (enabled) =>
-        set({ milestoneNotificationsEnabled: enabled }),
       setBodySignalsNotificationsEnabled: (enabled) =>
         set({ bodySignalsNotificationsEnabled: enabled }),
       setCoachNotificationMuted: (coachId, muted) =>
@@ -1207,7 +1201,6 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
         coachNotificationsEnabled: state.coachNotificationsEnabled,
         bodySignalsNotificationsEnabled: state.bodySignalsNotificationsEnabled,
         mutedCoachNotificationIds: state.mutedCoachNotificationIds,
-        milestoneNotificationsEnabled: state.milestoneNotificationsEnabled,
         oralCareReminderTimes: state.oralCareReminderTimes,
         bedtimeReminderEnabled: state.bedtimeReminderEnabled,
         bedtimeReminderLeadMinutes: state.bedtimeReminderLeadMinutes,

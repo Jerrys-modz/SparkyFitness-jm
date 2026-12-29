@@ -101,7 +101,6 @@ BEGIN
     'coach_profile',
     'user_coaches',
     'coach_nudges',
-    'user_milestones',
     'admin_activity_logs',
     'account_invites',
     'child_accounts',
@@ -790,7 +789,6 @@ SELECT create_owner_policy('food_assistant_operations');
 SELECT create_owner_policy('coach_profile');
 SELECT create_owner_policy('user_coaches');
 SELECT create_owner_policy('coach_nudges');
-SELECT create_owner_policy('user_milestones');
 
 -- Fixed mornings are private and cannot be updated. The owner can purge
 -- imported data by source. Account deletion cascades through the foreign key.
