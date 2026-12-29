@@ -399,6 +399,7 @@ export function renderDashboardCardExample(
             isError: false,
             isUnsupported: true,
             rows: undefined,
+            dataUpdatedAt: 0,
           }}
           scores={{
             date,
