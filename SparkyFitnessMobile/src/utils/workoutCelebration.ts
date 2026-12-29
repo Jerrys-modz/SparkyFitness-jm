@@ -42,5 +42,6 @@ export function buildWorkoutCelebration(
     intervalStatus: state.intervalStatus,
     intervalScalingNotes: state.intervalScalingNotes,
     splitSummary: splitSummaryOf(state) ?? undefined,
+    splitTargetSeconds: state.splitTargetSeconds ?? undefined,
   };
 }

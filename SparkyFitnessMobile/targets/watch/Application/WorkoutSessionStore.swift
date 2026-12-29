@@ -21,7 +21,12 @@ final class WorkoutSessionStore: ObservableObject {
     @Published private(set) var plan: ActiveWorkoutPlan?
     /// Every set of every exercise, in the order they are meant to be done.
     @Published private(set) var steps: [WorkoutStep] = []
-    @Published private(set) var currentStepIndex: Int = 0
+    @Published private(set) var currentStepIndex: Int = 0 {
+        didSet { if currentStepIndex != oldValue { partStartedAt = currentStepIndex == 0 ? nil : Date() } }
+    }
+    /// When the set on screen became current; nil for the first one, whose
+    /// part starts with the workout. Only the split clock reads it.
+    @Published private(set) var partStartedAt: Date?
     @Published private(set) var completedSetIds: Set<String> = [] {
         didSet { loggedOrder = LoggedSetOrder.synced(loggedOrder, completed: completedSetIds, planOrder: steps.map(\.plannedSet.setId)) }
     }
@@ -710,7 +715,9 @@ final class WorkoutSessionStore: ObservableObject {
             pausedAt: pausedAt,
             excludedPauseSeconds: excludedPauseSeconds,
             intervalRevision: revision,
-            fromPreset: plan.fromPreset
+            fromPreset: plan.fromPreset,
+            splitClock: plan.splitClock,
+            splitStartedAt: plan.splitStartedAt
         )
         persistSnapshot(reportedEnergyKcal: nil)
     }
@@ -747,7 +754,9 @@ final class WorkoutSessionStore: ObservableObject {
             pausedAt: current.pausedAt,
             excludedPauseSeconds: current.excludedPauseSeconds,
             intervalRevision: current.intervalRevision,
-            fromPreset: current.fromPreset
+            fromPreset: current.fromPreset,
+            splitClock: newPlan.splitClock,
+            splitStartedAt: newPlan.splitStartedAt ?? current.splitStartedAt
         )
         let movements = steps.map { ($0.plannedSet.setId, $0.exerciseName) }
         steps = Self.steps(for: newPlan)
@@ -768,7 +777,10 @@ final class WorkoutSessionStore: ObservableObject {
         }
         if let cursorSetId,
            let index = steps.firstIndex(where: { $0.plannedSet.setId == cursorSetId }) {
+            // The same set, possibly in another place: its part clock runs on.
+            let keptPartStart = partStartedAt
             currentStepIndex = index
+            if index > 0 { partStartedAt = keptPartStart ?? partStartedAt }
         } else {
             currentStepIndex = steps.indices.first { !isCompleted(steps[$0]) } ?? steps.count
         }
@@ -1512,6 +1524,9 @@ final class WorkoutSessionStore: ObservableObject {
         /// A set logged here that has not been sent yet because the wearer is
         /// still picking an effort. Optional so older snapshots still decode.
         var pendingSetCompletion: PendingSetCompletion?
+        /// When the set on screen became current, so a relaunch keeps the split
+        /// clock's part time. Optional so older snapshots still decode.
+        var partStartedAt: Date?
     }
 
     /// A completed set waiting on the effort screen. Kept in the snapshot so
@@ -1704,7 +1719,8 @@ final class WorkoutSessionStore: ObservableObject {
             heartRateMax: heartRateMax,
             countedHeartRateSeconds: Array(countedHeartRateSeconds),
             baselineStructure: baselineStructure,
-            pendingSetCompletion: pendingSetCompletion
+            pendingSetCompletion: pendingSetCompletion,
+            partStartedAt: partStartedAt
         )
         if let data = try? JSONEncoder().encode(snapshot) {
             defaults.set(data, forKey: snapshotKey)
@@ -1724,6 +1740,8 @@ final class WorkoutSessionStore: ObservableObject {
         exerciseWindowStartedAt = [:]
         exerciseWindowSeconds = snapshot.exerciseWindowSeconds ?? [:]
         currentStepIndex = min(snapshot.currentStepIndex, steps.count)
+        // Setting the index restarted the part; the recovered one began earlier.
+        if currentStepIndex > 0 { partStartedAt = snapshot.partStartedAt ?? partStartedAt }
         openCurrentExerciseWindow()
         completedSetIds = Set(snapshot.completedSetIds)
         loggedOrder = LoggedSetOrder.synced(snapshot.completedSetIds, completed: completedSetIds, planOrder: steps.map(\.plannedSet.setId))

@@ -77,7 +77,13 @@ import { useOnChange } from '@/hooks/useOnChange';
 import { rememberGymChoice, startingGymId } from '@/utils/gyms';
 import WorkoutPlaybackExercisesList from './WorkoutPlaybackExercisesList';
 import WorkoutPlaybackSplitClock from './WorkoutPlaybackSplitClock';
-import { draftSplitSummary, isSplitClockOn } from '@/utils/workoutSplitClock';
+import {
+  draftSplitSummary,
+  isSplitClockOn,
+  isWaitingForStart,
+  splitOriginMs,
+  tapSplit,
+} from '@/utils/workoutSplitClock';
 import WorkoutPlaybackIntervalHud from './WorkoutPlaybackIntervalHud';
 import WorkoutPlaybackGuidedCard from './WorkoutPlaybackGuidedCard';
 import WorkoutPlaybackFinishDialog, {
@@ -639,6 +645,24 @@ const WorkoutPlaybackPage = ({ ownerId }: { ownerId: string | null }) => {
           return currentDraft;
         }
 
+        // With the split clock on, only the part under way can end, and it ends
+        // the way the large button ends it, so its start is stamped too.
+        if (isSplitClockOn(currentDraft)) {
+          // The part under way is the next one the clock has not ended, which
+          // is not always the set that happens to be selected.
+          const done = draftSplitSummary(currentDraft)?.splits.length ?? 0;
+          const current = listWorkoutSetPointers(currentDraft)[done];
+          if (
+            splitOriginMs(currentDraft) == null ||
+            isWaitingForStart(currentDraft) ||
+            current?.exerciseIndex !== pointer.exerciseIndex ||
+            current.setIndex !== pointer.setIndex
+          ) {
+            return currentDraft;
+          }
+          return tapSplit(currentDraft, Date.now());
+        }
+
         let nextDraft = setWorkoutPlaybackPointer(currentDraft, pointer);
         nextDraft = completeCurrentWorkoutSet(nextDraft);
 
@@ -1034,6 +1058,7 @@ const WorkoutPlaybackPage = ({ ownerId }: { ownerId: string | null }) => {
         totalSets: finalStats.totalSets,
         volume: totalVolume,
         splitSummary: draftSplitSummary(draft),
+        splitTargetSeconds: draft.split_target_seconds,
         sessionId: saved?.id,
         exercises: (saved?.exercises ?? []).map((exercise) => ({
           id: exercise.id,

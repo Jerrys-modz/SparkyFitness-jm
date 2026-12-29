@@ -830,3 +830,16 @@ export const zone2TrendQueryKey = (today: string, weekStartsOn: number) =>
 export const healthAgeQueryKey = ['healthAge'] as const;
 
 export const calendarFeedQueryKey = ['calendarFeed'] as const;
+
+export const hybridRaceLastAttemptQueryKeyRoot = [
+  'hybridRaceLastAttempt',
+] as const;
+export const hybridRaceLastAttemptQueryKey = (
+  partNames: readonly string[],
+  beforeSessionId: string | undefined
+) =>
+  [
+    ...hybridRaceLastAttemptQueryKeyRoot,
+    partNames,
+    beforeSessionId ?? null,
+  ] as const;

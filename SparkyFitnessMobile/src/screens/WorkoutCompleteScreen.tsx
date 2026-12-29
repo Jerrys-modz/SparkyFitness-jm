@@ -100,6 +100,7 @@ function WorkoutCompleteScreen({ navigation, route }: Props) {
     intervalStatus,
     intervalScalingNotes,
     splitSummary,
+    splitTargetSeconds,
     focusStyle = false,
   } = route.params;
 
@@ -128,6 +129,10 @@ function WorkoutCompleteScreen({ navigation, route }: Props) {
   const hasRecords = summary.prRows.length > 0;
 
   const durationMinutes = useMemo(() => {
+    // A finished split clock times the whole workout, runs included.
+    if (splitSummary?.finished && splitSummary.totalSeconds > 0) {
+      return splitSummary.totalSeconds / 60;
+    }
     const split = buildSessionDurationMinutes(
       session,
       completedSetIds,
@@ -150,7 +155,7 @@ function WorkoutCompleteScreen({ navigation, route }: Props) {
     );
     if (stamped > 0) return stamped;
     return summarizeWorkoutSpan(completedSetIds, startedAt)?.totalMinutes ?? 0;
-  }, [session, completedSetIds, startedAt]);
+  }, [session, completedSetIds, startedAt, splitSummary]);
 
   const { data: refreshedSession, isError: caloriesFailed } = useQuery({
     queryKey: workoutSessionQueryKey(session.id),
@@ -365,7 +370,13 @@ function WorkoutCompleteScreen({ navigation, route }: Props) {
             />
           )}
 
-          {splitSummary && <SplitResultCard summary={splitSummary} />}
+          {splitSummary && (
+            <SplitResultCard
+              summary={splitSummary}
+              sessionId={session.id}
+              targetSeconds={splitTargetSeconds}
+            />
+          )}
 
           {!focusStyle && (
             <WorkoutCompleteStatTiles

@@ -1,7 +1,23 @@
-import { Pressable, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, Text, TextInput, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { formatRaceTime, summarizeSessionSplits } from '@workspace/shared';
+import {
+  fillMinutesSeconds,
+  filledSeconds,
+  formatRaceTime,
+  partDurations,
+  splitPartKind,
+  summarizeSessionSplits,
+  targetDeltaSeconds,
+  targetPartEnds,
+} from '@workspace/shared';
 import { useClockTick } from '../hooks/useClockTick';
+import { useHybridRaceLastAttempt } from '../hooks/useHybridRace';
+import { useRunLegGps } from '../hooks/useRunLegGps';
+import {
+  historyForExercise,
+  resolveLiveAssumedSetValues,
+} from '../utils/workoutSession';
 import { useActiveWorkoutStore } from '../stores/activeWorkoutStore';
 import { fireSelectionHaptic } from '../services/haptics';
 import { buildSplitParts, splitOriginMs } from '../utils/splitClock';
@@ -27,6 +43,65 @@ export default function SplitClock() {
   const startSet = useActiveWorkoutStore((s) => s.startSet);
   const undoSplit = useActiveWorkoutStore((s) => s.undoSplit);
   const adjustSplit = useActiveWorkoutStore((s) => s.adjustSplit);
+  const target = useActiveWorkoutStore((s) => s.splitTargetSeconds);
+  const setTarget = useActiveWorkoutStore((s) => s.setSplitTarget);
+  const gpsRuns = useActiveWorkoutStore((s) => s.splitGpsRuns);
+  const setGpsRuns = useActiveWorkoutStore((s) => s.setSplitGpsRuns);
+  const previousSessionSets = useActiveWorkoutStore(
+    (s) => s.previousSessionSets
+  );
+  const earlierSessionSets = useActiveWorkoutStore((s) => s.earlierSessionSets);
+  const plannedSetValues = useActiveWorkoutStore((s) => s.plannedSetValues);
+  const exerciseConfigs = useActiveWorkoutStore((s) => s.exerciseConfigs);
+  const weightUnit = useActiveWorkoutStore((s) => s.weightUnit);
+  const [targetText, setTargetText] = useState(() =>
+    target ? formatRaceTime(target) : ''
+  );
+  // The store's steps are in race order, so their names identify the workout.
+  const { data: lastData } = useHybridRaceLastAttempt(
+    steps.map((s) => s.exerciseName),
+    session?.id,
+    true
+  );
+
+  // The run part under way, when GPS is to end it at its set distance.
+  const stepIndex = steps.findIndex((s) => completedSetIds[s.setId] == null);
+  const step = steps[stepIndex];
+  const exercise = session?.exercises.find((e) => e.id === step?.exerciseId);
+  // The planned distance is not on the set until it is completed, so read what
+  // completing it would log.
+  const setIndex =
+    exercise?.sets.findIndex((s) => String(s.id) === step?.setId) ?? -1;
+  const legKm =
+    exercise?.sets[setIndex]?.distance ??
+    (exercise && setIndex >= 0
+      ? resolveLiveAssumedSetValues(
+          exercise,
+          historyForExercise(previousSessionSets, exercise.exercise_id),
+          { plannedSetValues, exerciseConfigs, earlierSessionSets, weightUnit }
+        )[setIndex]?.distance
+      : null) ??
+    0;
+  const legMeters = legKm * 1000;
+  const isRunLeg =
+    step != null &&
+    legMeters > 0 &&
+    splitPartKind(
+      exercise?.exercise_snapshot?.name,
+      exercise?.exercise_snapshot?.category
+    ) === 'run';
+  // A part waiting for its Start tap is a transition, not yet a run.
+  const underWay =
+    step != null &&
+    (!transitions || stepIndex === 0 || setStartedAt[step.setId] != null);
+  const counting = now >= (splitOriginMs({ intervalPhases, startedAt }) ?? 0);
+  const gps = useRunLegGps(
+    gpsRuns && isRunLeg && underWay && counting ? step.setId : null,
+    legMeters,
+    () => {
+      if (step) completeSet(step.setId);
+    }
+  );
 
   const origin = splitOriginMs({ intervalPhases, startedAt });
   if (origin == null) return null;
@@ -53,6 +128,23 @@ export default function SplitClock() {
   const total = summary.finished
     ? formatRaceTime(summary.totalSeconds)
     : clock(now - origin);
+
+  const last = lastData?.attempt ?? null;
+  const targetEnds = target
+    ? targetPartEnds(
+        target,
+        parts.map((p) => p.kind),
+        last ? partDurations(last.splits) : null
+      )
+    : [];
+  const delta = targetDeltaSeconds(
+    targetEnds,
+    index,
+    summary.totalSeconds,
+    summary.finished
+      ? summary.totalSeconds
+      : Math.max(0, Math.floor((now - origin) / 1000))
+  );
 
   const press = () => {
     const step = steps[index];
@@ -114,6 +206,58 @@ export default function SplitClock() {
         )}
       </View>
 
+      {delta != null && (
+        <Text
+          testID="split-clock-target-delta"
+          className={`text-center text-sm font-semibold mb-3 ${
+            delta > 0 ? 'text-amber-500' : 'text-emerald-500'
+          }`}
+        >
+          {delta > 0
+            ? t('splitClock.behind', {
+                defaultValue: '{{time}} behind target',
+                time: formatRaceTime(delta),
+              })
+            : t('splitClock.ahead', {
+                defaultValue: '{{time}} ahead of target',
+                time: formatRaceTime(-delta),
+              })}
+        </Text>
+      )}
+
+      {index === 0 && (
+        <View className="mb-3">
+          <View className="flex-row items-center justify-between">
+            <Text className="text-sm text-text-secondary">
+              {t('splitClock.target', { defaultValue: 'Target time' })}
+            </Text>
+            <TextInput
+              testID="split-clock-target"
+              accessibilityLabel={t('splitClock.target', {
+                defaultValue: 'Target time',
+              })}
+              className="w-28 bg-raised rounded-lg px-3 py-2 text-right text-text-primary"
+              keyboardType="number-pad"
+              placeholder="1:15:00"
+              value={targetText}
+              onChangeText={(text) => {
+                const filled = fillMinutesSeconds(text);
+                setTargetText(filled);
+                setTarget(filledSeconds(filled));
+              }}
+            />
+          </View>
+          {last != null && (
+            <Text className="text-xs text-text-muted text-right mt-1">
+              {t('splitClock.lastTotal', {
+                defaultValue: 'Last time: {{time}}',
+                time: formatRaceTime(last.totalSeconds),
+              })}
+            </Text>
+          )}
+        </View>
+      )}
+
       {current != null && (
         <Pressable
           testID="split-clock-next"
@@ -132,6 +276,45 @@ export default function SplitClock() {
                 : t('splitClock.finish', { defaultValue: 'Finish' })}
           </Text>
         </Pressable>
+      )}
+
+      {isRunLeg && (
+        <View className="mt-3">
+          <Pressable
+            testID="split-clock-gps"
+            accessibilityRole="switch"
+            accessibilityState={{ checked: gpsRuns }}
+            onPress={() => setGpsRuns(!gpsRuns)}
+            hitSlop={8}
+            className={`rounded-lg px-4 py-2 items-center ${
+              gpsRuns ? 'bg-accent-primary/20' : 'bg-raised'
+            }`}
+          >
+            <Text className="text-sm font-semibold text-text-primary">
+              {gpsRuns
+                ? t('splitClock.gpsOn', {
+                    defaultValue: 'GPS ends runs: on',
+                  })
+                : t('splitClock.gpsOff', {
+                    defaultValue: 'GPS ends runs: off',
+                  })}
+            </Text>
+          </Pressable>
+          {gpsRuns && (
+            <Text className="text-xs text-text-muted text-center mt-1">
+              {gps.unavailable
+                ? t('splitClock.gpsUnavailable', {
+                    defaultValue: 'No GPS. Tap Next to end the run.',
+                  })
+                : t('splitClock.gpsProgress', {
+                    defaultValue:
+                      '{{done}} of {{total}} m. Keep this screen open.',
+                    done: Math.floor(gps.meters),
+                    total: Math.round(legMeters),
+                  })}
+            </Text>
+          )}
+        </View>
       )}
 
       <View className="flex-row items-center justify-between mt-3">
