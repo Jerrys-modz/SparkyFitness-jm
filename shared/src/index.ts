@@ -374,6 +374,7 @@ export * from './schemas/database/TrainingBlocks.zod.ts';
 export * from './schemas/database/GarminWeightPushes.zod.ts';
 export * from './schemas/database/ShoppingListItems.zod.ts';
 export * from './schemas/database/GarminWaterPushes.zod.ts';
+export * from './schemas/database/GarminExerciseLinks.zod.ts';
 export * from './schemas/database/IntervalsNutritionPushes.zod.ts';
 export * from './schemas/database/BikeComponents.zod.ts';
 export * from './schemas/database/Bikes.zod.ts';
