@@ -12,7 +12,6 @@ import {
   instantHourMinute,
   instantToDay,
   isFeatureEnabledAnywhere,
-  MILESTONE_COVERED_COACH_WINS,
   isPassiveEntry,
   isPlannedEntryRow,
   localDateTimeToUtc,
@@ -107,35 +106,16 @@ function isPaused(
 
 /** The coach's rules: a built-in's catalog rules with the person's changes
  * laid over them, or a custom coach's own. */
-function rulesOf(coach: UserCoachRow, milestonesOn = false): CoachRules {
+function rulesOf(coach: UserCoachRow): CoachRules {
   if (coach.builtin_key) {
     const stored = coachRuleOverridesSchema.safeParse(coach.rules);
-    const merged = mergeBuiltinRules(
+    return mergeBuiltinRules(
       coach.builtin_key,
       stored.success ? stored.data : null
     );
-    // While milestones are on they tell the logging-streak news, so those
-    // wins are skipped here; the stored overrides are left as they are.
-    if (!milestonesOn) return merged;
-    return {
-      ...merged,
-      rules: merged.rules.filter(
-        (rule) => !MILESTONE_COVERED_COACH_WINS.includes(rule.id)
-      ),
-    };
   }
   const own = coachRulesSchema.safeParse(coach.rules);
   return own.success ? own.data : { version: 1, rules: [] };
-}
-
-/** Whether milestones are on for this person, in at least one app. */
-function milestonesOnFor(
-  candidate: Pick<CheckinCandidate, 'feature_choices'>
-): boolean {
-  return isFeatureEnabledAnywhere('milestones', {
-    choices: candidate.feature_choices,
-    cycleEnabled: null,
-  });
 }
 
 function isRunnable(coach: UserCoachRow): boolean {
@@ -597,7 +577,7 @@ async function runCheckinForUser(
       continue;
     }
     const weekday = settingsOf(coach).weekday;
-    const matches = evaluateCoachRules(rulesOf(coach, milestonesOn), signals, {
+    const matches = evaluateCoachRules(rulesOf(coach), signals, {
       part,
       isFirstCheckinOfDay: firstOfDay,
       weekdayOk:

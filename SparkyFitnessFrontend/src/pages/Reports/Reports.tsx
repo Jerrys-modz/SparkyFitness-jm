@@ -51,7 +51,6 @@ import { debug, info } from '@/utils/logging';
 
 import MoodChart from '@/pages/Reports/MoodChart';
 import OralCareReport from '@/pages/Reports/OralCareReport';
-import MilestonesReport from '@/pages/Reports/MilestonesReport';
 import HealthAgeCard from '@/pages/Reports/HealthAgeCard';
 import { useCustomNutrients } from '@/hooks/Foods/useCustomNutrients';
 import { useMoodEntries } from '@/hooks/CheckIn/useMood';
@@ -843,7 +842,7 @@ const Reports = () => {
           onEndDateChange={handleEndDateChange}
           activeTab={activeTab}
           onTabChange={handleTabChange}
-          showDateRange={activeTab !== 'compare' && activeTab !== 'milestones'}
+          showDateRange={activeTab !== 'compare'}
           action={
             <>
               <DoctorReportButton />
@@ -873,17 +872,6 @@ const Reports = () => {
           <ChartErrorBoundary>
             <CustomReportsTab startDate={startDate} endDate={endDate} />
           </ChartErrorBoundary>
-        </div>
-      ) : activeTab === 'milestones' ? (
-        // Milestones has its own query and no date range, so it never waits on
-        // the other tabs. Reached by address while Milestones is off, it says
-        // so instead of showing the report.
-        <div className="w-full animate-in fade-in duration-500">
-          <FeatureRoute feature="milestones">
-            <ChartErrorBoundary>
-              <MilestonesReport />
-            </ChartErrorBoundary>
-          </FeatureRoute>
         </div>
       ) : loading ||
         (activeTab === 'charts' &&
