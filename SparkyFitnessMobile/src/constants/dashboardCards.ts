@@ -295,6 +295,19 @@ const catalog = [
     defaultVisible: true,
   },
   {
+    key: 'achievements',
+    hidesWithoutData: true,
+    title: (t) => t('achievements.title', { defaultValue: 'Achievements' }),
+    description: (t) =>
+      t('dashboardSettings.achievementsSubtitle', {
+        defaultValue: "Show your level, today's XP and weekly quests",
+      }),
+    category: 'general',
+    preview: 'trophy',
+    defaultVisible: true,
+    feature: 'achievements',
+  },
+  {
     key: 'shareLoggingStreak',
     title: (t) =>
       t('share.shareStreak', { defaultValue: 'Share logging streak' }),

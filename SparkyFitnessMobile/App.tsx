@@ -104,6 +104,7 @@ import {
   SafeSocialProfile,
   SafeSocialPeople,
   SafeSocialNotifications,
+  SafeAchievements,
   SafeChallenges,
   SafeChallengeDetail,
   SafeChallengeJoin,
@@ -333,6 +334,7 @@ import TrackerWidgetSync from './src/components/TrackerWidgetSync';
 import MfaRequirementGate from './src/components/MfaRequirementGate';
 import SeasonalLayer from './src/components/seasonal/SeasonalLayer';
 import SymptomNudgeReconciler from './src/components/SymptomNudgeReconciler';
+import AchievementNews from './src/components/achievements/AchievementNews';
 import ChallengeWeekNotificationReconciler from './src/components/ChallengeWeekNotificationReconciler';
 import {
   useNativeIOSTabsActive,
@@ -1413,6 +1415,11 @@ function AppContent() {
                     }),
                     { headerBackButtonDisplayMode: 'minimal' }
                   )}
+                />
+                <Stack.Screen
+                  name="Achievements"
+                  component={SafeAchievements}
+                  options={createStackScreenOptions(t('achievements.title', { defaultValue: 'Achievements' }), { headerBackButtonDisplayMode: 'minimal' })}
                 />
                 <Stack.Screen
                   name="Challenges"
@@ -3618,6 +3625,7 @@ function AppContent() {
           <TrackerWidgetSync />
           <SymptomNudgeReconciler />
           <ChallengeWeekNotificationReconciler />
+<AchievementNews />
           <SafeAreaToast />
         </LightboxProvider>
       </SafeAreaProvider>

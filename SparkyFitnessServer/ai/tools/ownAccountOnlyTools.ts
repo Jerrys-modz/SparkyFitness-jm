@@ -14,6 +14,7 @@ export const OWN_ACCOUNT_ONLY_TOOLS: ReadonlySet<string> = new Set([
   'sparky_plan_season',
   'sparky_compare_metrics',
   'sparky_food_assistant_state',
+  'sparky_get_achievements',
   'sparky_get_blood_alcohol',
   'sparky_manage_widgets',
   'sparky_sync_providers',

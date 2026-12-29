@@ -23,6 +23,7 @@ import { buildCheckinTools } from './checkinTools.js';
 import { buildCustomNutrientTools } from './customNutrientTools.js';
 import { buildWaterContainerTools } from './waterContainerTools.js';
 import { buildCaffeineKineticsTools } from './caffeineKineticsTools.js';
+import { buildAchievementTools } from './achievementTools.js';
 import { buildBloodAlcoholTools } from './bloodAlcoholTools.js';
 import { buildCoachTools } from './coachTools.js';
 import { buildCompareTools } from './compareTools.js';
@@ -158,6 +159,7 @@ const CATEGORY_BUILDERS: Record<
   coaching: [
     (u, tz) => buildCoachTools(u, tz),
     (u, tz) => buildEngagementTools(u, tz),
+    (u) => buildAchievementTools(u),
     (u) => buildWizardTools(u),
   ],
   vision: [

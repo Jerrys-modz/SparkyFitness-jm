@@ -23,6 +23,7 @@ Its tab and its cards then leave the app on this website, and the row says the f
 | Symptoms | The Check-In and Medications tabs, the report and the symptoms in medication views. The app's own switch also stops the episode reminders |
 | Fasting | The fasting card. The tab keeps mood |
 | Recipe book | Recipe details, filters, serving adjustments for cooking, cook mode and imports from a link, text or photo. Saved meals stay available |
+| Achievements | The page, its Diary card and the news message. XP is still counted. With the app's switch off too, you leave the leaderboard until it is on again |
 | Mindfulness | The Check-In tab and the meditation metrics in Compare |
 | AI coaches | The Coaches section and the check-in job |
 | Body signals | Shows last night's vitals against your usual on the Daily Scores card. Off by default. See [Body signals](/features/daily-scores#body-signals) |

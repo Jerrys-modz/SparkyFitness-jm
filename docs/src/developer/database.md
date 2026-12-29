@@ -247,6 +247,21 @@ Written only by the server (owner pool) after `services/challengeService.ts` has
 | `challenge_rule_changes`   | Every rules change with the day it takes effect (the challenge start, or the next period once running), visible to all members                                                                                                                                                                                                                             |
 | `challenge_score_queue`    | Member-days waiting to be scored again, filled by the `queue_challenge_scores` triggers (workouts, sets checked off, sessions finished, steps), rules changes and the nightly catch-up; drained by the score job. Deny-all to the app role                                                                                                                 |
 
+### Achievements (Owner-Read, Server-Write)
+
+XP, levels, badges, weekly quests and the opt-in leaderboard. Written only by the server (owner pool) from `services/achievementService.ts`; a person reads only their own rows and family delegation never applies. Values and formulas live in `shared/src/achievements/`.
+
+| Table                    | Purpose                                                                                                                                                                                                                  |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `xp_profile`             | When Achievements began for the person, their start day, total XP, last level seen, badge counts, and `rescore_from` (set it to have every day from there scored again)                                                  |
+| `xp_daily`               | One scored day: XP, quest XP completed that day, `detail` (each part and the targets it was measured against), `facts` for quests and badges, and the rules version                                                      |
+| `xp_weekly`              | One Monday-to-Sunday week: quest targets fixed when the week was first scored, their progress, and the streak and rest-week passes after it                                                                              |
+| `xp_bests`               | The best of each day per lift and per sport, including days before the start day, so "best before a day" is a plain aggregate                                                                                            |
+| `user_badges`            | Badges earned, with tier, day and when they were seen. A live badge under 48 hours old goes away with its data; Early Supporter and closed events stay                                                                                                                |
+| `xp_score_queue`         | Changed days waiting to be scored, appended by the `queue_xp_days` triggers. No unique key and no foreign key, so diary writes never wait on each other and account deletion cannot fail on it. Deny-all to the app role |
+| `xp_leaderboard_members` | People who joined the leaderboard and the name they chose; the row is the consent                                                                                                                                        |
+| `award_events`           | Limited-time events read from `awards/index.json`; the same for everyone, written only by the server                                                                                                                     |
+
 ### Cycle & Pregnancy (Tier 1: Owner-Only)
 
 | Table                        | Purpose                                                                                                                                                                                                                                           |
@@ -317,7 +332,7 @@ Written only by the server (owner pool) after `services/challengeService.ts` has
 
 | Table                                   | Purpose                                                                                                                                                                                                                                  |
 | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `global_settings`                       | Application feature flags and config (including `enable_challenges`, the Challenges switch, on by default)                                                                                                                               |
+| `global_settings`                       | Application feature flags and config (including `enable_challenges` and `enable_achievements`, the Challenges and Achievements switches, on by default)                                                                                  |
 | `custom_food_source_config`             | Singleton admin-configured HTTP/JSON food search source (URL template, method, encrypted headers, dot-path response mapping); secrets are masked in API responses                                                                        |
 | `sso_provider`                          | Active Single Sign-On providers                                                                                                                                                                                                          |
 | `oidc_providers`                        | OpenID Connect integration settings                                                                                                                                                                                                      |

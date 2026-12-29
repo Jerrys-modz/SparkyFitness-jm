@@ -26,6 +26,7 @@ import { fastingKeys } from '@/api/keys/fasting';
 import { runProgramKeys } from '@/api/keys/runPrograms';
 import { externalProviderKeys } from '@/api/keys/settings';
 import { garminKeys } from '@/api/keys/integrations';
+import { achievementKeys } from '@/api/keys/achievements';
 import { challengeKeys } from '@/api/keys/challenges';
 
 /**
@@ -70,6 +71,7 @@ export const useDiaryInvalidation = () => {
     queryClient.invalidateQueries({ queryKey: runProgramKeys.all });
     // Challenge scores come from workouts and steps.
     queryClient.invalidateQueries({ queryKey: challengeKeys.allStandings() });
+    queryClient.invalidateQueries({ queryKey: achievementKeys.scored() });
   }, [queryClient]);
 };
 
@@ -111,6 +113,7 @@ export const useFoodEntryInvalidation = () => {
     // Logging or updating foods directly shifts fasting windows, eating windows, and check-in state.
     queryClient.invalidateQueries({ queryKey: checkInKeys.all });
     queryClient.invalidateQueries({ queryKey: fastingKeys.all });
+    queryClient.invalidateQueries({ queryKey: achievementKeys.scored() });
   }, [queryClient]);
 };
 
@@ -158,6 +161,7 @@ export const useExerciseInvalidation = () => {
     queryClient.invalidateQueries({ queryKey: reportKeys.all });
     queryClient.invalidateQueries({ queryKey: runProgramKeys.all });
     queryClient.invalidateQueries({ queryKey: challengeKeys.allStandings() });
+    queryClient.invalidateQueries({ queryKey: achievementKeys.scored() });
   }, [queryClient]);
 };
 

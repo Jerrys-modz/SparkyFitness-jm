@@ -172,6 +172,21 @@ Joining a challenge is the consent to share what these tables hold with its othe
 | `challenge_rule_changes`   | The rules change log                                                                                                    | **Server only**                            | Members of the same challenge       |
 | `challenge_score_queue`    | Member-days waiting to be scored; written by the `queue_challenge_scores` triggers (SECURITY DEFINER) and the score job | **Server only**                            | Deny all                            |
 
+#### Achievements (owner-read, server-write)
+
+The server scores each person from their own data (read as that person, so RLS applies) and writes the results with the owner pool, so nobody can award themselves XP or a badge. Every policy matches `authenticated_user_id()` only: a family delegate never reads them. The one way to see someone else's XP is `xp_leaderboard(from, to)` (SECURITY DEFINER), which returns display names, XP and "is me", never a user id. It answers only a member acting as themselves, and leaves out members who are hidden, blocked in either direction, banned, or child accounts.
+
+| Table Name               | Description                                                                           | Write (insert/update/delete)               | Read (select)                           |
+| :----------------------- | :------------------------------------------------------------------------------------ | :----------------------------------------- | :-------------------------------------- |
+| `xp_profile`             | Start day, total XP, level seen                                                       | **Server only** (no app-role write policy) | Owner                                   |
+| `xp_daily`               | XP and its reasons per day                                                            | **Server only**                            | Owner                                   |
+| `xp_weekly`              | Weekly quests and streak                                                              | **Server only**                            | Owner                                   |
+| `xp_bests`               | Best per lift and sport per day                                                       | **Server only**                            | Owner                                   |
+| `user_badges`            | Badges earned                                                                         | **Server only**                            | Owner                                   |
+| `xp_leaderboard_members` | Leaderboard consent and display name                                                  | **Server only**                            | Owner (others through `xp_leaderboard`) |
+| `xp_score_queue`         | Days waiting to be scored; written by the `queue_xp_days` triggers (SECURITY DEFINER) | **Server only**                            | Deny all                                |
+| `award_events`           | Limited-time events; holds no user data                                               | **Server only**                            | Any signed-in user                      |
+
 ---
 
 ### Library deletes vs. diary history
