@@ -400,6 +400,7 @@ export * from './schemas/database/DietPhases.zod.ts';
 export * from './schemas/database/Injuries.zod.ts';
 export * from './schemas/database/InjuryCheckins.zod.ts';
 export * from './schemas/database/GarminWaterPushes.zod.ts';
+export * from './schemas/database/GarminExerciseLinks.zod.ts';
 export * from './schemas/database/IntervalsNutritionPushes.zod.ts';
 export * from './schemas/database/Shoes.zod.ts';
 export * from './schemas/database/Bikes.zod.ts';

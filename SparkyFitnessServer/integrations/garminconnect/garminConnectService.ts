@@ -1598,6 +1598,13 @@ async function pushRunWeek(
 }
 
 /**
+ * What each exercise of a sent workout is on Garmin, in the order they were
+ * sent; null where Garmin's catalog had nothing. `exercise` is '' when only
+ * the category was sent.
+ */
+export type GarminExerciseMatch = { category: string; exercise: string } | null;
+
+/**
  * Uploads one strength workout to Garmin Connect and schedules it on `date`.
  * `unmatched` lists exercises Garmin's catalog had no name for.
  */
@@ -1616,12 +1623,17 @@ async function pushStrengthWorkout(
       }[];
     }[];
   }
-): Promise<{ workoutId: number | string; unmatched: string[] }> {
+): Promise<{
+  workoutId: number | string;
+  unmatched: string[];
+  matches: GarminExerciseMatch[];
+}> {
   try {
     const tokens = await getDecryptedGarminTokens(userId);
     const response = await postWithRetry<{
       workout_id?: number | string;
       unmatched?: string[];
+      matches?: GarminExerciseMatch[];
       new_tokens?: GarminTokenPayload;
     }>(`${GARMIN_MICROSERVICE_URL}/workouts/push_strength`, {
       user_id: userId,
@@ -1637,6 +1649,8 @@ async function pushStrengthWorkout(
     return {
       workoutId: response.data.workout_id,
       unmatched: response.data.unmatched ?? [],
+      // Missing from a Garmin service older than this server.
+      matches: response.data.matches ?? [],
     };
   } catch (error: unknown) {
     const { detail, errorData } = formatGarminMicroserviceError(error);
@@ -1673,6 +1687,7 @@ export interface GarminStrengthPlanResult {
   replaced: boolean;
   scheduled: string[];
   unmatched: string[];
+  matches: GarminExerciseMatch[];
 }
 
 /**
@@ -1693,6 +1708,7 @@ async function pushStrengthPlan(
         replaced?: boolean;
         scheduled?: string[];
         unmatched?: string[];
+        matches?: GarminExerciseMatch[];
       }[];
       new_tokens?: GarminTokenPayload;
     }>(
@@ -1726,6 +1742,7 @@ async function pushStrengthPlan(
       replaced: result.replaced === true,
       scheduled: result.scheduled ?? [],
       unmatched: result.unmatched ?? [],
+      matches: result.matches ?? [],
     }));
   } catch (error: unknown) {
     if (error instanceof GarminLinkChangedError) {
