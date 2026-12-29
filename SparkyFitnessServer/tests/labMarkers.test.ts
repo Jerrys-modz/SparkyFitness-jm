@@ -5,6 +5,7 @@ import {
   hasSexSpecificRange,
   labPresetRange,
   findLabMarkerPreset,
+  labNameFasting,
   labRangeStatus,
 } from '@workspace/shared';
 
@@ -30,6 +31,11 @@ describe('findLabMarkerPreset', () => {
     expect(findLabMarkerPreset(' LDL-C ')?.key).toBe('ldl');
     expect(findLabMarkerPreset('vitamin_d')?.key).toBe('vitamin_d');
   });
+  it('treats hyphens and spaces alike', () => {
+    expect(findLabMarkerPreset('LDL-CHOLESTEROL')?.key).toBe('ldl');
+    expect(findLabMarkerPreset('HDL  Cholesterol')?.key).toBe('hdl');
+    expect(findLabMarkerPreset('NON-HDL CHOLESTEROL')?.key).not.toBe('hdl');
+  });
   it('returns undefined for unknown markers', () => {
     expect(findLabMarkerPreset('not a marker')).toBeUndefined();
   });
@@ -44,12 +50,29 @@ describe('findLabMarkerPreset', () => {
   });
 });
 
+describe('labNameFasting', () => {
+  it.each([
+    ['Glucose, Fasting', true],
+    ['F CHOLESTEROL, TOTAL', true],
+    ['Glucose, Non-Fasting', false],
+    ['NON FASTING GLUCOSE', false],
+    ['Nonfasting triglycerides', false],
+    ['Glucose (not fasting)', false],
+    ['Folate', null],
+    ['Glucose', null],
+  ])('%s is %s', (name, expected) => {
+    expect(labNameFasting(name)).toBe(expected);
+  });
+});
+
 describe('LAB_MARKER_PRESETS names', () => {
   it('keeps aliases lowercase and never shared between two markers', () => {
     const seen = new Map<string, string>();
     for (const p of LAB_MARKER_PRESETS) {
-      for (const name of [p.key, p.displayName.toLowerCase(), ...p.aliases]) {
-        expect(name).toBe(name.toLowerCase());
+      for (const known of [p.key, p.displayName.toLowerCase(), ...p.aliases]) {
+        expect(known).toBe(known.toLowerCase());
+        // As the lookup compares them, so two markers cannot differ by a hyphen.
+        const name = known.replace(/[\s-]+/g, ' ');
         const owner = seen.get(name);
         if (owner !== undefined) expect(owner).toBe(p.key);
         seen.set(name, p.key);

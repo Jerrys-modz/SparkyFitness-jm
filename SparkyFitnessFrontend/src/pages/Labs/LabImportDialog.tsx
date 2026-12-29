@@ -77,6 +77,8 @@ const LabImportDialog = ({
   const [labName, setLabName] = useState('');
   const [fasting, setFasting] = useState<boolean | null>(null);
   const [date, setDate] = useState(todayInZone(timezone));
+  // The report's date was not read, so the date shown is only today's.
+  const [dateNotRead, setDateNotRead] = useState(false);
   const aliases = useLabMarkerAliases();
   const markerNames = useLabMarkerNames();
   const [fileError, setFileError] = useState<string | null>(null);
@@ -96,6 +98,7 @@ const LabImportDialog = ({
     setValues({});
     setLabName('');
     setFasting(null);
+    setDateNotRead(false);
     setFileError(null);
     setLocked(false);
     scan.reset();
@@ -145,13 +148,19 @@ const LabImportDialog = ({
         document,
         mimeType,
       });
+      // Read the merged and renamed names now: the lists this render had when
+      // the file was picked may not have loaded yet. A failed read gives none.
+      const [aliasList, nameList] = await Promise.all([
+        aliases.refetch({ cancelRefetch: false }),
+        markerNames.refetch({ cancelRefetch: false }),
+      ]);
       if (stale()) return;
       const planned = planLabImport(
         response.report.results,
         markers,
         labels,
         sex,
-        labMarkerAliasLookups(aliases.data ?? [], markerNames.data ?? [])
+        labMarkerAliasLookups(aliasList.data ?? [], nameList.data ?? [])
       );
       setRows(planned);
       // randomUUID needs HTTPS; generateClientId falls back to
@@ -169,6 +178,7 @@ const LabImportDialog = ({
       );
       setLabName(response.report.lab_name ?? '');
       setDate(response.report.collected_on ?? todayInZone(timezone));
+      setDateNotRead(response.report.collected_on === null);
       setFasting(response.report.fasting ?? null);
     } catch (err) {
       // Reported here, not by a toast, so a scan the person has moved on from
@@ -293,8 +303,19 @@ const LabImportDialog = ({
                   type="date"
                   disabled={locked}
                   value={date}
-                  onChange={(e) => setDate(e.target.value)}
+                  onChange={(e) => {
+                    setDate(e.target.value);
+                    setDateNotRead(false);
+                  }}
                 />
+                {dateNotRead && (
+                  <p role="status" className="text-xs text-amber-600">
+                    {t(
+                      'labs.import.dateNotRead',
+                      'The test date could not be read, so this is today. Check it against your report.'
+                    )}
+                  </p>
+                )}
                 {badDate && (
                   <p role="alert" className="text-xs text-destructive">
                     {t('labs.dateInvalid', 'Enter the date of the test.')}

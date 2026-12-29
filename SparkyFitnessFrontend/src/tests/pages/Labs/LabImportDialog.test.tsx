@@ -6,7 +6,11 @@ import {
   waitFor,
 } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import { buildLabMarkers, importLabReportBodySchema } from '@workspace/shared';
+import {
+  buildLabMarkers,
+  importLabReportBodySchema,
+  type LabMarkerAliasResponse,
+} from '@workspace/shared';
 import { HttpApiError } from '@/api/api';
 import * as labApi from '@/api/Labs/labResultsApi';
 import { toast } from '@/hooks/use-toast';
@@ -624,5 +628,69 @@ describe('LabImportDialog', () => {
         configurable: true,
       });
     }
+  });
+
+  it('uses merged names that load only after the file was picked', async () => {
+    let loadAliases: (rows: LabMarkerAliasResponse[]) => void = () => {};
+    api.listLabMarkerAliases.mockReturnValue(
+      new Promise((resolve) => {
+        loadAliases = resolve;
+      })
+    );
+    api.listLabMarkerNames.mockResolvedValue([]);
+    api.scanLabReport.mockResolvedValue({
+      report: {
+        lab_name: null,
+        collected_on: '2026-09-12',
+        results: [
+          {
+            name: 'F CHOLESTEROL, TOTAL',
+            marker_key: null,
+            value: 187,
+            unit: 'mg/dL',
+            ref_low: null,
+            ref_high: 200,
+          },
+        ],
+      },
+    });
+    renderDialog([]);
+    pick(new File(['x'], 'r.pdf', { type: 'application/pdf' }));
+    await waitFor(() => expect(api.scanLabReport).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      loadAliases([
+        {
+          id: 'a1',
+          alias_name: 'F CHOLESTEROL, TOTAL',
+          alias_marker_key: null,
+          marker_key: 'total_cholesterol',
+          custom_marker_id: null,
+          created_at: '2026-09-01T00:00:00.000Z',
+        },
+      ]);
+    });
+
+    expect(
+      await screen.findByLabelText('Result for Total Cholesterol')
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/New marker/)).not.toBeInTheDocument();
+  });
+
+  it('says when the test date was not read, until a date is chosen', async () => {
+    api.scanLabReport.mockResolvedValue({
+      report: { ...scanResponse.report, collected_on: null },
+    });
+    renderDialog();
+    pick(new File(['x'], 'r.pdf', { type: 'application/pdf' }));
+
+    expect(
+      await screen.findByText(/The test date could not be read/)
+    ).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Date of test'), {
+      target: { value: '2026-09-10' },
+    });
+    expect(
+      screen.queryByText(/The test date could not be read/)
+    ).not.toBeInTheDocument();
   });
 });

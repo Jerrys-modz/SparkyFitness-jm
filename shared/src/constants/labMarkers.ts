@@ -848,23 +848,33 @@ export function labRangeStatus(
   return 'in_range';
 }
 
-/** Finds the preset a printed marker name refers to (case-insensitive). */
+/** A printed name without case, and with hyphens and runs of spaces alike. */
+const comparableName = (name: string): string =>
+  name
+    .toLowerCase()
+    .replace(/[\s\u2010-\u2015-]+/g, ' ')
+    .trim();
+
+/**
+ * Finds the preset a printed marker name refers to. Case and hyphens do not
+ * matter, so "LDL-CHOLESTEROL" is LDL Cholesterol.
+ */
 export function findLabMarkerPreset(name: string): LabMarkerPreset | undefined {
-  const needle = name.trim().toLowerCase();
-  return LAB_MARKER_PRESETS.find(
-    (p) =>
-      p.key === needle ||
-      p.displayName.toLowerCase() === needle ||
-      p.aliases.includes(needle)
+  const needle = comparableName(name);
+  return LAB_MARKER_PRESETS.find((p) =>
+    [p.key, p.displayName, ...p.aliases].some(
+      (known) => comparableName(known) === needle
+    )
   );
 }
 
 /**
- * Whether a printed marker name says the sample was taken fasting, such as
- * "Glucose, Fasting", "Fasting Insulin" or a leading "F " flag as some labs
- * print ("F CHOLESTEROL, TOTAL").
+ * What a printed marker name says about fasting: true for "Glucose, Fasting",
+ * "Fasting Insulin" or a leading "F " flag as some labs print ("F CHOLESTEROL,
+ * TOTAL"), false for "Glucose, Non-Fasting", null when it does not say.
  */
-export function labNameSuggestsFasting(name: string): boolean {
-  const text = name.trim().toLowerCase();
-  return /\bfasting\b/.test(text) || /^f\s+\S/.test(text);
+export function labNameFasting(name: string): boolean | null {
+  const text = comparableName(name);
+  if (/\b(?:non ?|not )fasting\b/.test(text)) return false;
+  return /\bfasting\b/.test(text) || /^f \S/.test(text) ? true : null;
 }

@@ -65,6 +65,8 @@ interface ScannedReport {
   labName: string | null;
   rows: LabImportRow[];
   date: string;
+  /** The report's date was not read (or is in the future), so `date` is today. */
+  dateNotRead: boolean;
   /**
    * Made once per scanned report and sent with every try to save it, so a
    * retry after a lost answer gets the saved report back, not a second copy.
@@ -163,19 +165,27 @@ const LabReportImportScreen: React.FC<Props> = ({ navigation }) => {
         document: picked.document,
         mimeType: picked.mimeType,
       });
+      // Read the merged and renamed names now: the lists this render had when
+      // the file was picked may not have loaded yet. A failed read gives none.
+      const [aliasList, nameList] = await Promise.all([
+        aliases.refetch({ cancelRefetch: false }),
+        names.refetch({ cancelRefetch: false }),
+      ]);
+      const date = todayOrEarlier(response.report.collected_on);
       const rows = planLabImport(
         response.report.results,
         markers,
         labels,
         sex,
-        labMarkerAliasLookups(aliases.data ?? [], names.data ?? [])
+        labMarkerAliasLookups(aliasList.data ?? [], nameList.data ?? [])
       );
       setExcluded(new Set(rows.filter((r) => r.blocked).map((r) => r.key)));
       setValueEdits({});
       setReport({
         labName: response.report.lab_name,
         rows,
-        date: todayOrEarlier(response.report.collected_on),
+        date,
+        dateNotRead: date !== response.report.collected_on,
         requestId: newUuid(),
         fasting: response.report.fasting ?? null,
         locked: false,
@@ -387,6 +397,14 @@ const LabReportImportScreen: React.FC<Props> = ({ navigation }) => {
                   {formatDateLabel(report.date, t, dateLocale)}
                 </Text>
               </TouchableOpacity>
+              {report.dateNotRead && (
+                <Text className="text-text-secondary text-xs">
+                  {t('labs.import.dateNotRead', {
+                    defaultValue:
+                      'The test date could not be read, so this is today. Check it against your report.',
+                  })}
+                </Text>
+              )}
             </View>
 
             {report.locked && (
@@ -548,7 +566,9 @@ const LabReportImportScreen: React.FC<Props> = ({ navigation }) => {
         selectedDate={report?.date ?? getTodayDate()}
         onSelectDate={(d) => {
           if (getDateRelationToToday(d) === 'future') return;
-          setReport((prev) => (prev ? { ...prev, date: d } : prev));
+          setReport((prev) =>
+            prev ? { ...prev, date: d, dateNotRead: false } : prev
+          );
           calendarRef.current?.dismiss();
         }}
       />
