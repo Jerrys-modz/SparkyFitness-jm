@@ -2188,7 +2188,8 @@
     "challenges": "Challenges",
     "challengesSubtitle": "Show your place in the challenges you are in",
     "routines": "Routines",
-    "routinesSubtitle": "Show today's routines to tick off, with their streaks"
+    "routinesSubtitle": "Show today's routines to tick off, with their streaks",
+    "shareLoggingStreakSubtitle": "Create a picture or text with your food logging streak"
   },
   "diarySettings": {
     "updateFailed": "Failed to update setting.",

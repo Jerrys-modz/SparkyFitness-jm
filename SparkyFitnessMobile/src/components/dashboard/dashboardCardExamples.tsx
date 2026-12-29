@@ -396,12 +396,12 @@ export function renderDashboardCardExample(
       return (
         <DailyScoresView
           morning={{
+            dataUpdatedAt: 0,
             isFuture: false,
             isLoading: false,
             isError: false,
             isUnsupported: true,
             rows: undefined,
-            dataUpdatedAt: 0,
           }}
           scores={{
             date,

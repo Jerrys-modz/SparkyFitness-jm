@@ -4,7 +4,6 @@ import MacroAlertReconciler from '../components/MacroAlertReconciler';
 import { useMeasurements } from '../hooks/useMeasurements';
 import { useWidgetExtras } from '../hooks/useWidgetExtras';
 import { widgetGoalsOf } from '../utils/widgetExtras';
-import ShareRow from '../components/share/ShareRow';
 import type { CompositeScreenProps } from '@react-navigation/native';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -737,12 +736,6 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
           renderCard={(card) =>
             hasCard(card.cardKey) ? renderCard(card) : null
           }
-        />
-        <ShareRow
-          request={{ kind: 'streak' }}
-          label={t('share.shareStreak', {
-            defaultValue: 'Share logging streak',
-          })}
         />
       </ScrollView>
     );
