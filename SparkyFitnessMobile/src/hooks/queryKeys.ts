@@ -849,3 +849,5 @@ export const hybridRaceLastAttemptQueryKey = (
     partNames,
     beforeSessionId ?? null,
   ] as const;
+
+export const achievementsQueryKeyRoot = ['achievements'] as const;
