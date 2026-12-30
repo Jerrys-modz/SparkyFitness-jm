@@ -29,6 +29,7 @@ const SYNCED_SOURCE_TABLES = [
   'custom_measurements',
   'water_intake',
   'water_intake_entries',
+  'garmin_records',
 ] as const;
 
 // Wearable telemetry tables. Identical purpose to the list above, but they spell

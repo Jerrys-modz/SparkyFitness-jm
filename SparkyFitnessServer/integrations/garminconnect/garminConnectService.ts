@@ -1055,6 +1055,68 @@ async function fetchGarminHealthAndWellnessChunk(
   }
 }
 
+/** What SparkyFitnessGarmin answers on `/data/records`. */
+export interface GarminRecordsPayload {
+  records?: unknown;
+  glucose?: unknown;
+  /** Kinds read in full, so rows Garmin no longer lists can go. */
+  complete?: string[];
+  rate_limited?: boolean;
+}
+
+/**
+ * Reads the records beside the daily metrics for a date range. Null when the
+ * Garmin service is older than this route.
+ */
+async function fetchGarminRecordsChunk(
+  userId: string,
+  startDate: string,
+  endDate: string,
+  options: { includeCurrent: boolean; knownEcgIds: string[] }
+): Promise<GarminRecordsPayload | null> {
+  try {
+    return await postGarminData<
+      GarminRecordsPayload & { new_tokens?: GarminTokenPayload }
+    >(userId, '/data/records', {
+      start_date: startDate,
+      end_date: endDate,
+      include_current: options.includeCurrent,
+      known_ecg_ids: options.knownEcgIds,
+      ...mockDataPayload(),
+    });
+  } catch (error: unknown) {
+    if (axios.isAxiosError(error) && error.response?.status === 404) {
+      return null;
+    }
+    throw garminIntegrationError(
+      `Failed to fetch Garmin records (${startDate} to ${endDate}): ${formatGarminMicroserviceError(error).detail}`,
+      error
+    );
+  }
+}
+
+/** An activity's original upload (a ZIP), or null when Garmin has none. */
+async function fetchGarminActivityFile(
+  userId: string,
+  activityId: string
+): Promise<Buffer | null> {
+  try {
+    const result = await postGarminData<{
+      file?: string;
+      new_tokens?: GarminTokenPayload;
+    }>(userId, '/data/activity_file', { activity_id: activityId });
+    return result.file ? Buffer.from(result.file, 'base64') : null;
+  } catch (error: unknown) {
+    if (axios.isAxiosError(error) && error.response?.status === 404) {
+      return null;
+    }
+    throw garminIntegrationError(
+      `Failed to download the activity file from Garmin: ${formatGarminMicroserviceError(error).detail}`,
+      error
+    );
+  }
+}
+
 /**
  * Fetches a single chunk of Activities and Workouts from the Garmin microservice.
  */
@@ -1840,6 +1902,8 @@ export {
   fetchGarminHealthAndWellnessChunk,
   fetchGarminActivitiesAndWorkoutsChunk,
   fetchGarminNutritionDiaryChunk,
+  fetchGarminRecordsChunk,
+  fetchGarminActivityFile,
   syncGarminHealthAndWellness,
   fetchGarminActivitiesAndWorkouts,
   fetchGarminNutritionDiary,
@@ -1866,6 +1930,8 @@ export default {
   fetchGarminHealthAndWellnessChunk,
   fetchGarminActivitiesAndWorkoutsChunk,
   fetchGarminNutritionDiaryChunk,
+  fetchGarminRecordsChunk,
+  fetchGarminActivityFile,
   syncGarminHealthAndWellness,
   fetchGarminActivitiesAndWorkouts,
   fetchGarminNutritionDiary,

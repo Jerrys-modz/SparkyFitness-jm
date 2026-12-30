@@ -81,6 +81,7 @@ BEGIN
     'shopping_list_items',
     'injuries',
     'injury_checkins',
+    'garmin_records',
     'custom_run_programs',
     'fitness_tests',
     'routes',
@@ -1017,6 +1018,8 @@ SELECT create_owner_policy('shopping_list_items');
 -- Injuries and pain ratings are sensitive health notes: owner-only.
 SELECT create_owner_policy('injuries');
 SELECT create_owner_policy('injury_checkins');
+-- ECG recordings, lifestyle answers and the like from Garmin: owner-only.
+SELECT create_owner_policy('garmin_records');
 -- Movement guides describe the person's own body (#2758): owner-only.
 SELECT create_owner_policy('exercise_movement_guides');
 -- Custom policy for exercise_entries to allow access if linked to an owned exercise_preset_entry

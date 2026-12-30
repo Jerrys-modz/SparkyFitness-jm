@@ -2,7 +2,16 @@ const GARMIN_SYNC_PHASES = ['health', 'activities', 'nutrition'] as const;
 
 type GarminSyncPhase = (typeof GARMIN_SYNC_PHASES)[number];
 type GarminSyncPhaseResult = Record<string, unknown> | null;
-export type GarminSyncResult = Record<GarminSyncPhase, GarminSyncPhaseResult>;
+export type GarminSyncResult = Record<
+  GarminSyncPhase,
+  GarminSyncPhaseResult
+> & {
+  /**
+   * Personal records, ECG and the like. Not a phase: many accounts lack these,
+   * so a failure here is logged and never reported as a failed sync.
+   */
+  records?: { processedEntries: number };
+};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);

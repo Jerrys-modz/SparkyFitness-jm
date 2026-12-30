@@ -21,6 +21,8 @@ import {
   processGarminSimpleActivity,
 } from './garmin/garminActivityProcessor.js';
 
+import { listKnownEcgIds } from '../models/garminRecordRepository.js';
+import { processGarminRecords } from './garmin/garminRecordProcessor.js';
 import {
   processGarminHealthAndWellnessData,
   processGarminSleepData,
@@ -111,6 +113,46 @@ const SCHEDULED_SYNC_LOOKBACK_DAYS = 3;
  * Processes and persists data incrementally chunk-by-chunk to prevent memory bloating, socket timeouts,
  * and loss of partial sync progress.
  */
+/**
+ * Reads personal records, badges, ECG and the like, after everything else so
+ * their requests never cost the main sync its share of Garmin's rate limit.
+ * Newest days first, and it stops at the first failure or rate limit. Never
+ * throws.
+ */
+async function syncGarminRecords(
+  userId: string,
+  chunks: ReadonlyArray<{ start: string; end: string }>,
+  timezone: string,
+  /** Off for a past range: it must not overwrite today's power curve. */
+  includeCurrent: boolean
+): Promise<{ processedEntries: number }> {
+  let processedEntries = 0;
+  try {
+    for (const [index, chunk] of [...chunks].reverse().entries()) {
+      const payload = await garminConnectService.fetchGarminRecordsChunk(
+        userId,
+        chunk.start,
+        chunk.end,
+        {
+          includeCurrent: includeCurrent && index === 0,
+          knownEcgIds: await listKnownEcgIds(userId, chunk.start, chunk.end),
+        }
+      );
+      if (!payload) break;
+      const result = await processGarminRecords(userId, payload, timezone);
+      processedEntries += result.processedEntries;
+      if (payload.rate_limited) break;
+    }
+  } catch (error: unknown) {
+    log(
+      'warn',
+      `[garminService] Garmin records not synced for user ${userId}:`,
+      error instanceof Error ? error.message : String(error)
+    );
+  }
+  return { processedEntries };
+}
+
 async function syncGarminData(
   userId: string,
   syncType = 'manual',
@@ -313,6 +355,21 @@ async function syncGarminData(
       processedEntries: totalProcessedNutrition,
       ...(nutritionErrors.length > 0 ? { partialErrors: nutritionErrors } : {}),
     };
+  }
+
+  // Without a single good answer above there is no connection worth asking.
+  if (
+    healthErrors.length < chunks.length ||
+    activityErrors.length < chunks.length
+  ) {
+    results.records = activitiesRateLimited
+      ? { processedEntries: 0 }
+      : await syncGarminRecords(
+          userId,
+          chunks,
+          tz,
+          endDate >= addDays(today, -1)
+        );
   }
 
   log('info', `[garminService] Full Garmin sync completed for user ${userId}.`);
