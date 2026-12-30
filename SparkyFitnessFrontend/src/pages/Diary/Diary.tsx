@@ -751,15 +751,6 @@ const Diary = () => {
       });
     }
 
-    if (shownAchievements) {
-      list.push({
-        key: 'achievements',
-        title: t('achievements.title', 'Achievements'),
-        icon: Award,
-        render: () => <AchievementsCard overview={shownAchievements} />,
-      });
-    }
-
     // Only while the Routines feature is on, and there is something to show.
     if (showRoutines) {
       list.push({
