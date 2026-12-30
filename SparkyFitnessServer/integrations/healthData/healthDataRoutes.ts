@@ -2,7 +2,11 @@ import express from 'express';
 import { isLogLevelEnabled, log } from '../../config/logging.js';
 import measurementService from '../../services/measurementService.js';
 import { loadUserTimezone } from '../../utils/timezoneLoader.js';
-import { instantToDay } from '@workspace/shared';
+import {
+  decodeHealthTelemetry,
+  ENCODED_TELEMETRY_FEATURE,
+  instantToDay,
+} from '@workspace/shared';
 import sleepRepository from '../../models/sleepRepository.js';
 import checkPermissionMiddleware from '../../middleware/checkPermissionMiddleware.js';
 const router = express.Router();
@@ -17,6 +21,9 @@ const router = express.Router();
  * change that adds its handler.
  */
 const SUPPORTED_HEALTH_DATA_RECORD_TYPES = ['Medication', 'MedicationDose'];
+
+/** Upload formats this server reads beyond plain JSON records. */
+const SUPPORTED_HEALTH_DATA_FEATURES = [ENCODED_TELEMETRY_FEATURE];
 
 /**
  * @swagger
@@ -37,9 +44,17 @@ const SUPPORTED_HEALTH_DATA_RECORD_TYPES = ['Medication', 'MedicationDose'];
  *                   type: array
  *                   items:
  *                     type: string
+ *                 features:
+ *                   type: array
+ *                   description: Upload formats this server reads. encodedTelemetry means a record may carry gps_points, hr_samples, laps and raw_data as one JSON string in encoded_telemetry.
+ *                   items:
+ *                     type: string
  */
 router.get('/capabilities', checkPermissionMiddleware('diary'), (_req, res) => {
-  res.json({ recordTypes: SUPPORTED_HEALTH_DATA_RECORD_TYPES });
+  res.json({
+    recordTypes: SUPPORTED_HEALTH_DATA_RECORD_TYPES,
+    features: SUPPORTED_HEALTH_DATA_FEATURES,
+  });
 });
 
 // Endpoint for receiving health data
@@ -66,6 +81,15 @@ router.post('/', checkPermissionMiddleware('diary'), async (req, res, next) => {
         'Invalid health data format. All entries must be non-null objects.',
     });
   }
+  const decoded = healthDataArray.map((item: object) =>
+    decodeHealthTelemetry(item)
+  );
+  if (decoded.includes(null)) {
+    return res.status(400).json({
+      error: 'Invalid health data format. encoded_telemetry is unreadable.',
+    });
+  }
+  healthDataArray = decoded as Record<string, unknown>[];
   const recordTypes = [
     ...new Set(
       healthDataArray.map((item: Record<string, unknown>) =>

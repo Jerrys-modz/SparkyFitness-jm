@@ -72,6 +72,7 @@ describe('Health Data Routes - GET /capabilities', () => {
     expect(res.statusCode).toBe(200);
     expect(res.body).toEqual({
       recordTypes: ['Medication', 'MedicationDose'],
+      features: ['encodedTelemetry'],
     });
   });
 
@@ -268,4 +269,48 @@ describe('Health Data Routes - POST /api/health-data', () => {
     expect(res.statusCode).toBe(500);
     expect(res.body.error).toBe('database unavailable');
   });
+});
+
+describe('Health Data Routes - encoded telemetry', () => {
+  beforeEach(() => {
+    vi.mocked(measurementService.processHealthData).mockReset();
+    vi.mocked(measurementService.processHealthData).mockResolvedValue({
+      message: 'ok',
+    } as never);
+  });
+
+  it('restores the packed fields before processing', async () => {
+    const gps_points = [{ t: '2026-05-05T10:00:00Z', lat: 1, lon: 2 }];
+    const hr_samples = [{ t: '2026-05-05T10:00:00Z', bpm: 120 }];
+
+    const res = await request(app)
+      .post('/api/health-data')
+      .send([
+        {
+          type: 'ExerciseSession',
+          encoded_telemetry: JSON.stringify({
+            gps_points,
+            hr_samples,
+            user_id: 'someone-else',
+          }),
+        },
+      ]);
+
+    expect(res.statusCode).toBe(200);
+    expect(
+      vi.mocked(measurementService.processHealthData).mock.calls[0][0]
+    ).toEqual([{ type: 'ExerciseSession', gps_points, hr_samples }]);
+  });
+
+  it.each(['not json', '[1]', 'null', 42])(
+    'rejects an unreadable encoded_telemetry: %s',
+    async (encoded_telemetry) => {
+      const res = await request(app)
+        .post('/api/health-data')
+        .send([{ type: 'ExerciseSession', encoded_telemetry }]);
+
+      expect(res.statusCode).toBe(400);
+      expect(measurementService.processHealthData).not.toHaveBeenCalled();
+    }
+  );
 });

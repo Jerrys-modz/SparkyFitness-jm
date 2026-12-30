@@ -14,6 +14,9 @@ import {
   TimeoutError,
 } from '../../utils/concurrency';
 import {
+  encodeHealthTelemetry,
+  ENCODED_TELEMETRY_FEATURE,
+  ENCODED_TELEMETRY_FIELDS,
   instantToDay,
   instantToDayWithOffset,
   isDayString,
@@ -346,6 +349,42 @@ const parseLegacyPartialFailure = (
   return null;
 };
 
+/**
+ * Whether the server reads workout telemetry sent as one string (#4789). Any
+ * failure answers no: plain records work with every server, while an older one
+ * would store a packed workout without its route.
+ */
+const serverReadsEncodedTelemetry = async (
+  url: string,
+  headers: Record<string, string>,
+  serverConfig: ServerConfig
+): Promise<boolean> => {
+  try {
+    const response = await _fetchWithRetry(
+      `${url}/capabilities`,
+      { method: 'GET', cache: 'no-store', headers },
+      {
+        timeoutMs: CONNECTION_CHECK_TIMEOUT_MS,
+        maxRetries: MAX_RETRIES,
+        baseDelayMs: RETRY_BASE_DELAY_MS,
+        serverConfig,
+      }
+    );
+    const body = (await response.json()) as { features?: unknown } | null;
+    return (
+      Array.isArray(body?.features) &&
+      body.features.includes(ENCODED_TELEMETRY_FEATURE)
+    );
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    addLog(
+      `[API] Telemetry format check failed, sending plain records: ${message}`,
+      'WARNING'
+    );
+    return false;
+  }
+};
+
 /** Splits the payload into request-sized chunks (see RANGE_DELETE_TYPES). */
 const sendHealthDataChunked = async (
   url: string,
@@ -408,6 +447,13 @@ const sendHealthDataChunked = async (
     });
   }
 
+  const encodeTelemetry =
+    data.some((record) =>
+      ENCODED_TELEMETRY_FIELDS.some(
+        (field) => field !== 'raw_data' && field in record
+      )
+    ) && (await serverReadsEncodedTelemetry(url, headers, serverConfig));
+
   let recordsSent = 0;
   let chunksSent = 0;
   const recordErrors: RecordSyncError[] = [];
@@ -433,7 +479,9 @@ const sendHealthDataChunked = async (
         {
           method: 'POST',
           headers,
-          body: JSON.stringify(chunk),
+          body: JSON.stringify(
+            encodeTelemetry ? chunk.map(encodeHealthTelemetry) : chunk
+          ),
         },
         {
           timeoutMs: FETCH_TIMEOUT_MS,

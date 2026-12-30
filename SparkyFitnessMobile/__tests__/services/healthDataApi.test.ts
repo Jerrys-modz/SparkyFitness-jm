@@ -1675,4 +1675,63 @@ describe('healthDataApi', () => {
       });
     });
   });
+
+  describe('encoded workout telemetry (#4789)', () => {
+    const workout = {
+      type: 'ExerciseSession',
+      source: 'HealthKit',
+      date: '2026-05-05',
+      title: 'Run',
+      gps_points: [{ t: '2026-05-05T10:00:00Z', lat: 1, lon: 2 }],
+      raw_data: { uuid: 'a' },
+    } as unknown as HealthDataPayload[number];
+
+    const respond = (body: unknown, status = 200) => ({
+      ok: status < 400,
+      status,
+      json: () => Promise.resolve(body),
+      text: () => Promise.resolve(JSON.stringify(body)),
+    });
+
+    const sendWorkout = async (capabilities: ReturnType<typeof respond>) => {
+      mockGetActiveServerConfig.mockResolvedValue({
+        id: '1',
+        url: 'https://example.com',
+        apiKey: 'key',
+      } as ServerConfig);
+      mockFetch
+        .mockResolvedValueOnce(capabilities)
+        .mockResolvedValueOnce(respond({ processed: [{}] }));
+
+      await syncHealthData([workout]);
+
+      expect(mockFetch.mock.calls[0][0]).toBe(
+        'https://example.com/api/health-data/capabilities'
+      );
+      return JSON.parse(mockFetch.mock.calls[1][1].body);
+    };
+
+    test('packs telemetry into one string when the server reads it', async () => {
+      const [sent] = await sendWorkout(
+        respond({ features: ['encodedTelemetry'] })
+      );
+
+      expect(sent.gps_points).toBeUndefined();
+      expect(sent.raw_data).toBeUndefined();
+      expect(sent.title).toBe('Run');
+      expect(JSON.parse(sent.encoded_telemetry)).toEqual({
+        gps_points: [{ t: '2026-05-05T10:00:00Z', lat: 1, lon: 2 }],
+        raw_data: { uuid: 'a' },
+      });
+    });
+
+    test.each([
+      ['lists no features', respond({ recordTypes: [] })],
+      ['has no capabilities route', respond({}, 404)],
+    ])('sends plain records when the server %s', async (_name, response) => {
+      const [sent] = await sendWorkout(response);
+
+      expect(sent).toEqual(workout);
+    });
+  });
 });

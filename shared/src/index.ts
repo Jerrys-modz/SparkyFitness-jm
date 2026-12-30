@@ -464,6 +464,7 @@ export * from './utils/paceZones.ts';
 export * from './utils/racePaceZones.ts';
 export * from './utils/heartRateTargets.ts';
 export * from './utils/heartRateZones.ts';
+export * from './utils/healthTelemetryEncoding.ts';
 export * from './utils/fuelingPlan.ts';
 export * from './utils/fuelingRamp.ts';
 export * from './utils/drinkPlan.ts';
