@@ -1,6 +1,6 @@
 import {
   LAB_MARKER_PRESETS,
-  labNameSuggestsFasting,
+  labNameFasting,
   labPresetRange,
   type LabMarkerPreset,
   type LabSex,
@@ -70,9 +70,11 @@ export interface LabImportRow {
   reportRange: RangeBounds | null;
   blocked: LabImportBlock | null;
   warning: LabImportWarning | null;
+  /** Set when the person picked the marker in the review. */
+  explicit?: boolean;
   /**
-   * True when the report marks this result as fasting (the AI read it, or the
-   * printed name says so); null when it does not say.
+   * Whether the report marks this result as fasting or not (the AI read it, or
+   * the printed name says so); null when it does not say.
    */
   fasting: boolean | null;
 }
@@ -91,7 +93,7 @@ const planRow = (
   labels: LabMarkerLabels,
   sex: LabSex | null,
   edit: LabImportEdit,
-  aliases: readonly LabMarkerAliasLookup[]
+  aliases: readonly LabMarkerAliasLookup[] = []
 ): LabImportRow & { identity: string } => {
   const reportRange: RangeBounds | null =
     result.ref_low !== null || result.ref_high !== null
@@ -100,11 +102,10 @@ const planRow = (
   const printedUnit = result.unit?.trim() ?? '';
 
   const choice = edit.marker;
-  const name = (choice?.kind === 'custom' ? choice.name : result.name).trim();
-  // A marker picked in the review wins over one the name was merged into.
+  // A marker picked in the review wins over a name the user merged elsewhere.
   const alias = choice
     ? undefined
-    : resolveLabMarkerAlias(aliases, name, result.marker_key);
+    : resolveLabMarkerAlias(aliases, result.name.trim(), result.marker_key);
   const aliasCustom = alias?.custom_marker_id
     ? markers.find((m) => m.markerId === alias.custom_marker_id)
     : undefined;
@@ -112,7 +113,10 @@ const planRow = (
     ? choice.kind === 'builtin'
       ? presetByKey(choice.key)
       : undefined
-    : presetByKey(alias ? (alias.marker_key ?? null) : result.marker_key);
+    : alias
+      ? presetByKey(alias.marker_key ?? null)
+      : presetByKey(result.marker_key);
+  const name = (choice?.kind === 'custom' ? choice.name : result.name).trim();
   const custom = preset
     ? undefined
     : (aliasCustom ??
@@ -166,6 +170,7 @@ const planRow = (
   return {
     key,
     identity,
+    ...(choice ? { explicit: true } : {}),
     result,
     title,
     target,
@@ -173,6 +178,17 @@ const planRow = (
     earlierUnit,
     range: edit.range ?? reportRange ?? fallbackRange,
     reportRange,
+    fasting:
+      result.fasting ??
+      labNameFasting(result.name) ??
+      // From the marker the report named, so merging that marker elsewhere
+      // keeps the hint; a marker picked in the review counts as well.
+      (FASTING_PRESET_KEYS.has(result.marker_key ?? '') ||
+      (choice !== undefined &&
+        preset !== undefined &&
+        FASTING_PRESET_KEYS.has(preset.key))
+        ? true
+        : null),
     blocked:
       target.kind === 'custom' &&
       !target.existing &&
@@ -181,12 +197,6 @@ const planRow = (
         : labImportUnitTooLong(unit)
           ? 'unit_too_long'
           : null,
-    fasting:
-      result.fasting ??
-      (labNameSuggestsFasting(result.name.trim()) ||
-      (preset !== undefined && FASTING_PRESET_KEYS.has(preset.key))
-        ? true
-        : null),
     warning:
       earlierUnit !== null &&
       unit !== '' &&
@@ -206,7 +216,8 @@ const planRow = (
  * blocked, and a unit that differs from the marker's earlier results is
  * flagged, not converted. A name or built-in marker the user merged into
  * another marker (`aliases`) goes to that marker instead; pass
- * `labMarkerAliasLookups` to include the names the user gave built-in markers.
+ * `labMarkerAliasLookups` to include the names the user gave built-in
+ * markers.
  */
 export function planLabImport(
   results: LabReportScanResult[],
@@ -356,6 +367,7 @@ export function labImportBody(
       ...(row.target.kind === 'builtin'
         ? { marker_key: row.target.preset.key }
         : { marker_name: row.target.name }),
+      ...(row.explicit ? { explicit_marker: true } : {}),
       value_numeric: options.values[row.key] ?? row.result.value,
       unit: row.unit,
       ref_range_low: row.range.low,

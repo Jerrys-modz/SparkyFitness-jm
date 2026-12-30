@@ -38,8 +38,8 @@ import {
   useScanLabReport,
 } from '@/hooks/Labs/useLabResults';
 import { exactLabValue, formatLabRange, labNumber } from './labFormat';
-import { LabFastingBadge, LabFastingControl } from './LabFastingControl';
 import LabImportRowEditor, { LabMarkerSourceBadge } from './LabImportRowEditor';
+import { LabFastingBadge, LabFastingControl } from './LabFastingControl';
 import {
   DOCUMENT_ACCEPT,
   DOCUMENT_MAX_FILE_BYTES,
@@ -100,6 +100,8 @@ const LabImportDialog = ({
   const [labName, setLabName] = useState('');
   const [fasting, setFasting] = useState<boolean | null>(null);
   const [date, setDate] = useState(todayInZone(timezone));
+  // The report's date was not read, so the date shown is only today's.
+  const [dateNotRead, setDateNotRead] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
 
   // One key per reviewed report, sent with every try to save it.
@@ -129,6 +131,7 @@ const LabImportDialog = ({
     setValues({});
     setLabName('');
     setFasting(null);
+    setDateNotRead(false);
     setFileError(null);
     setLocked(false);
     setSentBody(null);
@@ -180,7 +183,21 @@ const LabImportDialog = ({
         document,
         mimeType,
       });
+      // Read the merged and renamed names now: the lists this render had when
+      // the file was picked may not have loaded yet. A failed read gives none.
+      const [aliasList, nameList] = await Promise.all([
+        aliases.refetch({ cancelRefetch: false }),
+        markerNames.refetch({ cancelRefetch: false }),
+      ]);
       if (stale()) return;
+      const planned = planLabImport(
+        response.report.results,
+        markers,
+        labels,
+        sex,
+        {},
+        labMarkerAliasLookups(aliasList.data ?? [], nameList.data ?? [])
+      );
       setResults(response.report.results);
       setEdits({});
       setEditing(null);
@@ -192,14 +209,12 @@ const LabImportDialog = ({
       setLeftOut({});
       setValues(
         Object.fromEntries(
-          response.report.results.map((r, index) => [
-            String(index),
-            labNumber(r.value),
-          ])
+          planned.map((r) => [r.key, labNumber(r.result.value)])
         )
       );
       setLabName(response.report.lab_name ?? '');
       setDate(response.report.collected_on ?? todayInZone(timezone));
+      setDateNotRead(response.report.collected_on === null);
       setFasting(response.report.fasting ?? null);
     } catch (err) {
       // Reported here, not by a toast, so a scan the person has moved on from
@@ -331,8 +346,19 @@ const LabImportDialog = ({
                   type="date"
                   disabled={frozen}
                   value={date}
-                  onChange={(e) => setDate(e.target.value)}
+                  onChange={(e) => {
+                    setDate(e.target.value);
+                    setDateNotRead(false);
+                  }}
                 />
+                {dateNotRead && (
+                  <p role="status" className="text-xs text-amber-600">
+                    {t(
+                      'labs.import.dateNotRead',
+                      'The test date could not be read, so this is today. Check it against your report.'
+                    )}
+                  </p>
+                )}
                 {badDate && (
                   <p role="alert" className="text-xs text-destructive">
                     {t('labs.dateInvalid', 'Enter the date of the test.')}
@@ -356,7 +382,7 @@ const LabImportDialog = ({
               )}
               value={fasting}
               onChange={setFasting}
-              disabled={locked}
+              disabled={frozen}
             />
             {fasting === null && rows?.some((row) => row.fasting !== null) && (
               <p className="text-xs text-muted-foreground">

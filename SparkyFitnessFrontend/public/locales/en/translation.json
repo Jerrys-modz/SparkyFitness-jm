@@ -13881,7 +13881,8 @@
       "editRow": "Edit {{name}}",
       "marker": "Marker",
       "readAs": "On the report: {{text}}",
-      "valueInvalid": "Enter the result as a number."
+      "valueInvalid": "Enter the result as a number.",
+      "dateNotRead": "The test date could not be read, so this is today. Check it against your report."
     },
     "moreActions": "More actions",
     "deleteMarker": "Delete marker and all results",
