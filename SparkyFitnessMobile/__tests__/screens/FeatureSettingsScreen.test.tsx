@@ -140,6 +140,17 @@ describe('FeatureSettingsScreen', () => {
     };
   });
 
+  it('offers to leave the leaderboard once Achievements is off', () => {
+    mockAchievementsJoined = true;
+    const { unmount } = renderScreen();
+    expect(screen.queryByText('Leave leaderboard')).toBeNull();
+    unmount();
+    mockFeaturesOff = new Set<FeatureKey>(['achievements']);
+    renderScreen();
+    fireEvent.press(screen.getByText('Leave leaderboard'));
+    expect(mockLeaveLeaderboard).toHaveBeenCalledTimes(1);
+  });
+
   it('opens the editor from the routines setup row', () => {
     renderScreen();
 

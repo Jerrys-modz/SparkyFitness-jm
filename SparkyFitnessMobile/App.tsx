@@ -3625,7 +3625,7 @@ function AppContent() {
           <TrackerWidgetSync />
           <SymptomNudgeReconciler />
           <ChallengeWeekNotificationReconciler />
-<AchievementNews />
+          <AchievementNews />
           <SafeAreaToast />
         </LightboxProvider>
       </SafeAreaProvider>

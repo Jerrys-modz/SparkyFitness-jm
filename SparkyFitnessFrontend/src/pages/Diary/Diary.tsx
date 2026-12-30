@@ -731,6 +731,15 @@ const Diary = () => {
       });
     }
 
+    if (shownAchievements) {
+      list.push({
+        key: 'achievements',
+        title: t('achievements.title', 'Achievements'),
+        icon: Award,
+        render: () => <AchievementsCard overview={shownAchievements} />,
+      });
+    }
+
     if (openInjuries.length > 0) {
       list.push({
         key: 'injuries',
