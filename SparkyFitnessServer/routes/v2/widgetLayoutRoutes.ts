@@ -1,22 +1,32 @@
 import express from 'express';
+import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import {
   syncWidgetLayoutsBodySchema,
   type WidgetLayoutsResponse,
 } from '@workspace/shared';
 import { authenticate } from '../../middleware/authMiddleware.js';
-import { makeIpRateLimit } from '../../middleware/ipRateLimit.js';
 import onBehalfOfMiddleware from '../../middleware/onBehalfOfMiddleware.js';
 import { createRequireSelfActor } from '../../middleware/requireSelfMiddleware.js';
 import {
   listWidgetLayouts,
   syncWidgetLayouts,
 } from '../../models/widgetLayoutRepository.js';
+import { getClientIp } from '../../utils/clientIp.js';
 
 const router = express.Router();
 
+// Before authentication, so the sign-in lookups are limited too.
+router.use(
+  rateLimit({
+    windowMs: 60_000,
+    limit: 300,
+    standardHeaders: false,
+    legacyHeaders: false,
+    keyGenerator: (req) => ipKeyGenerator(getClientIp(req)),
+  })
+);
 router.use(authenticate);
 router.use(onBehalfOfMiddleware);
-router.use(makeIpRateLimit('widget-layouts', 300, 60_000));
 router.use(
   createRequireSelfActor({
     action: 'a widget request',
