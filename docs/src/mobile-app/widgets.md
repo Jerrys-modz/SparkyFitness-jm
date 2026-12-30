@@ -62,6 +62,8 @@ With the **Chart** style you also choose:
 | Trend line   | Adds a dashed line showing the overall direction                                                 |
 | Goal line    | Adds a dotted line at today's goal, for numbers that have one                                    |
 
+A chart of one number shows its newest value large, with a dot on that reading and the days shown underneath. Medium and large widgets also show the lowest and highest value.
+
 To place it, add **Custom widget** to your screen, then choose yours:
 
 | Phone   | How to choose                                                                                                     |

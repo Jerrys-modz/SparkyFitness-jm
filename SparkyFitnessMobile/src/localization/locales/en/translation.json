@@ -16428,6 +16428,7 @@
   "widgets": {
     "chartEmpty": "No chart data yet. Open SparkyFitness to update.",
     "rest": "Rest",
+    "chartExtent": "Low {{low}} · High {{high}}",
     "metrics": {
       "calories_remaining": "Calories left",
       "calories_eaten": "Calories eaten",

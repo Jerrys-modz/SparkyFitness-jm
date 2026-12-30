@@ -1,4 +1,4 @@
-import React, { createContext, useContext } from 'react';
+import React, { createContext, useContext, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Text, View, type TextProps } from 'react-native';
 import {
@@ -41,7 +41,11 @@ import {
   type WidgetPreviewSample,
 } from '../../constants/widgetBuilder';
 import {
+  CHART_FIGURE_HEIGHT,
+  CHART_FOOTER_HEIGHT,
+  CHART_GAP,
   PREVIEW_ACTION_COLUMN,
+  chartFrame,
   PREVIEW_ACTION_GAP,
   PREVIEW_ACTION_HEIGHT,
   PREVIEW_SECTION_GAP,
@@ -51,6 +55,9 @@ import {
   type PreviewLayout,
 } from '../../utils/widgetPreviewLayout';
 import {
+  CHART_BAR_ALPHA,
+  CHART_DOT_RADIUS,
+  chartFillAlpha,
   sampleWidgetPoints,
   widgetChartPaths,
   type SampleChartSeries,
@@ -205,26 +212,56 @@ function ChartPlot({
   width: number;
   height: number;
 }) {
+  const gradientId = useId();
   const goalY = (index: number) => height * (0.15 + index * 0.12);
   return (
     <Svg width={width} height={height}>
       {series.map((s, i) => {
-        const paths = widgetChartPaths(s.type, s.points, width, height);
+        const paths = widgetChartPaths(s.type, s.points, width, height, {
+          filled: series.length === 1,
+        });
+        const fadeId = `${gradientId}-${i}`;
         return (
           <React.Fragment key={i}>
-            {paths.fill ? (
+            {paths.fill && paths.line ? (
+              <>
+                <Defs>
+                  <LinearGradient id={fadeId} x1="0" y1="0" x2="0" y2="1">
+                    <Stop
+                      offset="0"
+                      stopColor={s.color}
+                      stopOpacity={chartFillAlpha(s.type)}
+                    />
+                    <Stop offset="1" stopColor={s.color} stopOpacity={0} />
+                  </LinearGradient>
+                </Defs>
+                <Path d={paths.fill} fill={`url(#${fadeId})`} />
+              </>
+            ) : paths.fill ? (
               <Path
                 d={paths.fill}
                 fill={s.color}
-                fillOpacity={s.type === 'area' ? 0.2 : 0.85}
+                fillOpacity={s.type === 'bar' ? CHART_BAR_ALPHA : 0.85}
               />
+            ) : null}
+            {paths.latestBar ? (
+              <Path d={paths.latestBar} fill={s.color} />
             ) : null}
             {paths.line ? (
               <Path
                 d={paths.line}
                 stroke={s.color}
                 strokeWidth={2}
+                strokeLinejoin="round"
                 fill="none"
+              />
+            ) : null}
+            {paths.dot ? (
+              <Circle
+                cx={paths.dot.x}
+                cy={paths.dot.y}
+                r={CHART_DOT_RADIUS}
+                fill={s.color}
               />
             ) : null}
             {s.goal ? (
@@ -288,6 +325,7 @@ const PartBody: React.FC<{
   /** "▼ 1.2 lb", when changes are on. */
   change: string | null;
   isSection?: boolean;
+  hasActions: boolean;
   report: CustomReportResponse | undefined;
 }> = ({
   part,
@@ -297,6 +335,7 @@ const PartBody: React.FC<{
   standBy,
   change,
   isSection = false,
+  hasActions,
   report,
 }) => {
   const { t } = useTranslation();
@@ -377,49 +416,100 @@ const PartBody: React.FC<{
   };
 
   if (part.style === 'chart') {
-    const legendRow = 16;
     const plotWidth = layout.bodyWidth;
-    const plotHeight =
-      layout.bodyHeight - chartSeries.legend.length * legendRow - 6;
+    const frame = chartFrame({
+      family,
+      isSection,
+      hasActions,
+      seriesCount: chartSeries.all.length,
+      legendRows: chartSeries.legend.length,
+      bodyHeight: layout.bodyHeight,
+    });
+    const only = chartSeries.all[0];
+    // A saved report is not a number of the widget, so it has a made-up figure.
+    const sample = part.chart.reportId
+      ? WIDGET_PREVIEW_CUSTOM_SAMPLE
+      : first.sample;
     return (
-      <View style={{ rowGap: 6 }}>
-        <View>
-          {chartSeries.legend.map((s, i) => (
+      <View>
+        {(frame.hero ? chartSeries.all : chartSeries.legend).map((s, i) => (
+          <View
+            key={i}
+            className="flex-row items-center"
+            style={{ columnGap: 6, height: 16 }}
+          >
             <View
-              key={i}
-              className="flex-row items-center"
-              style={{ columnGap: 6, height: legendRow }}
+              style={{
+                width: 8,
+                height: 8,
+                borderRadius: 4,
+                backgroundColor: s.color,
+              }}
+            />
+            <Ink
+              className="text-[11px] text-text-secondary flex-1"
+              numberOfLines={1}
             >
-              <View
-                style={{
-                  width: 8,
-                  height: 8,
-                  borderRadius: 4,
-                  backgroundColor: s.color,
-                }}
-              />
+              {s.label}
+            </Ink>
+            {s.latest && !frame.hero ? (
               <Ink
-                className="text-[11px] text-text-secondary flex-1"
+                className="text-[11px] font-semibold text-text-primary"
                 numberOfLines={1}
               >
-                {s.label}
+                {s.latest}
               </Ink>
-              {s.latest ? (
-                <Ink
-                  className="text-[11px] font-semibold text-text-primary"
-                  numberOfLines={1}
-                >
-                  {s.latest}
-                </Ink>
-              ) : null}
-            </View>
-          ))}
+            ) : null}
+          </View>
+        ))}
+        {frame.hero && only ? (
+          <View
+            className="flex-row items-center"
+            style={{ columnGap: 4, height: CHART_FIGURE_HEIGHT }}
+          >
+            <Ink
+              className="text-[22px] font-bold text-text-primary"
+              numberOfLines={1}
+            >
+              {sample.number}
+            </Ink>
+            {sample.unit ? (
+              <Ink className="text-xs text-text-secondary" numberOfLines={1}>
+                {sample.unit}
+              </Ink>
+            ) : null}
+            {!part.chart.reportId && first.change ? (
+              <Ink
+                className="text-[11px] text-text-secondary"
+                style={{ marginLeft: 4 }}
+                numberOfLines={1}
+              >
+                {first.change}
+              </Ink>
+            ) : null}
+          </View>
+        ) : null}
+        <View style={{ marginTop: CHART_GAP }}>
+          <ChartPlot
+            series={chartSeries.all}
+            width={plotWidth}
+            height={frame.plotHeight}
+          />
         </View>
-        <ChartPlot
-          series={chartSeries.all}
-          width={plotWidth}
-          height={plotHeight}
-        />
+        {frame.footer ? (
+          <Ink
+            className="text-[10px] text-text-secondary"
+            style={{ height: CHART_FOOTER_HEIGHT }}
+            numberOfLines={1}
+          >
+            {t('widgets.editor.chartDays', {
+              defaultValue_one: '{{count}} day',
+              defaultValue_other: '{{count}} days',
+              defaultValue: '{{count}} days',
+              count: part.chart.days,
+            })}
+          </Ink>
+        ) : null}
       </View>
     );
   }
@@ -738,6 +828,7 @@ const WidgetPreview: React.FC<{
     family: draft.family,
     standBy: draft.standByFriendly,
     change: draft.change ? WIDGET_PREVIEW_CHANGE : null,
+    hasActions: draft.actions.length > 0,
   };
   const actions =
     draft.actions.length > 0 ? (

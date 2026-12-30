@@ -202,6 +202,43 @@ describe('buildWidgetChart', () => {
     expect(protein?.color).toBe('pink');
   });
 
+  it('writes the newest value in two parts, the days, and the lowest and highest', () => {
+    const chart = buildWidgetChart(
+      layout({ metrics: [{ metric: 'protein' }] }),
+      [],
+      {
+        metrics: {
+          protein: { '2026-12-26': 90, '2026-12-27': 140, [TODAY]: 120 },
+        },
+      },
+      context({
+        t: ((
+          _key: string,
+          { defaultValue, ...values }: Record<string, string>
+        ) =>
+          defaultValue!.replace(/{{(\w+)}}/g, (_, name: string) =>
+            String(values[name])
+          )) as never,
+      })
+    );
+    expect(chart?.range).toBe('7 days');
+    expect(chart?.series[0]).toMatchObject({
+      latest: '120 g',
+      figure: { text: '120', unitText: 'g' },
+      extent: 'Low 90 · High 140',
+    });
+  });
+
+  it('says nothing about lowest and highest when there is one value', () => {
+    const chart = buildWidgetChart(
+      layout(),
+      [],
+      { metrics: { steps: { [TODAY]: 5000 } } },
+      context()
+    );
+    expect(chart?.series[0]?.extent).toBeUndefined();
+  });
+
   it("draws water in the account's unit", () => {
     const chart = buildWidgetChart(
       layout({ metrics: [{ metric: 'water' }] }),

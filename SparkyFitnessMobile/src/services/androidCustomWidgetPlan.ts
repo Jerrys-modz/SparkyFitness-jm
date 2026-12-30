@@ -9,6 +9,7 @@ import {
   type WidgetAccent,
   type WidgetAction,
   type WidgetChart,
+  type WidgetChartSeries,
   type WidgetColor,
   type WidgetDataSnapshot,
   type WidgetFamily,
@@ -29,14 +30,25 @@ import {
   widgetMetricLabels,
   widgetMetricName,
 } from '../utils/widgetBuilder';
-import { widgetChartPaths } from '../utils/widgetChartPath';
+import {
+  CHART_BAR_ALPHA,
+  CHART_DOT_RADIUS,
+  chartFillAlpha,
+  widgetChartPaths,
+  widgetChartX,
+  widgetChartY,
+} from '../utils/widgetChartPath';
 import {
   androidWidgetColor,
   widgetColorValue,
   widgetInk,
 } from '../utils/widgetColors';
 import {
+  CHART_FIGURE_HEIGHT,
+  CHART_FOOTER_HEIGHT,
+  CHART_GAP,
   PREVIEW_SECTION_GAP,
+  chartFrame,
   previewLayout,
   previewSectionLayout,
   type PreviewLayout,
@@ -106,6 +118,8 @@ export interface WidgetShape {
   /** Line width; without one the shape is filled. */
   line?: number;
   dash?: [number, number];
+  /** Fades the fill out from the top of the shape to its bottom. */
+  fade?: boolean;
   /** Draw only this much of the line, 0 to 1. Zero once the day is over. */
   trim?: number;
   live?: Live;
@@ -665,6 +679,7 @@ function chartBody(
   layout: WidgetLayout,
   box: PreviewLayout,
   isSection: boolean,
+  hasActions: boolean,
   { snapshot, colors, t }: Context
 ): WidgetNode {
   const chart: WidgetChart | undefined = snapshot?.charts?.[layout.id];
@@ -677,97 +692,159 @@ function chartBody(
       { align: 'center', wraps: true }
     );
   }
+  // A size that fits fewer numbers draws fewer; a saved report is drawn whole.
+  const drawn = layout.chart?.reportId
+    ? chart.series
+    : chart.series.slice(0, layout.metrics.length);
   const legendRows = isSection
     ? widgetSectionMaxMetrics(layout.family, 'chart')
     : WIDGET_CHART_LEGEND_ROWS[layout.family];
-  const legend = chart.series.slice(0, legendRows);
+  const legend = drawn.slice(0, legendRows);
   const width = box.bodyWidth;
-  const height = Math.max(24, box.bodyHeight - legend.length * 16 - 6);
-  const shapes = chart.series.flatMap((series): WidgetShape[] => {
-    const resolved = widgetColorValue(series.color as WidgetColor, colors);
-    const paths = widgetChartPaths(
-      series.type,
-      series.points,
-      width,
-      height,
-      series.baseline
+  const frame = chartFrame({
+    family: layout.family,
+    isSection,
+    hasActions,
+    seriesCount: drawn.length,
+    legendRows: legend.length,
+    bodyHeight: box.bodyHeight,
+  });
+  const height = frame.plotHeight;
+  const colorOf = (series: WidgetChartSeries, alpha?: number) =>
+    androidWidgetColor(
+      widgetColorValue(series.color as WidgetColor, colors),
+      alpha
     );
-    const trend = series.trend
-      ? widgetChartPaths('line', series.trend, width, height).line
-      : undefined;
-    const goal =
-      series.goal === undefined
-        ? null
-        : ((1 - series.goal) * height).toFixed(1);
+  const shapes = drawn.flatMap((series): WidgetShape[] => {
+    const paths = widgetChartPaths(series.type, series.points, width, height, {
+      baseline: series.baseline,
+      filled: drawn.length === 1,
+    });
+    const isBar = series.type === 'bar';
+    const [start, end] = series.trend ?? [];
+    const level = (y: number) => widgetChartY(y, height).toFixed(1);
     return [
       ...(paths.fill
         ? [
-            {
-              d: paths.fill,
-              color: androidWidgetColor(
-                resolved,
-                series.type === 'area' ? 0.2 : 0.85
-              ),
-            },
+            paths.line
+              ? {
+                  d: paths.fill,
+                  fade: true,
+                  color: colorOf(series, chartFillAlpha(series.type)),
+                }
+              : {
+                  d: paths.fill,
+                  color: colorOf(series, isBar ? CHART_BAR_ALPHA : 0.85),
+                },
           ]
+        : []),
+      ...(paths.latestBar
+        ? [{ d: paths.latestBar, color: colorOf(series) }]
         : []),
       ...(paths.line
-        ? [{ d: paths.line, line: 2, color: androidWidgetColor(resolved) }]
+        ? [{ d: paths.line, line: 2, color: colorOf(series) }]
         : []),
-      ...(goal
+      // A line's round end rather than a circle, which a resized widget would
+      // stretch.
+      ...(paths.dot
         ? [
             {
-              d: `M0 ${goal} L${width} ${goal}`,
-              line: 1,
-              dash: [2, 3] as [number, number],
-              color: androidWidgetColor(resolved, 0.8),
+              d: `M${paths.dot.x.toFixed(1)} ${paths.dot.y.toFixed(1)} h0.01`,
+              line: CHART_DOT_RADIUS * 2,
+              color: colorOf(series),
             },
           ]
         : []),
-      ...(trend
+      ...(series.goal !== undefined
         ? [
             {
-              d: trend,
+              d: `M0 ${level(series.goal)} H${width}`,
+              line: 1,
+              dash: [2, 3] as [number, number],
+              color: colorOf(series, 0.8),
+            },
+          ]
+        : []),
+      ...(start && end
+        ? [
+            {
+              d:
+                `M${widgetChartX(start[0], width).toFixed(1)} ${level(start[1])} ` +
+                `L${widgetChartX(end[0], width).toFixed(1)} ${level(end[1])}`,
               line: 1.5,
               dash: [4, 4] as [number, number],
-              color: androidWidgetColor(resolved, 0.6),
+              color: colorOf(series, 0.6),
             },
           ]
         : []),
     ];
   });
+  const changeOf = (series: WidgetChartSeries): string =>
+    layout.change && series.change && series.change.direction !== 'same'
+      ? `${series.change.direction === 'up' ? '▲' : '▼'} ${series.change.text}`
+      : '';
+  const [only] = drawn;
+  const figure = only?.figure ?? { text: only?.latest ?? '', unitText: '' };
+  const head: WidgetNode[] =
+    frame.hero && only
+      ? [
+          group(
+            'row',
+            [dot(colorOf(only)), soft(only.label, 11, { grow: true, left: 6 })],
+            { center: true, h: 16 }
+          ),
+          group(
+            'row',
+            [
+              text(figure.text, 22, { bold: true }),
+              ...(figure.unitText
+                ? [soft(figure.unitText, 12, { left: 4 })]
+                : []),
+              soft(changeOf(only), 11, { grow: true, left: 8 }),
+            ],
+            { center: true, h: CHART_FIGURE_HEIGHT }
+          ),
+        ]
+      : legend.map((series) => {
+          const change = changeOf(series);
+          return group(
+            'row',
+            [
+              dot(colorOf(series)),
+              soft(series.label, 11, { grow: true, left: 6 }),
+              ...(change ? [soft(change, 10, { left: 6 })] : []),
+              text(series.latest, 11, { bold: true, align: 'end', left: 6 }),
+            ],
+            { center: true, h: 16 }
+          );
+        });
   return group(
     'col',
     [
-      ...legend.map((series) => {
-        const change =
-          layout.change && series.change && series.change.direction !== 'same'
-            ? `${series.change.direction === 'up' ? '▲' : '▼'} ${series.change.text}`
-            : '';
-        return group(
-          'row',
-          [
-            dot(
-              androidWidgetColor(
-                widgetColorValue(series.color as WidgetColor, colors)
-              )
-            ),
-            soft(series.label, 11, { grow: true, left: 6 }),
-            ...(change ? [soft(change, 10, { left: 6 })] : []),
-            text(series.latest, 11, { bold: true, align: 'end', left: 6 }),
-          ],
-          { center: true, h: 16 }
-        );
-      }),
+      ...head,
       {
         k: 'draw',
         grow: true,
-        top: 6,
+        top: CHART_GAP,
         vw: width,
         vh: height,
         stretch: true,
         shapes,
       },
+      ...(frame.footer && chart.range
+        ? [
+            group(
+              'row',
+              [
+                soft(chart.range, 10, { grow: true }),
+                ...(frame.extent && only?.extent
+                  ? [soft(only.extent, 10, { align: 'end', left: 6 })]
+                  : []),
+              ],
+              { center: true, h: CHART_FOOTER_HEIGHT }
+            ),
+          ]
+        : []),
     ],
     { tall: true, link: ownLink(layout, chart.link) }
   );
@@ -777,10 +854,11 @@ function partBody(
   layout: WidgetLayout,
   box: PreviewLayout,
   isSection: boolean,
+  hasActions: boolean,
   context: Context
 ): WidgetNode {
   if (layout.style === 'chart') {
-    return chartBody(layout, box, isSection, context);
+    return chartBody(layout, box, isSection, hasActions, context);
   }
   // Rings tell their numbers apart by color; the others share the widget's.
   const rotation =
@@ -832,6 +910,7 @@ function buildSizePlan(
       part,
       section ? previewSectionLayout(draft, section, box) : box,
       section !== undefined,
+      (layout.actions?.length ?? 0) > 0,
       context
     );
   });

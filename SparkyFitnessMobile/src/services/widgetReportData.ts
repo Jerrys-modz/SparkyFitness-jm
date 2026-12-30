@@ -458,6 +458,14 @@ function plot(
       series.source.kind === 'metric' &&
       series.source.metric === 'trainingLoad' &&
       stats.last === 0;
+    const figure = isRest
+      ? {
+          text: context.t('widgets.rest', { defaultValue: 'Rest' }),
+          unitText: '',
+        }
+      : latest;
+    const lowest = describe(series.source, stats.min, unit, context).text;
+    const highest = describe(series.source, stats.max, unit, context).text;
     return [
       {
         label: series.label,
@@ -469,9 +477,17 @@ function plot(
         ...(first && last ? { trend: [first, last] } : {}),
         ...(goal !== undefined ? { goal: yOf(goal) } : {}),
         ...(change ? { change } : {}),
-        latest: isRest
-          ? context.t('widgets.rest', { defaultValue: 'Rest' })
-          : joinUnit(latest.text, latest.unitText),
+        latest: joinUnit(figure.text, figure.unitText),
+        figure,
+        ...(lowest !== highest
+          ? {
+              extent: context.t('widgets.chartExtent', {
+                defaultValue: 'Low {{low}} · High {{high}}',
+                low: lowest,
+                high: highest,
+              }),
+            }
+          : {}),
       },
     ];
   });
@@ -493,6 +509,13 @@ export function buildWidgetChart(
   const endDate = context.today;
   const startDate = addDays(endDate, -(days - 1));
   const { units, firstDayOfWeek, t } = context;
+
+  const range = t('widgets.editor.chartDays', {
+    defaultValue_one: '{{count}} day',
+    defaultValue_other: '{{count}} days',
+    defaultValue: '{{count}} days',
+    count: days,
+  });
 
   const report = reportOf(layout, reports);
   if (layout.chart?.reportId && !report) return null;
@@ -532,6 +555,7 @@ export function buildWidgetChart(
     });
     return {
       days,
+      range,
       link: WIDGET_CUSTOM_CHARTS_LINK_PATH,
       series: plot(
         config.series.map((series) => ({
@@ -606,6 +630,7 @@ export function buildWidgetChart(
   const firstMetric = layout.metrics[0]?.metric;
   return {
     days,
+    range,
     link: firstMetric
       ? widgetMetricLinkPath(firstMetric)
       : WIDGET_CUSTOM_CHARTS_LINK_PATH,

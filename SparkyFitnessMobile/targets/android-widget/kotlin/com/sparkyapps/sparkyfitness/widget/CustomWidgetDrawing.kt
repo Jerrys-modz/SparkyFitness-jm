@@ -9,6 +9,7 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PathMeasure
+import android.graphics.RectF
 import android.graphics.Shader
 import androidx.core.graphics.PathParser
 import kotlin.math.max
@@ -86,6 +87,15 @@ internal object CustomWidgetDrawing {
             if (progress <= 0f) return
             val measure = PathMeasure(path, false)
             path = Path().also { measure.getSegment(0f, measure.length * progress, it, true) }
+        }
+        if (shape.optBoolean("fade")) {
+            val bounds = RectF().also { path.computeBounds(it, true) }
+            paint.shader = LinearGradient(
+                0f, bounds.top, 0f, bounds.bottom,
+                paint.color, paint.color and 0x00FFFFFF, Shader.TileMode.CLAMP,
+            )
+            // The colors carry the alpha; the paint's own would thin them again.
+            paint.alpha = 255
         }
         canvas.drawPath(path, paint)
     }

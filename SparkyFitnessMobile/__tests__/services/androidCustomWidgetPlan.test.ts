@@ -156,6 +156,65 @@ describe('buildAndroidWidgetPlans', () => {
     expect(nodesOf(small.body).some((node) => node.link)).toBe(false);
   });
 
+  describe('a chart', () => {
+    const series = (label: string) => ({
+      label,
+      color: 'green',
+      type: 'line' as const,
+      points: [
+        [0, 0.2],
+        [1, 0.8],
+      ] as [number, number][],
+      baseline: 0,
+      latest: '120 g',
+      figure: { text: '120', unitText: 'g' },
+      extent: 'Low 90 · High 140',
+    });
+    const nodesFor = (labels: string[], family: 'small' | 'medium') => {
+      const chart = layout({
+        style: 'chart',
+        metrics: labels.map((_, i) => ({
+          metric: (['protein', 'carbs'] as const)[i]!,
+        })),
+      });
+      const { sizes } = plansOf([chart], {
+        ...snapshot,
+        charts: {
+          a: {
+            days: 30,
+            range: '30 days',
+            link: '',
+            series: labels.map(series),
+          },
+        },
+      }).plans[0]!;
+      return nodesOf(sizes[family].body);
+    };
+    const textsOf = (nodes: WidgetNode[]) =>
+      nodes.flatMap((node) => (node.k === 'text' ? [node.s] : []));
+
+    it('writes one number large, with the days and range under it', () => {
+      const nodes = nodesFor(['Protein'], 'medium');
+      expect(nodes).toContainEqual(
+        expect.objectContaining({ s: '120', size: 22, bold: true })
+      );
+      expect(textsOf(nodes)).toEqual(
+        expect.arrayContaining(['g', '30 days', 'Low 90 · High 140'])
+      );
+      expect(textsOf(nodesFor(['Protein'], 'small'))).not.toContain(
+        'Low 90 · High 140'
+      );
+    });
+
+    it('lists several numbers, and draws as many as the size fits', () => {
+      const medium = nodesFor(['Protein', 'Carbs'], 'medium');
+      expect(textsOf(medium).filter((s) => s === '120 g')).toHaveLength(2);
+      const small = nodesFor(['Protein', 'Carbs'], 'small');
+      expect(textsOf(small)).not.toContain('Carbs');
+      expect(textsOf(small)).toContain('120');
+    });
+  });
+
   it('marks water as live, so a tap on a button shows at once', () => {
     const nodes = allNodes([
       layout({ style: 'list', metrics: [{ metric: 'water' }] }),

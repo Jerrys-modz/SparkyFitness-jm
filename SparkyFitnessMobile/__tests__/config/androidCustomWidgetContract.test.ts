@@ -31,6 +31,16 @@ describe('CustomWidget.kt follows the plan the app sends', () => {
     }
   });
 
+  it('knows every option of a drawn shape', () => {
+    const drawing = read(`${kotlinDir}/CustomWidgetDrawing.kt`);
+    const shape = /export interface WidgetShape \{([\s\S]*?)\n\}/.exec(
+      plan
+    )?.[1];
+    const options = [...(shape ?? '').matchAll(/^ {2}(\w+)\??:/gm)];
+    expect(options.length).toBeGreaterThan(5);
+    for (const [, option] of options) expect(drawing).toContain(`"${option}"`);
+  });
+
   it.each([...WIDGET_ACTIONS])('has the %s button', (action) => {
     expect(kotlin).toContain(`"${action}" -> `);
   });
