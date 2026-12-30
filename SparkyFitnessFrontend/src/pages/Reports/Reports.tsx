@@ -49,6 +49,7 @@ import { debug, info } from '@/utils/logging';
 
 import MoodChart from '@/pages/Reports/MoodChart';
 import OralCareReport from '@/pages/Reports/OralCareReport';
+import GarminRecordsReport from './GarminRecords/GarminRecordsReport';
 import { useCustomNutrients } from '@/hooks/Foods/useCustomNutrients';
 import { useMoodEntries } from '@/hooks/CheckIn/useMood';
 import {
@@ -638,6 +639,12 @@ const Reports = () => {
             </ChartErrorBoundary>
             {renderPinnedCustomReports('sleep')}
           </div>
+        );
+      case 'garmin':
+        return (
+          <ChartErrorBoundary>
+            <GarminRecordsReport startDate={startDate} endDate={endDate} />
+          </ChartErrorBoundary>
         );
       case 'stress-analytics':
         return (

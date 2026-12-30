@@ -208,6 +208,8 @@ import {
   SafeDailyScoresDetail,
   SafeReports,
   SafeYearInReview,
+  SafeGarminRecords,
+  SafeGarminEcg,
   SafeNutritionReport,
   SafeSleepAnalytics,
   SafeMoodReport,
@@ -1336,6 +1338,16 @@ function AppContent() {
             name="CustomReports"
             component={SafeCustomReports}
             options={createStackScreenOptions(t('screens.customReports', { defaultValue: 'Custom charts' }), { headerBackButtonDisplayMode: 'minimal' })}
+          />
+          <Stack.Screen
+            name="GarminRecords"
+            component={SafeGarminRecords}
+            options={createStackScreenOptions(t('garminRecords.title', { defaultValue: 'Garmin' }), { headerBackButtonDisplayMode: 'minimal' })}
+          />
+          <Stack.Screen
+            name="GarminEcg"
+            component={SafeGarminEcg}
+            options={createStackScreenOptions(t('garminRecords.ecg.title', { defaultValue: 'ECG' }), { headerBackButtonDisplayMode: 'minimal' })}
           />
           <Stack.Screen
             name="YearInReview"

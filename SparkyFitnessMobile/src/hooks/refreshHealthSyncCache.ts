@@ -22,6 +22,8 @@ import {
   mobilitySessionsRootQueryKey,
   watchTrainingRootQueryKey,
   zone2TrendRootQueryKey,
+  garminRecordsRootQueryKey,
+  respirationReadingsRootQueryKey,
 } from './queryKeys';
 
 const dailySummaryQueryFamily = ['dailySummary'] as const;
@@ -72,6 +74,11 @@ export function refreshHealthSyncCache(queryClient: QueryClient) {
   // The expenditure estimate is worked out from the weights this sync brought in.
   void queryClient.invalidateQueries({
     queryKey: adaptiveTdeeRangeQueryKeyRoot,
+  });
+  // A Garmin sync also brings its records and the day's breathing rate.
+  void queryClient.invalidateQueries({ queryKey: garminRecordsRootQueryKey });
+  void queryClient.invalidateQueries({
+    queryKey: respirationReadingsRootQueryKey,
   });
   // VO2 max arrives in the same sync as a custom measurement.
   void queryClient.invalidateQueries({ queryKey: vo2MaxRangeQueryKeyRoot });

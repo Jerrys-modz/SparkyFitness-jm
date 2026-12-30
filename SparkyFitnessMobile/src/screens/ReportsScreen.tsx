@@ -13,6 +13,7 @@ import {
 import { useAppPreferencesStore } from '../stores/appPreferencesStore';
 import { resolveKeyOrder } from '../utils/reorderUtils';
 import { useScreenHeader } from '../hooks/useScreenHeader';
+import { useHasGarminRecords } from '../hooks/useGarminRecords';
 import { useMobileFeatures } from '../hooks/useMobileFeatures';
 import { useServerConnection } from '../hooks/useServerConnection';
 import ReportScreenLayout from '../components/reports/ReportScreenLayout';
@@ -51,6 +52,7 @@ const ReportsScreen: React.FC<ReportsScreenProps> = ({ navigation }) => {
   const hiddenReports = useAppPreferencesStore((s) => s.hiddenReports);
   const { isEnabled: isFeatureOn } = useMobileFeatures();
   const { isConnected } = useServerConnection();
+  const hasGarminRecords = useHasGarminRecords(isConnected);
 
   const links: ReportLink[] = [
     {
@@ -193,6 +195,23 @@ const ReportsScreen: React.FC<ReportsScreenProps> = ({ navigation }) => {
         </Text>
         <Icon name="chevron-forward" size={20} color="#999" />
       </Pressable>
+      {/* Only for someone whose Garmin sync brought any. */}
+      {hasGarminRecords ? (
+        <Pressable
+          testID="garmin-records-link"
+          className="bg-surface rounded-xl px-4 py-4 mb-3 flex-row items-center shadow-sm"
+          onPress={() => navigation.navigate('GarminRecords')}
+          style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}
+        >
+          <View className="mr-3">
+            <Icon name="watch-settings" size={22} color="#999" />
+          </View>
+          <Text className="flex-1 mr-3 text-base font-semibold text-text-primary">
+            {t('garminRecords.open', { defaultValue: 'Garmin records' })}
+          </Text>
+          <Icon name="chevron-forward" size={20} color="#999" />
+        </Pressable>
+      ) : null}
       <View className="bg-surface rounded-xl overflow-hidden shadow-sm">
         {visibleLinks.map((link, index) => (
           <Pressable

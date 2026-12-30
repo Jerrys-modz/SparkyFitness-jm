@@ -135,6 +135,7 @@ These tables are managed by Better Auth and are not exposed through family shari
 | `exercise_entry_activity_details`   | Heart rate, distance, activity data                                                                                                                |
 | `shoes`                             | Running-shoe inventory with retirement mileage; linked from `exercise_entries.shoe_id`                                                             |
 | `shopping_list_items`               | A person's shopping list, one line per thing to buy, merged by food or name and unit (owner-only)                                                  |
+| `garmin_records`                    | Personal records, badges, ECGs and more synced from Garmin Connect (owner-only)                                                                    |
 | `injuries`                          | Injuries a person follows (owner-only)                                                                                                             |
 | `injury_checkins`                   | 0 to 10 pain ratings of an injury (owner-only)                                                                                                     |
 | `bikes`                             | Bike inventory with distance and moving time from linked rides; linked from `exercise_entries.bike_id`                                             |

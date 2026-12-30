@@ -46,6 +46,7 @@ import {
 } from '@/utils/nutritionCalculations';
 import { useState, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import GarminFileButton from './GarminRecords/GarminFileButton';
 import ActivityReportLapTable from './ActivityReportLapTable';
 import WorkoutSessionBreakdown from '@/components/ExerciseCharts/WorkoutSessionBreakdown';
 import { useLinkedExercisesEntry } from '@/hooks/Exercises/useLinkedExercisesEntry';
@@ -883,6 +884,10 @@ const ActivityReportVisualizer = ({
             {exerciseCount} {exerciseCount === 1 ? 'exercise' : 'exercises'}
           </span>
         )}
+        <GarminFileButton
+          workoutId={exerciseEntryId}
+          source={exerciseEntry?.source}
+        />
       </div>
 
       {activityData?.activity?.activity && (

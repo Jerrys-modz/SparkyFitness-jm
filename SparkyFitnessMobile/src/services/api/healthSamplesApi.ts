@@ -81,3 +81,38 @@ export async function fetchBodyBatteryStress(
     sleep: sleep ?? [],
   };
 }
+
+export interface RespirationReadings {
+  day: string;
+  points: { t: number; value: number }[];
+}
+
+/**
+ * The breathing rate readings of the newest of the last three days up to
+ * `endDate` that has any, or null. Of several devices, the one with the most.
+ */
+export async function fetchRespirationReadings(
+  endDate: string
+): Promise<RespirationReadings | null> {
+  const response = await apiFetch<{ data?: HealthMetricSamples[] }>({
+    endpoint: `/api/generic-health/samples?${new URLSearchParams({ metric: 'respiration', startDate: addDays(endDate, -2), endDate })}`,
+    serviceName: 'Health Samples API',
+    operation: 'fetch respiration samples',
+  });
+  const days = (response?.data ?? []).flatMap((row) => {
+    if (row.metric !== 'respiration') return [];
+    const points = row.samples
+      .map((sample) => ({
+        t: Date.parse(String(sample.t)),
+        value: sample.brpm,
+      }))
+      .filter((point) => Number.isFinite(point.t) && point.value > 0)
+      .sort((a, b) => a.t - b.t);
+    // A line needs two points.
+    return points.length > 1 ? [{ day: row.entry_date, points }] : [];
+  });
+  days.sort(
+    (a, b) => b.day.localeCompare(a.day) || b.points.length - a.points.length
+  );
+  return days[0] ?? null;
+}

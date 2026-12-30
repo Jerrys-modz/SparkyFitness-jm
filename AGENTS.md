@@ -1,6 +1,6 @@
 # AGENTS.md
 
-*Last updated: 2026-12-29*
+_Last updated: 2026-12-30_
 
 This is the repo-root monorepo guide for SparkyFitness. Use it to choose the right package, understand shared repo-level rules, and find the next guide to read.
 
@@ -105,6 +105,10 @@ XP, levels, badges, weekly quests, limited-time events and an opt-in leaderboard
 ## Share cards
 
 One **Share** button on web and mobile turns diary data into a picture or text (#1728). The card is built once, in `shared/src/shareCards/`: pure builders make a `ShareCardModel` from the diary data and the switches, `renderShareCardSvg` draws it (web: `data:` SVG onto a canvas, never `blob:` images, which the CSP blocks; app: `react-native-svg` captured with Skia) and `shareCardToText` writes it as text (workouts keep `formatWorkoutAsText`). `SHARE_CARD_FIELDS` marks private switches, which start off every time and are never remembered. Missing data hides its field, never shows zero. Routes are trimmed at both ends by default. Every picture and text that leaves the app carries the logo and name (`shareCards/brand.ts`); only the picture posted to Social omits them. Nothing is uploaded to make a card. Web: `components/share/` with data reads in `hooks/useShareData.ts`; mobile: `screens/ShareCardScreen.tsx` and `components/share/` (the cardio image keeps its own `ActivityShareScreen` layouts). Own data only: hidden for delegates. The cycle card (`cycleShareValues`) starts with every detail off, never posts to Social and carries no symptom, test or pregnancy data. The logging streak card reads the owner-only `GET /api/v2/reports/logging-streak`.
+
+## Garmin records
+
+What Garmin Connect keeps beside the daily metrics (personal records, badges, ECG, Health Snapshot, FTP and power curve, one-rep max, acclimation, running tolerance and economy, jet lag, lifestyle log) is one owner-only table, `garmin_records`: a row per `kind` and Garmin's own `record_key`, `data` checked by `garminRecordInputSchema` (`shared/src/schemas/api/GarminRecords.api.zod.ts`). `SparkyFitnessGarmin/records.py` (`POST /data/records`) shapes them, `services/garmin/garminRecordProcessor.ts` stores them. They are read last in a Garmin sync and a failure is only logged, never a failed sync. A new kind is one projection there, one entry in the shared schema and one section in each app. An ECG's trace is in `detail`, fetched once and sent only by `GET /api/v2/garmin-records/ecg/:id`; the result is always worded as Garmin's, beside the not-a-diagnosis note. An original activity file is fetched from Garmin on demand and never stored. Units, names and ECG strips come from `shared/src/utils/garminRecords.ts`. Web: `pages/Reports/GarminRecords/`; mobile: `screens/GarminRecordsScreen.tsx`, `GarminEcgScreen.tsx`. Never score or reward any of it in Achievements.
 
 ## Runner routines
 

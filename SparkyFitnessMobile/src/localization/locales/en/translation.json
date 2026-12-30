@@ -11323,7 +11323,8 @@
       "oralCareMinutesChart": "Minutes brushing chart",
       "oralCareSummary": "Streaks and other care",
       "expenditureChart": "Expenditure chart",
-      "strengthVolume": "Weekly muscle volume"
+      "strengthVolume": "Weekly muscle volume",
+      "sleepRespiration": "Breathing rate readings"
     },
     "hydrationSections": "Hydration report",
     "measurementsSections": "Measurements report",
@@ -16762,5 +16763,78 @@
     "loadError": "Could not load tests.",
     "logNotSaved": "Could not save your log",
     "logNotSavedHint": "Save it, then start pregnancy tracking."
+  },
+  "garminRecords": {
+    "title": "Garmin",
+    "ecg": {
+      "title": "ECG",
+      "stripLabel": "ECG from second {{start}}",
+      "loadFailed": "Could not load this recording",
+      "scale": "Each line is 5 seconds. A large square is 0.2 s wide and 0.5 mV tall.",
+      "symptoms": "Symptoms: {{list}}",
+      "open": "View trace",
+      "note": "The result is Garmin's, from one lead on the wrist. It is not a diagnosis and cannot detect a heart attack. Ask a doctor about anything that worries you.",
+      "sinus": "Sinus rhythm",
+      "afib": "Signs of atrial fibrillation",
+      "inconclusive": "Inconclusive",
+      "noResult": "No result"
+    },
+    "fileFailed": "Could not get the original file",
+    "fileFailedHint": "Garmin may not have one for this workout.",
+    "originalFile": "Share original file from Garmin",
+    "loadFailed": "Could not load your Garmin records",
+    "empty": "Nothing from Garmin yet",
+    "prTitle": "Personal records",
+    "oneRepMaxTitle": "Estimated one-rep max",
+    "cyclingTitle": "Cycling power",
+    "ftp": "Threshold power (FTP)",
+    "bestPower": "Best {{duration}}",
+    "toleranceTitle": "Running tolerance",
+    "impactLoad": "Impact load",
+    "tolerance": "Tolerance",
+    "economyTitle": "Running economy",
+    "heatTitle": "Heat acclimation",
+    "altitudeTitle": "Altitude acclimation",
+    "lifestyleTitle": "Lifestyle log",
+    "lifestyleDays": "{{yes}} of {{answered}} days",
+    "jetLagTitle": "Jet lag",
+    "badgesTitle": "Badges ({{total}})",
+    "ecgTitle": "ECG recordings",
+    "snapshotTitle": "Health Snapshot",
+    "showFewer": "Show fewer badges",
+    "showAll": "Show all badges",
+    "pr": {
+      "run1k": "Fastest 1 km",
+      "run1mi": "Fastest mile",
+      "run5k": "Fastest 5 km",
+      "run10k": "Fastest 10 km",
+      "runHalf": "Fastest half marathon",
+      "runMarathon": "Fastest marathon",
+      "longestRun": "Longest run",
+      "longestRide": "Longest ride",
+      "mostAscent": "Most ascent on a ride",
+      "best20MinPower": "Best 20 minute power",
+      "ride40k": "Fastest 40 km ride",
+      "stepsDay": "Most steps in a day",
+      "stepsWeek": "Most steps in a week",
+      "stepsMonth": "Most steps in a month",
+      "stepStreakLongest": "Longest step goal streak",
+      "stepStreakCurrent": "Current step goal streak",
+      "longestSwim": "Longest pool swim",
+      "other": "Record type {{id}}"
+    },
+    "snapshot": {
+      "heartRate": "Heart rate",
+      "respiration": "Respiration",
+      "stress": "Stress",
+      "spo2": "Blood oxygen",
+      "rmssd": "HRV (RMSSD)",
+      "sdrr": "HRV (SDRR)"
+    },
+    "open": "Garmin records"
+  },
+  "respirationReadings": {
+    "title": "Breathing rate",
+    "summary": "{{date}} · average {{value}} breaths/min"
   }
 }

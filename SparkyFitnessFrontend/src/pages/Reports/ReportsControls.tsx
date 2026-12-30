@@ -14,10 +14,12 @@ import {
   Heart,
   GitCompareArrows,
   SlidersHorizontal,
+  Watch,
   type LucideIcon,
 } from 'lucide-react';
 import { filterByFeature, type FeatureKey } from '@workspace/shared';
 import Tooth from '@/components/icons/Tooth';
+import { useHasGarminRecords } from '@/hooks/Reports/useGarminRecords';
 import { useWebFeatures } from '@/hooks/Settings/useWebFeatures';
 
 interface ReportsControlsProps {
@@ -47,6 +49,7 @@ const ReportsControls = ({
 }: ReportsControlsProps) => {
   const { t } = useTranslation();
   const { isShown } = useWebFeatures();
+  const hasGarminRecords = useHasGarminRecords();
 
   // A report of an optional feature names it in `feature`; its pill leaves
   // while that feature is off (Settings > Features).
@@ -110,6 +113,16 @@ const ReportsControls = ({
       icon: HeartPulse,
       feature: 'symptoms',
     },
+    // Only for someone with something in it, and never for a delegate.
+    ...(hasGarminRecords
+      ? [
+          {
+            id: 'garmin',
+            label: t('garminRecords.tab', 'Garmin'),
+            icon: Watch,
+          },
+        ]
+      : []),
     {
       id: 'table',
       label: t('reports.tableTab', 'Table'),

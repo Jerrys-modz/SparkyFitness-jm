@@ -67,6 +67,12 @@ export const reportKeys = {
     ['reports', 'runEstimates', { userId }] as const,
   yearInReview: (year: number, userId?: string) =>
     ['reports', 'yearInReview', year, { userId }] as const,
+  garminRecords: (start: string, end: string, userId?: string) =>
+    ['reports', 'garminRecords', start, end, { userId }] as const,
+  garminRecordsTotal: (userId?: string) =>
+    ['reports', 'garminRecordsTotal', { userId }] as const,
+  garminEcg: (id: string, userId?: string) =>
+    ['reports', 'garminEcg', id, { userId }] as const,
   alcoholWeek: (date: string, userId?: string) =>
     ['reports', 'alcoholWeek', date, { userId }] as const,
   hydrationNutritionRange: (

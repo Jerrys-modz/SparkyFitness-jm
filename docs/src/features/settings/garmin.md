@@ -26,6 +26,8 @@ Workouts, plus sleep, steps, weight and the daily health summary. Laps, the rout
 
 SpO2 comes in as Garmin's hourly averages plus the spot checks you take by hand, on top of the daily average. **Garmin Connect (unofficial)** also brings in the day's breathing rate readings. Days synced before this version keep only their averages until you sync them again.
 
+**Garmin Connect (unofficial)** also brings your personal records, badges, ECGs, Health Snapshots, cycling power, one-rep maxes, heat and altitude acclimation, running tolerance and lifestyle log. They have [their own report](/features/garmin-records). Blood glucose joins your other glucose readings. A Personal API key can't read any of these.
+
 The key only reads data, so **Send to Garmin** for workouts isn't offered while this connection is in use. Use **Garmin Connect (unofficial)** if you need it.
 
 ## If a sync says Garmin's rate limit was hit

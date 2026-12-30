@@ -18,6 +18,9 @@ const defaultNutritionAverages = () => ({
   setMinimum: jest.fn(),
 });
 const mockUseNutritionAverages = jest.fn(defaultNutritionAverages);
+jest.mock('@/hooks/Reports/useGarminRecords', () => ({
+  useHasGarminRecords: () => false,
+}));
 jest.mock('@/hooks/Reports/useNutritionAverages', () => ({
   useNutritionAverages: () => mockUseNutritionAverages(),
 }));

@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -12,6 +12,9 @@ import {
   ReferenceArea,
 } from 'recharts';
 import { Wind } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import IntradaySamplesChart from '@/components/Health/IntradaySamplesChart';
+import { useHealthMetricSamples } from '@/hooks/useGenericHealth';
 import { usePreferences } from '@/contexts/PreferencesContext';
 import { YearBoundaryLines } from '@/components/YearBoundaryLines';
 import { dateAxisPoints } from '@/utils/yearBoundaryLines';
@@ -35,6 +38,7 @@ const SleepRespirationCard = ({ data }: SleepRespirationCardProps) => {
   const isMounted = useIsMounted();
 
   // Process data
+  const [showIntraday, setShowIntraday] = useState(false);
   const { chartData, stats, latestValue } = useMemo(() => {
     const validData = data
       .filter((d) => d.average !== null)
@@ -66,6 +70,17 @@ const SleepRespirationCard = ({ data }: SleepRespirationCardProps) => {
     return { chartData, stats, latestValue };
   }, [data]);
 
+  // Readings through the latest day, where a device sends them.
+  const latestDate = chartData[chartData.length - 1]?.date;
+  const { data: samples = [] } = useHealthMetricSamples(
+    'respiration',
+    latestDate || '',
+    latestDate
+  );
+  const hasIntraday = samples.some(
+    (row) => Array.isArray(row.samples) && row.samples.length > 1
+  );
+
   if (chartData.length === 0 || !stats || latestValue === null) {
     return null;
   }
@@ -93,13 +108,47 @@ const SleepRespirationCard = ({ data }: SleepRespirationCardProps) => {
   const { statusKey, statusDefault, color } = getRespirationStatus(latestValue);
   const status = t(statusKey, statusDefault);
 
+  if (showIntraday && hasIntraday) {
+    return (
+      <div className="space-y-2">
+        <div className="flex justify-end">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 text-xs font-medium text-muted-foreground hover:text-foreground"
+            onClick={() => setShowIntraday(false)}
+          >
+            {t('sleepHealth.dailyTrend', 'Trend')}
+          </Button>
+        </div>
+        <IntradaySamplesChart
+          metric="respiration"
+          samples={samples}
+          selectedDate={latestDate}
+        />
+      </div>
+    );
+  }
+
   return (
     <Card className="w-full h-full">
       <CardHeader className="pb-2">
-        <CardTitle className="flex items-center text-lg">
-          <Wind className="w-5 h-5 mr-2" />
-          {t('sleepHealth.respiration', 'Respiration')}
-        </CardTitle>
+        <div className="flex items-center justify-between">
+          <CardTitle className="flex items-center text-lg">
+            <Wind className="w-5 h-5 mr-2" />
+            {t('sleepHealth.respiration', 'Respiration')}
+          </CardTitle>
+          {hasIntraday && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 text-xs font-medium text-muted-foreground hover:text-foreground"
+              onClick={() => setShowIntraday(true)}
+            >
+              {t('sleepHealth.readings', 'Readings')}
+            </Button>
+          )}
+        </div>
       </CardHeader>
       <CardContent>
         {/* Top: Value and stats */}

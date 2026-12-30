@@ -429,6 +429,8 @@ export type RootStackParamList = {
   CompareReport: undefined;
   CustomReports: undefined;
   YearInReview: undefined;
+  GarminRecords: undefined;
+  GarminEcg: { id: string };
   CustomReportEdit: { reportId?: string } | undefined;
   CardioSession: {
     session: ExerciseActivityQueryItem;

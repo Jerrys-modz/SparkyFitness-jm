@@ -48,6 +48,7 @@ import {
   type CardioSessionItem,
 } from '../utils/cardioSessionStats';
 import Button from '../components/ui/Button';
+import GarminFileButton from '../components/garmin/GarminFileButton';
 import { shareRouteAsGpx } from '../services/gpxExport';
 import { saveActivityAsRoute } from '../services/routeService';
 import RouteMap from '../components/exerciseStats/RouteMap';
@@ -447,6 +448,11 @@ const CardioSessionScreen: React.FC<CardioSessionScreenProps> = ({
         <ActivityFitnessTestCard
           exerciseEntryId={session.id}
           unit={distanceUnit}
+        />
+        <GarminFileButton
+          workoutId={session.id}
+          source={session.source}
+          name={session.exerciseName}
         />
         <WorkoutNotesForEntry
           exerciseEntryId={session.id}

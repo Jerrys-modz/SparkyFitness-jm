@@ -17,6 +17,7 @@ import ReportHighlights, {
 } from '../components/reports/ReportHighlights';
 import { sleepMetricSection } from '../constants/reports';
 import { useReportCustomization } from '../hooks/useReportCustomization';
+import RespirationReadingsCard from '../components/reports/RespirationReadingsCard';
 import TrendBarChart from '../components/TrendBarChart';
 import { formatTooltipDate } from '../components/charts/chartFormatting';
 import StatusView from '../components/StatusView';
@@ -770,6 +771,9 @@ const SleepAnalyticsScreen: React.FC<SleepAnalyticsScreenProps> = () => {
                 testIDPrefix={`sleep-chart-${metric.key}`}
               />
             ))}
+          {isSectionShown('sleep.respiration') ? (
+            <RespirationReadingsCard endDate={reportWindow.endDate} />
+          ) : null}
           {isSectionShown('sleep.weekendVsWeekday') &&
           weekendRows.length > 0 ? (
             <ReportSummaryCard

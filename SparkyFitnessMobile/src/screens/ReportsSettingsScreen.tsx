@@ -191,6 +191,10 @@ const SECTION_LABELS: Record<
     t('reportsSettings.sections.sleepNeed', {
       defaultValue: 'Sleep need tonight',
     }),
+  'sleep.respiration': (t) =>
+    t('reportsSettings.sections.sleepRespiration', {
+      defaultValue: 'Breathing rate readings',
+    }),
   'sleep.nights': (t) =>
     t('reportsSettings.sections.sleepNights', { defaultValue: 'Nights' }),
   'nutrition.fats': (t) =>

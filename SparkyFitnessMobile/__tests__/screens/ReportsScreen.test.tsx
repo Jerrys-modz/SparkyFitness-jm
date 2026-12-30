@@ -19,6 +19,10 @@ let mockConnected = true;
 jest.mock('../../src/hooks/useServerConnection', () => ({
   useServerConnection: () => ({ isConnected: mockConnected }),
 }));
+let mockHasGarminRecords = false;
+jest.mock('../../src/hooks/useGarminRecords', () => ({
+  useHasGarminRecords: () => mockHasGarminRecords,
+}));
 jest.mock('../../src/hooks/useScreenHeader', () => ({
   useScreenHeader: () => null,
 }));
@@ -55,6 +59,17 @@ describe('ReportsScreen', () => {
     __resetAppPreferencesStoreForTests();
     mockFeaturesOff = new Set();
     mockConnected = true;
+    mockHasGarminRecords = false;
+  });
+
+  it('links to the Garmin records only when there are some', () => {
+    const without = render(<ReportsScreen {...props} />);
+    expect(without.queryByTestId('garmin-records-link')).toBeNull();
+    without.unmount();
+    mockHasGarminRecords = true;
+    const { getByTestId } = render(<ReportsScreen {...props} />);
+    fireEvent.press(getByTestId('garmin-records-link'));
+    expect(navigate).toHaveBeenCalledWith('GarminRecords');
   });
 
   it.each([

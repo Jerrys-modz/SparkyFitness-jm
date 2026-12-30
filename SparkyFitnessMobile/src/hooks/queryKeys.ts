@@ -770,6 +770,22 @@ export const zone2TrendQueryKey = (today: string, weekStartsOn: number) =>
 /** The person's shopping list. */
 export const shoppingListQueryKey = ['shoppingList'] as const;
 
+/** Garmin's records, kept under one root so a sync refreshes them all. */
+export const garminRecordsRootQueryKey = ['garminRecords'] as const;
+export const garminRecordsQueryKey = (start: string, end: string) =>
+  [...garminRecordsRootQueryKey, 'list', start, end] as const;
+export const garminRecordsTotalQueryKey = [
+  ...garminRecordsRootQueryKey,
+  'total',
+] as const;
+export const garminEcgQueryKey = (id: string) =>
+  [...garminRecordsRootQueryKey, 'ecg', id] as const;
+
+/** Breathing rate readings of the newest day that has any. */
+export const respirationReadingsRootQueryKey = ['respirationReadings'] as const;
+export const respirationReadingsQueryKey = (endDate: string) =>
+  [...respirationReadingsRootQueryKey, endDate] as const;
+
 export const yearInReviewQueryKey = (year: number) =>
   ['yearInReview', year] as const;
 

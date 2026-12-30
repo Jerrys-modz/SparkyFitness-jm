@@ -186,6 +186,8 @@ import MoodReportScreen from '../screens/MoodReportScreen';
 import HeartRateReportScreen from '../screens/HeartRateReportScreen';
 import CompareReportScreen from '../screens/CompareReportScreen';
 import CustomReportsScreen from '../screens/CustomReportsScreen';
+import GarminRecordsScreen from '../screens/GarminRecordsScreen';
+import GarminEcgScreen from '../screens/GarminEcgScreen';
 import YearInReviewScreen from '../screens/YearInReviewScreen';
 import CustomReportEditScreen from '../screens/CustomReportEditScreen';
 import HydrationReportScreen from '../screens/HydrationReportScreen';
@@ -387,6 +389,8 @@ export const SafeMoodReport = withErrorBoundary(MoodReportScreen, 'MoodReport', 
 export const SafeHeartRateReport = withErrorBoundary(HeartRateReportScreen, 'HeartRateReport', { canGoBack: true });
 export const SafeCompareReport = withErrorBoundary(CompareReportScreen, 'CompareReport', { canGoBack: true });
 export const SafeCustomReports = withErrorBoundary(CustomReportsScreen, 'CustomReports', { canGoBack: true });
+export const SafeGarminRecords = withErrorBoundary(GarminRecordsScreen, 'GarminRecords', { canGoBack: true });
+export const SafeGarminEcg = withErrorBoundary(GarminEcgScreen, 'GarminEcg', { canGoBack: true });
 export const SafeYearInReview = withErrorBoundary(YearInReviewScreen, 'YearInReview', { canGoBack: true });
 export const SafeCustomReportEdit = withErrorBoundary(CustomReportEditScreen, 'CustomReportEdit', { canGoBack: true });
 export const SafeRunSummary = withErrorBoundary(RunSummaryScreen, 'RunSummary', { canGoBack: true });

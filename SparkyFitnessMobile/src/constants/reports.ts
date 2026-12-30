@@ -128,6 +128,7 @@ export const SLEEP_SECTIONS = [
   'sleep.need',
   'sleep.stages',
   'sleep.routine',
+  'sleep.respiration',
   'sleep.weekendVsWeekday',
   'sleep.nights',
   'sleep.averages',

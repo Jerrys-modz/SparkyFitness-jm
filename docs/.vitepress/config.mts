@@ -294,6 +294,7 @@ export default defineConfig({
           collapsed: true,
           items: [
             { text: 'Reports', link: '/features/reports' },
+            { text: 'Garmin records', link: '/features/garmin-records' },
           ],
         },
         {

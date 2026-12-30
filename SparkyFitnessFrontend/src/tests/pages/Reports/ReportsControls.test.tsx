@@ -17,6 +17,10 @@ jest.mock(
   '@/hooks/useCycle',
   () => jest.requireActual('@/tests/mocks/webFeatures').cycleModule
 );
+let mockHasGarminRecords = false;
+jest.mock('@/hooks/Reports/useGarminRecords', () => ({
+  useHasGarminRecords: () => mockHasGarminRecords,
+}));
 let mockActingOnBehalf = false;
 jest.mock('@/contexts/ActiveUserContext', () => ({
   useActiveUser: () => ({ isActingOnBehalf: mockActingOnBehalf }),
@@ -24,6 +28,7 @@ jest.mock('@/contexts/ActiveUserContext', () => ({
 
 beforeEach(() => {
   mockActingOnBehalf = false;
+  mockHasGarminRecords = false;
   setWebFeatureChoices({});
 });
 
@@ -53,6 +58,14 @@ describe('ReportsControls', () => {
       />
     );
     expect(screen.queryByTestId('date-range')).not.toBeInTheDocument();
+  });
+
+  it.each([true, false])('lists Garmin only with records (%s)', (has) => {
+    mockHasGarminRecords = has;
+    render(<ReportsControls {...baseProps} showDateRange />);
+    expect(screen.queryAllByRole('button', { name: 'Garmin' })).toHaveLength(
+      has ? 1 : 0
+    );
   });
 
   const medicationsPill = () =>
