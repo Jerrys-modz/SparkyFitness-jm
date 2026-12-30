@@ -112,6 +112,22 @@ async function loadActivityWindows(
   }
 }
 
+/** The `readings` SparkyFitnessGarmin sends for respiration and SpO2. */
+function timedReadings(
+  readings: unknown
+): Array<{ timestamp: Date; value: number }> {
+  if (!Array.isArray(readings)) return [];
+  return readings.flatMap((reading: { time?: unknown; value?: unknown }) => {
+    const timestamp = new Date(String(reading?.time));
+    const value = Number(reading?.value);
+    return Number.isNaN(timestamp.getTime()) ||
+      !Number.isFinite(value) ||
+      value <= 0
+      ? []
+      : [{ timestamp, value }];
+  });
+}
+
 /** Garmin's recovery time is in minutes; daily_health_metrics keeps whole hours. */
 export function garminRecoveryMinutesToHours(
   minutes: number | null | undefined
@@ -770,6 +786,18 @@ export async function processGarminHealthAndWellnessData(
     }> = [];
     if (healthData.respiration && Array.isArray(healthData.respiration)) {
       for (const item of healthData.respiration) {
+        if (item.date) {
+          for (const { timestamp, value } of timedReadings(item.readings)) {
+            respSamples.push({
+              entry_date: item.date,
+              timestamp,
+              ...tagActivity(timestamp),
+              device_name: 'Garmin Device',
+              brpm: value,
+              context: 'unspecified',
+            });
+          }
+        }
         if (
           item.respirationValuesArray &&
           Array.isArray(item.respirationValuesArray)
@@ -799,11 +827,10 @@ export async function processGarminHealthAndWellnessData(
           });
         } else if (item.date) {
           // What the Python service actually sends (routes.py, the
-          // "# Respiration" block): daily averages, no intraday series and no
-          // respirationValuesArray. Neither branch above matched it, so Garmin
-          // respiration never produced a row. Each average is stored as its own
-          // sample, distinguished by `context`, anchored at a fixed hour so the
-          // day's samples keep a stable order.
+          // "# Respiration" block): daily averages, beside the day's `readings`
+          // stored above. Each average is stored as its own sample,
+          // distinguished by `context`, anchored at a fixed hour so the day's
+          // samples keep a stable order.
           const dailyAverages: Array<{
             key: string;
             context: string;
@@ -868,7 +895,21 @@ export async function processGarminHealthAndWellnessData(
     }> = [];
     if (healthData.spo2 && Array.isArray(healthData.spo2)) {
       for (const item of healthData.spo2) {
-        if (
+        const readings = item.date ? timedReadings(item.readings) : [];
+        if (readings.length > 0) {
+          // The day's average is left out here: with real readings, a sample
+          // at midday would look like one more of them. It is still kept as
+          // the Average SpO2 measurement.
+          for (const { timestamp, value } of readings) {
+            spo2Samples.push({
+              entry_date: item.date,
+              timestamp,
+              ...tagActivity(timestamp),
+              device_name: 'Garmin Device',
+              percentage: value,
+            });
+          }
+        } else if (
           item.date &&
           item.average_spo2 !== undefined &&
           item.average_spo2 !== null

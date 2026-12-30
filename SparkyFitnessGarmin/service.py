@@ -246,6 +246,55 @@ def project_intraday_steps(steps_data, current_date):
     return {"date": current_date, "Steps": blocks}
 
 
+def _timed_readings(rows, max_value=None):
+    """{instant: value} from Garmin's [[epoch_ms, value, ...], ...] rows.
+    Garmin marks "no reading" with a negative value, so only positive ones stay."""
+    readings = {}
+    if not isinstance(rows, list):
+        return readings
+    for row in rows:
+        if not isinstance(row, (list, tuple)) or len(row) < 2:
+            continue
+        time = _gmt_iso(_finite_number(row[0]))
+        value = _finite_number(row[1])
+        if time is None or value is None or value <= 0:
+            continue
+        if max_value is not None and value > max_value:
+            continue
+        readings[time] = value
+    return readings
+
+
+def _reading_list(readings):
+    return [
+        {"time": time, "value": value}
+        for time, value in sorted(
+            readings.items(), key=lambda item: datetime.fromisoformat(item[0])
+        )
+    ]
+
+
+def project_respiration_readings(respiration_data):
+    """The day's breathing rate readings as [{"time", "value"}], oldest first."""
+    if not isinstance(respiration_data, dict):
+        return []
+    return _reading_list(_timed_readings(respiration_data.get("respirationValuesArray")))
+
+
+def project_spo2_readings(spo2_data):
+    """The day's SpO2 readings as [{"time", "value"}], oldest first: Garmin's
+    hourly averages and the spot checks taken by hand. A spot check wins over
+    an hourly average at the same instant."""
+    if not isinstance(spo2_data, dict):
+        return []
+    return _reading_list(
+        {
+            **_timed_readings(spo2_data.get("spO2HourlyAverages"), 100),
+            **_timed_readings(spo2_data.get("spO2SingleValues"), 100),
+        }
+    )
+
+
 def project_body_battery_fallback(body_battery_data, current_date):
     """Build valid body_battery records from Garmin get_body_battery() fallback responses."""
     if not isinstance(body_battery_data, list):

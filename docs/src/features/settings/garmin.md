@@ -24,6 +24,8 @@ Only Garmin's global site works. Garmin China accounts can't use a key.
 
 Workouts, plus sleep, steps, weight and the daily health summary. Laps, the route, heart rate zones and sets are imported when a usable original activity file contains them. If the file can't be downloaded or read, the activity summary is kept without those details.
 
+SpO2 comes in as Garmin's hourly averages plus the spot checks you take by hand, on top of the daily average. **Garmin Connect (unofficial)** also brings in the day's breathing rate readings. Days synced before this version keep only their averages until you sync them again.
+
 The key only reads data, so **Send to Garmin** for workouts isn't offered while this connection is in use. Use **Garmin Connect (unofficial)** if you need it.
 
 ## If a sync says Garmin's rate limit was hit

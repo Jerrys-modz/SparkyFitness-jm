@@ -71,6 +71,8 @@ from service import (
     grams_to_kg,
     map_garmin_stress_to_mood,
     project_race_predictions,
+    project_respiration_readings,
+    project_spo2_readings,
     mock_filename,
     meters_to_km,
     project_body_battery_fallback,
@@ -1519,7 +1521,9 @@ async def get_health_and_wellness(request_data: HealthAndWellnessRequest):
                             f"[GARMIN_SYNC] Respiration values read"
                         )
 
-                        if sleep_resp or awake_resp or avg_resp:
+                        readings = project_respiration_readings(respiration_data)
+
+                        if sleep_resp or awake_resp or avg_resp or readings:
                             # Each key is stored as its own sample (contexts
                             # sleep/awake/daily_average). No cross-key
                             # fallback: substituting the sleep value for a
@@ -1531,6 +1535,7 @@ async def get_health_and_wellness(request_data: HealthAndWellnessRequest):
                                     "sleep_respiration_avg": sleep_resp,
                                     "awake_respiration_avg": awake_resp,
                                     "average_respiration_rate": avg_resp,
+                                    **({"readings": readings} if readings else {}),
                                 }
                             )
                 except Exception as e:
@@ -1600,9 +1605,14 @@ async def get_health_and_wellness(request_data: HealthAndWellnessRequest):
                                 )
                                 break
 
-                    if avg_spo2:
+                    readings = project_spo2_readings(spo2_data)
+                    if avg_spo2 or readings:
                         health_data["spo2"].append(
-                            {"date": current_date, "average_spo2": avg_spo2}
+                            {
+                                "date": current_date,
+                                **({"average_spo2": avg_spo2} if avg_spo2 else {}),
+                                **({"readings": readings} if readings else {}),
+                            }
                         )
                 except Exception as e:
                     _reraise_personal_rejection(e)

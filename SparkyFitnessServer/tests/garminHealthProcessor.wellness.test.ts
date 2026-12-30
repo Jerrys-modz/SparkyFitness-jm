@@ -277,6 +277,81 @@ describe('processGarminHealthAndWellnessData - respiration', () => {
   });
 });
 
+describe('processGarminHealthAndWellnessData - intraday readings', () => {
+  it('stores respiration readings beside the daily averages', async () => {
+    await processGarminHealthAndWellnessData(
+      'user-1',
+      'user-1',
+      {
+        respiration: [
+          {
+            date: '2026-08-01',
+            sleep_respiration_avg: 14,
+            readings: [
+              { time: '2026-08-01T10:00:00Z', value: 15 },
+              { time: 'not a time', value: 15 },
+              { time: '2026-08-01T10:02:00Z', value: -1 },
+            ],
+          },
+        ],
+      },
+      '2026-08-01',
+      '2026-08-01'
+    );
+
+    const samples = samplesForMetric('respiration');
+    expect(samples).toHaveLength(2);
+    expect(samples).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          t: '2026-08-01T10:00:00.000Z',
+          brpm: 15,
+          context: 'unspecified',
+        }),
+        expect.objectContaining({ brpm: 14, context: 'sleep' }),
+      ])
+    );
+  });
+
+  it('stores SpO2 readings in place of the midday average', async () => {
+    await processGarminHealthAndWellnessData(
+      'user-1',
+      'user-1',
+      {
+        spo2: [
+          {
+            date: '2026-08-01',
+            average_spo2: 95,
+            readings: [
+              { time: '2026-08-01T02:00:00Z', value: 94 },
+              { time: '2026-08-01T18:30:00Z', value: 97 },
+            ],
+          },
+        ],
+      },
+      '2026-08-01',
+      '2026-08-01'
+    );
+
+    expect(samplesForMetric('spo2').map((s) => [s.t, s.percentage])).toEqual([
+      ['2026-08-01T02:00:00.000Z', 94],
+      ['2026-08-01T18:30:00.000Z', 97],
+    ]);
+  });
+
+  it('keeps the average when a day has no SpO2 readings', async () => {
+    await processGarminHealthAndWellnessData(
+      'user-1',
+      'user-1',
+      { spo2: [{ date: '2026-08-01', average_spo2: 95 }] },
+      '2026-08-01',
+      '2026-08-01'
+    );
+
+    expect(samplesForMetric('spo2').map((s) => s.percentage)).toEqual([95]);
+  });
+});
+
 describe('processGarminHealthAndWellnessData - recovery time', () => {
   it('converts Garmin recovery minutes to whole hours for daily_health_metrics', async () => {
     await processGarminHealthAndWellnessData(
