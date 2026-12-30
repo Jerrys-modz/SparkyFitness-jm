@@ -46,8 +46,8 @@ vi.mock('../integrations/garminconnect/garminWeightPush.js', () => ({
 vi.mock('../models/sleepScoreRepository.js', () => ({
   backfillSleepScores: vi.fn(async () => 0),
 }));
-vi.mock('../integrations/garminconnect/garminWaterPush.js', () => ({
-  runScheduledWaterPush: vi.fn(),
+vi.mock('../services/activityMapService.js', () => ({
+  backfillActivityMapLines: vi.fn(async () => 0),
 }));
 vi.mock('../integrations/garminconnect/garminWaterPush.js', () => ({
   runScheduledWaterPush: vi.fn(),
@@ -163,6 +163,15 @@ describe('scheduleBackgroundJobs', () => {
       })
     );
     expect(mocks.schedule).toHaveBeenCalledWith(
+      '5-59/10 * * * *',
+      expect.any(Function),
+      expect.objectContaining({
+        name: 'activity-map-backfill',
+        distributed: true,
+        noOverlap: true,
+      })
+    );
+    expect(mocks.schedule).toHaveBeenCalledWith(
       '*/15 * * * * *',
       expect.any(Function),
       expect.objectContaining({
@@ -188,7 +197,7 @@ describe('scheduleBackgroundJobs', () => {
         noOverlap: true,
       })
     );
-    expect(mocks.schedule).toHaveBeenCalledTimes(16);
+    expect(mocks.schedule).toHaveBeenCalledTimes(17);
   });
 
   it('waits for Open Food Facts setup before starting the remaining jobs', async () => {

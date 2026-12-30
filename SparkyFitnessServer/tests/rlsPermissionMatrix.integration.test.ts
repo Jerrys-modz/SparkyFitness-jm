@@ -259,6 +259,7 @@ describe.runIf(RUN)('RLS permission matrix', () => {
     journal_user_settings: 'owner',
     shopping_list_items: 'owner',
     injuries: 'owner',
+    exercise_entry_map_lines: 'owner',
     injury_checkins: 'owner',
     daily_walking_loads: 'owner',
     // diary
