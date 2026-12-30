@@ -86,6 +86,20 @@ class NutritionDiaryRequest(BaseModel):
     save_mock_data: bool | None = None
 
 
+class RecordsRequest(NutritionDiaryRequest):
+    # Also read what is not tied to a day (records, badges, FTP, ...).
+    include_current: bool = False
+    # ECGs whose trace the server already has.
+    known_ecg_ids: list[str] = Field(default_factory=list, max_length=1000)
+
+
+class ActivityFileRequest(BaseModel):
+    user_id: str
+    tokens: str | None = None
+    personal_api_token: str | None = None
+    activity_id: str = Field(pattern=r"^\d{1,20}$")
+
+
 class CoursePoint(BaseModel):
     lat: float
     lon: float

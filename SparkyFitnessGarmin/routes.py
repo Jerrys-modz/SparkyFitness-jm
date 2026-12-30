@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import concurrent.futures
 import contextvars
 import functools
@@ -16,6 +17,7 @@ from garminconnect import (
     Garmin,
     GarminConnectAuthenticationError,
     GarminConnectConnectionError,
+    GarminConnectNotFoundError,
     GarminConnectTooManyRequestsError,
 )
 
@@ -31,7 +33,9 @@ from schemas import (
     HealthAndWellnessRequest,
     HeartRateZonesRequest,
     ActivitiesAndWorkoutsRequest,
+    ActivityFileRequest,
     NutritionDiaryRequest,
+    RecordsRequest,
     PushCourseRequest,
     PushRunWeekRequest,
     PushRunWorkoutRequest,
@@ -40,6 +44,7 @@ from schemas import (
 )
 from course_push import push_course
 from personal_api import (
+    MAX_ORIGINAL_FILE_BYTES,
     PERSONAL_API_HEALTH_METRICS,
     PERSONAL_API_ORIGINAL_FILE_FIELD,
     PersonalApiAuthError,
@@ -47,6 +52,7 @@ from personal_api import (
     PersonalApiRateLimitError,
     exchange_api_key,
 )
+from records import collect_records
 from strength import build_strength_workout
 from workout_publish import (
     publish_workout,
@@ -2457,6 +2463,92 @@ async def get_activities_and_workouts(request_data: ActivitiesAndWorkoutsRequest
         raise HTTPException(
             status_code=500, detail=f"An unexpected error occurred: {e}"
         )
+
+
+@router.post("/data/records")
+async def get_records(request_data: RecordsRequest):
+    """Records beside the daily metrics: personal records, badges, ECG and more."""
+    start_date = request_data.start_date
+    end_date = request_data.end_date
+    _check_date_range(start_date, end_date)
+    filename = mock_filename("records_data", start_date, end_date)
+    if (request_data.data_source or GARMIN_DATA_SOURCE).lower() == "local":
+        local_data = _load_from_local_file(filename)
+        if local_data:
+            return local_data
+        raise HTTPException(
+            status_code=404,
+            detail=f"Local data not found for {start_date} to {end_date}. Run a sync with 'Save provider responses locally' enabled first to capture it.",
+        )
+
+    # The Personal API serves none of these.
+    if request_data.personal_api_token:
+        return {"records": [], "glucose": [], "complete": []}
+
+    try:
+        garmin = await _data_client(request_data)
+        result = await collect_records(
+            garmin,
+            safe_garmin_call,
+            start_date,
+            end_date,
+            include_current=request_data.include_current,
+            known_ecg_ids=request_data.known_ecg_ids,
+        )
+    except GarminConnectAuthenticationError as e:
+        raise HTTPException(
+            status_code=401, detail=f"Garmin authentication failed: {e}"
+        )
+    except GarminConnectTooManyRequestsError as e:
+        raise HTTPException(status_code=429, detail=f"Garmin rate limit hit: {e}")
+    except GarminConnectConnectionError as e:
+        raise HTTPException(status_code=502, detail=f"Garmin connection error: {e}")
+
+    save_mock_data = (
+        request_data.save_mock_data
+        if request_data.save_mock_data is not None
+        else SAVE_MOCK_DATA
+    )
+    if save_mock_data:
+        _save_to_local_file(filename, result)
+    return {**result, "new_tokens": _new_tokens(garmin)}
+
+
+@router.post("/data/activity_file")
+async def get_activity_file(request_data: ActivityFileRequest):
+    """An activity's original upload, the ZIP Garmin keeps, base64-encoded."""
+    try:
+        garmin = await _data_client(request_data)
+        if _is_personal_api(garmin):
+            content = await safe_garmin_call(
+                garmin.download_activity_original, request_data.activity_id
+            )
+            too_large = content is None
+        else:
+            content = await safe_garmin_call(
+                garmin.download_activity,
+                request_data.activity_id,
+                Garmin.ActivityDownloadFormat.ORIGINAL,
+            )
+            too_large = bool(content) and len(content) > MAX_ORIGINAL_FILE_BYTES
+    except GarminConnectAuthenticationError as e:
+        raise HTTPException(
+            status_code=401, detail=f"Garmin authentication failed: {e}"
+        )
+    except GarminConnectTooManyRequestsError as e:
+        raise HTTPException(status_code=429, detail=f"Garmin rate limit hit: {e}")
+    except GarminConnectNotFoundError:
+        raise HTTPException(status_code=404, detail="Garmin has no file for it.")
+    except GarminConnectConnectionError as e:
+        raise HTTPException(status_code=502, detail=f"Garmin connection error: {e}")
+    if too_large:
+        raise HTTPException(status_code=413, detail="The file is too large.")
+    if not content:
+        raise HTTPException(status_code=404, detail="Garmin has no file for it.")
+    return {
+        "file": base64.b64encode(content).decode("ascii"),
+        "new_tokens": _new_tokens(garmin),
+    }
 
 
 @router.post("/data/nutrition_diary")
