@@ -130,6 +130,8 @@ import {
   SafeRunProgramBrowse,
   SafeFitnessTest,
   SafeFitnessTestResult,
+  SafeRaces,
+  SafeRaceDetail,
   SafeRunProgramWorkout,
   SafeMealPlanForm,
   SafeWorkoutPlans,
@@ -1136,6 +1138,22 @@ function AppContent() {
                         defaultValue: 'Training programs',
                       }),
                     }
+                  )}
+                />
+                <Stack.Screen
+                  name="Races"
+                  component={SafeRaces}
+                  options={createStackScreenOptions(
+                    t('screens.races', { defaultValue: 'Races' }),
+                    { headerBackButtonDisplayMode: 'minimal' }
+                  )}
+                />
+                <Stack.Screen
+                  name="RaceDetail"
+                  component={SafeRaceDetail}
+                  options={createStackScreenOptions(
+                    t('screens.raceDetail', { defaultValue: 'Race' }),
+                    { headerBackButtonDisplayMode: 'minimal' }
                   )}
                 />
                 <Stack.Screen
