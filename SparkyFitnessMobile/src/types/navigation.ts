@@ -714,7 +714,7 @@ export type RootStackParamList = {
   DiarySettings: SettingsTargetParams;
   OfflineSettings: SettingsTargetParams;
   CustomCategories: undefined;
-  CustomCategoryEdit: { categoryId?: string } | undefined;
+  CustomCategoryEdit: { categoryId?: string; asRoutine?: boolean } | undefined;
   WorkoutSettings: SettingsTargetParams;
   CalendarLinkSettings: undefined;
   WarmupSettings: SettingsTargetParams;

@@ -53,8 +53,8 @@ interface LabImportRowEditorProps {
   markers: LabMarker[];
   labels: LabMarkerLabels;
   sex: LabSex | null;
-  /** Names the user merged into another marker. */
-  aliases?: readonly LabMarkerAliasLookup[];
+  /** The merged and renamed names the review itself was planned with. */
+  aliases: readonly LabMarkerAliasLookup[];
   onApply: (edit: LabImportEdit, value: string) => void;
   onCancel: () => void;
 }

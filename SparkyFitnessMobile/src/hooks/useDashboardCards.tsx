@@ -36,6 +36,7 @@ import MoodCard from '../components/mood/MoodCard';
 import LabResultsCard from '../components/labs/LabResultsCard';
 import OralCareCard from '../components/oralCare/OralCareCard';
 import RoutinesCard from '../components/RoutinesCard';
+import { useMobileFeatures } from '../hooks/useMobileFeatures';
 import { useRoutinesForDay } from '../hooks/useRoutines';
 import AchievementsCard from '../components/achievements/AchievementsCard';
 import ChallengesCard from '../components/challenges/ChallengesCard';
@@ -300,14 +301,20 @@ export function useDashboardCards({
   const newestCoachId = [...(coachUnread?.by_coach ?? [])].sort((a, b) =>
     b.latest_at.localeCompare(a.latest_at)
   )[0]?.coach_id;
-  // The same day query the card reads: with no routines the card draws
-  // nothing, so it is left out of the grid rather than leaving an empty cell.
+  // The same day query the card reads: with no routines the card is left out
+  // of the grid, unless the person turned Routines on themselves and so gets
+  // the setup note.
   const routinesCardShown = hasCard('routines');
   const { data: dashboardRoutines } = useRoutinesForDay(
     selectedDate,
     routinesCardShown
   );
   const hasDashboardRoutines = (dashboardRoutines?.routines.length ?? 0) > 0;
+  const { isExplicitlyOn: isFeatureExplicitlyOn } = useMobileFeatures();
+  const showRoutinesSetup =
+    !!dashboardRoutines &&
+    !hasDashboardRoutines &&
+    isFeatureExplicitlyOn('routines');
   // The card's day is fetched only while the card can show.
   const { sessions: mindfulSessions, totalMindfulMinutes } = useMindfulnessDay(
     selectedDate,
@@ -734,11 +741,20 @@ export function useDashboardCards({
           />
         );
       case 'routines':
-        return hasDashboardRoutines ? (
+        return hasDashboardRoutines || showRoutinesSetup ? (
           <RoutinesCard
             key="routines"
             variant="card"
             selectedDate={selectedDate}
+            onEdit={() => navigation.navigate('CustomCategories')}
+            onSetUp={
+              showRoutinesSetup
+                ? () =>
+                    navigation.navigate('CustomCategoryEdit', {
+                      asRoutine: true,
+                    })
+                : undefined
+            }
           />
         ) : null;
       case 'achievements':

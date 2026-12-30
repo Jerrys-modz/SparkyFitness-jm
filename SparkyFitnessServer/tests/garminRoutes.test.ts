@@ -85,7 +85,7 @@ vi.mock('../services/garminWorkoutPushService.js', () => ({
 
 vi.mock('../models/externalProviderRepository.js', () => ({
   default: {
-    getExternalDataProviderByUserIdAndProviderName: vi.fn(),
+    getExternalDataProviderByUserIdAndProviderTypes: vi.fn(),
     updateProviderLastSync: vi.fn(),
   },
 }));
@@ -154,7 +154,7 @@ beforeEach(() => {
   mfaAttemptLimiter.reset();
   permissionState.allow = true;
   (
-    externalProviderRepository.getExternalDataProviderByUserIdAndProviderName as any
+    externalProviderRepository.getExternalDataProviderByUserIdAndProviderTypes as any
   ).mockResolvedValue({ id: 'provider-1', user_id: 'user-123' });
   (externalProviderRepository.updateProviderLastSync as any).mockResolvedValue(
     true
@@ -393,7 +393,7 @@ describe('GET /integrations/garmin/status', () => {
     'returns lastSyncAt and serviceReachable=%s for a linked account',
     async (reachable) => {
       (
-        externalProviderRepository.getExternalDataProviderByUserIdAndProviderName as any
+        externalProviderRepository.getExternalDataProviderByUserIdAndProviderTypes as any
       ).mockResolvedValue(provider);
       vi.mocked(
         garminConnectService.checkGarminMicroserviceHealth
@@ -417,7 +417,7 @@ describe('GET /integrations/garmin/status', () => {
 
   it('returns lastSyncAt null when the account never synced', async () => {
     (
-      externalProviderRepository.getExternalDataProviderByUserIdAndProviderName as any
+      externalProviderRepository.getExternalDataProviderByUserIdAndProviderTypes as any
     ).mockResolvedValue({ ...provider, last_sync_at: null });
     vi.mocked(
       garminConnectService.checkGarminMicroserviceHealth
@@ -435,7 +435,7 @@ describe('GET /integrations/garmin/status', () => {
     'reports a key connection with token expiry %s as keyRefused=%s',
     async (tokenExpiresAt, keyRefused) => {
       vi.mocked(
-        externalProviderRepository.getExternalDataProviderByUserIdAndProviderName
+        externalProviderRepository.getExternalDataProviderByUserIdAndProviderTypes
       ).mockResolvedValue({
         ...provider,
         provider_type: 'garmin_personal',
@@ -454,7 +454,7 @@ describe('GET /integrations/garmin/status', () => {
 
   it('does not check the microservice without a linked account', async () => {
     (
-      externalProviderRepository.getExternalDataProviderByUserIdAndProviderName as any
+      externalProviderRepository.getExternalDataProviderByUserIdAndProviderTypes as any
     ).mockResolvedValue(null);
 
     const res = await request(app).get('/integrations/garmin/status');
@@ -511,7 +511,7 @@ describe('Garmin weight push routes', () => {
 describe('POST /integrations/garmin/push-run-workout', () => {
   it('sends the next run workout and answers with what Garmin stored', async () => {
     (
-      externalProviderRepository.getExternalDataProviderByUserIdAndProviderName as any
+      externalProviderRepository.getExternalDataProviderByUserIdAndProviderTypes as any
     ).mockResolvedValue({ id: 'provider-1', user_id: 'user-123' });
     const pushed = {
       status: 'pushed' as const,
@@ -538,7 +538,7 @@ describe('POST /integrations/garmin/push-run-workout', () => {
 
   it('passes the treadmill option through and refuses a non-boolean', async () => {
     (
-      externalProviderRepository.getExternalDataProviderByUserIdAndProviderName as any
+      externalProviderRepository.getExternalDataProviderByUserIdAndProviderTypes as any
     ).mockResolvedValue({ id: 'provider-1', user_id: 'user-123' });
     vi.mocked(pushNextRunWorkoutToGarmin).mockResolvedValue({
       status: 'no_workout',
@@ -566,7 +566,7 @@ describe('POST /integrations/garmin/push-run-workout', () => {
     expect(bad.statusCode).toBe(400);
 
     (
-      externalProviderRepository.getExternalDataProviderByUserIdAndProviderName as any
+      externalProviderRepository.getExternalDataProviderByUserIdAndProviderTypes as any
     ).mockResolvedValue(null);
     const unlinked = await request(app)
       .post('/integrations/garmin/push-run-workout')
@@ -677,7 +677,7 @@ describe('POST /integrations/garmin/push-run-week', () => {
 describe('POST /integrations/garmin/push-strength-workout', () => {
   beforeEach(() => {
     (
-      externalProviderRepository.getExternalDataProviderByUserIdAndProviderName as any
+      externalProviderRepository.getExternalDataProviderByUserIdAndProviderTypes as any
     ).mockResolvedValue({ id: 'provider-1', user_id: 'user-123' });
   });
 

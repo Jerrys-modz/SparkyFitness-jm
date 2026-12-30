@@ -11,6 +11,10 @@ interface RoutinesCardProps {
   selectedDate: string;
   /** `card` is the Dashboard card, `section` the Diary section. */
   variant?: 'card' | 'section';
+  /** Given, a card with no routines yet explains how to add one. */
+  onSetUp?: () => void;
+  /** Given, a card with routines links to where they are edited. */
+  onEdit?: () => void;
 }
 
 interface RoutineRowProps {
@@ -118,14 +122,16 @@ const RoutineRow: React.FC<RoutineRowProps> = ({
 /**
  * The day's routines: due ones grouped by routine group (ungrouped last), each
  * with a checkbox and streak. Not-due routines sit behind a toggle so a person
- * can still tick one off. Hidden while the Routines feature is off or the
- * person has no routines.
+ * can still tick one off. Hidden while the Routines feature is off; with no
+ * routines it shows only the setup note, and only when given `onSetUp`.
  */
 const NO_ROUTINES: readonly RoutineItem[] = [];
 
 const RoutinesCard: React.FC<RoutinesCardProps> = ({
   selectedDate,
   variant = 'card',
+  onSetUp,
+  onEdit,
 }) => {
   const { isEnabled } = useMobileFeatures();
   const featureOn = isEnabled('routines');
@@ -136,6 +142,9 @@ const RoutinesCard: React.FC<RoutinesCardProps> = ({
     <RoutinesCardView
       routines={featureOn ? (data?.routines ?? NO_ROUTINES) : NO_ROUTINES}
       variant={variant}
+      // Not while loading or after a failed read: there may be routines.
+      onSetUp={featureOn && data ? onSetUp : undefined}
+      onEdit={onEdit}
       isPending={isPending}
       onToggle={(routine) =>
         setRoutineDone({
@@ -152,14 +161,21 @@ export function RoutinesCardView({
   routines,
   variant = 'card',
   isPending = false,
+  onSetUp,
+  onEdit,
   onToggle,
 }: {
   routines: readonly RoutineItem[];
   variant?: RoutinesCardProps['variant'];
   isPending?: boolean;
+  onSetUp?: RoutinesCardProps['onSetUp'];
+  onEdit?: RoutinesCardProps['onEdit'];
   onToggle?: (routine: RoutineItem) => void;
 }) {
   const { t } = useTranslation();
+  const [textSecondary] = useCSSVariable(['--color-text-secondary']) as [
+    string,
+  ];
   const [showNotDue, setShowNotDue] = useState(false);
   const [openNotes, setOpenNotes] = useState<ReadonlySet<string>>(new Set());
 
@@ -172,7 +188,35 @@ export function RoutinesCardView({
     [routines]
   );
 
-  if (routines.length === 0) return null;
+  if (routines.length === 0) {
+    if (!onSetUp) return null;
+    return (
+      <View
+        testID="routines-setup-card"
+        className="bg-surface rounded-xl p-4 mb-3 shadow-sm"
+      >
+        <Text className="text-md font-bold text-text-secondary">
+          {t('routines.title', { defaultValue: 'Routines' })}
+        </Text>
+        <Text className="text-sm text-text-muted mt-2">
+          {t('routines.none', {
+            defaultValue:
+              'No routines yet. Routines are Yes / No custom measurements.',
+          })}
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={onSetUp}
+          testID="routines-setup-action"
+          className="py-1 mt-1"
+        >
+          <Text className="text-sm font-semibold text-accent-primary">
+            {t('routines.setupAction', { defaultValue: 'Add a routine' })}
+          </Text>
+        </Pressable>
+      </View>
+    );
+  }
 
   const groupOf = (routine: RoutineItem): string =>
     routine.routine_group?.trim() ?? '';
@@ -228,9 +272,24 @@ export function RoutinesCardView({
       className="bg-surface rounded-xl p-4 mb-3 shadow-sm"
     >
       <View className="flex-row items-center justify-between">
-        <Text className="text-md font-bold text-text-secondary">
-          {t('routines.title', { defaultValue: 'Routines' })}
-        </Text>
+        <View className="flex-row items-center gap-2">
+          <Text className="text-md font-bold text-text-secondary">
+            {t('routines.title', { defaultValue: 'Routines' })}
+          </Text>
+          {onEdit ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('routines.editLink', {
+                defaultValue: 'Edit in Custom Measurements',
+              })}
+              onPress={onEdit}
+              hitSlop={12}
+              testID="routines-edit-action"
+            >
+              <Icon name="pencil" size={16} color={textSecondary} />
+            </Pressable>
+          ) : null}
+        </View>
         <Text className="text-xs text-text-muted">
           {t('routines.doneCount', {
             defaultValue: '{{done}} of {{total}} done',

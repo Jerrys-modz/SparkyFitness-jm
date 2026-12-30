@@ -200,6 +200,11 @@ const importResultSchema = z
       .max(LAB_MARKER_NAME_MAX_LENGTH)
       .nullable()
       .optional(),
+    /**
+     * The person picked this marker in the review, so the marker is used as
+     * given and merged names are not applied to it.
+     */
+    explicit_marker: z.boolean().optional(),
     value_numeric: z.number().finite(),
     unit: unitSchema.default(''),
     ref_range_low: rangeBoundSchema,
@@ -276,7 +281,14 @@ const builtInMarkerKeySchema = z
 export const labMarkerRefSchema = z
   .object({
     marker_key: builtInMarkerKeySchema.nullable().optional(),
-    custom_marker_id: z.string().uuid().nullable().optional(),
+    // Lower case, as the database returns ids, so two spellings of one id
+    // are the same marker.
+    custom_marker_id: z
+      .string()
+      .uuid()
+      .transform((id) => id.toLowerCase())
+      .nullable()
+      .optional(),
   })
   .refine(
     (ref) => (ref.marker_key != null) !== (ref.custom_marker_id != null),

@@ -813,6 +813,7 @@ const RunSummaryScreen: React.FC<Props> = ({ navigation, route }) => {
           </View>
         ) : null}
 
+        <InjuryCheckinSection date={summary.entryDate} />
         {summary.activity === 'run' ? (
           <StretchNowButton navigation={navigation} />
         ) : null}

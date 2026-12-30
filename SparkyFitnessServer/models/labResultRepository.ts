@@ -116,6 +116,20 @@ const nameTakenError = (name: string) =>
     code: '23505',
   });
 
+/**
+ * One lock per person for the writes that decide where a marker or name lives:
+ * creating or renaming a marker, saving or importing results, and merging.
+ * Without it two requests can each pass a name check, or save under a marker a
+ * merge is moving away, before either commits. It is released at commit.
+ */
+async function lockLabMarkers(
+  client: QueryClient,
+  userId: string
+): Promise<void> {
+  await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
+    `lab-markers:${userId}`,
+  ]);
+}
 /** Refuses a custom marker name the user already gave a built-in marker. */
 async function assertNotBuiltInName(
   client: QueryClient,
@@ -137,6 +151,7 @@ export async function createLabMarker(
   const client = await getClient(userId, authenticatedUserId);
   try {
     await client.query('BEGIN');
+    await lockLabMarkers(client, userId);
     await assertNotBuiltInName(client, userId, data.name);
     const result = await client.query(
       `INSERT INTO lab_markers (
@@ -352,6 +367,7 @@ export async function createLabResult(
   const actor = authenticatedUserId ?? userId;
   try {
     await client.query('BEGIN');
+    await lockLabMarkers(client, userId);
     let markerKey = data.marker_key ?? null;
     let markerName = data.custom_marker_name ?? null;
     let customMarkerId = data.custom_marker_id ?? null;
@@ -471,6 +487,8 @@ export async function updateLabResult(
       },
       4
     );
+    await client.query('BEGIN');
+    await lockLabMarkers(client, userId);
     const result = await client.query(
       `UPDATE lab_results
        SET ${assignments ? `${assignments}, ` : ''}updated_by_user_id = $3, updated_at = NOW()
@@ -478,7 +496,16 @@ export async function updateLabResult(
        RETURNING *`,
       [resultId, userId, authenticatedUserId ?? userId, ...values]
     );
+    // A result moved back to a built-in marker that was merged away: that
+    // marker is in use again, so it stops being an alias of the other one.
+    if (result.rows[0] && data.marker_key) {
+      await dropKeyAlias(client, userId, data.marker_key);
+    }
+    await client.query('COMMIT');
     return result.rows[0] ? mapRowToResult(result.rows[0]) : null;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
   } finally {
     client.release();
   }
@@ -552,6 +579,7 @@ export async function importLabReport(
   const actor = authenticatedUserId ?? userId;
   try {
     await client.query('BEGIN');
+    await lockLabMarkers(client, userId);
     const report = await client.query(
       `INSERT INTO lab_reports (
         user_id, lab_name, collected_on, client_request_id,
@@ -590,7 +618,10 @@ export async function importLabReport(
       let customMarkerId: string | null = null;
       // A name or built-in marker merged into another marker saves there, and
       // the name the user gave a built-in marker saves to that marker.
-      const alias = resolveLabMarkerAlias(aliases, markerName, markerKey);
+      // A marker the person picked in the review is used as given.
+      const alias = item.explicit_marker
+        ? null
+        : resolveLabMarkerAlias(aliases, markerName, markerKey);
       if (alias) {
         markerKey = alias.marker_key ?? null;
         customMarkerId = alias.custom_marker_id ?? null;
@@ -809,6 +840,7 @@ export async function setLabMarkerName(
   const actor = authenticatedUserId ?? userId;
   try {
     await client.query('BEGIN');
+    await lockLabMarkers(client, userId);
     const custom = await client.query(
       'SELECT 1 FROM lab_markers WHERE user_id = $1 AND lower(name) = lower($2)',
       [userId, displayName]
@@ -826,6 +858,7 @@ export async function setLabMarkerName(
       [userId, markerKey, displayName, actor]
     );
     await dropNameAlias(client, userId, displayName);
+    await dropKeyAlias(client, userId, markerKey);
     await client.query('COMMIT');
     return mapRowToName(result.rows[0]);
   } catch (error) {
@@ -852,6 +885,18 @@ export async function deleteLabMarkerName(
   } finally {
     client.release();
   }
+}
+
+/** A built-in marker in use again is no longer merged into another marker. */
+async function dropKeyAlias(
+  client: QueryClient,
+  userId: string,
+  markerKey: string
+): Promise<void> {
+  await client.query(
+    'DELETE FROM lab_marker_aliases WHERE user_id = $1 AND alias_marker_key = $2',
+    [userId, markerKey]
+  );
 }
 
 /**
@@ -943,6 +988,7 @@ export async function mergeLabMarkers(
 
   try {
     await client.query('BEGIN');
+    await lockLabMarkers(client, userId);
     const customIds = [
       ...sourceIds,
       ...(target.custom_marker_id ? [target.custom_marker_id] : []),

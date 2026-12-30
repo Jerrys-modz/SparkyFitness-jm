@@ -19,6 +19,7 @@ import {
   effectiveLabRange,
   labHistoryPoints,
   labMarkerQueryFromId,
+  labMergeDestinations,
   labPlottedResults,
   labResultStatus,
   labSexFromGender,
@@ -229,10 +230,7 @@ const Labs = () => {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem
-                disabled={markers.length < 2}
-                onSelect={() => setMerge({ source: selected })}
-              >
+              <DropdownMenuItem onSelect={() => setMerge({ source: selected })}>
                 <Merge className="mr-2 h-4 w-4" />
                 {t('labs.merge.menu', 'Merge markers…')}
               </DropdownMenuItem>
@@ -323,8 +321,8 @@ const Labs = () => {
                             </div>
                           </div>
                           {marker.latest && (
-                            <div className="flex items-center gap-2">
-                              <span className="text-sm">
+                            <div className="flex max-w-[60%] shrink-0 items-center gap-2">
+                              <span className="min-w-0 break-words text-sm">
                                 {labResultText(marker.latest)}
                               </span>
                               {statusLabel(marker.latest, marker)}
@@ -361,7 +359,6 @@ const Labs = () => {
                           'labs.merge.withThis',
                           'Merge this marker into another'
                         )}
-                        disabled={markers.length < 2}
                         onClick={() => setMerge({ source: selected })}
                       >
                         <Merge className="h-4 w-4" />
@@ -578,7 +575,7 @@ const Labs = () => {
 
       {merge && (
         <LabMarkerMergeDialog
-          markers={markers}
+          markers={labMergeDestinations(markers, labels, sex)}
           initialSource={merge.source}
           onOpenChange={(open) => !open && setMerge(null)}
           onMerged={(targetId) => {

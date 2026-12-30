@@ -64,6 +64,7 @@ const LabImportRowEditScreen: React.FC<Props> = ({ navigation, route }) => {
     [aliases.data, names.data]
   );
   const catalogLabels = useLabMarkerLabels();
+  // The person's own names for built-in markers, as the review shows them.
   const labels = namedLabels ?? catalogLabels;
   const { profile } = useProfile();
   const sex = labSexFromGender(profile?.gender);

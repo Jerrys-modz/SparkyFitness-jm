@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   ScrollView,
+  type ScrollViewInstance,
   Text,
   TouchableOpacity,
   View,
@@ -37,6 +38,7 @@ import {
   labHistoryPoints,
   labPlottedResults,
   labMarkerQueryFromId,
+  labMergeDestinations,
   labResultStatus,
   labResultText,
   matchesLabFastingFilter,
@@ -66,6 +68,7 @@ const LabResultDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   const markerQuery = labMarkerQueryFromId(markerId);
   const [tool, setTool] = useState<'rename' | 'merge' | null>(null);
   const [moving, setMoving] = useState<LabResultResponse | null>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const [fastingFilter, setFastingFilter] = useState<LabFastingFilter>('all');
 
   const title =
@@ -137,7 +140,7 @@ const LabResultDetailScreen: React.FC<Props> = ({ navigation, route }) => {
                 },
               ]
             : []),
-          ...(marker && markers.length > 1
+          ...(marker
             ? [
                 {
                   label: t('labs.merge.withThis', {
@@ -145,7 +148,10 @@ const LabResultDetailScreen: React.FC<Props> = ({ navigation, route }) => {
                   }),
                   sfSymbol: 'arrow.triangle.merge',
                   icon: 'swap-horizontal' as const,
-                  onPress: () => setTool('merge'),
+                  onPress: () => {
+                    setTool('merge');
+                    scrollRef.current?.scrollTo({ y: 0, animated: true });
+                  },
                 },
               ]
             : []),
@@ -226,6 +232,7 @@ const LabResultDetailScreen: React.FC<Props> = ({ navigation, route }) => {
     <View className="flex-1 bg-background">
       {header}
       <ScrollView
+        ref={scrollRef}
         className="flex-1 bg-background"
         contentContainerStyle={{
           padding: 16,
@@ -275,7 +282,7 @@ const LabResultDetailScreen: React.FC<Props> = ({ navigation, route }) => {
             {tool === 'merge' && marker && (
               <LabMarkerMergePanel
                 source={marker}
-                markers={markers}
+                markers={labMergeDestinations(markers, labels)}
                 onCancel={() => setTool(null)}
                 onMerged={(target) =>
                   navigation.replace('LabResultDetail', {
@@ -406,7 +413,11 @@ const LabResultDetailScreen: React.FC<Props> = ({ navigation, route }) => {
                         />
                       </View>
                       <TouchableOpacity
-                        onPress={() => setMoving(result)}
+                        onPress={() => {
+                          setMoving(result);
+                          // The form opens at the top of the page.
+                          scrollRef.current?.scrollTo({ y: 0, animated: true });
+                        }}
                         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                         style={{ marginLeft: 4, marginRight: 8 }}
                         accessibilityRole="button"

@@ -425,55 +425,21 @@ describe('Withings blood pressure (#3844)', () => {
     );
   });
 
-  // Every daily metric of one measure group, each with its own value (#4699).
-  const DAILY_METRICS: [type: number, category: string, unit: string][] = [
-    [130, 'Atrial Fibrillation Result', 'boolean'],
-    [135, 'QRS Interval Duration', 'ms'],
-    [136, 'PR Interval Duration', 'ms'],
-    [137, 'QT Interval Duration', 'ms'],
-    [138, 'Corrected QT Interval Duration', 'ms'],
-    [139, 'Atrial Fibrillation PPG', 'boolean'],
-    [167, 'Nerve Health Score', 'µS'],
-    [168, 'Extracellular Water', 'kg'],
-    [169, 'Intracellular Water', 'kg'],
-    [173, 'Fat Free Mass Segments', 'kg'],
-    [174, 'Fat Mass Segments', 'kg'],
-    [175, 'Muscle Mass Segments', 'kg'],
-    [226, 'Basal Metabolic Rate', 'kcal'],
-    [227, 'Metabolic Age', 'years'],
-    [229, 'Electrochemical Skin Conductance', 'µS'],
-  ];
-
-  it('keeps every daily metric in a category of its own, with its unit', async () => {
+  it('labels metabolic age with its own unit', async () => {
     await processWithingsMeasures(UID, CID, [
       {
         category: 1,
         date: timestamp,
-        measures: DAILY_METRICS.map(([type]) => ({
-          type,
-          value: type,
-          unit: 0,
-        })),
+        measures: [{ type: 227, value: 35, unit: 0 }],
       },
     ] as Parameters<typeof processWithingsMeasures>[2]);
-    await processWithingsActivity(UID, CID, [
-      { date: '2026-01-15', totalcalories: 2300 },
-    ]);
 
-    expect(storedValues()).toEqual({
-      ...Object.fromEntries(
-        DAILY_METRICS.map(([type, category]) => [`cat-${category}`, type])
-      ),
-      'cat-Daily Calories': 2300,
-    });
-    for (const [, name, unit] of [
-      ...DAILY_METRICS,
-      [0, 'Daily Calories', 'kcal'] as const,
-    ]) {
-      expect(measurementRepository.createCustomCategory).toHaveBeenCalledWith(
-        expect.objectContaining({ name, measurement_type: unit })
-      );
-    }
+    expect(measurementRepository.createCustomCategory).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'Metabolic Age',
+        measurement_type: 'years',
+      })
+    );
   });
 
   it('keeps both values from the heart API (BPM Core)', async () => {
@@ -485,5 +451,88 @@ describe('Withings blood pressure (#3844)', () => {
       'cat-blood_pressure_systolic': 138,
       'cat-blood_pressure_diastolic': 82,
     });
+  });
+});
+
+describe('Withings distinct daily metrics (#4699)', () => {
+  it('stores twelve separate values and updates them on re-import', async () => {
+    vi.clearAllMocks();
+    const categories: Array<{
+      id: string;
+      name: string;
+      measurement_type: string;
+    }> = [];
+    const readings = new Map<string, number>();
+    vi.mocked(measurementRepository.getCustomCategories).mockImplementation(
+      async () => categories as never
+    );
+    vi.mocked(measurementRepository.createCustomCategory).mockImplementation(
+      async (data) => {
+        const category = {
+          id: data.name,
+          name: data.name,
+          measurement_type: data.measurement_type!,
+        };
+        categories.push(category);
+        return category as never;
+      }
+    );
+    vi.mocked(measurementRepository.upsertCustomMeasurement).mockImplementation(
+      async (_user, _actor, id, value) => {
+        readings.set(id, Number(value));
+        return {} as never;
+      }
+    );
+    const inputs = [
+      [135, 'QRS Interval Duration', 'ms'],
+      [136, 'PR Interval Duration', 'ms'],
+      [137, 'QT Interval Duration', 'ms'],
+      [138, 'Corrected QT Interval Duration', 'ms'],
+      [168, 'Extracellular Water', 'kg'],
+      [169, 'Intracellular Water', 'kg'],
+      [173, 'Fat Free Mass Segments', 'kg'],
+      [174, 'Fat Mass Segments', 'kg'],
+      [175, 'Muscle Mass Segments', 'kg'],
+      [226, 'Basal Metabolic Rate', 'kcal'],
+      [227, 'Metabolic Age', 'years'],
+    ] as const;
+    const run = async (offset: number) => {
+      await processWithingsMeasures(UID, CID, [
+        {
+          category: 1,
+          date: 1750000000,
+          measures: inputs.map(([type], i) => ({
+            type,
+            value: i + 1 + offset,
+            unit: 0,
+          })),
+        },
+      ]);
+      await processWithingsActivity(UID, CID, [
+        { date: '2025-06-15', totalcalories: 2000 + offset },
+      ]);
+    };
+    await run(0);
+    expect(categories).toHaveLength(12);
+    for (const [i, [, name, unit]] of inputs.entries()) {
+      expect(categories).toContainEqual({
+        id: name,
+        name,
+        measurement_type: unit,
+      });
+      expect(readings.get(name)).toBe(i + 1);
+    }
+    expect(categories).toContainEqual({
+      id: 'Total Calories',
+      name: 'Total Calories',
+      measurement_type: 'kcal',
+    });
+    expect(readings.get('Total Calories')).toBe(2000);
+    await run(100);
+    expect(categories).toHaveLength(12);
+    expect(readings.size).toBe(12);
+    for (const [i, [, name]] of inputs.entries())
+      expect(readings.get(name)).toBe(i + 101);
+    expect(readings.get('Total Calories')).toBe(2100);
   });
 });

@@ -1,6 +1,6 @@
 # AGENTS.md
 
-_Last updated: 2026-12-29_
+_Last updated: 2026-12-30_
 
 This is the repo-root monorepo guide for SparkyFitness. Use it to choose the right package, understand shared repo-level rules, and find the next guide to read.
 
@@ -96,6 +96,10 @@ Owner-only `/api/v2/injuries` over `injuries` and `injury_checkins`; contract `s
 ## Saved gyms
 
 `gyms` holds what each place a person trains has (`/api/v2/gyms`, `diary` permission, contract `shared/src/schemas/api/Gyms.api.zod.ts`); `gym_machines.gym_id` and `exercise_preset_entries.gym_id` point at one. Whether an exercise fits is only ever decided by `shared/src/utils/gymFit.ts`. A gym marks and offers swaps, never removes an exercise, and never changes a preset or plan. With no gym saved, nothing shows. Plates per gym are not built yet.
+
+## Injuries and pain
+
+Owner-only `/api/v2/injuries` over `injuries` and `injury_checkins`; contract `shared/src/schemas/api/Injury.api.zod.ts`, areas, pain scale and warning signs in `shared/src/injuries/`. The injury area list is separate from the symptom body map, whose region ids are stored in old entries. Web `pages/Injuries/` plus a Diary card; mobile `screens/Injur*` plus `InjuryCheckinSection` on the run and workout summaries. The question is asked only while an injury is open. Wording records what was logged and never says someone is fit to train. Injury data stays out of social posts, workout cards and challenges. Optional feature `injuries`. Not built yet: suggestions to shorten or pause training, the next-morning reminder, offline logging.
 
 ## Recipe Ingredient Imports
 

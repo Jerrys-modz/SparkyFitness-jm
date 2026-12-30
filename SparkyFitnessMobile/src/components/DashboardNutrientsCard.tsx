@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCSSVariable } from 'uniwind';
 import { toDisplayCarbs } from '@workspace/shared';
@@ -25,6 +25,10 @@ interface DashboardNutrientsCardProps {
   onOpenNutrient: (params: RootStackParamList['NutrientTrends']) => void;
 }
 
+const MIN_TWO_COLUMN_WIDTH = 260;
+// The Dashboard and the card add 16 dp and 12 dp of padding on each side.
+const HORIZONTAL_PADDING = 2 * (16 + 12);
+
 /** The Dashboard's Nutrients card: the picked nutrients, each opening its day. */
 const DashboardNutrientsCard: React.FC<DashboardNutrientsCardProps> = ({
   summary,
@@ -35,6 +39,11 @@ const DashboardNutrientsCard: React.FC<DashboardNutrientsCardProps> = ({
   onOpenNutrient,
 }) => {
   const { t } = useTranslation();
+  const { width, fontScale } = useWindowDimensions();
+  const [gridWidth, setGridWidth] = useState(0);
+  const stackNutrients =
+    (gridWidth || width - HORIZONTAL_PADDING) / fontScale <
+    MIN_TWO_COLUMN_WIDTH;
   // CSS variable macro colors are theme-aware (lower saturation than hardcoded hex)
   const [protein, carbs, fat, fiber, accentColor, overfillColor] =
     useCSSVariable([

@@ -17,8 +17,6 @@ import type {
   WithingsMeasureGroup,
 } from '../../types/withings.js';
 // Define a mapping for Withings metric types to SparkyFitness measurement types
-// A category holds one value per day and source, so every daily metric needs a
-// category of its own: two in one category overwrite each other (#4699).
 // This can be extended as more Withings metrics are integrated
 const WITHINGS_METRIC_MAPPING = {
   // Measures (Weight, Blood Pressure, etc.)
@@ -88,7 +86,7 @@ const WITHINGS_METRIC_MAPPING = {
     name: 'Body Temperature',
     unit: 'celsius',
     type: 'custom_measurement',
-    categoryName: 'Body Temperature',
+    categoryName: 'Temperature',
     frequency: 'Daily',
   },
   54: {
@@ -284,7 +282,7 @@ const WITHINGS_METRIC_MAPPING = {
     name: 'Resting Heart Rate',
     unit: 'bpm',
     type: 'custom_measurement',
-    categoryName: 'Heart Rate',
+    categoryName: 'Resting Heart Rate',
     frequency: 'Hourly',
   },
   // Sleep data (from /v2/sleep API)
@@ -292,21 +290,21 @@ const WITHINGS_METRIC_MAPPING = {
     name: 'Total Sleep Duration',
     unit: 'seconds',
     type: 'custom_measurement',
-    categoryName: 'Sleep Metrics',
+    categoryName: 'Total Sleep Duration',
     frequency: 'Daily',
   },
   wake_up_count: {
     name: 'Wake Up Count',
     unit: 'count',
     type: 'custom_measurement',
-    categoryName: 'Sleep Metrics',
+    categoryName: 'Wake Up Count',
     frequency: 'Daily',
   },
   sleep_score: {
     name: 'Sleep Score',
     unit: 'score',
     type: 'custom_measurement',
-    categoryName: 'Sleep Metrics',
+    categoryName: 'Sleep Score',
     frequency: 'Daily',
   },
   // ECG / Afib (from heart series)
@@ -314,40 +312,11 @@ const WITHINGS_METRIC_MAPPING = {
     name: 'Atrial Fibrillation Result',
     unit: 'boolean',
     type: 'custom_measurement',
-    categoryName: 'Atrial Fibrillation Result',
-    frequency: 'Daily',
-  },
-  // Activity data (from /v2/measure getactivity)
-  total_calories: {
-    name: 'Total Calories',
-    unit: 'kcal',
-    type: 'custom_measurement',
-    categoryName: 'Daily Calories',
+    categoryName: 'ECG Atrial Fibrillation Result',
     frequency: 'Daily',
   },
 };
 
-// The unit of each category when every metric stored in it uses the same one.
-// Categories that mix units (Sleep Metrics lists a count, a score and seconds)
-// are left out, so a new one is labelled 'health'
-// instead of the unit of whichever metric happened to create it.
-const CATEGORY_UNITS: ReadonlyMap<string, string> = (() => {
-  const units = new Map<string, Set<string>>();
-  for (const info of Object.values(WITHINGS_METRIC_MAPPING) as {
-    categoryName?: string;
-    unit?: string;
-  }[]) {
-    if (!info.categoryName || !info.unit) continue;
-    const seen = units.get(info.categoryName) ?? new Set<string>();
-    seen.add(info.unit);
-    units.set(info.categoryName, seen);
-  }
-  return new Map(
-    [...units]
-      .filter(([, seen]) => seen.size === 1)
-      .map(([name, seen]) => [name, [...seen][0]])
-  );
-})();
 async function processWithingsMeasures(
   userId: string,
   createdByUserId: string,
@@ -873,6 +842,7 @@ async function upsertCustomMeasurementLogic(
   const {
     categoryName,
     value,
+    unit,
     entryDate,
     entryHour,
     entryTimestamp,
@@ -892,7 +862,7 @@ async function upsertCustomMeasurementLogic(
       display_name: displayName ?? null,
       frequency: frequency, // 'Daily', 'Hourly', 'All', 'Unlimited'
       // The UI shows measurement_type as the unit (mmHg, bpm, kg, ...).
-      measurement_type: CATEGORY_UNITS.get(categoryName) ?? 'health',
+      measurement_type: unit,
       data_type: typeof value === 'number' ? 'numeric' : 'text',
       created_by_user_id: createdByUserId,
     };
@@ -961,19 +931,18 @@ async function processWithingsActivity(
     // 2. Process Total Calories (Active + Passive)
     // @ts-expect-error TS(2339): Property 'totalcalories' does not exist on type 'n... Remove this comment to see the full error message
     if (activity.totalcalories !== undefined) {
-      const metricInfo = WITHINGS_METRIC_MAPPING.total_calories;
       await upsertCustomMeasurementLogic(
         userId,
         createdByUserId,
         {
-          categoryName: metricInfo.categoryName,
+          categoryName: 'Total Calories',
           // @ts-expect-error TS(2339): Property 'totalcalories' does not exist on type 'n... Remove this comment to see the full error message
           value: activity.totalcalories,
-          unit: metricInfo.unit,
+          unit: 'kcal',
           entryDate: entryDate,
           entryHour: 0,
           entryTimestamp: new Date(entryDate).toISOString(),
-          frequency: metricInfo.frequency,
+          frequency: 'Daily',
         },
         'Withings'
       );

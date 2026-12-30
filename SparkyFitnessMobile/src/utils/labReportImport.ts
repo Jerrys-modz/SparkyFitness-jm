@@ -6,6 +6,7 @@ export {
   labImportMarkerSource,
   labImportSearchStart,
   labImportUnitTooLong,
+  labMarkerAliasLookups,
   planLabImport,
   previewLabImportRow,
   type LabImportBlock,

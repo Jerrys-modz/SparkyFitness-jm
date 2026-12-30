@@ -28,6 +28,7 @@ import { useSaveLabResult } from '@/hooks/Labs/useLabResults';
 import { exactLabValue, exactRangeBound, labNumber } from './labFormat';
 import { LabFastingControl } from './LabFastingControl';
 import LabMarkerSearch, { type LabMarkerSearchChoice } from './LabMarkerSearch';
+import { LabFastingControl } from './LabFastingControl';
 
 interface LabResultDialogProps {
   open: boolean;

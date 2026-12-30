@@ -170,7 +170,29 @@
       "iosSubtitle": "{{language}} · {{managedBy}}",
       "korean": "한국어",
       "czech": "Čeština",
-      "bulgarian": "Български"
+      "bulgarian": "Български",
+      "arabic": "العربية",
+      "catalan": "Català",
+      "danish": "Dansk",
+      "greek": "Ελληνικά",
+      "persian": "فارسی",
+      "finnish": "Suomi",
+      "gusii": "Ekegusii",
+      "hebrew": "עברית",
+      "croatian": "Hrvatski",
+      "indonesian": "Bahasa Indonesia",
+      "japanese": "日本語",
+      "kazakh": "Қазақ тілі",
+      "portuguese": "Português",
+      "romanian": "Română",
+      "slovak": "Slovenčina",
+      "slovenian": "Slovenščina",
+      "serbian": "Српски",
+      "swedish": "Svenska",
+      "tamil": "தமிழ்",
+      "telugu": "తెలుగు",
+      "ukrainian": "Українська",
+      "vietnamese": "Tiếng Việt"
     },
     "lastSynced": "Last synced {{time}}",
     "addServer": "Tap to add a server",
@@ -1535,7 +1557,8 @@
     "unknown": "Health metric",
     "toothbrushing": "Toothbrushing",
     "exercise": "Exercise",
-    "medications": "Medications"
+    "medications": "Medications",
+    "skinTemperature": "Skin Temperature"
   },
   "healthCategories": {
     "Common": "Common",
@@ -4030,7 +4053,9 @@
     },
     "routines": {
       "title": "Routines",
-      "description": "Scheduled habits to tick off, such as brushing or skincare, with reminders and streaks. While it is off, routine reminders stop and come back when you turn it on."
+      "description": "Scheduled habits to tick off, such as brushing or skincare, with reminders and streaks. While it is off, routine reminders stop and come back when you turn it on.",
+      "setupAction": "Add a routine",
+      "setupNote": "Routines are Yes / No custom measurements. Add and edit them in Settings → Custom Measurements."
     },
     "seasonal": {
       "title": "Seasonal effects",
@@ -13900,18 +13925,19 @@
       "pick": "Choose a marker",
       "confirm": "Move",
       "done": "Moved to {{name}}",
-      "failed": "Could not move the result."
+      "failed": "Could not move the result.",
+      "oldServer": "Your server is too old to move results. Update it and try again."
     },
     "merge": {
       "withThis": "Merge this marker into another",
       "done_one": "Moved {{count}} result to {{name}}",
       "done_other": "Moved {{count}} results to {{name}}",
-      "failed": "Could not merge the markers. Nothing was changed.",
+      "failed": "The merge may not have finished. Your markers were refreshed; check them before trying again.",
       "into": "Merge {{name}} into…",
       "previewMoved_one": "{{count}} result will move to {{name}}.",
       "previewMoved_other": "{{count}} results will move to {{name}}.",
-      "unitConflict_one": "{{count}} result is in {{unit}}, another unit. It is not converted and is not plotted with the rest.",
-      "unitConflict_other": "{{count}} results are in {{unit}}, another unit. They are not converted and are not plotted with the rest.",
+      "unitConflict_one": "{{count}} result is in {{unit}}, another unit. It is not converted, and the chart shows one unit at a time.",
+      "unitConflict_other": "{{count}} results are in {{unit}}, another unit. They are not converted, and the chart shows one unit at a time.",
       "sameDay": "These days will have more than one result: {{days}}. You can delete the extra ones afterwards.",
       "cannotUndo": "This cannot be undone.",
       "confirm": "Merge",
@@ -13923,7 +13949,8 @@
     },
     "byDate": {
       "days": "Days with results",
-      "unknownMarker": "Unknown marker"
+      "unknownMarker": "Unknown marker",
+      "limit": "Showing your newest 5,000 results. Older days are not listed."
     }
   },
   "serverStatus": {
@@ -16573,7 +16600,10 @@
     "streak_other": "🔥 {{count}} days",
     "errors": {
       "save": "Could not save the routine."
-    }
+    },
+    "setupAction": "Add a routine",
+    "none": "No routines yet. Routines are Yes / No custom measurements.",
+    "editLink": "Edit in Custom Measurements"
   },
   "mfaRequirement": {
     "title": "Two-step sign-in required",

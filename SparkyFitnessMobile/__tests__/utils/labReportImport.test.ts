@@ -294,6 +294,31 @@ describe('labImportBody', () => {
       }).client_request_id
     ).toBe('11111111-1111-4111-8111-111111111111');
   });
+
+  it('marks a result whose marker was picked in the review', () => {
+    const options = { labName: null, date: '2026-09-12', values: {} };
+    const automatic = planLabImport(
+      [scanned({})],
+      buildLabMarkers([], []),
+      {},
+      null
+    );
+    const picked = planLabImport(
+      [scanned({})],
+      buildLabMarkers([], []),
+      {},
+      null,
+      { 0: { marker: { kind: 'builtin', key: 'total_cholesterol' } } }
+    );
+
+    expect(labImportBody(automatic, options).results[0]).not.toHaveProperty(
+      'explicit_marker'
+    );
+    expect(labImportBody(picked, options).results[0]).toMatchObject({
+      marker_key: 'total_cholesterol',
+      explicit_marker: true,
+    });
+  });
 });
 
 describe('planLabImport with corrections', () => {
@@ -420,6 +445,7 @@ describe('planLabImport with corrections', () => {
     ).toEqual([
       {
         marker_key: 'fasting_glucose',
+        explicit_marker: true,
         value_numeric: 95,
         unit: 'mg/dL',
         ref_range_low: 65,
@@ -500,23 +526,6 @@ describe('planLabImport with merged-marker aliases (#4045)', () => {
     custom_marker_id: null,
     created_at: '2026-03-01T10:00:00.000Z',
     ...overrides,
-  });
-
-  it('lets a marker picked in the review win over the merged one', () => {
-    const [row] = planLabImport(
-      [scanned({ name: 'F CHOLESTEROL, TOTAL', marker_key: null })],
-      buildLabMarkers([], []),
-      {},
-      null,
-      { 0: { marker: { kind: 'builtin', key: 'hdl' } } },
-      [
-        alias({
-          alias_name: 'f cholesterol, total',
-          marker_key: 'total_cholesterol',
-        }),
-      ]
-    );
-    expect(row?.target).toMatchObject({ preset: { key: 'hdl' } });
   });
 
   it('saves a merged name to the built-in marker it was merged into', () => {

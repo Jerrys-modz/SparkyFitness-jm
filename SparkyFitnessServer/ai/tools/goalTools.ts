@@ -27,6 +27,7 @@ import {
   formatZodError,
   isPermissionDenied,
 } from './errors.js';
+import { canReadGoals } from './goalAccess.js';
 import {
   dayString,
   formatConfirmation,
@@ -587,6 +588,7 @@ Actions:
           return formatZodError(parsed.error);
         }
         try {
+          if (!(await canReadGoals(userId))) return ERRORS.NOT_ALLOWED();
           // adjust=true so the snapshot matches the goal-mode-calculated goal
           // shown on the Diary tab. set_goals works on the raw goals, since it
           // saves them.

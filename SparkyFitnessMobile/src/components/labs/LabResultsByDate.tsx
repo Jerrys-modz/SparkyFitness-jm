@@ -12,7 +12,7 @@ import Button from '../ui/Button';
 import Icon from '../Icon';
 import LabStatusBadge from './LabStatusBadge';
 import { useAllLabResults } from '../../hooks/useLabResults';
-import { formatDateLabel } from '../../utils/dateUtils';
+import { formatDateWithYear } from '../../utils/dayLabel';
 import { useLabMarkerLabels } from '../../utils/labMarkerLabels';
 import {
   formatLabRange,
@@ -35,14 +35,16 @@ interface LabResultsByDateProps {
 
 const NO_RANGE = { ref_range_low: null, ref_range_high: null };
 
+/** What the server returns at most, newest first (see fetchAllLabResults). */
+const RESULT_LIMIT = 5000;
+
 /** Every result of one test day, picked from the days that have results. */
 const LabResultsByDate: React.FC<LabResultsByDateProps> = ({
   markers,
   labels: namedLabels,
   onOpenMarker,
 }) => {
-  const { t, i18n } = useTranslation();
-  const dateLocale = i18n.language.startsWith('pl') ? 'pl-PL' : 'en-US';
+  const { t } = useTranslation();
   const catalogLabels = useLabMarkerLabels();
   const labels = namedLabels ?? catalogLabels;
   const all = useAllLabResults();
@@ -96,12 +98,21 @@ const LabResultsByDate: React.FC<LabResultsByDateProps> = ({
                   active ? 'text-white font-semibold' : 'text-text-primary'
                 }`}
               >
-                {formatDateLabel(d.date, t, dateLocale)} · {d.results.length}
+                {formatDateWithYear(d.date)} · {d.results.length}
               </Text>
             </Pressable>
           );
         })}
       </ScrollView>
+
+      {(all.data?.length ?? 0) >= RESULT_LIMIT && (
+        <Text className="text-xs text-text-muted">
+          {t('labs.byDate.limit', {
+            defaultValue:
+              'Showing your newest 5,000 results. Older days are not listed.',
+          })}
+        </Text>
+      )}
 
       {day && (
         <View className="bg-surface rounded-xl overflow-hidden">
