@@ -21,6 +21,7 @@ import {
   type AdaptiveReason,
   type CreatePresetSessionRequest,
   type ExerciseCoachingSignal,
+  type ExerciseEquipmentLinkRef,
   type ExerciseModality,
   type ExerciseRecentSessionSet,
   type LiveAssumeSources,
@@ -1064,6 +1065,8 @@ export interface DraftTargetOptions {
   inventory: Pick<PlateInventoryConfig, 'unit' | 'bars'> | null;
   /** Lighter lifting on the way back from time off, while it lasts. */
   returnEase?: LiveAssumeSources['returnEase'];
+  /** The bar or machine remembered for this exercise, which sets the bar. */
+  link?: ExerciseEquipmentLinkRef | null;
 }
 
 /** One exercise's targets, with and without adaptive coaching. */
@@ -1210,7 +1213,8 @@ export function resolveDraftExerciseTargets(
       [exercise.equipment],
       {},
       options.inventory,
-      unit
+      unit,
+      [options.link]
     )
   );
   const sources: LiveAssumeSources = {

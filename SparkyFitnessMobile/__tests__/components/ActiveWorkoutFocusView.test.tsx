@@ -68,6 +68,15 @@ jest.mock('../../src/hooks/useGyms', () => ({
     gyms: [{ id: 'home', name: 'Home', equipment: ['dumbbell'], features: [] }],
   }),
 }));
+// Saved bars come from the plate inventory query; these tests have no
+// QueryClient and no named bars.
+jest.mock('../../src/hooks/usePlateInventory', () => ({
+  ...jest.requireActual('../../src/hooks/usePlateInventory'),
+  useSavedBars: () => undefined,
+  useUsesPlates: (equipment: readonly string[] | null | undefined) =>
+    jest.requireActual('@workspace/shared').usesBarbell(equipment),
+}));
+
 jest.mock('../../src/hooks/useExerciseStats', () => ({
   useExerciseStats: jest.fn(),
 }));

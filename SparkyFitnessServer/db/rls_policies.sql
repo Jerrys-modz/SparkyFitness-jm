@@ -73,10 +73,12 @@ BEGIN
     'training_breaks',
     'shoes',
     'plate_inventories',
+    'plate_bars',
     'exercise_movement_guides',
     'calendar_feeds',
     'gym_machines',
     'gyms',
+    'exercise_equipment_links',
     'custom_reports',
     'widget_layouts',
     'user_webhooks',
@@ -1014,11 +1016,15 @@ SELECT create_diary_policy('workout_link_memories');
 SELECT create_diary_policy('shoes');
 -- Plate inventories are the person's own gear: owner-only, no delegates.
 SELECT create_owner_policy('plate_inventories');
+SELECT create_owner_policy('plate_bars');
 -- Gym machines (#3990) are exercise gear like shoes: diary delegates manage
 -- them, report viewers read them.
 SELECT create_diary_policy('gym_machines');
 -- Saved gyms follow the machines in them.
 SELECT create_diary_policy('gyms');
+-- Which bar or plate-loaded machine a person uses for an exercise: their own
+-- plate calculator setting, owner-only like the plate inventory.
+SELECT create_owner_policy('exercise_equipment_links');
 -- Saved report definitions are the person's own: owner-only, no delegates.
 SELECT create_owner_policy('custom_reports');
 -- Custom iPhone widgets are the person's own: owner-only, no delegates.

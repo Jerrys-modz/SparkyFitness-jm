@@ -28,6 +28,8 @@ export const CACHE_COLLECTIONS = {
   plateInventory: 'plate_inventory',
   /** The places the person trains (one document). */
   gyms: 'gyms',
+  /** The bar or machine each exercise uses (one document). */
+  exerciseEquipmentLinks: 'exercise_equipment_links',
   /** Rep counting movement guides (one document). */
   movementGuides: 'movement_guides',
   /** The shopping list as last loaded (one document). */

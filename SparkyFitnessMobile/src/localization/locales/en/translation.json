@@ -994,7 +994,9 @@
         "nearest": "Nearest {{weight}} {{unit}}",
         "perSideLower": "per side",
         "perSideUnitLower": "{{unit}} per side",
-        "calculator": "Plate calculator"
+        "calculator": "Plate calculator",
+        "perHornLower": "per horn",
+        "perHornUnitLower": "{{unit}} per horn"
       },
       "planShort": "Plan {{sets}} × {{reps}}",
       "lastTimeShort": "Last time {{sets}}",
@@ -10207,7 +10209,15 @@
       "preview_one": "{{weights}} {{unit}} · {{count}} weight",
       "preview_other": "{{weights}} {{unit}} · {{count}} weights"
     },
-    "gym": "Gym"
+    "gym": "Gym",
+    "plateLoaded": "Plate loaded",
+    "plateLoadedHint": "The plate calculator subtracts the starting weight from the weight you log and splits the plates evenly over the horns.",
+    "baseWeight": "Starting weight ({{unit}})",
+    "baseWeightHint": "What the sled or arms weigh with no plates on. Leave it blank to log plates only.",
+    "baseWeightInvalid": "Enter a weight of 0 or more.",
+    "weightHorns": "Weight horns you load",
+    "fewerHorns": "Fewer horns",
+    "moreHorns": "More horns"
   },
   "workoutNotes": {
     "title": "Notes",
@@ -13567,7 +13577,19 @@
     "unitLb": "lb",
     "cantBeMade": "When the weight can't be made",
     "oneSide": "One side of the bar",
-    "sheetBreakdown": "{{bar}} {{unit}} bar + {{plates}} {{unit}} of plates."
+    "sheetBreakdown": "{{bar}} {{unit}} bar + {{plates}} {{unit}} of plates.",
+    "nothingBelowMachine": "The target is lighter than the machine's starting weight.",
+    "changedElsewhere": "They were changed on another device after you opened this. Go back and open it again to see them, then make your change again.",
+    "drawingLabelMachine": "Per horn: {{plates}} {{unit}}",
+    "drawingEmptyMachine": "Per horn: no plates, starting weight only",
+    "oneHorn": "One horn of {{machine}}",
+    "perHornSummary": "{{plates}} · {{weight}} {{unit}} per horn",
+    "machineBreakdown_one": "{{base}} {{unit}} starting weight + {{plates}} {{unit}} of plates on {{count}} horn.",
+    "machineBreakdown_other": "{{base}} {{unit}} starting weight + {{plates}} {{unit}} of plates over {{count}} horns.",
+    "graphicLabelMachine": "{{perSide}} {{unit}} per horn on {{base}} {{unit}} starting weight",
+    "graphicBelowBase": "Plates: lighter than the starting weight",
+    "rememberForExercise": "Remember for this exercise",
+    "failedToSaveLink": "Failed to save the bar or machine for this exercise."
   },
   "trainingCalendar": {
     "tips": {
@@ -18196,6 +18218,13 @@
       "message": "Your training paces on this phone will be worked out from this result.",
       "confirm": "Use it",
       "use": "Use for training paces"
+    }
+  },
+  "exerciseForm": {
+    "equipmentLink": {
+      "label": "Bar or machine",
+      "automatic": "Automatic",
+      "hint": "The plate calculator loads this for the exercise. Automatic picks a bar from the equipment."
     }
   }
 }
