@@ -184,6 +184,11 @@ export type WorkoutSetEditableField =
   | 'notes'
   | 'timer_started_at_ms';
 
+interface SavedSplitScore {
+  provider_name: string;
+  detail_data: Record<string, unknown>;
+}
+
 export interface WorkoutPlaybackDraft {
   version: 1;
   preset_id: string;
@@ -212,6 +217,8 @@ export interface WorkoutPlaybackDraft {
   split_started_at?: string | null;
   /** The finish time aimed for, in seconds. */
   split_target_seconds?: number | null;
+  /** The score a resumed race was saved with, rewritten on finish. */
+  split_saved_score?: SavedSplitScore;
   active_exercise_index: number;
   active_set_index: number;
   rest_timer: WorkoutPlaybackRestTimer;
@@ -1800,7 +1807,49 @@ export function buildPresetSessionUpdateRequestFromDraft(
   if (draft.revision != null) {
     update.revision = Number(draft.revision);
   }
+  // A resumed race keeps its saved score's status and notes but takes the new
+  // total, under the provider it was saved with so the old row is replaced.
+  const saved = draft.split_saved_score;
+  if (saved) {
+    const split = draftSplitSummary(draft);
+    const elapsed = split?.finished
+      ? split.totalSeconds
+      : draft.started_at
+        ? Math.max(
+            0,
+            Math.floor((Date.now() - Date.parse(draft.started_at)) / 1000)
+          )
+        : null;
+    update.activity_details = [
+      {
+        provider_name: saved.provider_name,
+        detail_type: 'wod_score',
+        detail_data: {
+          ...saved.detail_data,
+          ...(elapsed != null ? { elapsed_seconds: elapsed } : {}),
+        },
+      },
+    ];
+  }
   return update;
+}
+
+type SavedSplitData = { kind?: string; target_seconds?: number | null };
+
+/** The split-clock score saved with a session, when it has one. */
+function savedSplitClock(
+  session: PresetSessionResponse
+): SavedSplitScore | null {
+  const detail = (session.activity_details ?? []).find(
+    (d) => d.detail_type === 'wod_score'
+  );
+  const data = detail?.detail_data as SavedSplitData | undefined;
+  if (!detail || !data) return null;
+  if (data.kind !== 'split_clock' && data.kind !== 'hybrid_race') return null;
+  return {
+    provider_name: detail.provider_name,
+    detail_data: data as Record<string, unknown>,
+  };
 }
 
 /**
@@ -1873,6 +1922,15 @@ export function createWorkoutPlaybackDraftFromSession(
     .filter((value): value is string => value != null)
     .sort()[0];
 
+  // A saved split-clock race resumes on its clock, so the parts still to do
+  // can be timed too. Only the kind and target are saved with the score.
+  const split = savedSplitClock(session);
+  const splitStartedAt = exercises
+    .flatMap((exercise) => exercise.sets)
+    .map((set) => set.started_at)
+    .filter((value): value is string => value != null)
+    .sort()[0];
+
   const draft: WorkoutPlaybackDraft = {
     version: 1,
     preset_id: String(session.workout_preset_id ?? ''),
@@ -1884,7 +1942,16 @@ export function createWorkoutPlaybackDraftFromSession(
     // A resumed session stays where it was saved.
     ...(session.gym_id !== undefined ? { gym_id: session.gym_id } : {}),
     source: 'sparky',
-    workout_format: 'standard',
+    workout_format: split ? 'for_time' : 'standard',
+    ...(split
+      ? {
+          split_clock: true,
+          split_started_at: splitStartedAt ?? null,
+          split_target_seconds:
+            (split.detail_data as SavedSplitData).target_seconds ?? null,
+          split_saved_score: split,
+        }
+      : {}),
     active_exercise_index: 0,
     active_set_index: 0,
     rest_timer: DEFAULT_REST_TIMER,

@@ -6645,9 +6645,16 @@ class WorkoutSessionStore(private val context: Context) {
         }
       }
       val sameSet = keptIdx != null && keptIdx >= 0
-      setStepIndex(nextIdx, keepPart = sameSet)
+      // A set the wearer added on the watch gets its phone id in the same
+      // place: the part carries on instead of starting again.
+      val replacedWatchSet = !sameSet &&
+        prevStepId?.startsWith("watch_set_") == true &&
+        nextIdx == _stepIndex.value
+      setStepIndex(nextIdx, keepPart = sameSet || replacedWatchSet)
       // Another set now at the same place starts its own part.
-      if (!sameSet && nextIdx > 0) _partStartSeconds.value = _elapsedSeconds.value
+      if (!sameSet && !replacedWatchSet && nextIdx > 0) {
+        _partStartSeconds.value = _elapsedSeconds.value
+      }
       syncLoggedOrder(builtSteps)
       // Cancel Get Ready if its set was removed or is no longer current.
       val grId = _getReadySetId.value
@@ -6928,9 +6935,25 @@ class WorkoutSessionStore(private val context: Context) {
       }
     }
 
+    // The phone knows when the part still to do truly began, which can be well
+    // before this update arrived. A part the wrist advanced keeps its own clock.
+    val phonePartStart = update.partStartedAtMs
+    if (
+      phonePartStart != null &&
+      phonePartStart != lastPhonePartStartedAtMs &&
+      curPlan.splitClock &&
+      (curStepBefore == null || curStepBefore.setId !in prevWristLogged)
+    ) {
+      val agoSec = max(0L, (System.currentTimeMillis() - phonePartStart) / 1000L).toInt()
+      _partStartSeconds.value = max(0, _elapsedSeconds.value - agoSec)
+    }
+    lastPhonePartStartedAtMs = phonePartStart
+
     checkAndCelebratePrs(update.prSetIds)
     seedDraftsForCurrentStep()
   }
+
+  private var lastPhonePartStartedAtMs: Long? = null
 
   private fun syncLoggedOrder(allSteps: List<WorkoutStep> = _steps.value) {
     _loggedSetOrder.value = LoggedSetOrder.synced(
