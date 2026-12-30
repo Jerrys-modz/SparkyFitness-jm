@@ -7694,7 +7694,23 @@
     "waistToHeightRatio": "Waist-to-height ratio",
     "waistToHipRatio": "Waist-to-hip ratio",
     "relativeFatMass": "Relative Fat Mass (estimate)",
-    "referenceLine": "Reference"
+    "referenceLine": "Reference",
+    "trim": {
+      "action": "Trim",
+      "title": "Trim activity",
+      "description": "The shaded parts will be removed. You can undo this at any time.",
+      "suggestedTooFast": "The end is faster than a person can run, so the end handle has been placed where that starts.",
+      "suggestedStopped": "The recording stays in one place at the end, so the end handle has been placed where you stopped.",
+      "speedChart": "Speed over time",
+      "start": "Start",
+      "end": "End",
+      "distance": "Distance",
+      "time": "Time",
+      "pace": "Pace",
+      "trimmed": "Trimmed",
+      "undo": "Undo",
+      "failed": "Could not change the activity."
+    }
   },
   "sleepHealth": {
     "hrvStatus": "HRV Status",

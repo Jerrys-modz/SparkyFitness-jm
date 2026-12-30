@@ -1,3 +1,4 @@
+import { reapplyActivityEdits } from '../activityEditService.js';
 import type { PoolClient } from 'pg';
 import { adoptUnlinkedSessionEntriesWithClient } from '../exerciseCalorieLinkService.js';
 import { log } from '../../config/logging.js';
@@ -508,6 +509,7 @@ export async function processActivitiesAndWorkouts(
   }
 
   await storeIndoorHeartRateSeries(userId, writes.heartRateSeries ?? []);
+  await reapplyActivityEdits(userId);
   await completeRunProgramFromGarmin(
     userId,
     writes.newActivities ?? [],

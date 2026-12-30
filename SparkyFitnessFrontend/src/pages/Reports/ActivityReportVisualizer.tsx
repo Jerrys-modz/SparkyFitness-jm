@@ -51,6 +51,7 @@ import ActivityReportLapTable from './ActivityReportLapTable';
 import WorkoutSessionBreakdown from '@/components/ExerciseCharts/WorkoutSessionBreakdown';
 import { useLinkedExercisesEntry } from '@/hooks/Exercises/useLinkedExercisesEntry';
 import ActivityReportMap from './ActivityReportMap';
+import TrimActivityControls from './TrimActivityControls';
 import WorkoutReportVisualizer from './WorkoutReportVisualizer';
 import { ChartDataPoint } from '@/types/reports';
 import {
@@ -805,6 +806,7 @@ const ActivityReportVisualizer = ({
     const mapPolyline = filterGpsTrackOutliers(rawPolyline);
     return (
       <div className="space-y-4">
+        <TrimActivityControls entryId={exerciseEntryId} />
         {mapPolyline.length > 0 ? (
           <ActivityReportMap polylineData={mapPolyline} height={260} />
         ) : (
@@ -884,6 +886,9 @@ const ActivityReportVisualizer = ({
             {exerciseCount} {exerciseCount === 1 ? 'exercise' : 'exercises'}
           </span>
         )}
+        <div className="ml-auto">
+          <TrimActivityControls entryId={exerciseEntryId} />
+        </div>
       </div>
 
       {activityData?.activity?.activity && (

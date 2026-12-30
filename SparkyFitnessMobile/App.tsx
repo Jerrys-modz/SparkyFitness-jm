@@ -264,6 +264,7 @@ import {
   SafeReportsSettings,
   SafeCardioSession,
   SafeActivityShare,
+  SafeTrimActivity,
   SafeShareCard,
   SafeRecordActivity,
   SafeRunSummary,
@@ -2319,6 +2320,14 @@ function AppContent() {
                       }
                     )
                   }
+                />
+                <Stack.Screen
+                  name="TrimActivity"
+                  component={SafeTrimActivity}
+                  options={createStackScreenOptions(
+                    t('screens.trimActivity', { defaultValue: 'Trim activity' }),
+                    { headerBackButtonDisplayMode: 'minimal' }
+                  )}
                 />
                 <Stack.Screen
                   name="FastingDetail"
