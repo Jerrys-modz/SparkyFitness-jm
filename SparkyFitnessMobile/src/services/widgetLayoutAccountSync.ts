@@ -4,7 +4,6 @@ import {
   type WidgetLayout,
   type WidgetLayoutMetric,
 } from '@workspace/shared';
-import { Platform } from 'react-native';
 
 import { customMetricLabel } from '../constants/customReportMetrics';
 import i18n from '../localization/i18n';
@@ -101,11 +100,9 @@ let running: Promise<void> | null = null;
 let runAgain = false;
 
 /**
- * Syncs this phone's widgets with the account. iPhone only, as the builder is. Never
- * rejects. A call during a sync makes it run once more, so no change is missed.
+ * Syncs this phone's widgets with the account. Never rejects. A call during a sync makes it run once more, so no change is missed.
  */
 export function syncWidgetLayouts(): Promise<void> {
-  if (Platform.OS !== 'ios') return Promise.resolve();
   if (running) {
     runAgain = true;
     return running;

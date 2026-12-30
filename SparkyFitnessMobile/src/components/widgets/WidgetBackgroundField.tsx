@@ -1,6 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import type { WidgetBackground } from '@workspace/shared';
 
 import { DEFAULT_WIDGET_BACKGROUNDS } from '../../utils/widgetColors';
@@ -42,10 +42,14 @@ const WidgetBackgroundField: React.FC<{
         {t('widgets.editor.background', { defaultValue: 'Background' })}
       </WidgetSectionTitle>
       <WidgetHelp>
-        {t('widgets.editor.backgroundHelp', {
-          defaultValue:
-            'Text turns light or dark to stay readable. Tinted and clear Home Screens and StandBy use their own background.',
-        })}
+        {Platform.OS === 'ios'
+          ? t('widgets.editor.backgroundHelp', {
+              defaultValue:
+                'Text turns light or dark to stay readable. Tinted and clear Home Screens and StandBy use their own background.',
+            })
+          : t('widgets.editor.backgroundHelpAndroid', {
+              defaultValue: 'Text turns light or dark to stay readable.',
+            })}
       </WidgetHelp>
       <View className="flex-row flex-wrap gap-2">
         <WidgetChip

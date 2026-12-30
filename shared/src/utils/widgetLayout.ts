@@ -13,8 +13,8 @@ import {
 
 /**
  * Custom widget layouts: the one contract the in-app widget builder, the
- * stored layout JSON and the native widget renderers (iOS WidgetKit today,
- * Android Glance later) all read. A layout says which numbers a widget shows
+ * stored layout JSON and the native widget renderers all read (iOS WidgetKit
+ * reads the layouts; Android Glance paints what the app draws from them). A layout says which numbers a widget shows
  * and how; the numbers themselves come from a separate snapshot keyed by
  * metric (`WidgetMetricValue`), so changing a layout never needs fresh data
  * and fresh data never rewrites a layout.

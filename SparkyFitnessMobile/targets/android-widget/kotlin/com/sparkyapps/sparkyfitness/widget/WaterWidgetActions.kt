@@ -3,6 +3,7 @@ package com.sparkyapps.sparkyfitness.widget
 import android.content.Context
 import androidx.glance.GlanceId
 import androidx.glance.action.ActionParameters
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
@@ -31,7 +32,11 @@ class WaterChangeAction : ActionCallback {
         } else {
             // The launcher can still show buttons the snapshot no longer
             // allows, such as yesterday's figures before the midnight refresh.
-            WaterWidget().update(context, glanceId)
+            if (glanceId in GlanceAppWidgetManager(context).getGlanceIds(WaterWidget::class.java)) {
+                WaterWidget().update(context, glanceId)
+            } else {
+                WaterWidgetStore.redrawCustomWidgets(context)
+            }
         }
     }
 }

@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, FlatList, Pressable, Text, View } from 'react-native';
+import { Alert, FlatList, Platform, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCSSVariable } from 'uniwind';
 import type { WidgetLayout } from '@workspace/shared';
@@ -24,11 +24,14 @@ import {
   widgetStyleLabels,
 } from '../utils/widgetBuilder';
 
+const isIOS = () => Platform.OS === 'ios';
+
 type WidgetsScreenProps = RootStackScreenProps<'Widgets'>;
 
 /**
  * Settings > Widgets: the widgets built in the app. Each one is placed on the
- * Home Screen or Lock Screen as the "Custom widget" and chosen in Edit Widget.
+ * screen as the "Custom widget" and chosen there: in Edit Widget on iPhone, in
+ * the list Android opens when it is placed or reconfigured.
  */
 const WidgetsScreen: React.FC<WidgetsScreenProps> = ({ navigation }) => {
   const { t } = useTranslation();
@@ -64,8 +67,8 @@ const WidgetsScreen: React.FC<WidgetsScreenProps> = ({ navigation }) => {
     },
   });
 
-  const handleReload = () => {
-    if (reloadWidgets(layouts)) {
+  const handleReload = async () => {
+    if (await reloadWidgets(layouts)) {
       Toast.show({
         type: 'success',
         text1: t('widgets.reloaded', { defaultValue: 'Widgets reloaded' }),
@@ -86,11 +89,17 @@ const WidgetsScreen: React.FC<WidgetsScreenProps> = ({ navigation }) => {
   const confirmDelete = (layout: WidgetLayout) => {
     Alert.alert(
       t('widgets.deleteTitle', { defaultValue: 'Delete widget?' }),
-      t('widgets.deleteMessage', {
-        defaultValue:
-          '"{{name}}" will stop showing on any Home Screen or Lock Screen widget that uses it.',
-        name: layout.name,
-      }),
+      isIOS()
+        ? t('widgets.deleteMessage', {
+            defaultValue:
+              '"{{name}}" will stop showing on any Home Screen or Lock Screen widget that uses it.',
+            name: layout.name,
+          })
+        : t('widgets.deleteMessageAndroid', {
+            defaultValue:
+              '"{{name}}" will stop showing on any home screen widget that uses it.',
+            name: layout.name,
+          }),
       [
         {
           text: t('common.cancel', { defaultValue: 'Cancel' }),
@@ -204,22 +213,37 @@ const WidgetsScreen: React.FC<WidgetsScreenProps> = ({ navigation }) => {
                 })}
               </Text>
               <Text className="text-sm text-text-secondary mb-1">
-                {t('widgets.howToStep1', {
-                  defaultValue:
-                    '1. Touch and hold your Home Screen or Lock Screen, tap Add, and choose SparkyFitness.',
-                })}
+                {isIOS()
+                  ? t('widgets.howToStep1', {
+                      defaultValue:
+                        '1. Touch and hold your Home Screen or Lock Screen, tap Add, and choose SparkyFitness.',
+                    })
+                  : t('widgets.howToStep1Android', {
+                      defaultValue:
+                        '1. Touch and hold your home screen, tap Widgets, and find SparkyFitness.',
+                    })}
               </Text>
               <Text className="text-sm text-text-secondary mb-1">
-                {t('widgets.howToStep2', {
-                  defaultValue:
-                    '2. Add "Custom widget". It shows your first widget until you choose.',
-                })}
+                {isIOS()
+                  ? t('widgets.howToStep2', {
+                      defaultValue:
+                        '2. Add "Custom widget". It shows your first widget until you choose.',
+                    })
+                  : t('widgets.howToStep2Android', {
+                      defaultValue:
+                        '2. Add "Custom widget" and choose the one to show. Drag its edges to resize it.',
+                    })}
               </Text>
               <Text className="text-sm text-text-secondary">
-                {t('widgets.howToStep3', {
-                  defaultValue:
-                    '3. Touch and hold it, tap Edit Widget, and pick the widget you want. Add it again to show another.',
-                })}
+                {isIOS()
+                  ? t('widgets.howToStep3', {
+                      defaultValue:
+                        '3. Touch and hold it, tap Edit Widget, and pick the widget you want. Add it again to show another.',
+                    })
+                  : t('widgets.howToStep3Android', {
+                      defaultValue:
+                        '3. To change it later, touch and hold it and tap the pencil or Settings, or remove it and add it again.',
+                    })}
               </Text>
             </View>
           ) : undefined
@@ -234,7 +258,7 @@ const WidgetsScreen: React.FC<WidgetsScreenProps> = ({ navigation }) => {
                   'Use this if a widget is blank or not showing your latest widgets.',
               })}
               subtitleNumberOfLines={0}
-              onPress={handleReload}
+              onPress={() => void handleReload()}
               rightAccessory={null}
             />
           </View>
@@ -246,10 +270,17 @@ const WidgetsScreen: React.FC<WidgetsScreenProps> = ({ navigation }) => {
             title={t('widgets.emptyTitle', {
               defaultValue: 'No widgets yet',
             })}
-            subtitle={t('widgets.emptySubtitle', {
-              defaultValue:
-                'Choose the numbers, the size and the look of your own Home Screen or Lock Screen widget.',
-            })}
+            subtitle={
+              isIOS()
+                ? t('widgets.emptySubtitle', {
+                    defaultValue:
+                      'Choose the numbers, the size and the look of your own Home Screen or Lock Screen widget.',
+                  })
+                : t('widgets.emptySubtitleAndroid', {
+                    defaultValue:
+                      'Choose the numbers, the size and the look of your own home screen widget.',
+                  })
+            }
             action={{
               label: t('widgets.add', { defaultValue: 'New widget' }),
               onPress: () => navigation.navigate('WidgetEditor', {}),

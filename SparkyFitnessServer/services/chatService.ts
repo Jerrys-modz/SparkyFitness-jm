@@ -2720,7 +2720,7 @@ Available domains:
 - reports: viewing progress charts, summaries, TDEE, reports, the daily dashboard, whether two tracked things go together (e.g. does sleep go with mood), or whether something changed since a habit started.
 - coaching: general coaching advice, guidance, tips, or motivation.
 - vision: analyzing food photos or scanning nutrition labels.
-- profile: changing settings, preferences, timezone, habits, profile details, connected integrations, synced-data, or making and changing iPhone widgets.
+- profile: changing settings, preferences, timezone, habits, profile details, connected integrations, synced-data, or making and changing phone widgets.
 - medications: tracking medications and GLP-1.
 
 Your response must contain ONLY the matched domain names as a comma-separated list (e.g., "exercise, food" or "checkin" or "none"). Do not include any other text.`;

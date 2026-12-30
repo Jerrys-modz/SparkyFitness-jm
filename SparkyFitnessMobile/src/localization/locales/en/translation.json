@@ -15567,6 +15567,7 @@
     "unavailable": "Connect to your server to add or start a routine."
   },
   "widgets": {
+    "chartEmpty": "No chart data yet. Open SparkyFitness to update.",
     "metrics": {
       "calories_remaining": "Calories left",
       "calories_eaten": "Calories eaten",
@@ -15617,10 +15618,12 @@
     "add": "New widget",
     "deleteTitle": "Delete widget?",
     "deleteMessage": "\"{{name}}\" will stop showing on any Home Screen or Lock Screen widget that uses it.",
+    "deleteMessageAndroid": "\"{{name}}\" will stop showing on any home screen widget that uses it.",
     "editNamed": "Edit {{name}}",
     "deleteNamed": "Delete {{name}}",
     "emptyTitle": "No widgets yet",
     "emptySubtitle": "Choose the numbers, the size and the look of your own Home Screen or Lock Screen widget.",
+    "emptySubtitleAndroid": "Choose the numbers, the size and the look of your own home screen widget.",
     "editor": {
       "nameRequired": "Name your widget",
       "nameRequiredHelp": "It is how you find it when you place the widget.",
@@ -15646,6 +15649,7 @@
       "template": "Start from a template",
       "sizeHelp": "You pick the size when you add the widget, and it adapts. This sets the preview, the styles offered and how many numbers fit.",
       "savedHint": "Add \"Custom widget\" to your screen, then choose this one in Edit Widget.",
+      "savedHintAndroid": "Add \"Custom widget\" to your home screen and choose this one.",
       "chartOwnNumbers": "Numbers I pick",
       "colorAuto": "Automatic",
       "chartSource": "Chart",
@@ -15676,6 +15680,7 @@
       "backgroundSecond": "Second color",
       "background": "Background",
       "backgroundHelp": "Text turns light or dark to stay readable. Tinted and clear Home Screens and StandBy use their own background.",
+      "backgroundHelpAndroid": "Text turns light or dark to stay readable.",
       "backgroundAuto": "Standard",
       "changeWeek": "Last week",
       "changeMonth": "Last month",
@@ -15708,8 +15713,11 @@
     },
     "howToTitle": "Add a widget to your screen",
     "howToStep1": "1. Touch and hold your Home Screen or Lock Screen, tap Add, and choose SparkyFitness.",
+    "howToStep1Android": "1. Touch and hold your home screen, tap Widgets, and find SparkyFitness.",
     "howToStep2": "2. Add \"Custom widget\". It shows your first widget until you choose.",
+    "howToStep2Android": "2. Add \"Custom widget\" and choose the one to show. Drag its edges to resize it.",
     "howToStep3": "3. Touch and hold it, tap Edit Widget, and pick the widget you want. Add it again to show another.",
+    "howToStep3Android": "3. To change it later, touch and hold it and tap the pencil or Settings, or remove it and add it again.",
     "reloaded": "Widgets reloaded",
     "reloadFailed": "Could not reload the widgets",
     "reloadFailedHelp": "Try again. Settings > View Logs shows what went wrong.",
@@ -15719,7 +15727,12 @@
       "oz": "oz",
       "liter": "L",
       "ml": "ml",
-      "min": "min"
+      "min": "min",
+      "g": "g",
+      "kg": "kg",
+      "lb": "lb",
+      "bpm": "bpm",
+      "stonesPounds": "{{stones}}st {{pounds}}lb"
     },
     "actions": {
       "addWater": "Add water",

@@ -1,5 +1,6 @@
 import {
   DEFAULT_WIDGET_SECTIONS,
+  WIDGET_FAMILIES,
   type WidgetAccent,
   type WidgetAction,
   type WidgetChartOptions,
@@ -232,6 +233,28 @@ export const WIDGET_TEMPLATES: readonly WidgetTemplate[] = [
     actions: ['add_water', 'scan_food', 'log_food'],
   },
 ];
+
+/** Android has no Lock Screen or StandBy widgets. */
+const isHomeFamily = (family: WidgetFamily): boolean =>
+  !family.startsWith('lock');
+
+export function widgetTemplatesFor(os: string): readonly WidgetTemplate[] {
+  return os === 'ios'
+    ? WIDGET_TEMPLATES
+    : WIDGET_TEMPLATES.filter(({ family }) => isHomeFamily(family));
+}
+
+/** The sizes to offer; one an iPhone gave this widget stays listed. */
+export function widgetFamiliesFor(
+  os: string,
+  current: WidgetFamily
+): readonly WidgetFamily[] {
+  return os === 'ios'
+    ? WIDGET_FAMILIES
+    : WIDGET_FAMILIES.filter(
+        (family) => isHomeFamily(family) || family === current
+      );
+}
 
 /** The icon the preview draws for each button. */
 export const WIDGET_ACTION_ICONS: Record<WidgetAction, IconName> = {

@@ -1,0 +1,78 @@
+package com.sparkyapps.sparkyfitness.widget
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Intent
+import android.content.res.Configuration
+import android.net.Uri
+import android.os.Bundle
+import {{APPLICATION_ID}}.R
+
+/**
+ * Asks which custom widget to show, when one is placed and again from the
+ * launcher's widget settings. The list is what the app last sent.
+ */
+class CustomWidgetConfigActivity : Activity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Leaving without a choice must not place a widget.
+        setResult(RESULT_CANCELED)
+        val appWidgetId = intent.getIntExtra(
+            AppWidgetManager.EXTRA_APPWIDGET_ID,
+            AppWidgetManager.INVALID_APPWIDGET_ID,
+        )
+        // Exported, as launchers open it: only for a custom widget of ours.
+        val provider = AppWidgetManager.getInstance(this).getAppWidgetInfo(appWidgetId)?.provider
+        if (provider != ComponentName(this, CustomWidgetReceiver::class.java)) {
+            finish()
+            return
+        }
+
+        val strings = WidgetLocale.localizedContext(this)
+        val choices = CustomWidgetStore.choices(this)
+        val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        val theme = if (night == Configuration.UI_MODE_NIGHT_YES) {
+            android.R.style.Theme_DeviceDefault_Dialog_Alert
+        } else {
+            android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
+        }
+        val dialog = AlertDialog.Builder(this, theme)
+            .setTitle(strings.getString(R.string.widget_custom_choose))
+            .setOnDismissListener { finish() }
+        if (choices.isEmpty()) {
+            dialog
+                .setMessage(strings.getString(R.string.widget_custom_empty))
+                .setPositiveButton(strings.getString(R.string.widget_tracker_open_app)) { _, _ ->
+                    // Placed anyway: it shows the first widget that is built.
+                    done(appWidgetId)
+                    startActivity(
+                        Intent(Intent.ACTION_VIEW, Uri.parse("sparkyfitnessmobile://")).setPackage(packageName),
+                    )
+                }
+        } else {
+            val chosen = CustomWidgetStore.chosen(this, appWidgetId)
+            dialog.setSingleChoiceItems(
+                choices.map { it.name }.toTypedArray(),
+                choices.indexOfFirst { it.id == chosen },
+            ) { shown, index ->
+                CustomWidgetStore.choose(this, appWidgetId, choices[index].id)
+                done(appWidgetId)
+                shown.dismiss()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun done(appWidgetId: Int) {
+        setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId))
+        // A widget with a configuration screen is drawn by that screen first.
+        sendBroadcast(
+            Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE)
+                .setComponent(ComponentName(this, CustomWidgetReceiver::class.java))
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, intArrayOf(appWidgetId)),
+        )
+    }
+}

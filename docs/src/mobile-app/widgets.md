@@ -1,6 +1,6 @@
 # Widgets
 
-See your fast, today's doses and the numbers you care about on the home screen. Add them the way you add any widget on your phone. On iPhone you can also [build your own](#build-your-own-iphone).
+See your fast, today's doses and the numbers you care about on the home screen. Add them the way you add any widget on your phone. You can also [build your own](#build-your-own).
 
 The widgets show what the app last read. A change made on the web appears after you open the app, or on Android after a background sync.
 
@@ -31,9 +31,9 @@ While a fast runs, a live timer shows on the lock screen (a Live Activity on iPh
 
 The iPhone lock screen widget shows a count of doses, never medicine names. **Hide Medication Names** in Settings → Notifications also hides them on the home screen.
 
-## Build your own (iPhone)
+## Build your own
 
-Settings → App Settings → **Widgets** → **New widget**. Needs iOS 17 or later. Your widgets are saved on your account, so they show up on your other iPhones too, up to 20.
+Settings → App Settings → **Widgets** → **New widget**. On iPhone this needs iOS 17 or later. Your widgets are saved on your account, so they show up on your other phones too, iPhone or Android, up to 20.
 
 | What you see                 | What it does                                                                                             |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------- |
@@ -49,7 +49,7 @@ Settings → App Settings → **Widgets** → **New widget**. Needs iOS 17 or la
 | Compare with                 | Shows how much each number went up or down against last week or last month                               |
 | Number names and colors      | Renames a number, or gives it its own color with the dot                                                 |
 | Show name                    | Shows the widget's name at the top                                                                       |
-| Easy to read in StandBy      | Larger numbers and no name                                                                               |
+| Easy to read in StandBy      | Larger numbers and no name. iPhone only                                                                  |
 | Reload widgets               | On the Widgets list. Use it when a widget is blank or out of date                                        |
 
 With the **Chart** style you also choose:
@@ -62,7 +62,16 @@ With the **Chart** style you also choose:
 | Trend line   | Adds a dashed line showing the overall direction                                                 |
 | Goal line    | Adds a dotted line at today's goal, for numbers that have one                                    |
 
-To place it, add **Custom widget** to your screen, touch and hold it, tap **Edit Widget** and choose yours. A dash means there is nothing logged for that number. Weight, body fat and your own measurements show the newest value from the last 30 days. A chart updates when you open the app.
+To place it, add **Custom widget** to your screen, then choose yours:
+
+| Phone   | How to choose                                                                                                     |
+| ------- | ----------------------------------------------------------------------------------------------------------------- |
+| Android | Pick it from the list that opens. To change it later, touch and hold the widget and open its settings             |
+| iPhone  | Touch and hold the widget and tap **Edit Widget**                                                                 |
+
+On Android you can also resize the widget, and it switches to the layout that fits. Lock Screen widgets are iPhone only.
+
+A dash means there is nothing logged for that number. Weight, body fat and your own measurements show the newest value from the last 30 days. A chart updates when you open the app.
 
 A small widget fits 2 buttons, medium 3 and large 4. The food buttons open the app; the others work from the widget, for the drink and fast length set in the app. A button is hidden while it has nothing to do, for example when no dose is due. A comparison of a daily number uses averages of full days, so today is not counted, and needs at least 3 logged days in each period.
 
