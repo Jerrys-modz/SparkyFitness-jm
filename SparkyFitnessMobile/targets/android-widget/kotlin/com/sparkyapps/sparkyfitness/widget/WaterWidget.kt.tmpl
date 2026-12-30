@@ -420,23 +420,23 @@ class WaterWidget : GlanceAppWidget() {
         return (snapshot.shownMl / snapshot.goalMl).coerceIn(0.0, 1.0).toFloat()
     }
 
-    /** In the unit the app shows water in, like the iOS widget: whole ml and oz, litres to one decimal. */
-    private fun formatAmount(context: Context, ml: Double, unit: String): String {
-        val value = when (unit) {
-            "oz" -> ml / ML_PER_US_FLUID_OUNCE
-            "liter" -> ml / 1000.0
-            else -> ml
-        }
-        val format = NumberFormat.getNumberInstance(currentWidgetLocale(context))
-        format.maximumFractionDigits = if (unit == "liter") 1 else 0
-        format.minimumFractionDigits = 0
-        return format.format(value)
-    }
-
     companion object {
         val SNAPSHOT_STATE_KEY = stringPreferencesKey(WaterWidgetReceiver.PREFS_KEY_SNAPSHOT)
         val CHANGE_KEY = ActionParameters.Key<Int>("change")
         private const val ML_PER_US_FLUID_OUNCE = 29.5735295625
+
+        /** In the unit the app shows water in, like the iOS widget: whole ml and oz, litres to one decimal. */
+        internal fun formatAmount(context: Context, ml: Double, unit: String): String {
+            val value = when (unit) {
+                "oz" -> ml / ML_PER_US_FLUID_OUNCE
+                "liter" -> ml / 1000.0
+                else -> ml
+            }
+            val format = NumberFormat.getNumberInstance(currentWidgetLocale(context))
+            format.maximumFractionDigits = if (unit == "liter") 1 else 0
+            format.minimumFractionDigits = 0
+            return format.format(value)
+        }
     }
 }
 

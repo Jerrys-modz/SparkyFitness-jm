@@ -78,4 +78,8 @@
     <string name="widget_tracker_open_app">Open SparkyFitness</string>
     <string name="tile_start_fast">Start fast</string>
     <string name="tile_end_fast">End fast</string>
+    <string name="sparky_custom_widget_name">Custom widget</string>
+    <string name="sparky_custom_widget_description">A widget you built in SparkyFitness, with the numbers, charts and buttons you picked</string>
+    <string name="widget_custom_choose">Choose a widget</string>
+    <string name="widget_custom_empty">Open SparkyFitness to build a widget</string>
 </resources>

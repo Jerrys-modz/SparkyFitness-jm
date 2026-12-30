@@ -7,6 +7,7 @@ import {
   isCustomReportMetricShown,
   type CompareMetricDef,
   type CompareMetricKey,
+  type CustomReportChartType,
   type CustomReportExtraMetricKey,
   type CustomReportMetricKey,
   type FeatureKey,
@@ -252,4 +253,20 @@ export function customMetricSections(
       return true;
     }).map((key) => ({ label: customMetricLabel(key, t), value: key })),
   })).filter((section) => section.options.length > 0);
+}
+
+/** What each way of drawing a series is called. */
+export function customReportChartLabels(
+  t: Translator
+): Record<CustomReportChartType, string> {
+  return {
+    line: t('customReports.edit.chartLine', { defaultValue: 'Line' }),
+    smooth: t('customReports.edit.chartSmooth', {
+      defaultValue: 'Smooth line',
+    }),
+    step: t('customReports.edit.chartStep', { defaultValue: 'Steps' }),
+    bar: t('customReports.edit.chartBar', { defaultValue: 'Bars' }),
+    area: t('customReports.edit.chartArea', { defaultValue: 'Area' }),
+    scatter: t('customReports.edit.chartScatter', { defaultValue: 'Dots' }),
+  };
 }

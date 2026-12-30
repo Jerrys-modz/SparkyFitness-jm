@@ -127,6 +127,7 @@ export const MCP_TOOL_READ_ACCESS: Readonly<Record<string, ToolReadAccess>> = {
   sparky_manage_profile: ['get_profile', 'get_preferences'],
   sparky_manage_habits: ['list_habits', 'get_habit_history'],
   sparky_get_integrations: 'read',
+  sparky_manage_widgets: ['list_widgets', 'get_widget', 'get_widget_options'],
   sparky_get_synced_data: 'read',
   // reports
   sparky_get_report: 'read',

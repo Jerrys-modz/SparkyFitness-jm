@@ -1,0 +1,535 @@
+package com.sparkyapps.sparkyfitness.widget
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.SystemClock
+import android.util.TypedValue
+import android.widget.RemoteViews
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.datastore.preferences.core.Preferences
+import androidx.glance.ColorFilter
+import androidx.glance.GlanceId
+import androidx.glance.GlanceModifier
+import androidx.glance.GlanceTheme
+import androidx.glance.Image
+import androidx.glance.ImageProvider
+import androidx.glance.LocalSize
+import androidx.glance.action.Action
+import androidx.glance.action.actionParametersOf
+import androidx.glance.action.clickable
+import androidx.glance.appwidget.AndroidRemoteViews
+import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.action.actionRunCallback
+import androidx.glance.appwidget.action.actionStartActivity
+import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.provideContent
+import androidx.glance.background
+import androidx.glance.currentState
+import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
+import androidx.glance.layout.Column
+import androidx.glance.layout.ContentScale
+import androidx.glance.layout.Row
+import androidx.glance.layout.fillMaxHeight
+import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.fillMaxWidth
+import androidx.glance.layout.height
+import androidx.glance.layout.padding
+import androidx.glance.layout.size
+import androidx.glance.layout.width
+import androidx.glance.state.PreferencesGlanceStateDefinition
+import androidx.glance.text.FontWeight
+import androidx.glance.text.Text
+import androidx.glance.text.TextAlign
+import androidx.glance.text.TextStyle
+import androidx.glance.unit.ColorProvider
+import {{APPLICATION_ID}}.R
+import java.time.LocalDate
+import org.json.JSONObject
+
+/**
+ * A widget the person built in the app. The app decides everything it shows
+ * and sends it as a tree of columns, rows, texts and drawn shapes
+ * (androidCustomWidgetPlan.ts); this only paints that tree, scaled to the size
+ * it was placed at. The buttons are the water, fasting and medication widgets'
+ * own, and the figures they change (water, the running fast) are read from
+ * those widgets' stores, so they move without the app.
+ */
+class CustomWidget : GlanceAppWidget() {
+
+    override val stateDefinition = PreferencesGlanceStateDefinition
+
+    override val sizeMode: SizeMode = SizeMode.Exact
+
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
+        provideContent {
+            GlanceTheme {
+                Content(context, appWidgetId)
+            }
+        }
+    }
+
+    /** What every node needs to know to be painted. */
+    private class Scene(
+        val context: Context,
+        val strings: Context,
+        /** Nominal dp to placed dp: across, down, and for text and fixed sizes. */
+        val scaleX: Float,
+        val scaleY: Float,
+        val scale: Float,
+        val ink: ColorProvider,
+        val soft: ColorProvider,
+        /** The picked background's text color, for the clock; null follows the system. */
+        val clockColor: Int?,
+        val dayOver: Boolean,
+        val water: WaterSnapshot?,
+        val fasting: FastingSnapshot?,
+    ) {
+        val density: Float = context.resources.displayMetrics.density
+
+        /** A large system font grows the texts only as far as their rows allow. */
+        private val fontScale: Float = context.resources.configuration.fontScale
+
+        fun dp(node: JSONObject, name: String): Dp = (node.optDouble(name, 0.0) * scale).dp
+
+        fun sp(size: Double): Float = (size * scale * minOf(fontScale, 1.15f) / fontScale).toFloat()
+
+        fun color(value: String): ColorProvider = when (value) {
+            "ink" -> ink
+            "soft" -> soft
+            else -> ColorProvider(parse(value))
+        }
+
+        val waterProgress: Float? = water?.takeIf { it.goalMl > 0.0 }?.let { (it.shownMl / it.goalMl).toFloat() }
+
+        fun open(path: String): Action = actionStartActivity(
+            Intent(Intent.ACTION_VIEW, Uri.parse("sparkyfitnessmobile://$path")).setPackage(context.packageName),
+        )
+    }
+
+    @Composable
+    private fun Content(context: Context, appWidgetId: Int) {
+        // Read so an active session draws again after a write.
+        currentState<Preferences>()[TrackerWidgetStore.REVISION]
+        currentState(WidgetLocale.LOCALE_RENDER_REVISION_STATE_KEY)
+        val strings = WidgetLocale.localizedContext(context)
+        val size = LocalSize.current
+        val plan = CustomWidgetStore.plan(context, appWidgetId)
+            ?.optJSONObject("sizes")
+            ?.optJSONObject(familyOf(size.width.value, size.height.value))
+        if (plan == null) {
+            Empty(context, strings)
+            return
+        }
+
+        val scaleX = size.width.value / plan.getDouble("w").toFloat()
+        val scaleY = size.height.value / plan.getDouble("h").toFloat()
+        val background = plan.optJSONObject("background")
+        val scene = Scene(
+            context = context,
+            strings = strings,
+            scaleX = scaleX,
+            scaleY = scaleY,
+            scale = minOf(scaleX, scaleY).coerceIn(MIN_SCALE, MAX_SCALE),
+            ink = background?.let { ColorProvider(parse(it.getString("ink"))) } ?: GlanceTheme.colors.onSurface,
+            soft = background?.let { ColorProvider(parse(it.getString("soft"))) }
+                ?: GlanceTheme.colors.onSurfaceVariant,
+            clockColor = background?.let { parse(it.getString("ink")).toArgb() },
+            dayOver = !isSnapshotToday(CustomWidgetStore.date(context)),
+            water = WaterWidgetStore.loadSnapshot(context),
+            fasting = TrackerWidgetStore.fasting(context),
+        )
+        val base = GlanceModifier.fillMaxSize()
+        val filled = if (background == null) {
+            base.background(GlanceTheme.colors.surface)
+        } else {
+            val from = parse(background.getString("from"))
+            val to = parse(background.getString("to"))
+            if (from == to) {
+                base.background(ColorProvider(from))
+            } else {
+                base.background(
+                    ImageProvider(CustomWidgetDrawing.gradient(from.toArgb(), to.toArgb())),
+                    ContentScale.FillBounds,
+                )
+            }
+        }
+        Box(
+            modifier = filled
+                .appWidgetBackgroundCornerRadius()
+                .padding(scene.dp(plan, "padding"))
+                .clickable(scene.open(plan.optString("link"))),
+            contentAlignment = Alignment.Center,
+        ) {
+            val body = plan.getJSONObject("body")
+            val buttons = buttons(scene, plan)
+            when {
+                buttons.isEmpty() -> Node(scene, body, GlanceModifier.fillMaxSize())
+                plan.getBoolean("actionsBeside") -> Row(
+                    modifier = GlanceModifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Node(scene, body, GlanceModifier.defaultWeight().fillMaxHeight())
+                    Column(modifier = GlanceModifier.padding(start = 10.dp).width((102 * scene.scale).dp)) {
+                        buttons.forEachIndexed { index, button ->
+                            ActionButton(
+                                scene,
+                                button,
+                                GlanceModifier.fillMaxWidth().padding(top = if (index > 0) 6.dp else 0.dp),
+                            )
+                        }
+                    }
+                }
+                else -> Column(modifier = GlanceModifier.fillMaxSize()) {
+                    Node(scene, body, GlanceModifier.defaultWeight().fillMaxWidth())
+                    Row(modifier = GlanceModifier.fillMaxWidth().padding(top = 6.dp)) {
+                        buttons.forEachIndexed { index, button ->
+                            ActionButton(
+                                scene,
+                                button,
+                                GlanceModifier.defaultWeight().padding(start = if (index > 0) 6.dp else 0.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun Empty(context: Context, strings: Context) {
+        val open = Intent(Intent.ACTION_VIEW, Uri.parse("sparkyfitnessmobile://")).setPackage(context.packageName)
+        Box(
+            modifier = GlanceModifier
+                .fillMaxSize()
+                .background(GlanceTheme.colors.surface)
+                .appWidgetBackgroundCornerRadius()
+                .padding(12.dp)
+                .clickable(actionStartActivity(open)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = strings.getString(R.string.widget_custom_empty),
+                style = TextStyle(
+                    color = GlanceTheme.colors.onSurfaceVariant,
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center,
+                ),
+            )
+        }
+    }
+
+    /** Paints one node; [placed] is the room its parent gives it. */
+    @Composable
+    private fun Node(scene: Scene, node: JSONObject, placed: GlanceModifier) {
+        val top = scene.dp(node, "top")
+        val left = scene.dp(node, "left")
+        var modifier = placed
+        // The space around a node is part of its size.
+        if (node.has("w")) modifier = modifier.width(scene.dp(node, "w") + left)
+        if (node.has("h")) modifier = modifier.height(scene.dp(node, "h") + top)
+        node.optString("link").takeIf { it.isNotEmpty() }?.let { modifier = modifier.clickable(scene.open(it)) }
+        modifier = modifier.padding(start = left, top = top)
+
+        val center = node.optBoolean("center")
+        when (node.getString("k")) {
+            "col" -> Column(
+                modifier = modifier,
+                horizontalAlignment = if (center) Alignment.CenterHorizontally else Alignment.Start,
+            ) {
+                children(node).forEach { child ->
+                    val room = when {
+                        child.optBoolean("grow") -> GlanceModifier.defaultWeight().fillMaxWidth()
+                        child.has("w") || child.optBoolean("wrap") -> GlanceModifier
+                        else -> GlanceModifier.fillMaxWidth()
+                    }
+                    Node(scene, child, room)
+                }
+            }
+            "row" -> Row(
+                modifier = modifier,
+                verticalAlignment = if (center) Alignment.CenterVertically else Alignment.Top,
+            ) {
+                children(node).forEach { child ->
+                    val room = if (child.optBoolean("grow")) GlanceModifier.defaultWeight() else GlanceModifier
+                    Node(scene, child, if (child.optBoolean("tall")) room.fillMaxHeight() else room)
+                }
+            }
+            "box" -> Box(modifier = modifier, contentAlignment = Alignment.Center) {
+                children(node).forEach { child ->
+                    val room = if (child.has("w")) GlanceModifier else GlanceModifier.fillMaxWidth()
+                    Node(scene, child, if (child.optBoolean("tall")) room.fillMaxHeight() else room)
+                }
+            }
+            "text" -> TextNode(scene, node, modifier)
+            "clock" -> Clock(scene, node, modifier)
+            "draw" -> Draw(scene, node, modifier)
+        }
+    }
+
+    private fun children(node: JSONObject): List<JSONObject> {
+        val children = node.getJSONArray("children")
+        return (0 until children.length()).map { children.getJSONObject(it) }
+    }
+
+    @Composable
+    private fun TextNode(scene: Scene, node: JSONObject, modifier: GlanceModifier) {
+        val water = scene.water.takeIf { node.optString("live") == "water" }
+        val shown = when {
+            water != null -> listOf(
+                WaterWidget.formatAmount(scene.strings, water.shownMl, water.unit),
+                node.optString("unit"),
+            ).filter { it.isNotEmpty() }.joinToString(" ")
+            scene.dayOver && node.has("stale") -> node.getString("stale")
+            else -> node.getString("s")
+        }
+        Label(scene, shown, node, modifier)
+    }
+
+    @Composable
+    private fun Label(scene: Scene, shown: String, node: JSONObject, modifier: GlanceModifier) {
+        Text(
+            text = shown,
+            style = TextStyle(
+                color = scene.color(node.optString("color", "ink")),
+                fontSize = scene.sp(node.getDouble("size")).sp,
+                fontWeight = if (node.optBoolean("bold")) FontWeight.Bold else FontWeight.Normal,
+                textAlign = when (node.optString("align")) {
+                    "center" -> TextAlign.Center
+                    "end" -> TextAlign.End
+                    else -> TextAlign.Start
+                },
+            ),
+            maxLines = if (node.optBoolean("wraps")) 3 else 1,
+            modifier = modifier,
+        )
+    }
+
+    /** The running fast. The launcher counts it, so it needs no redraw. */
+    @Composable
+    private fun Clock(scene: Scene, node: JSONObject, modifier: GlanceModifier) {
+        val startMs = when (scene.fasting?.state) {
+            "fasting" -> scene.fasting.startMs
+            "none", "eating" -> 0L
+            else -> node.optLong("start") * 1000L
+        }
+        if (startMs <= 0L) {
+            Label(scene, NONE, node, modifier)
+            return
+        }
+        val views = RemoteViews(
+            scene.context.packageName,
+            when (node.optString("align")) {
+                "center" -> R.layout.sparky_fasting_chronometer
+                "end" -> R.layout.sparky_custom_chronometer_end
+                else -> R.layout.sparky_custom_chronometer_start
+            },
+        )
+        val base = SystemClock.elapsedRealtime() - (System.currentTimeMillis() - startMs)
+        views.setChronometer(R.id.sparky_fasting_chronometer, base, null, true)
+        views.setTextViewTextSize(
+            R.id.sparky_fasting_chronometer,
+            TypedValue.COMPLEX_UNIT_SP,
+            scene.sp(node.getDouble("size")),
+        )
+        scene.clockColor?.let { views.setTextColor(R.id.sparky_fasting_chronometer, it) }
+        AndroidRemoteViews(views, modifier = modifier)
+    }
+
+    @Composable
+    private fun Draw(scene: Scene, node: JSONObject, modifier: GlanceModifier) {
+        val stretch = node.optBoolean("stretch")
+        // A stretched drawing fills the space it gets, which is close to its
+        // own size moved by how the widget was resized.
+        val scaleX = if (stretch) scene.scaleX else scene.scale
+        val scaleY = if (stretch && !node.has("h")) scene.scaleY else scene.scale
+        val bitmap = CustomWidgetDrawing.draw(
+            node,
+            width = node.getDouble("vw").toFloat() * scaleX * scene.density,
+            height = node.getDouble("vh").toFloat() * scaleY * scene.density,
+            strokeScale = scene.scale * scene.density,
+            dayOver = scene.dayOver,
+            waterProgress = scene.waterProgress,
+        )
+        Image(
+            provider = ImageProvider(bitmap),
+            contentDescription = null,
+            contentScale = if (stretch) ContentScale.FillBounds else ContentScale.Fit,
+            modifier = modifier,
+        )
+    }
+
+    private class ActionItem(
+        val icon: Int,
+        val label: String,
+        val action: Action,
+        val showLabel: Boolean,
+        val color: Color,
+    )
+
+    /** The picked buttons that can do something right now, as on iOS. */
+    private fun buttons(scene: Scene, plan: JSONObject): List<ActionItem> {
+        val names = plan.getJSONArray("actions")
+        val labels = plan.getBoolean("actionLabels")
+        val color = parse(plan.getString("actionColor"))
+        fun item(icon: Int, label: String, action: Action, showLabel: Boolean = labels) =
+            ActionItem(icon, label, action, showLabel, color)
+        return (0 until names.length()).mapNotNull { index ->
+            when (names.getString(index)) {
+                "add_water" -> scene.water?.takeIf { it.showsButtons }?.let {
+                    item(
+                        R.drawable.ic_widget_water_add,
+                        scene.strings.getString(if (labels) R.string.widget_water_title else R.string.widget_water_add),
+                        actionRunCallback<WaterChangeAction>(actionParametersOf(WaterWidget.CHANGE_KEY to 1)),
+                    )
+                }
+                "remove_water" -> scene.water?.takeIf { it.showsButtons }?.let {
+                    item(
+                        R.drawable.ic_widget_water_remove,
+                        scene.strings.getString(if (labels) R.string.widget_water_title else R.string.widget_water_remove),
+                        // 0 does nothing, as the water widget's greyed-out one.
+                        actionRunCallback<WaterChangeAction>(
+                            actionParametersOf(WaterWidget.CHANGE_KEY to if (it.canRemove) -1 else 0),
+                        ),
+                    )
+                }
+                "fast" -> fastButton(scene, ::item)
+                "scan_food" -> item(
+                    R.drawable.ic_widget_scan,
+                    scene.strings.getString(R.string.widget_scan_barcode),
+                    scene.open("scan"),
+                )
+                "log_food" -> item(
+                    R.drawable.ic_widget_search,
+                    scene.strings.getString(R.string.widget_search_food),
+                    scene.open("search"),
+                )
+                "take_dose" -> doseButton(scene, ::item)
+                else -> null
+            }
+        }
+    }
+
+    private fun fastButton(scene: Scene, item: (Int, String, Action, Boolean) -> ActionItem): ActionItem? {
+        val fast = scene.fasting ?: return null
+        val start = when {
+            fast.state == "none" -> true
+            fast.state == "fasting" && fast.canEnd -> false
+            else -> return null
+        }
+        return item(
+            R.drawable.ic_widget_fasting,
+            scene.strings.getString(if (start) R.string.widget_fasting_start else R.string.widget_fasting_end),
+            actionRunCallback<FastingChangeAction>(
+                actionParametersOf(
+                    FastingWidget.ACTION_KEY to if (start) FASTING_START else FASTING_END,
+                    FastingWidget.FAST_KEY to if (start) "" else fast.fastId,
+                    FastingWidget.EPOCH_KEY to TrackerWidgetStore.epoch(scene.context),
+                ),
+            ),
+            true,
+        )
+    }
+
+    /** The next dose still due. Always named, so it is clear which one is logged. */
+    private fun doseButton(scene: Scene, item: (Int, String, Action, Boolean) -> ActionItem): ActionItem? {
+        val medications = TrackerWidgetStore.medications(scene.context)
+        if (medications.state != "on") return null
+        val date = LocalDate.now().toString()
+        val pending = TrackerWidgetStore.pendingDoses(scene.context)
+        val dose = medications.doses(date).firstOrNull { it.status == "pending" && it.key(date) !in pending }
+            ?: return null
+        return item(
+            R.drawable.ic_widget_check,
+            dose.name.ifEmpty { scene.strings.getString(R.string.widget_medication_dose) },
+            actionRunCallback<MedicationTakenAction>(
+                actionParametersOf(
+                    MedicationWidget.MEDICATION_KEY to dose.medicationId,
+                    MedicationWidget.SCHEDULE_KEY to dose.scheduleId,
+                    MedicationWidget.DATE_KEY to date,
+                    MedicationWidget.SERVER_KEY to medications.serverId,
+                    MedicationWidget.USER_KEY to medications.userId,
+                ),
+            ),
+            true,
+        )
+    }
+
+    @Composable
+    private fun ActionButton(scene: Scene, button: ActionItem, placed: GlanceModifier) {
+        val height = (28 * scene.scale).coerceAtLeast(26f).dp
+        val sized = GlanceModifier.fillMaxWidth().height(height)
+        // cornerRadius only takes effect from Android 12; before that the
+        // rounded shape is a drawable, faint itself as a tint has no alpha.
+        val shaped = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            sized.cornerRadius(height / 2).background(ColorProvider(button.color.copy(alpha = 0.2f)))
+        } else {
+            sized.background(
+                ImageProvider(R.drawable.bg_widget_custom_button),
+                colorFilter = ColorFilter.tint(ColorProvider(button.color)),
+            )
+        }
+        Box(modifier = placed) {
+            Row(
+                modifier = shaped.padding(horizontal = 4.dp).clickable(button.action),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Image(
+                    provider = ImageProvider(button.icon),
+                    contentDescription = if (button.showLabel) null else button.label,
+                    colorFilter = ColorFilter.tint(ColorProvider(button.color)),
+                    modifier = GlanceModifier.size((15 * scene.scale).dp),
+                )
+                if (button.showLabel) {
+                    Text(
+                        text = button.label,
+                        style = TextStyle(
+                            color = scene.ink,
+                            fontSize = scene.sp(10.0).sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        maxLines = 1,
+                        modifier = GlanceModifier.padding(start = 3.dp),
+                    )
+                }
+            }
+        }
+    }
+
+    companion object {
+        private const val NONE = "–"
+
+        // Below this the texts stop being readable, above it they look coarse.
+        private const val MIN_SCALE = 0.7f
+        private const val MAX_SCALE = 1.6f
+
+        /** The layout closest to the size placed, in dp. */
+        internal fun familyOf(width: Float, height: Float): String = when {
+            width < 240f -> "small"
+            height < 260f -> "medium"
+            else -> "large"
+        }
+
+        private fun parse(value: String): Color = Color(android.graphics.Color.parseColor(value))
+    }
+}
+
+class CustomWidgetReceiver : TrackerWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = CustomWidget()
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        CustomWidgetStore.forget(context, appWidgetIds)
+    }
+}

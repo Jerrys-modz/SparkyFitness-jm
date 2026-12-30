@@ -188,8 +188,20 @@ const weekdayCalories = (logged: NutritionTrendPoint[]) => {
 const loggingStreaks = (
   current: NutritionTrendPoint[],
   today?: string
+): LoggingStreaks =>
+  streaksFromLoggedFlags(
+    current.map((point) => numeric(point, 'calories') > 0),
+    current.length > 0 && current[current.length - 1].date === today
+  );
+
+/**
+ * Streaks from one flag per day, oldest first (true = something was logged).
+ * Shared with the custom widget's logging streak so both count the same way.
+ */
+export const streaksFromLoggedFlags = (
+  flags: readonly boolean[],
+  endsToday: boolean
 ): LoggingStreaks => {
-  const flags = current.map((point) => numeric(point, 'calories') > 0);
   let longest = 0;
   let run = 0;
   for (const logged of flags) {
@@ -198,7 +210,7 @@ const loggingStreaks = (
   }
   // Today is usually still empty in the morning, so it should not zero the streak.
   let end = flags.length - 1;
-  if (end >= 0 && current[end].date === today && !flags[end]) end -= 1;
+  if (end >= 0 && endsToday && !flags[end]) end -= 1;
   let currentRun = 0;
   for (let i = end; i >= 0 && flags[i]; i -= 1) currentRun += 1;
   return { current: currentRun, longest };

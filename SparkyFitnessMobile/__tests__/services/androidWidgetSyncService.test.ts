@@ -3,6 +3,9 @@ import {
   getAndroidWidgetGeneration,
   refreshAndroidWidgetsFromServer,
 } from '../../src/services/androidWidgetSyncService';
+import { initializeI18n } from '../../src/localization/i18n';
+import { useCustomWidgetDataStore } from '../../src/services/androidCustomWidgets';
+import { useWidgetLayoutStore } from '../../src/stores/widgetLayoutStore';
 import { CalorieWidgetBridge } from '../../src/services/CalorieWidgetBridge';
 import { ensureTimezoneBootstrapped } from '../../src/services/api/preferencesApi';
 import {
@@ -19,6 +22,7 @@ jest.mock('../../src/services/CalorieWidgetBridge', () => ({
     setWaterSnapshot: jest.fn(() => Promise.resolve()),
     reloadWaterWidget: jest.fn(() => Promise.resolve()),
     clearSnapshots: jest.fn(() => Promise.resolve()),
+    setCustomWidgets: jest.fn(() => Promise.resolve()),
   },
 }));
 
@@ -102,6 +106,46 @@ describe('androidWidgetSyncService', () => {
     });
     expect(water).not.toHaveProperty('drinkMl');
     expect(CalorieWidgetBridge.reloadWaterWidget).toHaveBeenCalledTimes(1);
+  });
+
+  it('draws the custom widgets with the new figures and keeps the charts', async () => {
+    await initializeI18n('en');
+    (loadDailySummaryRawData as jest.Mock).mockResolvedValue({});
+    const chart = { link: '', series: [] };
+    useWidgetLayoutStore.getState().addLayout({
+      name: 'Macros',
+      family: 'small',
+      style: 'ring',
+      metrics: [{ metric: 'protein' }],
+    });
+    useCustomWidgetDataStore.setState({
+      snapshot: {
+        date: '2026-10-18',
+        lastUpdated: 1,
+        energyUnit: 'kcal',
+        metrics: { steps: { value: 9000, unit: 'count' } },
+        charts: { a: chart },
+      },
+    });
+
+    await refreshAndroidWidgetsFromServer();
+
+    expect(CalorieWidgetBridge.setCustomWidgets).toHaveBeenCalledTimes(1);
+    const { snapshot } = useCustomWidgetDataStore.getState();
+    expect(snapshot).toMatchObject({
+      date: '2026-10-19',
+      charts: { a: chart },
+    });
+    // Yesterday's steps are not today's.
+    expect(snapshot?.metrics.steps).toBeUndefined();
+    expect(snapshot?.metrics.protein?.value).toBe(92);
+    expect(
+      jest.mocked(CalorieWidgetBridge.setCustomWidgets).mock.calls[0]![0]
+    ).toContain('Macros');
+
+    await clearAndroidWidgetSnapshots();
+    await Promise.resolve();
+    expect(useCustomWidgetDataStore.getState().snapshot).toBeNull();
   });
 
   it('drops a refresh for the previous account when the account changes mid-load', async () => {

@@ -214,6 +214,7 @@ private enum WaterSnapshotWriter {
         if let updated = try? JSONSerialization.data(withJSONObject: snapshot) {
             defaults.set(updated, forKey: "waterSnapshot")
             WidgetCenter.shared.reloadTimelines(ofKind: "waterWidget")
+            WidgetCenter.shared.reloadTimelines(ofKind: "customWidget")
             if #available(iOS 18.0, *) {
                 ControlCenter.shared.reloadControls(ofKind: "com.sparkyapps.sparkyfitness.control.logWater")
             }
@@ -450,6 +451,7 @@ private enum FastingSnapshotWriter {
         else { return }
         defaults.set(updated, forKey: "fastingSnapshot")
         WidgetCenter.shared.reloadTimelines(ofKind: "fastingWidget")
+        WidgetCenter.shared.reloadTimelines(ofKind: "customWidget")
     }
 
     static func milliseconds(_ value: Any?) -> Double {
@@ -641,7 +643,7 @@ private func endRunningFast(expecting: String?) async -> IntentDialog {
 }
 
 /// Opens SparkyFitness on a food screen, for the Scan food and Log food
-/// controls. A control cannot be relied on to open a custom URL (Apple's
+/// controls and the small custom widget's buttons (iOS 17). A control cannot be relied on to open a custom URL (Apple's
 /// guidance is universal links only, and custom schemes fail on some iOS 18
 /// releases), but `openAppWhenRun` does bring the app forward, so each of these
 /// leaves a note in the shared app group and the app, once it is in front, reads
@@ -656,7 +658,7 @@ private func leaveControlRoute(_ route: String) {
     }
 }
 
-@available(iOS 18.0, *)
+@available(iOS 17.0, *)
 struct ScanFoodControlIntent: AppIntent {
     static var title: LocalizedStringResource = "Scan food"
     static var openAppWhenRun: Bool = true
@@ -667,7 +669,7 @@ struct ScanFoodControlIntent: AppIntent {
     }
 }
 
-@available(iOS 18.0, *)
+@available(iOS 17.0, *)
 struct LogFoodControlIntent: AppIntent {
     static var title: LocalizedStringResource = "Log food"
     static var openAppWhenRun: Bool = true
@@ -1091,6 +1093,7 @@ struct MarkDoseTakenIntent: AppIntent {
             }
         }
         WidgetCenter.shared.reloadTimelines(ofKind: "medicationWidget")
+        WidgetCenter.shared.reloadTimelines(ofKind: "customWidget")
         return .result()
     }
 

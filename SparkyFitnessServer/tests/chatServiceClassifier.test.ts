@@ -48,6 +48,12 @@ describe('classifyByKeywords', () => {
     );
   });
 
+  it('sends widget requests to profile (sparky_manage_widgets)', () => {
+    expect(classifyByKeywords('make me a widget for my protein')).toContain(
+      'profile'
+    );
+  });
+
   it.each([
     'Does coffee affect my sleep?',
     'what impact does alcohol have on my HRV',

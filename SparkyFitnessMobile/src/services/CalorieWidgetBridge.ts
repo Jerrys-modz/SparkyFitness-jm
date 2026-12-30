@@ -27,6 +27,8 @@ interface CalorieWidgetNativeModule {
   setFastingLiveTimer?(enabled: boolean): Promise<void>;
   readDoseResults?(): Promise<string>;
   acknowledgeDoseResults?(ids: string[]): Promise<void>;
+  /** Absent in a build made before custom widgets came to Android. */
+  setCustomWidgets?(json: string): Promise<void>;
 }
 
 const nativeModule: CalorieWidgetNativeModule | undefined =
@@ -82,6 +84,11 @@ export const CalorieWidgetBridge = {
     if (!nativeModule?.acknowledgeDoseResults) return;
     await nativeModule.acknowledgeDoseResults(ids);
   },
+  /** Stores what every custom widget shows, then redraws the placed ones. */
+  async setCustomWidgets(json: string): Promise<void> {
+    if (!nativeModule?.setCustomWidgets) return;
+    await nativeModule.setCustomWidgets(json);
+  },
   /** Erases every widget's snapshot and redraws them empty. */
   async clearSnapshots(): Promise<void> {
     if (!nativeModule?.clearSnapshots) return;
@@ -98,6 +105,10 @@ export const CalorieWidgetBridge = {
   ): Promise<void> {
     if (!nativeModule) return;
     await nativeModule.prepareWidgetLocale(preference, effectiveLanguage);
+  },
+  /** Whether this build has the custom widget. */
+  get hasCustomWidgets(): boolean {
+    return nativeModule?.setCustomWidgets !== undefined;
   },
   get isAvailable(): boolean {
     return nativeModule !== undefined;

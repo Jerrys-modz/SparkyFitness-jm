@@ -29,6 +29,7 @@ import {
 } from './tools/checkinArgs.js';
 import { manageCheckinSchema } from './tools/schemas/checkin.js';
 import { normalizeActionArgs } from './tools/dates.js';
+import { getWidgetLayout } from '../models/widgetLayoutRepository.js';
 import { OWN_ACCOUNT_ONLY_TOOLS } from './tools/ownAccountOnlyTools.js';
 import { withFixedActor } from '../db/poolManager.js';
 import { canActForUser } from '../utils/actForUser.js';
@@ -470,6 +471,12 @@ async function summarize(
       case 'sparky_manage_water_containers':
         if (id('id'))
           target = row(await getWaterContainerById(Number(id('id')), userId));
+        break;
+      case 'sparky_manage_widgets':
+        if (id('id')) {
+          const widget = await getWidgetLayout(userId, id('id'));
+          if (widget) target = { ...widget, user_id: userId };
+        }
         break;
       case 'sparky_manage_symptoms':
         if (id('id'))

@@ -100,6 +100,7 @@ import { getAuthHeaders } from '../services/api/authService';
 import { normalizeUrl } from '../services/api/apiClient';
 import { clearAllChatHistory } from '../services/api/chatApi';
 import { addLog } from '../services/LogService';
+import { syncWidgetLayouts } from '../services/widgetLayoutAccountSync';
 import {
   MAX_CHAT_ATTACHMENTS,
   pickChatImageFromCamera,
@@ -295,8 +296,11 @@ function useSparkyChatRuntime({
     // Seed prior history (the runtime ignores changes after mount — see ChatThread's key).
     messages: initialMessages,
     onError: handleError,
-    onFinish: ({ isAbort, isDisconnect, isError }) =>
-      finish(isAbort, isDisconnect, isError),
+    onFinish: ({ isAbort, isDisconnect, isError }) => {
+      finish(isAbort, isDisconnect, isError);
+      // Sparky may have made or changed a widget.
+      void syncWidgetLayouts();
+    },
   });
   return { runtime, stop };
 }

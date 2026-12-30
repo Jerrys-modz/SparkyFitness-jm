@@ -38,6 +38,7 @@ export type SettingsSearchRoute =
   | 'DiarySettings'
   | 'ReportsSettings'
   | 'AddMenuSettings'
+  | 'Widgets'
   | 'AppIconShortcutsSettings'
   | 'WarmupSettings'
   | 'HeartRateZonesSettings'
@@ -361,6 +362,15 @@ export function buildSettingsSearchIndex(
         defaultValue: 'plus button add menu',
       }),
       route: 'AddMenuSettings',
+    },
+    {
+      id: 'widgets',
+      title: t('settings.rows.widgets', { defaultValue: 'Widgets' }),
+      path: t('settings.rows.app', { defaultValue: 'App Settings' }),
+      keywords: t('settings.search.keywords.widgets', {
+        defaultValue: 'home screen lock screen standby',
+      }),
+      route: 'Widgets',
     },
     {
       id: 'appIconShortcuts',

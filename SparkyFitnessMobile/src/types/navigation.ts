@@ -689,6 +689,8 @@ export type RootStackParamList = {
   WatchComplications: undefined;
   WatchComplicationEdit: { complicationId?: string } | undefined;
   AddMenuSettings: SettingsTargetParams;
+  Widgets: undefined;
+  WidgetEditor: { layoutId?: string } | undefined;
   AppIconShortcutsSettings: SettingsTargetParams;
   DiarySettings: SettingsTargetParams;
   OfflineSettings: SettingsTargetParams;

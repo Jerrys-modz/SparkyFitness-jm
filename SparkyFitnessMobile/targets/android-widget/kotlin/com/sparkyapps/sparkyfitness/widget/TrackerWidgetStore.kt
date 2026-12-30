@@ -265,8 +265,16 @@ internal object TrackerWidgetStore {
         prefs(context).edit().clear().putLong(KEY_EPOCH, next).commit()
     }
 
-    /** Draws every placed instance of [widget] again. */
+    /**
+     * Draws every placed instance of [widget] again, and the custom widgets,
+     * which can show the fast and hold the same buttons.
+     */
     suspend fun redraw(context: Context, widget: GlanceAppWidget) {
+        redrawOnly(context, widget)
+        if (widget !is CustomWidget) redrawOnly(context, CustomWidget())
+    }
+
+    private suspend fun redrawOnly(context: Context, widget: GlanceAppWidget) {
         GlanceAppWidgetManager(context).getGlanceIds(widget.javaClass).forEach { id ->
             updateAppWidgetState(context, id) { state -> state[REVISION] = System.nanoTime() }
             widget.update(context, id)

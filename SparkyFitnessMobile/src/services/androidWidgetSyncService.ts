@@ -12,6 +12,11 @@ import {
   buildDailySummary,
   loadDailySummaryRawData,
 } from './dailySummaryService';
+import {
+  clearCustomWidgetData,
+  pushCustomWidgets,
+  refreshCustomWidgetData,
+} from './androidCustomWidgets';
 import type { DailySummary } from '../types/dailySummary';
 import {
   buildCalorieWidgetSnapshot,
@@ -172,6 +177,7 @@ export function getAndroidWidgetGeneration(): number {
  */
 export async function clearAndroidWidgetSnapshots(): Promise<void> {
   widgetGeneration += 1;
+  clearCustomWidgetData();
   await CalorieWidgetBridge.clearSnapshots();
 }
 
@@ -182,15 +188,19 @@ export async function refreshAndroidWidgetsFromServer(): Promise<void> {
     throw new Error('Account timezone is unavailable for widget refresh');
   }
   const date = todayInZone(timezone);
-  const [raw, energyUnit] = await Promise.all([
+  const [raw, units] = await Promise.all([
     loadDailySummaryRawData(date),
     // The widget only labels its numbers with this, so a failed read shows
     // kcal for one refresh rather than failing the whole widget update.
     Promise.resolve()
       .then(fetchPreferences)
-      .then((preferences) => normalizeEnergyUnit(preferences.energy_unit))
-      .catch(() => 'kcal' as const),
+      .then((preferences) => ({
+        energyUnit: normalizeEnergyUnit(preferences.energy_unit),
+        waterUnit: preferences.water_display_unit,
+      }))
+      .catch(() => ({ energyUnit: 'kcal' as const, waterUnit: undefined })),
   ]);
+  const { energyUnit, waterUnit } = units;
   const summary = buildDailySummary(date, raw);
   const snapshots = buildAndroidWidgetSnapshots(summary, energyUnit);
   const lastUpdated = Math.floor(Date.now() / 1000);
@@ -205,6 +215,12 @@ export async function refreshAndroidWidgetsFromServer(): Promise<void> {
   updates.push(pushAndroidMacroSnapshot(snapshots.macro, lastUpdated));
   updates.push(
     pushAndroidWaterSnapshot(buildAndroidWaterSnapshot(summary), lastUpdated)
+  );
+
+  updates.push(
+    refreshCustomWidgetData(summary, energyUnit, waterUnit).then(() =>
+      pushCustomWidgets()
+    )
   );
 
   const results = await Promise.allSettled(updates);

@@ -128,6 +128,10 @@ const REQUIRED_KEYS = [
   'widget_water_status_failed',
   'widget_water_status_nothing_to_remove',
   'widget_preview_water_amount',
+  'sparky_custom_widget_name',
+  'sparky_custom_widget_description',
+  'widget_custom_choose',
+  'widget_custom_empty',
 ];
 
 // Keys that existed only for the removed resize/responsive experiment layouts.
@@ -162,12 +166,15 @@ const KOTLIN_TEMPLATES = [
   'CalorieWidgetModule.kt.tmpl',
   'WidgetLocale.kt.tmpl',
   'QuickSettingsTiles.kt.tmpl',
+  'CustomWidget.kt.tmpl',
+  'CustomWidgetConfigActivity.kt.tmpl',
 ];
 
 const WIDGET_INFO_XMLS = [
   'sparky_calorie_widget_info.xml',
   'sparky_macro_widget_info.xml',
   'sparky_water_widget_info.xml',
+  'sparky_custom_widget_info.xml',
 ];
 
 describe('Android widget localization contract', () => {
@@ -730,6 +737,7 @@ describe('Android widget localization contract', () => {
       'sparky_calorie_widget_info.xml': ['110dp', '40dp'],
       'sparky_macro_widget_info.xml': ['110dp', '110dp'],
       'sparky_water_widget_info.xml': ['110dp', '40dp'],
+      'sparky_custom_widget_info.xml': ['110dp', '110dp'],
     };
 
     /** The DpSize steps of one set in WidgetSizes.kt, resolved to dp numbers. */
@@ -842,11 +850,23 @@ describe('Android widget localization contract', () => {
         'CalorieWidgetReceiver',
         'MacroWidgetReceiver',
         'WaterWidgetReceiver',
+        'CustomWidgetReceiver',
       ]) {
         expect(pluginSrc).toContain(`\${WIDGET_PACKAGE}.${receiver}\``);
       }
       expect(pluginSrc).toContain("'@xml/sparky_water_widget_info'");
-      expect(pluginSrc).not.toMatch(/'android:exported': 'true'/);
+      expect(pluginSrc).toContain("'@xml/sparky_custom_widget_info'");
+      // The one exception is not a receiver: launchers open the custom widget's
+      // picker themselves. It only answers for a custom widget of this app.
+      expect(pluginSrc.match(/'android:exported': 'true'/g)).toHaveLength(1);
+      expect(pluginSrc).toMatch(
+        /CustomWidgetConfigActivity`,\s*'android:exported': 'true'/
+      );
+      const picker = fs.readFileSync(
+        path.join(KOTLIN_ROOT, 'CustomWidgetConfigActivity.kt.tmpl'),
+        'utf8'
+      );
+      expect(picker).toMatch(/provider != ComponentName\(/);
     });
 
     it('draws every widget at its WidgetSizes steps', () => {

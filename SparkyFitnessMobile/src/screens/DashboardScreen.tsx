@@ -114,6 +114,8 @@ import {
 import { familyDiaryUserName } from '../utils/familyDiary';
 import { useCheckInPhotoDates } from '../hooks/useCheckInPhotos';
 import { invalidateIntakeKinetics } from '../hooks/invalidateIntakeKinetics';
+import { useWidgetExtras } from '../hooks/useWidgetExtras';
+import { widgetGoalsOf } from '../utils/widgetExtras';
 import {
   cyclesQueryKey,
   fastingCurrentQueryKey,
@@ -429,6 +431,7 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
     enabled: isConnected,
   });
   const {
+    measurements,
     isLoading: isMeasurementsLoading,
     isError: isMeasurementsError,
     refetch: refetchMeasurements,
@@ -539,11 +542,28 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
   // The hydration card and the hydration trend must agree on the unit, so both read it
   // from here rather than each resolving the fallback chain themselves.
   const waterDisplayUnit = waterUnit || preferences?.water_display_unit || 'ml';
-  useWidgetSync(summary, {
-    drinkMl: servingVolume,
-    unit: waterDisplayUnit,
-    canLog: true,
+  const widgetGoals = useMemo(
+    () =>
+      summary ? widgetGoalsOf(summary, profile?.target_weight) : undefined,
+    [summary, profile?.target_weight]
+  );
+  const widgetExtras = useWidgetExtras({
+    measurements,
+    date: summary?.date,
+    enabled: isConnected,
+    weightUnit: preferences?.default_weight_unit,
+    waterUnit: waterDisplayUnit,
+    goals: widgetGoals,
   });
+  useWidgetSync(
+    summary,
+    {
+      drinkMl: servingVolume,
+      unit: waterDisplayUnit,
+      canLog: true,
+    },
+    widgetExtras
+  );
 
   // The chart is a single-axis line graph; if the user picked stones+lbs, plot lbs.
   const weightUnit: 'kg' | 'lbs' =

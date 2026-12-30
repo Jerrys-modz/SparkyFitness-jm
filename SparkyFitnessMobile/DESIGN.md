@@ -97,7 +97,7 @@ In Light, the canvas is the darkest surface and controls are white. In Dark, rai
 | Plate Steel          | `--color-plate-steel` (JS only)   | #9196A1   | #A5A8B1  | Bar and inner collar in the bar drawing; competition colours, shared by the plate calculator and the Active set plate strip                       |
 | Plate Sleeve         | `--color-plate-sleeve` (JS only)  | #636974   | #55585E  | Bar sleeve end in the bar drawing; competition colours, shared by the plate calculator and the Active set plate strip                             |
 | Plate Label          | `--color-plate-label` (JS only)   | #04122F   | #04122F  | Weight label on the light plates (white, yellow, green, grey); competition colours, shared by the plate calculator and the Active set plate strip |
-| Heart-Rate Red       | `--color-heart-rate` (JS only)    | #E2363C   | #E96367  | Watch-measured heart rate on workouts and charts; also the finish marker on route maps                                                            |
+| Heart-Rate Red       | `--color-heart-rate` (JS only)    | #E2363C   | #E96367  | Watch-measured heart rate on workouts and charts; also the finish marker on route maps and the red widget accent in the widget builder            |
 | Active-Energy Orange | `--color-active-energy` (JS only) | #F36F16   | #E79055  | Watch-measured active energy; separate from dietary Calorie Indigo                                                                                |
 
 ### Watch face preview
@@ -127,7 +127,7 @@ The five-letter strip on the food detail screen (`NutriScoreBadge`) colours the 
 
 ### Category palette
 
-Eight balanced hues for things that need a distinct color but no fixed meaning. Seven of them (all but amber) tint Settings row icons, and all eight color workout superset rails and the workout-complete confetti.
+Eight balanced hues for things that need a distinct color but no fixed meaning. Seven of them (all but amber) tint Settings row icons, and all eight color workout superset rails and the workout-complete confetti. The widget builder's accent swatches and preview also draw from this palette (all but amber and Category Violet standing in for purple; red uses Heart-Rate Red, as the palette has none): `WIDGET_ACCENT_TOKENS` in `constants/widgetBuilder.ts`.
 
 | Role            | Token class                    | Light hex | Dark hex | Usage                                                                                                        |
 | --------------- | ------------------------------ | --------- | -------- | ------------------------------------------------------------------------------------------------------------ |
