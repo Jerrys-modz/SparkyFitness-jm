@@ -28,6 +28,7 @@ import {
   calorieCyclingPattern,
   isCalorieCyclingAvailable,
   cycleDayTarget,
+  cycleWeekTargets,
   calorieCyclingDayType,
   applyCalorieCyclingMacroDelta,
   getClinicalCalorieMinimum,
@@ -43,11 +44,13 @@ import {
   normalizeCalorieGoalAdjustmentMode,
   resolveMacroGrams,
   weeklyBudgetDayTarget,
+  weeklyBudgetWeek,
   addDays as addDayStrings,
   isWorkoutRefuelOn,
   workoutRefuelForDay,
   type CalorieCyclingDay,
   type WeeklyBudgetLedgerDay,
+  type WeeklyCalorieBudgetDay,
   type CalorieTargetResult,
 } from '@workspace/shared';
 import customNutrientService from './customNutrientService.js';
@@ -62,11 +65,14 @@ import * as genericHealthRepository from '../models/genericHealthRepository.js';
 import {
   attachAdaptiveTdeeForEstimate,
   attachProjectionExtraKcal,
+  attachWeeklyBudgetShiftKcal,
+  computeCalorieBalance,
   computeExerciseMacroCredit,
   deviceProjectionTotalOf,
   projectionExtraKcal,
   resolveCalorieBurnDedupMode,
   resolveDeviceProjectionSnapshot,
+  type CalorieBalanceInputs,
   type DeviceProjectionTotal,
 } from './calorieBalanceService.js';
 import { dbContextStorage } from '../db/poolManager.js';
@@ -94,6 +100,23 @@ async function getUserGoalsForRange(
   adjust = false,
   activityAccess: GoalActivityAccess = {}
 ) {
+  const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+  const MAX_GOAL_RANGE_MS = 366 * 24 * 60 * 60 * 1000;
+  const requestedMs = DATE_RE.test(requestedStartDate)
+    ? +parseISO(requestedStartDate)
+    : NaN;
+  const endMs = DATE_RE.test(endDate) ? +parseISO(endDate) : NaN;
+  if (
+    Number.isNaN(requestedMs) ||
+    Number.isNaN(endMs) ||
+    endMs < requestedMs ||
+    endMs - requestedMs > MAX_GOAL_RANGE_MS
+  ) {
+    throw Object.assign(new Error('Invalid or overly large goal date range.'), {
+      statusCode: 400,
+    });
+  }
+
   // The weekly calorie budget needs the earlier days of the first requested
   // day's week, so the loop may start before the requested range; only the
   // requested days are returned.
@@ -148,7 +171,8 @@ async function getUserGoalsForRange(
     await weeklyGoalPlanRepository.getActiveWeeklyGoalPlansInRange(
       userId,
       startDate,
-      endDate
+      // The budget looks at the plans for the rest of the last day's week.
+      startDate === requestedStartDate ? endDate : addDayStrings(endDate, 6)
     );
   const presetCache: Record<string, unknown> = {};
   const getPreset = async (presetId: string) => {
@@ -180,20 +204,8 @@ async function getUserGoalsForRange(
 
   let currentFallback = (fallback ?? DEFAULT_GOALS) as Record<string, unknown>;
   const result: Record<string, unknown> = {};
-  const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-  const MAX_GOAL_RANGE_MS = 366 * 24 * 60 * 60 * 1000;
-  let cursor = DATE_RE.test(startDate) ? parseISO(startDate) : new Date(NaN);
-  const end = DATE_RE.test(endDate) ? parseISO(endDate) : new Date(NaN);
-  if (
-    Number.isNaN(+cursor) ||
-    Number.isNaN(+end) ||
-    +end < +cursor ||
-    +end - +cursor > MAX_GOAL_RANGE_MS
-  ) {
-    throw Object.assign(new Error('Invalid or overly large goal date range.'), {
-      statusCode: 400,
-    });
-  }
+  let cursor = parseISO(startDate);
+  const end = parseISO(endDate);
 
   let userProfile = null;
   let userPreferences = null;
@@ -285,14 +297,21 @@ async function getUserGoalsForRange(
         userId,
         startDate,
         endDate
-      )) as { entry_date: string | Date; calories: string | number | null }[];
+      )) as {
+        entry_date: string | Date;
+        calories: string | number | null;
+        food_entry_count?: number | string | null;
+      }[];
+      // A day with only supplements logged has no food: it stays neutral.
       eatenByDate = new Map(
-        rows.map((row) => [
-          row.entry_date instanceof Date
-            ? localDateToDay(row.entry_date)
-            : String(row.entry_date).slice(0, 10),
-          Number(row.calories) || 0,
-        ])
+        rows
+          .filter((row) => Number(row.food_entry_count ?? 1) > 0)
+          .map((row) => [
+            row.entry_date instanceof Date
+              ? localDateToDay(row.entry_date)
+              : String(row.entry_date).slice(0, 10),
+            Number(row.calories) || 0,
+          ])
       );
     }
     // The weekly budget counts a day's credited exercise as part of what the
@@ -425,29 +444,34 @@ async function getUserGoalsForRange(
     return found ? parseFloat(String(found[field])) : null;
   };
 
-  // Positive exercise calories the day's adjustment mode credits, with the
-  // same policy as the diary (adaptive suppression, Device Projection).
-  // Resting BMR is not exercise earn-back.
-  const exerciseCreditFor = (
+  // Positive exercise calories the day's adjustment mode credits, with the same
+  // policy as the diary (adaptive suppression, Device Projection, active
+  // calories and steps). Resting BMR is not exercise earn-back.
+  const balanceInputsFor = (
     dateStr: string,
     goalCalories: number,
-    dayPreferences: NonNullable<PreferencesRow>
-  ) =>
-    computeExerciseMacroCredit({
+    dayPreferences: NonNullable<PreferencesRow>,
+    extraGoalKcal: number,
+    weeklyBudgetShiftKcal = 0
+  ): CalorieBalanceInputs => {
+    const activity = activityByDate.get(dateStr);
+    return {
       date: dateStr,
       eatenCalories: 0,
       adjustedGoalCalories: goalCalories,
-      exercise: {
+      weeklyBudgetShiftKcal,
+      exercise: activity?.exercise ?? {
         activeCalories: 0,
-        otherCalories: activityByDate.get(dateStr)?.exercise.otherCalories ?? 0,
+        otherCalories: 0,
         activitySteps: 0,
       },
-      backgroundStepCalories: 0,
+      backgroundStepCalories: activity?.backgroundStepCalories ?? 0,
       userProfile,
       userPreferences: {
         ...dayPreferences,
         include_bmr_in_net_calories: false,
       },
+      extraGoalKcal,
       measurements: includeMacroCheckin
         ? {
             weight: getMeasurementFieldForDate(dateStr, 'weight'),
@@ -464,7 +488,38 @@ async function getUserGoalsForRange(
         timezone: userPreferences?.timezone || 'UTC',
         deviceTotal: deviceTotalsByDate.get(dateStr),
       }),
-    });
+      usualActivityCalories,
+    };
+  };
+
+  const exerciseCreditFor = (
+    dateStr: string,
+    goalCalories: number,
+    dayPreferences: NonNullable<PreferencesRow>,
+    extraGoalKcal: number
+  ) =>
+    computeExerciseMacroCredit(
+      balanceInputsFor(dateStr, goalCalories, dayPreferences, extraGoalKcal)
+    );
+
+  // What the day allowed to eat: its target plus whatever the adjustment mode
+  // added for the day's activity or Device Projection, with nothing eaten.
+  const allowanceFor = (
+    dateStr: string,
+    goalCalories: number,
+    dayPreferences: NonNullable<PreferencesRow>,
+    extraGoalKcal: number,
+    weeklyBudgetShiftKcal = 0
+  ) =>
+    computeCalorieBalance(
+      balanceInputsFor(
+        dateStr,
+        goalCalories,
+        dayPreferences,
+        extraGoalKcal,
+        weeklyBudgetShiftKcal
+      )
+    ).remaining;
 
   while (!isAfter(cursor, end)) {
     const dateStr = format(cursor, 'yyyy-MM-dd');
@@ -735,6 +790,7 @@ async function getUserGoalsForRange(
               : getClinicalCalorieMinimum(gender)
           ))
         : null;
+      const uncycledTarget = goalCalories;
       if (cyclingPattern && dayPreferences) {
         const baseTarget = Math.round(goalCalories);
         let cycling: CalorieCyclingDay = {
@@ -770,10 +826,67 @@ async function getUserGoalsForRange(
         processedGoals.calorie_cycling = cycling;
       }
 
+      // Weekly calorie budget: carry the week's earlier over- or under-eating
+      // over the days left. Applied after cycling and weekly plans, so the week's
+      // budget is the sum of those days' targets and a planned high day is not
+      // overeating.
+      const budgeted = !!dayPreferences?.weekly_calorie_budget_enabled;
+      const plannedTarget = Math.round(goalCalories);
+      let budget: WeeklyCalorieBudgetDay | null = null;
+      if (budgeted && dayPreferences) {
+        const firstDayOfWeek = Number(dayPreferences.first_day_of_week) || 0;
+        // The targets the rest of the week is planned at, from this day's own
+        // base target and rules, so a later change never moves a past day.
+        const cycledWeek =
+          cyclingPattern && isCalorieCyclingAvailable(dayPreferences)
+            ? cycleWeekTargets({
+                baseTarget: uncycledTarget,
+                offsets: cyclingPattern,
+                floor,
+              })
+            : null;
+        const { weekEnd } = weeklyBudgetWeek(dateStr, firstDayOfWeek);
+        const laterTargets: number[] = [];
+        for (
+          let later = addDayStrings(dateStr, 1);
+          later <= weekEnd;
+          later = addDayStrings(later, 1)
+        ) {
+          const weekday = getDay(parseISO(later));
+          const planned = weeklyGoalPlanInForce(weeklyPlans, later)?.[
+            DAY_PRESETS[weekday]
+          ];
+          // A day on a weekly plan keeps the target of its own preset.
+          const presetGoals = planned
+            ? ((await getPreset(planned)) as { calories?: unknown } | null)
+            : null;
+          const presetKcal = Math.round(Number(presetGoals?.calories));
+          const cycled = planned ? null : cycledWeek?.[weekday]?.target;
+          let laterKcal = cycled ?? Math.round(uncycledTarget);
+          if (presetKcal > 0) laterKcal = presetKcal;
+          laterTargets.push(laterKcal);
+        }
+        budget = weeklyBudgetDayTarget({
+          date: dateStr,
+          today: budgetToday,
+          firstDayOfWeek,
+          baseTarget: plannedTarget,
+          laterTargets,
+          floor,
+          maxShiftPercent: Number(
+            dayPreferences.weekly_calorie_budget_max_shift_percent
+          ),
+          ledger: budgetLedger,
+        });
+        budgetDeltaKcal = budget.target - goalCalories;
+        goalCalories = budget.target;
+        // Device Projection swaps the target for its own: keep the change.
+        attachWeeklyBudgetShiftKcal(processedGoals, budgetDeltaKcal);
+      }
+
       // Workout refuel: part of the day's logged workouts on top of an adaptive
       // target, which is the same on a workout day and a rest day. After the
-      // safety floor, so a target held at the floor still gets all of it, and
-      // before the weekly budget, so eating it is not over-eating for the week.
+      // safety floor, so a target held at the floor still gets all of it.
       // The day's counted workout calories, but never more than the workouts
       // actually started.
       const countedKcal =
@@ -790,42 +903,50 @@ async function getUserGoalsForRange(
         processedGoals.workout_refuel = refuel;
       }
 
-      // Weekly calorie budget: carry the week's earlier over- or under-eating
-      // over the days left. Applied after cycling and weekly plans, so their
-      // shape stays and the budget is the sum of those days' targets.
-      if (dayPreferences && userPreferences) {
-        const budgeted = !!dayPreferences.weekly_calorie_budget_enabled;
-        const baseTarget = Math.round(goalCalories);
-        if (budgeted) {
-          const budget = weeklyBudgetDayTarget({
-            date: dateStr,
-            today: budgetToday,
-            firstDayOfWeek: Number(dayPreferences.first_day_of_week) || 0,
-            baseTarget,
-            floor,
-            maxShiftPercent: Number(
-              dayPreferences.weekly_calorie_budget_max_shift_percent
-            ),
-            ledger: budgetLedger,
-          });
-          if (dateStr >= requestedStartDate) {
-            processedGoals.weekly_calorie_budget = budget;
-          }
-          budgetDeltaKcal = budget.target - goalCalories;
-          goalCalories = budget.target;
+      if (dayPreferences) {
+        const extraKcal = projectionExtraKcal(processedGoals);
+        const plannedAllowance = budgeted
+          ? Math.round(
+              allowanceFor(dateStr, plannedTarget, dayPreferences, extraKcal)
+            )
+          : plannedTarget;
+        // Device Projection may hold a reduction at the safety floor, so the
+        // shift that counts is the one the day's balance actually applies.
+        let appliedShift = budget?.shift ?? 0;
+        if (budget && appliedShift !== 0) {
+          appliedShift = Math.round(
+            allowanceFor(
+              dateStr,
+              plannedTarget + appliedShift,
+              dayPreferences,
+              extraKcal,
+              appliedShift
+            ) - plannedAllowance
+          );
         }
-        // What the day allowed counts its credited exercise, so a workout on
-        // an earn-back mode is counted once, on its own day.
+        if (budget && dateStr >= requestedStartDate) {
+          // Refuel belongs to the day it was earned on: it raises what the day
+          // allows, and the budget never spreads it.
+          const heldAtFloor = appliedShift !== budget.shift;
+          processedGoals.weekly_calorie_budget = {
+            ...budget,
+            shift: appliedShift,
+            baseTarget: budget.baseTarget + refuelKcal,
+            target: budget.baseTarget + appliedShift + refuelKcal,
+            weekBudget: budget.weekBudget + refuelKcal,
+            limitedBy: heldAtFloor ? 'floor' : budget.limitedBy,
+          };
+        }
+        // What the day allowed counts its credited exercise or refuel, so a
+        // workout is counted once, on its own day.
         const eaten = eatenByDate.get(dateStr);
         budgetLedger.push({
           date: dateStr,
           budgeted,
-          allowance:
-            baseTarget +
-            (budgeted
-              ? exerciseCreditFor(dateStr, baseTarget, dayPreferences)
-              : 0),
+          allowance: refuelKcal + plannedAllowance,
           eaten: eaten === undefined ? null : eaten,
+          shift: appliedShift,
+          shiftWeekStart: budget?.weekStart,
         });
       }
 
@@ -851,43 +972,12 @@ async function getUserGoalsForRange(
         refuelKcal;
       let exerciseCredit = 0;
       if (creditApplies && dayPreferences) {
-        // Use the same budget policy as the diary, including adaptive suppression
-        // and Device Projection. Resting BMR is not exercise earn-back.
-        const activity = activityByDate.get(dateStr);
-        exerciseCredit = computeExerciseMacroCredit({
-          date: dateStr,
-          eatenCalories: 0,
-          adjustedGoalCalories: macroCalories,
-          exercise: activity?.exercise ?? {
-            activeCalories: 0,
-            otherCalories: 0,
-            activitySteps: 0,
-          },
-          backgroundStepCalories: activity?.backgroundStepCalories ?? 0,
-          userProfile,
-          userPreferences: {
-            ...dayPreferences,
-            include_bmr_in_net_calories: false,
-          },
-          extraGoalKcal: projectionExtraKcal(processedGoals),
-          measurements: includeMacroCheckin
-            ? {
-                weight: getMeasurementFieldForDate(dateStr, 'weight'),
-                height: getMeasurementFieldForDate(dateStr, 'height'),
-                body_fat_percentage: getMeasurementFieldForDate(
-                  dateStr,
-                  'body_fat_percentage'
-                ),
-                bmr: getMeasurementFieldOnDate(dateStr, 'bmr'),
-              }
-            : null,
-          ...resolveDeviceProjectionSnapshot({
-            date: dateStr,
-            timezone: userPreferences.timezone || 'UTC',
-            deviceTotal: deviceTotalsByDate.get(dateStr),
-          }),
-          usualActivityCalories,
-        });
+        exerciseCredit = exerciseCreditFor(
+          dateStr,
+          macroCalories,
+          dayPreferences,
+          projectionExtraKcal(processedGoals)
+        );
       }
       const rawDayWeight =
         adjust &&

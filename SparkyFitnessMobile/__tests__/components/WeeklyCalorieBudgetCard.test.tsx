@@ -23,6 +23,7 @@ const budget = (
   countedDays: 2,
   unloggedDays: 0,
   weekBudget: 14000,
+  followsCycling: false,
   ...overrides,
 });
 
@@ -58,7 +59,32 @@ describe('WeeklyCalorieBudgetCard', () => {
       />
     );
     expect(screen.getByTestId('weekly-budget-reason')).toHaveTextContent(
-      /over so far, spread over 6 days left: −400 kcal today\. Limited to ±20% of your daily target\./
+      /over so far, spread over 6 days left: −400 kcal today\. Limited to ±20% of your daily target; the rest stays in the week for the later days\./
+    );
+  });
+
+  it('uses the singular with one day left and always shows the unit', () => {
+    render(
+      <WeeklyCalorieBudgetCard
+        budget={budget({ daysLeft: 1, shift: 400, target: 2400 })}
+        eatenToday={0}
+      />
+    );
+    expect(screen.getByTestId('weekly-budget-reason')).toHaveTextContent(
+      /spread over 1 day left: \+400 kcal today\./
+    );
+    expect(screen.getByTestId('weekly-budget-unit')).toHaveTextContent('kcal');
+  });
+
+  it('says high days take a bigger share while calorie cycling is on', () => {
+    render(
+      <WeeklyCalorieBudgetCard
+        budget={budget({ followsCycling: true })}
+        eatenToday={0}
+      />
+    );
+    expect(screen.getByTestId('weekly-budget-reason')).toHaveTextContent(
+      /High days take a bigger share and low days a smaller one\./
     );
   });
 

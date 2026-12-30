@@ -1280,10 +1280,20 @@ const CalorieSettingsScreen: React.FC<CalorieSettingsScreenProps> = () => {
                   })}
                 </Text>
                 <SegmentedControl
-                  segments={WEEKLY_BUDGET_SHIFT_OPTIONS.map((percent) => ({
-                    key: String(percent),
-                    label: `±${percent}%`,
-                  }))}
+                  segments={[
+                    ...WEEKLY_BUDGET_SHIFT_OPTIONS,
+                    // A cap saved on the web (for example 40%) stays visible.
+                    ...(WEEKLY_BUDGET_SHIFT_OPTIONS.includes(
+                      normalized.weeklyCalorieBudgetMaxShiftPercent as never
+                    )
+                      ? []
+                      : [normalized.weeklyCalorieBudgetMaxShiftPercent]),
+                  ]
+                    .sort((a, b) => a - b)
+                    .map((percent) => ({
+                      key: String(percent),
+                      label: `±${percent}%`,
+                    }))}
                   activeKey={String(
                     normalized.weeklyCalorieBudgetMaxShiftPercent
                   )}
@@ -1299,6 +1309,17 @@ const CalorieSettingsScreen: React.FC<CalorieSettingsScreenProps> = () => {
                       "A day's target never moves by more than this share of its own target, and never goes below your safety floor. The week starts on your first day of the week.",
                   })}
                 </Text>
+                {normalized.calorieCyclingMode !== 'off' && (
+                  <Text
+                    className="text-sm text-text-secondary mt-2"
+                    testID="weekly-budget-cycling-hint"
+                  >
+                    {t('calorieSettings.weeklyBudget.cyclingHint', {
+                      defaultValue:
+                        'With calorie cycling on, planned high days do not count as going over, and high days take a bigger share of the change than low days.',
+                    })}
+                  </Text>
+                )}
               </View>
             )}
           </Animated.View>

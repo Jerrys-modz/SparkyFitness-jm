@@ -12,11 +12,14 @@ import { weekStartOf } from './trainingConsistency.ts';
  * the tests pin the maths without a database.
  *
  * The week's budget is the sum of that week's daily targets. A day's target
- * becomes its own target plus the carryover of the completed days before it
- * in the same week (what they allowed minus what was eaten), spread evenly
- * over the days left in the week, today included. The change is capped at
- * `maxShiftPercent` of the day's own target and never takes the day below the
- * safety floor.
+ * becomes its own target plus its share of the carryover of the completed days
+ * before it in the same week (what they allowed minus what was eaten). The
+ * carryover is shared over the days left, today included, in proportion to each
+ * day's own target: evenly in a week of equal days, and with calorie cycling so
+ * that every day moves by the same percentage and the high and low days keep
+ * their pattern. The change is capped at `maxShiftPercent` of the day's own
+ * target and never takes the day below the safety floor; what one day cannot
+ * take, the other days left do, as far as their own limits allow.
  *
  * Only completed days count: a day before `today` and before the day being
  * worked out, on which the budget was switched on, with food logged. A day
@@ -40,6 +43,17 @@ export interface WeeklyBudgetLedgerDay {
   allowance: number;
   /** Calories logged that day, or null when nothing was logged. */
   eaten: number | null;
+  /**
+   * What the budget moved that day by. A day still open between today and the
+   * day being worked out is taken as eaten to its moved target, so looking
+   * ahead does not hand out the same calories twice.
+   */
+  shift?: number;
+  /**
+   * The week that funded `shift`. A shift from another week (the first day of
+   * the week was changed) is not carried into this one.
+   */
+  shiftWeekStart?: string;
 }
 
 export interface WeeklyBudgetDayInput {
@@ -51,6 +65,11 @@ export interface WeeklyBudgetDayInput {
   firstDayOfWeek: number;
   /** The day's target before the weekly budget (after cycling and plans). */
   baseTarget: number;
+  /**
+   * The planned targets of the days after this one to the end of the week, as
+   * calorie cycling sets them. Left out, every day left is like this one.
+   */
+  laterTargets?: readonly number[];
   /** The day's safety floor, or null when the floor is switched off. */
   floor: number | null;
   /** Largest change either way, % of `baseTarget`. */
@@ -92,6 +111,56 @@ function daysBetween(from: string, to: string): number {
   return count;
 }
 
+interface DayLimits {
+  target: number;
+  /** Most the day can come down, zero or negative. */
+  lowest: number;
+  /** Most the day can go up. */
+  highest: number;
+}
+
+/** How far a day may move: the cap, and never below the safety floor. */
+function dayLimits(
+  target: number,
+  floor: number | null,
+  maxShiftPercent: number
+): DayLimits {
+  const cap = Math.max(0, Math.round((target * maxShiftPercent) / 100));
+  // A day already under the floor is never lowered.
+  const lowestTarget = Math.max(0, Math.min(floor ?? 0, target));
+  return {
+    target,
+    lowest: Math.max(-cap, lowestTarget - target),
+    highest: cap,
+  };
+}
+
+/**
+ * The first day's share of the carryover, in proportion to the days' targets.
+ * A day at its limit stays there and the others take the rest.
+ */
+function firstDayShare(carryover: number, days: readonly DayLimits[]): number {
+  let left = carryover;
+  let open = [...days];
+  while (open.length > 0) {
+    const total = open.reduce((sum, day) => sum + day.target, 0);
+    if (total <= 0) return 0;
+    const share = (day: DayLimits) => (left * day.target) / total;
+    const limitOf = (day: DayLimits) =>
+      carryover < 0 ? day.lowest : day.highest;
+    const full = open.filter(
+      (day) => Math.abs(share(day)) > Math.abs(limitOf(day))
+    );
+    const first = days[0];
+    if (!first) return 0;
+    if (full.includes(first)) return limitOf(first);
+    if (full.length === 0) return share(first);
+    left -= full.reduce((sum, day) => sum + limitOf(day), 0);
+    open = open.filter((day) => !full.includes(day));
+  }
+  return 0;
+}
+
 export function weeklyBudgetDayTarget(
   input: WeeklyBudgetDayInput
 ): WeeklyCalorieBudgetDay {
@@ -104,19 +173,26 @@ export function weeklyBudgetDayTarget(
   const maxShiftPercent = normalizeWeeklyBudgetShiftPercent(
     input.maxShiftPercent
   );
-  const maxShift = Math.max(
-    0,
-    Math.round((baseTarget * maxShiftPercent) / 100)
-  );
   const floor =
     input.floor !== null && Number.isFinite(input.floor)
       ? Math.round(input.floor)
       : null;
 
+  const laterTargets = Array.from({ length: daysLeft - 1 }, (_, index) => {
+    const target = Math.round(input.laterTargets?.[index] ?? baseTarget);
+    return Number.isFinite(target) ? Math.max(0, target) : baseTarget;
+  });
+  const plannedLeft =
+    baseTarget + laterTargets.reduce((sum, target) => sum + target, 0);
+  const today = dayLimits(baseTarget, floor, maxShiftPercent);
+  const maxShift = today.highest;
+
   let allowanceSoFar = 0;
   let eatenSoFar = 0;
   let countedDays = 0;
   let unloggedDays = 0;
+  let openShift = 0;
+  let openAllowance = 0;
   const seen = new Set<string>();
   for (const day of input.ledger) {
     if (seen.has(day.date)) continue;
@@ -124,15 +200,30 @@ export function weeklyBudgetDayTarget(
       compareDays(day.date, input.date) < 0 &&
       compareDays(day.date, input.today) < 0;
     const inWeek = compareDays(day.date, weekStart) >= 0;
-    if (!completed || !inWeek || !day.budgeted) continue;
+    if (!inWeek || !day.budgeted || compareDays(day.date, input.date) >= 0) {
+      continue;
+    }
     seen.add(day.date);
+    const heldShift =
+      day.shiftWeekStart === undefined || day.shiftWeekStart === weekStart
+        ? (day.shift ?? 0)
+        : 0;
+    if (!completed) {
+      openShift += heldShift;
+      openAllowance += Math.round(day.allowance) || 0;
+      continue;
+    }
     if (
       day.eaten === null ||
       !Number.isFinite(day.eaten) ||
       day.eaten <= 0 ||
       !Number.isFinite(day.allowance)
     ) {
+      // Taken as eaten to its moved target, like a day still open: what it was
+      // moved by stays spent, so a forgotten log never raises the rest.
       unloggedDays += 1;
+      openShift += heldShift;
+      openAllowance += Math.round(day.allowance) || 0;
       continue;
     }
     countedDays += 1;
@@ -142,17 +233,27 @@ export function weeklyBudgetDayTarget(
   allowanceSoFar = Math.round(allowanceSoFar);
   eatenSoFar = Math.round(eatenSoFar);
   const carryover = allowanceSoFar - eatenSoFar;
+  const toShare = carryover - openShift;
 
-  const uncappedShift = baseTarget > 0 ? Math.round(carryover / daysLeft) : 0;
-  let shift = Math.max(-maxShift, Math.min(maxShift, uncappedShift));
-  let limitedBy: WeeklyCalorieBudgetDay['limitedBy'] =
-    shift !== uncappedShift ? 'cap' : 'none';
-
-  // Never below the safety floor; a day already under it is never lowered.
-  const lowest = Math.max(0, floor === null ? 0 : Math.min(floor, baseTarget));
-  if (shift < 0 && baseTarget + shift < lowest) {
-    shift = lowest - baseTarget;
-    limitedBy = 'floor';
+  // `+ 0` turns a negative zero into zero.
+  const uncappedShift =
+    baseTarget > 0 ? Math.round((toShare * baseTarget) / plannedLeft) + 0 : 0;
+  const laterLimits = laterTargets.map((target) =>
+    dayLimits(target, floor, maxShiftPercent)
+  );
+  const allLimits = [today, ...laterLimits];
+  const shift = Math.round(firstDayShare(toShare, allLimits)) + 0;
+  let limitedBy: WeeklyCalorieBudgetDay['limitedBy'] = 'none';
+  if (shift !== uncappedShift) {
+    // The even share was not what the day got, so a limit bound: the day's own,
+    // or another day's that handed its part over. A lowering that stopped
+    // short of the cap was held by a safety floor.
+    const floorBound = (limits: DayLimits) => limits.lowest > -limits.highest;
+    const ownLimit = toShare < 0 ? today.lowest : today.highest;
+    const byFloor =
+      toShare < 0 &&
+      (shift === ownLimit ? floorBound(today) : laterLimits.some(floorBound));
+    limitedBy = byFloor ? 'floor' : 'cap';
   }
   const target = baseTarget + shift;
 
@@ -173,6 +274,7 @@ export function weeklyBudgetDayTarget(
     eatenSoFar,
     countedDays,
     unloggedDays,
-    weekBudget: allowanceSoFar + baseTarget * daysLeft,
+    weekBudget: allowanceSoFar + openAllowance + plannedLeft,
+    followsCycling: laterTargets.some((later) => later !== baseTarget),
   };
 }

@@ -247,6 +247,8 @@ export const weeklyCalorieBudgetDaySchema = z.object({
   countedDays: z.number().int(),
   unloggedDays: z.number().int(),
   weekBudget: z.number(),
+  /** The days left are planned at different targets (calorie cycling). */
+  followsCycling: z.boolean(),
 });
 
 export type WeeklyCalorieBudgetDay = z.infer<

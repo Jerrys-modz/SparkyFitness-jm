@@ -24,7 +24,14 @@ export function WeeklyCalorieBudgetSummary({
 
   const used = budget.eatenSoFar + Math.max(0, eatenToday);
   const remaining = budget.weekBudget - used;
-  const absShift = show(Math.abs(budget.shift));
+  const signedShift = `${budget.shift < 0 ? '−' : '+'}${show(Math.abs(budget.shift))}`;
+
+  const daysLeft =
+    budget.daysLeft === 1
+      ? t('diary.weeklyBudget.daysLeftOne', '1 day left')
+      : t('diary.weeklyBudget.daysLeftMany', '{{count}} days left', {
+          count: budget.daysLeft,
+        });
 
   let reason: string;
   if (budget.countedDays === 0) {
@@ -40,22 +47,22 @@ export function WeeklyCalorieBudgetSummary({
   } else if (budget.carryover > 0) {
     reason = t(
       'diary.weeklyBudget.reasonUnder',
-      '{{amount}} {{unit}} under so far, spread over {{days}} days left: +{{shift}} {{unit}} today.',
+      '{{amount}} {{unit}} under so far, spread over {{daysLeft}}: {{shift}} {{unit}} today.',
       {
         amount: show(budget.carryover),
-        days: budget.daysLeft,
-        shift: absShift,
+        daysLeft,
+        shift: signedShift,
         unit,
       }
     );
   } else {
     reason = t(
       'diary.weeklyBudget.reasonOver',
-      '{{amount}} {{unit}} over so far, spread over {{days}} days left: −{{shift}} {{unit}} today.',
+      '{{amount}} {{unit}} over so far, spread over {{daysLeft}}: {{shift}} {{unit}} today.',
       {
         amount: show(-budget.carryover),
-        days: budget.daysLeft,
-        shift: absShift,
+        daysLeft,
+        shift: signedShift,
         unit,
       }
     );
@@ -111,16 +118,30 @@ export function WeeklyCalorieBudgetSummary({
         data-testid="weekly-budget-reason"
       >
         {reason}
-        {budget.limitedBy === 'cap' &&
+        {budget.followsCycling &&
+          budget.shift !== 0 &&
           ` ${t(
-            'diary.weeklyBudget.limitedByCap',
-            'Limited to ±{{percent}}% of your daily target.',
-            { percent: budget.maxShiftPercent }
+            'diary.weeklyBudget.cyclingShare',
+            'High days take a bigger share and low days a smaller one.'
           )}`}
+        {budget.limitedBy === 'cap' &&
+          ` ${
+            budget.daysLeft > 1
+              ? t(
+                  'diary.weeklyBudget.limitedByCapLater',
+                  'Limited to ±{{percent}}% of your daily target; the rest stays in the week for the later days.',
+                  { percent: budget.maxShiftPercent }
+                )
+              : t(
+                  'diary.weeklyBudget.limitedByCap',
+                  'Limited to ±{{percent}}% of your daily target.',
+                  { percent: budget.maxShiftPercent }
+                )
+          }`}
         {budget.limitedBy === 'floor' &&
           ` ${t(
             'diary.weeklyBudget.limitedByFloor',
-            'Held at your safety floor.'
+            'A safety floor limited how the change was shared.'
           )}`}
         {budget.unloggedDays > 0 &&
           ` ${t(
@@ -130,11 +151,16 @@ export function WeeklyCalorieBudgetSummary({
           )}`}
       </p>
       <p className="text-xs text-muted-foreground">
-        {t(
-          'diary.weeklyBudget.estimateNote',
-          'The week total is an estimate: the days left use today’s base target ({{base}} {{unit}}).',
-          { base: show(budget.baseTarget), unit }
-        )}
+        {budget.followsCycling
+          ? t(
+              'diary.weeklyBudget.estimateNoteCycling',
+              'The week total is an estimate: the days left use your calorie cycling plan.'
+            )
+          : t(
+              'diary.weeklyBudget.estimateNote',
+              'The week total is an estimate: the days left use today’s base target ({{base}} {{unit}}).',
+              { base: show(budget.baseTarget), unit }
+            )}
       </p>
     </div>
   );

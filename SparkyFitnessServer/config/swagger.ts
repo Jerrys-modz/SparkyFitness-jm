@@ -2004,7 +2004,7 @@ const options = {
               type: 'boolean',
               default: false,
               description:
-                "Weekly calorie budget: each day's calorie goal moves by the week's earlier over- or under-eating (completed days only, from the day it was switched on), spread over the days left in the week, which starts on first_day_of_week. Exercise calories the adjustment mode credits count on their own day. Applies from today.",
+                "Weekly calorie budget: each day's calorie goal moves by the week's earlier over- or under-eating (completed days only, from the day it was switched on), shared over the days left in the week (which starts on first_day_of_week) in proportion to each day's own goal, so calorie cycling keeps its high and low days. Exercise calories the adjustment mode credits count on their own day. Applies from today.",
             },
             weekly_calorie_budget_max_shift_percent: {
               type: 'integer',

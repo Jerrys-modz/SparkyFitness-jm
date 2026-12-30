@@ -1024,6 +1024,7 @@ const DailyProgress = ({ selectedDate }: { selectedDate: string }) => {
               activityMultiplier={activityMultiplier}
               bmrSource={bmrSource}
               calorieCycling={summaryData?.calorieCycling}
+              weeklyBudget={summaryData?.weeklyCalorieBudget}
               breastfeeding={summaryData?.breastfeeding}
               workoutRefuel={workoutRefuel}
             />

@@ -377,7 +377,8 @@
         "dashboardImport": "restore append replace backup file",
         "dashboardReset": "default restore clear pages",
         "featureAchievements": "xp points levels badges quests streak leaderboard awards",
-        "injuries": "pain recovery hurt strain"
+        "injuries": "pain recovery hurt strain",
+        "weeklyBudget": "carry over carryover largest daily change cap percent"
       }
     },
     "rows": {
@@ -2142,7 +2143,8 @@
       "title": "Weekly calorie budget",
       "description": "Carry what you ate above or below your targets earlier in the week over the days left. Your week's budget is the sum of its daily targets. Only finished days count, a day with nothing logged counts as on target, and turning it on starts from today.",
       "maxShift": "Largest daily change",
-      "maxShiftHint": "A day's target never moves by more than this share of its own target, and never goes below your safety floor. The week starts on your first day of the week."
+      "maxShiftHint": "A day's target never moves by more than this share of its own target, and never goes below your safety floor. The week starts on your first day of the week.",
+      "cyclingHint": "With calorie cycling on, planned high days do not count as going over, and high days take a bigger share of the change than low days."
     },
     "workoutRefuel": {
       "title": "Workout refuel",
@@ -16298,13 +16300,17 @@
     "title": "Weekly budget",
     "used": "Used of {{total}}",
     "remaining": "Remaining",
-    "todayTarget": "Today's target",
     "reasonNoDays": "No finished days counted yet this week, so today keeps its own target.",
     "reasonOnTrack": "You are on track for the week, so today keeps its own target.",
-    "reasonUnder": "{{amount}} {{unit}} under so far, spread over {{days}} days left: +{{shift}} {{unit}} today.",
-    "reasonOver": "{{amount}} {{unit}} over so far, spread over {{days}} days left: −{{shift}} {{unit}} today.",
+    "reasonUnder": "{{amount}} {{unit}} under so far, spread over {{daysLeft}}: {{shift}} {{unit}} today.",
+    "reasonOver": "{{amount}} {{unit}} over so far, spread over {{daysLeft}}: {{shift}} {{unit}} today.",
     "limitedByCap": "Limited to ±{{percent}}% of your daily target.",
-    "limitedByFloor": "Held at your safety floor."
+    "limitedByFloor": "A safety floor limited how the change was shared.",
+    "dayTarget": "Target for this day",
+    "daysLeft_one": "{{count}} day left",
+    "daysLeft_other": "{{count}} days left",
+    "cyclingShare": "High days take a bigger share and low days a smaller one.",
+    "limitedByCapLater": "Limited to ±{{percent}}% of your daily target; the rest stays in the week for the later days."
   },
   "appetite": {
     "title": "Hunger & fullness",

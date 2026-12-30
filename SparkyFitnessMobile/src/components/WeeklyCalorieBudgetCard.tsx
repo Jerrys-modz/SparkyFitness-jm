@@ -26,6 +26,15 @@ export default function WeeklyCalorieBudgetCard({
   const used = budget.eatenSoFar + Math.max(0, eatenToday);
   const remaining = budget.weekBudget - used;
 
+  const daysLeft = t('weeklyBudget.daysLeft', {
+    defaultValue_one: '{{count}} day left',
+    defaultValue_other: '{{count}} days left',
+    defaultValue: '{{count}} days left',
+    count: budget.daysLeft,
+  });
+
+  const signedShift = `${budget.shift < 0 ? '−' : '+'}${show(Math.abs(budget.shift))}`;
+
   let reason: string;
   if (budget.countedDays === 0) {
     reason = t('weeklyBudget.reasonNoDays', {
@@ -40,33 +49,47 @@ export default function WeeklyCalorieBudgetCard({
   } else if (budget.carryover > 0) {
     reason = t('weeklyBudget.reasonUnder', {
       defaultValue:
-        '{{amount}} {{unit}} under so far, spread over {{days}} days left: +{{shift}} {{unit}} today.',
+        '{{amount}} {{unit}} under so far, spread over {{daysLeft}}: {{shift}} {{unit}} today.',
       amount: show(budget.carryover),
-      days: budget.daysLeft,
-      shift: show(Math.abs(budget.shift)),
+      daysLeft,
+      shift: signedShift,
       unit,
     });
   } else {
     reason = t('weeklyBudget.reasonOver', {
       defaultValue:
-        '{{amount}} {{unit}} over so far, spread over {{days}} days left: −{{shift}} {{unit}} today.',
+        '{{amount}} {{unit}} over so far, spread over {{daysLeft}}: {{shift}} {{unit}} today.',
       amount: show(-budget.carryover),
-      days: budget.daysLeft,
-      shift: show(Math.abs(budget.shift)),
+      daysLeft,
+      shift: signedShift,
       unit,
     });
   }
   const limit =
     budget.limitedBy === 'cap'
-      ? t('weeklyBudget.limitedByCap', {
-          defaultValue: 'Limited to ±{{percent}}% of your daily target.',
-          percent: budget.maxShiftPercent,
-        })
+      ? budget.daysLeft > 1
+        ? t('weeklyBudget.limitedByCapLater', {
+            defaultValue:
+              'Limited to ±{{percent}}% of your daily target; the rest stays in the week for the later days.',
+            percent: budget.maxShiftPercent,
+          })
+        : t('weeklyBudget.limitedByCap', {
+            defaultValue: 'Limited to ±{{percent}}% of your daily target.',
+            percent: budget.maxShiftPercent,
+          })
       : budget.limitedBy === 'floor'
         ? t('weeklyBudget.limitedByFloor', {
-            defaultValue: 'Held at your safety floor.',
+            defaultValue: 'A safety floor limited how the change was shared.',
           })
         : null;
+
+  const cyclingShare =
+    budget.followsCycling && budget.shift !== 0
+      ? t('weeklyBudget.cyclingShare', {
+          defaultValue:
+            'High days take a bigger share and low days a smaller one.',
+        })
+      : null;
 
   const stat = (value: string, label: string, testID: string) => (
     <View className="flex-1 items-center">
@@ -82,9 +105,17 @@ export default function WeeklyCalorieBudgetCard({
       className="bg-surface rounded-lg px-4 py-3 mb-3 shadow-sm"
       testID="weekly-calorie-budget-card"
     >
-      <Text className="text-md font-bold text-text-secondary mb-2">
-        {t('weeklyBudget.title', { defaultValue: 'Weekly budget' })}
-      </Text>
+      <View className="flex-row items-center justify-between mb-2">
+        <Text className="text-md font-bold text-text-secondary">
+          {t('weeklyBudget.title', { defaultValue: 'Weekly budget' })}
+        </Text>
+        <Text
+          className="text-xs text-text-secondary"
+          testID="weekly-budget-unit"
+        >
+          {unit}
+        </Text>
+      </View>
       <View className="flex-row">
         {stat(
           show(used),
@@ -101,7 +132,7 @@ export default function WeeklyCalorieBudgetCard({
         )}
         {stat(
           show(budget.target),
-          t('weeklyBudget.todayTarget', { defaultValue: "Today's target" }),
+          t('weeklyBudget.dayTarget', { defaultValue: 'Target for this day' }),
           'weekly-budget-target'
         )}
       </View>
@@ -109,7 +140,7 @@ export default function WeeklyCalorieBudgetCard({
         className="text-xs text-text-secondary mt-2"
         testID="weekly-budget-reason"
       >
-        {limit ? `${reason} ${limit}` : reason}
+        {[reason, cyclingShare, limit].filter(Boolean).join(' ')}
       </Text>
     </View>
   );
