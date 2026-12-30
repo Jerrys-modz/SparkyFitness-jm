@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { type ComponentProps } from 'react';
 import {
   fireEvent,
   render,
@@ -7,6 +7,7 @@ import {
 } from '@testing-library/react-native';
 import Toast from 'react-native-toast-message';
 
+import type BottomSheetPicker from '../../src/components/BottomSheetPicker';
 import WidgetEditorScreen from '../../src/screens/WidgetEditorScreen';
 import { useWidgetLayoutStore } from '../../src/stores/widgetLayoutStore';
 import { initializeI18n } from '../../src/localization/i18n';
@@ -60,10 +61,16 @@ jest.mock('../../src/components/BottomSheetPicker', () => {
   const { Pressable, Text, View } = require('react-native');
   return {
     __esModule: true,
-    default: ({ options, sections, onSelect, renderTrigger, title }: any) => (
+    default: ({
+      options,
+      sections = [],
+      onSelect,
+      renderTrigger,
+      title,
+    }: ComponentProps<typeof BottomSheetPicker>) => (
       <View>
         {renderTrigger?.({ onPress: () => {}, selectedOption: undefined })}
-        {(options ?? sections.flatMap((s: any) => s.options)).map((o: any) => (
+        {(options ?? sections.flatMap((s) => s.options)).map((o) => (
           <Pressable
             key={o.value}
             testID={`${title}/${o.label}`}

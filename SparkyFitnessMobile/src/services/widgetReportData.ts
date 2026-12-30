@@ -12,6 +12,7 @@ import {
   customReportTrend,
   customReportUnitLabel,
   daysBetween,
+  formatRaceTime,
   isStandingWidgetSource,
   isWidgetMetric,
   widgetChangeReach,
@@ -161,6 +162,36 @@ const figureText = (value: number): string =>
 const joinUnit = (text: string, unit: string): string =>
   unit ? `${text} ${unit}` : text;
 
+/** How a category measured in seconds names its unit (Garmin's race predictions use `seconds`). */
+const SECONDS_UNITS: ReadonlySet<string> = new Set([
+  's',
+  'sec',
+  'secs',
+  'second',
+  'seconds',
+]);
+
+const isSecondsUnit = (unit: string): boolean =>
+  SECONDS_UNITS.has(unit.trim().toLowerCase());
+
+const withoutZeros = (days: Record<string, number>): Record<string, number> =>
+  Object.fromEntries(Object.entries(days).filter(([, value]) => value !== 0));
+
+/**
+ * The stored daily values a number or its change is read from. A zero in a
+ * category measured in seconds is a day without a reading, not a time of 0:00.
+ */
+function dailyValuesOf(
+  source: CustomReportDataSource,
+  data: CustomReportDataResponse
+): Record<string, number> | undefined {
+  if (source.kind === 'metric') return data.metrics[source.metric];
+  const category = data.categories?.[source.categoryId];
+  return category && isSecondsUnit(category.unit)
+    ? withoutZeros(category.days)
+    : category?.days;
+}
+
 /** One displayed value of a source, split into the figure and its unit. */
 function describe(
   source: CustomReportSeries['source'],
@@ -175,6 +206,9 @@ function describe(
     if (SILENT_UNITS.has(customReportUnitLabel(source.metric, units))) {
       return { text: figureText(value), unitText: '' };
     }
+  }
+  if (source.kind === 'category' && isSecondsUnit(unit)) {
+    return { text: formatRaceTime(value), unitText: '' };
   }
   return { text: figureText(value), unitText: unit };
 }
@@ -208,10 +242,7 @@ export function buildWidgetReportValue(
   const source = isWidgetMetric(metric) ? null : widgetMetricHistory(metric);
   if (!source) return null;
   const { today, units, t } = context;
-  const daily =
-    source.kind === 'metric'
-      ? data.metrics[source.metric]
-      : data.categories?.[source.categoryId]?.days;
+  const daily = dailyValuesOf(source, data);
   if (!daily) return null;
   const oldest = isStandingWidgetSource(source)
     ? addDays(today, -(WIDGET_STANDING_DAYS - 1))
@@ -253,10 +284,7 @@ export function buildWidgetChange(
   const source = widgetMetricHistory(metric);
   if (!source) return null;
   const { today, units, t } = context;
-  const daily =
-    source.kind === 'metric'
-      ? data.metrics[source.metric]
-      : data.categories?.[source.categoryId]?.days;
+  const daily = dailyValuesOf(source, data);
   if (!daily) return null;
   const values = widgetChangeValues(
     daily,
@@ -287,15 +315,16 @@ export function buildWidgetChange(
   }
   const size = Math.abs(difference);
   // A later bedtime is a number of minutes, not a time of day.
-  const { text, unitText } =
+  const describeSize = (value: number) =>
     source.kind === 'metric' && source.metric === 'bedtime'
       ? {
-          text: figureText(size),
+          text: figureText(value),
           unitText: t('widgets.units.min', { defaultValue: 'min' }),
         }
-      : describe(source, size, unit, context);
+      : describe(source, value, unit, context);
+  const { text, unitText } = describeSize(size);
   const direction =
-    text === figureText(0) ? 'same' : difference > 0 ? 'up' : 'down';
+    text === describeSize(0).text ? 'same' : difference > 0 ? 'up' : 'down';
   return { direction, text, unitText };
 }
 
@@ -424,6 +453,11 @@ function plot(
     const first = line[0];
     const last = line[line.length - 1];
     const latest = describe(series.source, stats.last, unit, context);
+    // No training load is a rest day, which "0 points" does not say.
+    const isRest =
+      series.source.kind === 'metric' &&
+      series.source.metric === 'trainingLoad' &&
+      stats.last === 0;
     return [
       {
         label: series.label,
@@ -435,7 +469,9 @@ function plot(
         ...(first && last ? { trend: [first, last] } : {}),
         ...(goal !== undefined ? { goal: yOf(goal) } : {}),
         ...(change ? { change } : {}),
-        latest: joinUnit(latest.text, latest.unitText),
+        latest: isRest
+          ? context.t('widgets.rest', { defaultValue: 'Rest' })
+          : joinUnit(latest.text, latest.unitText),
       },
     ];
   });
@@ -471,12 +507,17 @@ export function buildWidgetChart(
   };
 
   const metrics = windowed(data.metrics, startDate, endDate);
+  // A zero in one of the person's own measures is a day without a reading, so it
+  // is dropped before the points, scale, trend and latest value are worked out.
+  // Metrics keep theirs: no training load is a rest day.
   const categories = Object.fromEntries(
     Object.entries(data.categories ?? {}).map(([id, category]) => [
       id,
       {
         unit: category.unit,
-        days: windowed({ days: category.days }, startDate, endDate).days ?? {},
+        days: withoutZeros(
+          windowed({ days: category.days }, startDate, endDate).days ?? {}
+        ),
       },
     ])
   );

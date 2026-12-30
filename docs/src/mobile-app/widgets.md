@@ -71,7 +71,7 @@ To place it, add **Custom widget** to your screen, then choose yours:
 
 On Android you can also resize the widget, and it switches to the layout that fits. Lock Screen widgets are iPhone only.
 
-A dash means there is nothing logged for that number. Weight, body fat and your own measurements show the newest value from the last 30 days. A chart updates when you open the app.
+A dash means there is nothing logged for that number. Weight, body fat and your own measurements show the newest value from the last 30 days. Charts of your own measurements leave out zeros. A chart updates when you open the app.
 
 A small widget fits 2 buttons, medium 3 and large 4. The food buttons open the app; the others work from the widget, for the drink and fast length set in the app. A button is hidden while it has nothing to do, for example when no dose is due. A comparison of a daily number uses averages of full days, so today is not counted, and needs at least 3 logged days in each period.
 

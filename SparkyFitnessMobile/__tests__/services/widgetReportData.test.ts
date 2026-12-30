@@ -369,6 +369,92 @@ describe('buildWidgetChange', () => {
   });
 });
 
+describe('a measure in seconds', () => {
+  const METRIC: WidgetMetricKey = `report:category:${CATEGORY}`;
+  const predictions = (days: Record<string, number>, unit = 'seconds') => ({
+    metrics: {},
+    categories: { [CATEGORY]: { unit, days } },
+  });
+  const chartOf = (days: Record<string, number>, unit?: string) =>
+    buildWidgetChart(
+      layout({ metrics: [{ metric: METRIC }] }),
+      [],
+      predictions(days, unit),
+      context()
+    )?.series[0];
+
+  it.each([
+    [1661, '27:41'],
+    [12725, '3:32:05'],
+  ])('writes %d seconds as %s', (seconds, text) => {
+    const days = { [TODAY]: seconds };
+    expect(
+      buildWidgetReportValue(METRIC, predictions(days), context())
+    ).toMatchObject({ text, unitText: '' });
+    expect(chartOf(days)?.latest).toBe(text);
+  });
+
+  it('writes a change as a duration, and none as the same', () => {
+    const change = (now: number) =>
+      buildWidgetChange(
+        METRIC,
+        'week',
+        predictions({ '2026-12-19': 1700, [TODAY]: now }),
+        context()
+      );
+    expect(change(1661)).toEqual({
+      direction: 'down',
+      text: '0:39',
+      unitText: '',
+    });
+    expect(change(1700)?.direction).toBe('same');
+  });
+
+  it('reads past a zero for the number and its change', () => {
+    const data = predictions({
+      '2026-12-19': 1700,
+      '2026-12-27': 1661,
+      [TODAY]: 0,
+    });
+    expect(buildWidgetReportValue(METRIC, data, context())?.text).toBe('27:41');
+    expect(buildWidgetChange(METRIC, 'week', data, context())?.text).toBe(
+      '0:39'
+    );
+  });
+
+  it.each(['seconds', 'reps'])(
+    'leaves zeros out of a chart in %s, its scale and its latest value',
+    (unit) => {
+      const readings = { '2026-12-22': 1700, '2026-12-27': 1661 };
+      const withZeros = { ...readings, '2026-12-24': 0, [TODAY]: 0 };
+      expect(chartOf(readings, unit)?.points).toHaveLength(2);
+      expect(chartOf(withZeros, unit)).toEqual(chartOf(readings, unit));
+    }
+  );
+});
+
+describe('a training load chart', () => {
+  const load = (days: Record<string, number>) =>
+    buildWidgetChart(
+      layout({ metrics: [{ metric: 'report:trainingLoad' }] }),
+      [],
+      { metrics: { trainingLoad: days } },
+      context()
+    )?.series[0];
+
+  it('keeps rest days and says Rest when the latest day is one', () => {
+    const series = load({ '2026-12-26': 80, '2026-12-27': 0 });
+    expect(series?.points).toHaveLength(2);
+    expect(series?.latest).toBe('Rest');
+  });
+
+  it('shows the points of a training day', () => {
+    expect(load({ '2026-12-26': 0, '2026-12-27': 80 })?.latest).toBe(
+      '80 points'
+    );
+  });
+});
+
 describe('a mixed widget', () => {
   it('reads and draws the chart of each part under its own id', () => {
     const mixed = layout({

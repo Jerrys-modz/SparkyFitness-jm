@@ -41,10 +41,13 @@ jest.mock('@bacons/apple-targets', () => {
       mockReload(name);
     }
   }
-  (ExtensionStorage as any).__mockSet = mockSet;
-  (ExtensionStorage as any).__mockReload = mockReload;
-  (ExtensionStorage as any).__mockStore = mockStore;
-  return { ExtensionStorage };
+  return {
+    ExtensionStorage: Object.assign(ExtensionStorage, {
+      __mockSet: mockSet,
+      __mockReload: mockReload,
+      __mockStore: mockStore,
+    }),
+  };
 });
 
 jest.mock('../../src/services/LogService', () => ({ addLog: jest.fn() }));
@@ -57,9 +60,15 @@ jest.mock('../../src/services/CalorieWidgetBridge', () => ({
 }));
 
 const setCustomWidgets = jest.mocked(CalorieWidgetBridge.setCustomWidgets);
-const setMock = (ExtensionStorage as any).__mockSet as jest.Mock;
-const reloadMock = (ExtensionStorage as any).__mockReload as jest.Mock;
-const store = (ExtensionStorage as any).__mockStore as Map<string, unknown>;
+const {
+  __mockSet: setMock,
+  __mockReload: reloadMock,
+  __mockStore: store,
+} = ExtensionStorage as unknown as {
+  __mockSet: jest.Mock;
+  __mockReload: jest.Mock;
+  __mockStore: Map<string, unknown>;
+};
 const mockAddLog = addLog as jest.MockedFunction<typeof addLog>;
 
 const layout = (id: string, name: string) => ({
