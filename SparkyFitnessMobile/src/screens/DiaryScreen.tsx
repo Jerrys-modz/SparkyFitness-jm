@@ -90,6 +90,7 @@ import {
 import { useWorkoutPresets } from '../hooks/useWorkoutPresets';
 import { getWorkoutPresetById } from '../services/api/workoutPresetsApi';
 import RunProgramBanner from '../components/recording/RunProgramBanner';
+import RunWindowCard from '../components/recording/RunWindowCard';
 import RunEffortPrompt from '../components/recording/RunEffortPrompt';
 import ProgramRetestPrompt from '../components/recording/ProgramRetestPrompt';
 import { useActiveWorkoutPlans } from '../hooks/useActiveWorkoutPlan';
@@ -1076,6 +1077,9 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ navigation }) => {
                       })
                     }
                   />
+                  {selectedDate === toLocalDateString(new Date()) ? (
+                    <RunWindowCard className="mb-2" />
+                  ) : null}
                 </>
               }
               onPressPlanAssignment={handleStartPlanAssignment}
