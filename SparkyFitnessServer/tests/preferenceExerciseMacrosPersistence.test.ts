@@ -130,7 +130,7 @@ it('saves the workout refuel percentage and keeps an omitted one', async () => {
   const [update, upsert] = query.mock.calls;
   for (const [sql, params] of [update, upsert]) {
     expect(sql).toContain('workout_refuel_percentage = COALESCE($94,');
-    expect(params).toHaveLength(94);
+    expect(params).toHaveLength(95);
   }
   expect(update[1][93]).toBe(50);
   expect(upsert[1][93]).toBeUndefined();
