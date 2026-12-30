@@ -5,11 +5,16 @@ import {
   screen,
   within,
 } from '@testing-library/react-native';
-import { View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
+import { useCSSVariable } from 'uniwind';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import DashboardCardHost from '../../src/components/dashboard/DashboardCardHost';
 import DashboardCardSettings from '../../src/components/dashboard/DashboardCardSettings';
 import DashboardCardPreview from '../../src/components/dashboard/DashboardCardPreview';
+import {
+  AdditionCard,
+  Headline,
+} from '../../src/components/dashboard/cards/AdditionCard';
 import { initializeI18n } from '../../src/localization/i18n';
 import {
   HOME_ICON,
@@ -45,6 +50,49 @@ jest.mock('../../src/hooks/useDiscreetMode', () => ({
 
 beforeAll(async () => {
   await initializeI18n('en');
+});
+
+it('fits overflowing addition card content and restores its size when the card grows', async () => {
+  await renderAsync(
+    <AdditionCard
+      title="Example"
+      showTitle
+      tone="cat-violet"
+      size={{ columnSpan: 2, rowSpan: 1 }}
+    >
+      <Text>Card details</Text>
+    </AdditionCard>
+  );
+  const card = screen.getByTestId('dashboard-addition-cat-violet');
+  const content = within(card).getByTestId('dashboard-addition-content');
+  const layout = (height: number) => ({
+    nativeEvent: { layout: { x: 0, y: 0, width: 160, height } },
+  });
+
+  fireEvent(card, 'layout', layout(88));
+  fireEvent(content, 'layout', layout(110));
+  expect(content).toHaveStyle({ transform: [{ scale: 0.8 }] });
+  expect(within(card).UNSAFE_queryByType(ScrollView)).toBeNull();
+  expect(within(card).getByText('Card details')).toBeOnTheScreen();
+
+  fireEvent(card, 'layout', layout(184));
+  expect(content).toHaveStyle({ transform: [{ scale: 1 }] });
+});
+
+it('uses the themed text color for an untinted card headline', async () => {
+  jest.mocked(useCSSVariable).mockReturnValueOnce('#ebedf0');
+  await renderAsync(<Headline>82</Headline>);
+  expect(useCSSVariable).toHaveBeenCalledWith('--color-text-primary');
+  expect(screen.getByText('82')).toHaveStyle({ color: '#ebedf0' });
+});
+
+it('gives the headline value and its unit separate text layouts', async () => {
+  await renderAsync(<Headline suffix="bpm">148</Headline>);
+
+  const value = screen.getByText('148');
+  expect(value).toHaveStyle({ fontSize: 26 });
+  expect(value).not.toHaveTextContent('bpm');
+  expect(screen.getByText('bpm')).toBeOnTheScreen();
 });
 
 it('applies edits to the live card and preview independently of another copy', async () => {
@@ -167,7 +215,7 @@ it('renders an Activity Heart thumbnail and applies the instance display setting
 it.each([
   ['activityHeart', '7,842'],
   ['bodyComposition', '22.8%'],
-  ['dailyScoresV2', '82'],
+  ['dailyScores', '82'],
   ['goalProgress', '1,640 kcal'],
   ['liveWorkoutHeartRate', '148'],
   ['muscleMap', 'Working sets · last 7 days'],

@@ -17738,8 +17738,6 @@
     "trainingReadinessSubtitle": "Today’s recovery signals and training guidance",
     "liveWorkoutHeartRate": "Live Workout Heart Rate",
     "liveWorkoutHeartRateSubtitle": "Heart rate during your current workout",
-    "dailyScoresV2": "Daily Scores (Resizable)",
-    "dailyScoresV2Subtitle": "Recovery, Strain and Sleep scores with a resizable trend",
     "loading": "Loading…",
     "offline": "Data unavailable offline",
     "unavailable": "Data unavailable",
@@ -17794,7 +17792,8 @@
     "muscleFigure": "{{side}} muscle figure",
     "noMappedSets": "No mapped working sets",
     "workingSetsPeriod": "Working sets · last {{days}} days",
-    "syncedAt": "Synced {{time}}"
+    "syncedAt": "Synced {{time}}",
+    "dailyScoresTrendSubtitle": "Recovery, Strain and Sleep scores with a resizable trend"
   },
   "cycleTests": {
     "title": "Tests",
@@ -18061,5 +18060,18 @@
       "steps_one": "{{value}} of {{target}} step",
       "steps_other": "{{value}} of {{target}} steps"
     }
+  },
+  "dashboardCardGallery": {
+    "title": "Inspect cards (dev)",
+    "exit": "Back to Dashboard",
+    "intrinsicSize": "{{columns}} columns · auto height",
+    "gridSize": "{{columns}} × {{rows}}",
+    "previewSettings": "Preview settings",
+    "resetSettings": "Reset preview settings",
+    "liveData": "Live data",
+    "noLiveCard": "This card is hidden for the selected day or connection.",
+    "dataUnavailable": "Live data is unavailable.",
+    "loading": "Loading card data…",
+    "noSample": "No sample data is available for this card."
   }
 }

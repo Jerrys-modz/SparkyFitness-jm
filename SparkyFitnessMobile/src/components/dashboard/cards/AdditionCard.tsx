@@ -1,12 +1,6 @@
 import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  Pressable,
-  ScrollView,
-  Text,
-  View,
-  useWindowDimensions,
-} from 'react-native';
+import { Pressable, Text, View, useWindowDimensions } from 'react-native';
 import Svg, {
   Circle,
   Defs,
@@ -54,10 +48,13 @@ export function AdditionCard({
   const compact = size.rowSpan === 1;
   const [height, setHeight] = useState(0);
   const [contentHeight, setContentHeight] = useState(0);
+  const scale =
+    height > 0 && contentHeight > height ? height / contentHeight : 1;
   return (
     <View
       className="flex-1 rounded-xl bg-surface overflow-hidden"
       testID={`dashboard-addition-${tone}`}
+      onLayout={({ nativeEvent }) => setHeight(nativeEvent.layout.height)}
     >
       <View
         pointerEvents="none"
@@ -82,17 +79,19 @@ export function AdditionCard({
           <Rect width="100%" height="100%" fill={`url(#${gradient})`} />
         </Svg>
       </View>
-      <ScrollView
+      {/* Measure natural content height independently of the fixed grid cell.
+          The transform changes the display size without changing that layout. */}
+      <View
+        testID="dashboard-addition-content"
         accessibilityLabel={showTitle ? undefined : title}
-        onLayout={({ nativeEvent }) => setHeight(nativeEvent.layout.height)}
-        onContentSizeChange={(_width, nextHeight) =>
-          setContentHeight(nextHeight)
+        className="absolute inset-x-0 top-0"
+        onLayout={({ nativeEvent }) =>
+          setContentHeight(nativeEvent.layout.height)
         }
-        scrollEnabled={height > 0 && contentHeight > height + 1}
-        nestedScrollEnabled
-        bounces={false}
-        contentContainerStyle={{
-          flexGrow: 1,
+        style={{
+          minHeight: height,
+          transformOrigin: 'top center',
+          transform: [{ scale }],
           gap: compact ? 2 : 5,
           paddingHorizontal: compact ? 9 : 11,
           paddingVertical: compact ? 5 : 8,
@@ -138,7 +137,7 @@ export function AdditionCard({
             {children}
           </View>
         )}
-      </ScrollView>
+      </View>
       {!showTitle && onPress && (
         <Pressable
           className="absolute right-0 top-0 items-center justify-center w-7 h-8"
@@ -161,22 +160,34 @@ export function Headline({
   children,
   color,
   compact,
+  suffix,
 }: {
   children: ReactNode;
   color?: string;
   compact?: boolean;
+  suffix?: string;
 }) {
-  return (
+  const textColor = useCSSVariable('--color-text-primary') as string;
+  const value = (
     <Text
-      className="font-bold text-text-primary"
+      className="font-bold"
       style={{
-        color,
+        color: color ?? textColor,
         fontSize: compact ? 19 : 26,
         fontVariant: ['tabular-nums'],
       }}
     >
       {children}
     </Text>
+  );
+  if (!suffix) return value;
+
+  // Keep the suffix's line height from affecting the larger text on Android.
+  return (
+    <View accessible className="flex-row flex-wrap items-baseline gap-x-1">
+      {value}
+      <Text className="text-xs font-bold text-text-secondary">{suffix}</Text>
+    </View>
   );
 }
 

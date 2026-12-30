@@ -53,15 +53,18 @@ function NutrientsExample() {
 
   return (
     <DashboardNutrientsFrame>
-      {values.map(({ key, ...values }) => (
-        <MacroCard
-          key={key}
-          {...values}
-          label={getNutrientLabel(t, key)}
-          overfillColor={overfill}
-          unit="g"
-        />
-      ))}
+      {(widthClassName) =>
+        values.map(({ key, ...values }) => (
+          <MacroCard
+            key={key}
+            {...values}
+            widthClassName={widthClassName}
+            label={getNutrientLabel(t, key)}
+            overfillColor={overfill}
+            unit="g"
+          />
+        ))
+      }
     </DashboardNutrientsFrame>
   );
 }
@@ -281,7 +284,10 @@ function AskSparkyExample() {
   );
 }
 
-/** Values here are display props only. Real cards and their queries never read them. */
+/**
+ * Examples use sample diary data. Cycle still respects discreet mode, and
+ * Caffeine and Blood Alcohol still use the account's display preferences.
+ */
 export function renderDashboardCardExample(
   card: DashboardCardInstance,
   date: string
@@ -395,6 +401,13 @@ export function renderDashboardCardExample(
     case 'dailyScores':
       return (
         <DailyScoresView
+          showTitle={
+            (
+              dashboardCardDefinition('dailyScores').resolveSettings?.(
+                card.settings
+              ) as { showTitle: boolean } | undefined
+            )?.showTitle
+          }
           morning={{
             dataUpdatedAt: 0,
             isFuture: false,

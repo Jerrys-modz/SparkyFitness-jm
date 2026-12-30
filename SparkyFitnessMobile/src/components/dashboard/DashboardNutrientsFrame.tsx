@@ -1,27 +1,36 @@
-import type { ReactNode } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useCSSVariable } from 'uniwind';
 import Icon from '../Icon';
+
+const MIN_TWO_COLUMN_WIDTH = 260;
+// Estimate the content width until the grid reports its actual layout.
+const HORIZONTAL_PADDING = 2 * (16 + 12);
 
 export default function DashboardNutrientsFrame({
   children,
   onPressDetails,
 }: {
-  children: ReactNode;
+  children: (widthClassName: 'w-full' | undefined) => ReactNode;
   onPressDetails?: () => void;
 }) {
   const { t } = useTranslation();
+  const { width, fontScale } = useWindowDimensions();
+  const [gridWidth, setGridWidth] = useState(0);
+  const stackNutrients =
+    (gridWidth || width - HORIZONTAL_PADDING) / fontScale <
+    MIN_TWO_COLUMN_WIDTH;
   const accent = useCSSVariable('--color-accent-primary') as string;
   return (
     <View className="bg-surface rounded-xl p-3 mb-3 shadow-sm">
       <Pressable
         onPress={onPressDetails}
-        className="flex-row justify-between items-center mb-2 px-1"
+        className="flex-row flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-2 px-1"
       >
-        <View className="flex-row items-center gap-2">
+        <View className="max-w-full flex-row items-center gap-2">
           <Icon name="food" size={18} color={accent} />
-          <Text className="text-base font-bold text-text-primary">
+          <Text className="shrink text-base font-bold text-text-primary">
             {t('dashboard.nutrients', { defaultValue: 'Nutrients' })}
           </Text>
         </View>
@@ -32,7 +41,13 @@ export default function DashboardNutrientsFrame({
           <Icon name="chevron-forward" size={14} color={accent} />
         </View>
       </Pressable>
-      <View className="flex-row flex-wrap justify-between">{children}</View>
+      <View
+        testID="dashboard-nutrients-grid"
+        className="flex-row flex-wrap justify-between"
+        onLayout={({ nativeEvent }) => setGridWidth(nativeEvent.layout.width)}
+      >
+        {children(stackNutrients ? 'w-full' : undefined)}
+      </View>
     </View>
   );
 }
