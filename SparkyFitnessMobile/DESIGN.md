@@ -155,6 +155,20 @@ Eight balanced hues for things that need a distinct color but no fixed meaning. 
 | Progress Rail  | `bg-progress-rail`                    | #EFF1F6   | #18243A  | Subtler rail, closer to the card than Progress Track in every theme; 2 uses (`CorrelationCards`, `CycleBarGlyph`)           |
 | Overfill       | `--color-progress-overfill` (JS only) | #1F2937   | #E16B71  | Over-goal indicator (read on the Dashboard but not drawn; see section 8)                                                    |
 
+### Daily Scores
+
+The Recovery and Sleep rings use Category Green and Category Violet as their base colors. All three rings use a highlight at the end of the gradient. The dashboard tiles use tinted surfaces with the standard subtle border.
+
+| Role                    | Token class                                        | Light hex | Dark hex | AMOLED hex |
+| ----------------------- | -------------------------------------------------- | --------- | -------- | ---------- |
+| Strain ring base        | `--color-daily-score-strain` (JS only)             | #CC6124   | #D18A61  | #D18A61    |
+| Recovery ring highlight | `--color-daily-score-recovery-highlight` (JS only) | #229974   | #59C4A4  | #59C4A4    |
+| Strain ring highlight   | `--color-daily-score-strain-highlight` (JS only)   | #CB6B28   | #ECA574  | #ECA574    |
+| Sleep ring highlight    | `--color-daily-score-sleep-highlight` (JS only)    | #8872D1   | #AC9CE6  | #AC9CE6    |
+| Recovery tile           | `bg-daily-score-recovery-surface`                  | #ECFDF5   | #102723  | #091B17    |
+| Strain tile             | `bg-daily-score-strain-surface`                    | #FFF7ED   | #2A1D16  | #20130D    |
+| Sleep tile              | `bg-daily-score-sleep-surface`                     | #EEF2FF   | #1F2040  | #15162D    |
+
 ### Status
 
 | Role            | Token class                      | Light hex | Dark hex | Usage                                                                                                                                            |
@@ -333,7 +347,7 @@ Radius classes in sections 1–5 use the app's remapped scale, not web Tailwind'
 
 - Text field (`FormInput`, 156 uses): Bright Control Fill, 1px Hairline Divider border that turns Sparky Blue on focus, 12px corners (`rounded-lg`), 10px vertical and 12px horizontal padding, 16px text, placeholder in Muted Slate. About 42pt tall. Labels sit above as `text-sm font-medium text-text-secondary`. Focus is the only styled state: there is no red error border, and `editable={false}` is not dimmed. Show field errors as a `text-sm` line under the field (section 8 notes the color split) and submit failures as an error toast; map a mockup's red error border to that line.
 - Search field: `flex-row items-center bg-raised rounded-lg px-3 py-2.5` with a 1px border, an 18px Muted Slate search glyph and a 16px input. `LibrarySearchBar` (the 4 library lists) sits in a `px-4 pb-3` strip, has a transparent border at rest that turns Sparky Blue on focus, and shows a trailing accent spinner while searching (no clear button). Exercise and preset search use a `px-4 py-2` strip, a Hairline Divider border at rest and a trailing 16px clear button. Food search has a transparent border at rest (Sparky Blue on focus), swaps the leading glyph for a muted spinner while searching, and shows one trailing 20px button: clear while there is text, scan (header action color) when the field is empty.
-- Stepper (`StepperInput`): a joined [−][value][+] control, `bg-raised rounded-lg` with a 1px border and inner dividers in the same color (Sparky Blue when focused). Default cells are 40x40 with a 56px value field and 20px icons and text; the compact set-row size is 32x32, 48px, 18px icons and 16px text.
+- Stepper (`StepperInput`): a joined [−][value][+] control, `bg-raised rounded-lg` with a 1px border and inner dividers in the same color (Sparky Blue when focused). Default cells are 40x40 with a 56px value field and 20px icons and text; the compact set-row size is 32x32, 48px, 18px icons and 16px text. When editing logged food, the value field widens and the row grows taller with large system text. The buttons stay 40px wide.
 - Segmented control: track `flex-row bg-raised p-1 rounded-lg`, segments `flex-1 py-2 rounded-md`. The selected segment is filled with Porcelain Card, one step darker than the track (#F9FAFB on #FFFFFF in Light, #13161B on #1C1F26 in Dark), so it reads as a faint inset and selection shows mainly through the label: `text-sm font-medium`, Ink Navy when selected and Muted Slate otherwise. An optional 8px color dot leads the label, and the selected segment then gets a 1.5px border in that color.
 - Switch: the native platform switch with a white thumb. On Android the track is Switch On / Switch Off; on iOS the off color only tints the outline. Disabled: iOS dims the native switch itself; on Android `ui/Switch` draws it at 50% opacity, because the app's track and thumb colors are a flat tint that ignores the enabled state. About half of the 74 switches (34) sit in a `SettingsRow` trailing slot; the rest are in hand-built `flex-row justify-between items-center` rows. New toggles should prefer `SettingsRow`.
 - Picker trigger: `flex-row items-center justify-between px-3 py-2.5 rounded-lg border border-border-subtle bg-raised min-h-11`, with the value in `text-base text-text-primary` and a 16px muted down-chevron. It opens a picker sheet (see below).
@@ -395,7 +409,7 @@ Radius classes in sections 1–5 use the app's remapped scale, not web Tailwind'
 
 ### Data visualization
 
-- Progress ring: drawn with Skia. Starts at 12 o'clock and runs clockwise with a round cap over a full Progress Track circle. It fills from 0 over 500ms (ease-out cubic) each time the screen gains focus. The calorie ring is 160pt with a 12pt stroke in Calorie Indigo, with "remaining" in `text-2xl font-bold` at the center and `text-xl font-bold` side stats for consumed and burned.
+- Progress ring: drawn with Skia. Starts at 12 o'clock and runs clockwise with a round cap over a full Progress Track circle. It fills from 0 over 500ms (ease-out cubic) each time the screen gains focus. The calorie ring is 160pt with a 12pt stroke in Calorie Indigo, with "remaining" in `text-2xl font-bold` at the center and `text-xl font-bold` side stats for consumed and burned. When the measured card is too narrow for the scaled side stats, or the system font scale exceeds 1.25, the card uses a 60pt ring with a 5pt stroke. The remaining value sits beside the compact ring, with consumed and burned below in wrapping rows.
 - Macro composition ring: three flat-capped arcs (protein, carbs, fat) sized by calorie share, animating over 600ms. In `NutritionMacroCard` (its only consumer) it is 130pt with a 12pt stroke in the no-goal layout, with a 10px color-dot legend; in the goal-progress layout it shrinks to 100pt with an 8pt stroke and appears only when there is no calorie goal (otherwise that slot is a 100pt accent `ProgressRing`).
 - Macro bars: 8px-tall rounded bars (6px compact) on Progress Track. In the Dashboard Nutrients grid (`MacroCard`) the caption is `text-[10px] text-text-muted` ("N% · Xg left"), and over goal the solid fill stops at the goal mark, then a 2px gap, then the same color at 65% opacity. `NutritionMacroCard` bars clamp at 100% and caption in `text-xs text-text-muted`.
 - Hydration gauge: a 70x130 water-bottle shape with a 2px Strong Outline. The Hydration Steel Blue fill rises over 800ms. The minus and plus controls are 28px circle icons in the hydration color.

@@ -61,7 +61,12 @@ import {
   SafeImmunizationForm,
   SafeImmunizationImport,
   SafeImmunizations,
+  SafeInjuries,
+  SafeInjuryDetail,
+  SafeInjuryForm,
   SafeLabReportImport,
+  SafeBodyCompositionScan,
+  SafeLabImportRowEdit,
   SafeBloodPressure,
   SafeBloodPressureAdd,
   SafeLabResultAdd,
@@ -73,6 +78,7 @@ import {
   SafeSocialProfile,
   SafeSocialPeople,
   SafeSocialNotifications,
+  SafeAchievements,
   SafeChallenges,
   SafeChallengeDetail,
   SafeChallengeJoin,
@@ -92,6 +98,7 @@ import {
   SafeRouteDraw,
   SafeRouteGenerate,
   SafeRunProgramRace,
+  SafeSeasonPlan,
   SafeRunProgramBrowse,
   SafeFitnessTest,
   SafeFitnessTestResult,
@@ -184,6 +191,7 @@ import {
   SafeAddMenuSettings,
   SafeWidgets,
   SafeWidgetEditor,
+  SafeAppIconShortcutsSettings,
   SafeDiarySettings,
   SafeOfflineSettings,
   SafeCustomCategories,
@@ -219,6 +227,7 @@ import {
   SafeReportsSettings,
   SafeCardioSession,
   SafeActivityShare,
+  SafeShareCard,
   SafeRecordActivity,
   SafeRunSummary,
   SafeFamilyMembers,
@@ -283,6 +292,7 @@ import TrackerWidgetSync from './src/components/TrackerWidgetSync';
 import MfaRequirementGate from './src/components/MfaRequirementGate';
 import SeasonalLayer from './src/components/seasonal/SeasonalLayer';
 import SymptomNudgeReconciler from './src/components/SymptomNudgeReconciler';
+import AchievementNews from './src/components/achievements/AchievementNews';
 import ChallengeWeekNotificationReconciler from './src/components/ChallengeWeekNotificationReconciler';
 import { useNativeIOSTabsActive, useNativeIOSHeadersActive } from './src/services/nativeTabBarPreference';
 import { useWidgetLanguageRefresh } from './src/hooks/useWidgetLanguageRefresh';
@@ -623,6 +633,7 @@ function AppContent() {
         MedicationsList: 'medications',
         ChatSettings: 'settings/voice',
         HeartRateZonesSettings: 'settings/heart-rate-zones',
+        AppIconShortcutsSettings: 'settings/app-icon-shortcuts',
         // Tapping the workout Live Activity opens its associated URL.
         ActiveWorkout: 'active-workout',
         // The run Live Activity opens the recording screen.
@@ -864,6 +875,11 @@ function AppContent() {
             options={createStackScreenOptions(t('screens.runProgramRace', { defaultValue: 'Plan a race' }), { headerBackTitle: t('screens.runPrograms', { defaultValue: 'Training programs' }) })}
           />
           <Stack.Screen
+            name="SeasonPlan"
+            component={SafeSeasonPlan}
+            options={createStackScreenOptions(t('screens.seasonPlan', { defaultValue: 'Season plan' }), { headerBackTitle: t('screens.runPrograms', { defaultValue: 'Training programs' }) })}
+          />
+          <Stack.Screen
             name="FitnessTest"
             component={SafeFitnessTest}
             options={createStackScreenOptions(t('screens.fitnessTest', { defaultValue: 'Fitness tests' }), { headerBackTitle: t('screens.runPrograms', { defaultValue: 'Training programs' }) })}
@@ -933,6 +949,21 @@ function AppContent() {
             options={createStackScreenOptions(t('screens.labResults', { defaultValue: 'Lab results' }), { headerBackTitle: t('navigation.library', { defaultValue: 'Library' }) })}
           />
           <Stack.Screen
+            name="Injuries"
+            component={SafeInjuries}
+            options={createStackScreenOptions(t('injuries.title', { defaultValue: 'Injuries' }), { headerBackTitle: t('navigation.library', { defaultValue: 'Library' }) })}
+          />
+          <Stack.Screen
+            name="InjuryDetail"
+            component={SafeInjuryDetail}
+            options={createStackScreenOptions(t('injuries.title', { defaultValue: 'Injuries' }), { headerBackTitle: t('injuries.title', { defaultValue: 'Injuries' }) })}
+          />
+          <Stack.Screen
+            name="InjuryForm"
+            component={SafeInjuryForm}
+            options={createStackScreenOptions(t('injuries.add', { defaultValue: 'Add injury' }))}
+          />
+          <Stack.Screen
             name="Immunizations"
             component={SafeImmunizations}
             options={createStackScreenOptions(t('screens.immunizations', { defaultValue: 'Immunizations' }), { headerBackTitle: t('navigation.library', { defaultValue: 'Library' }) })}
@@ -986,6 +1017,11 @@ function AppContent() {
             options={createStackScreenOptions(t('social.notifications', { defaultValue: 'Notifications' }), { headerBackButtonDisplayMode: 'minimal' })}
           />
           <Stack.Screen
+            name="Achievements"
+            component={SafeAchievements}
+            options={createStackScreenOptions(t('achievements.title', { defaultValue: 'Achievements' }), { headerBackButtonDisplayMode: 'minimal' })}
+          />
+          <Stack.Screen
             name="Challenges"
             component={SafeChallenges}
             options={createStackScreenOptions(t('challenges.title', { defaultValue: 'Challenges' }), { headerBackButtonDisplayMode: 'minimal' })}
@@ -1022,6 +1058,24 @@ function AppContent() {
             name="LabReportImport"
             component={SafeLabReportImport}
             options={createStackScreenOptions(t('screens.labReportImport', { defaultValue: 'Import report' }), {
+              presentation: 'modal',
+              headerBackButtonDisplayMode: 'minimal',
+              ...(Platform.OS === 'android' ? androidModalAnimation : {}),
+            })}
+          />
+          <Stack.Screen
+            name="BodyCompositionScan"
+            component={SafeBodyCompositionScan}
+            options={createStackScreenOptions(t('screens.bodyCompositionScan', { defaultValue: 'Scan result sheet' }), {
+              presentation: 'modal',
+              headerBackButtonDisplayMode: 'minimal',
+              ...(Platform.OS === 'android' ? androidModalAnimation : {}),
+            })}
+          />
+          <Stack.Screen
+            name="LabImportRowEdit"
+            component={SafeLabImportRowEdit}
+            options={createStackScreenOptions(t('screens.labImportRowEdit', { defaultValue: 'Edit result' }), {
               presentation: 'modal',
               headerBackButtonDisplayMode: 'minimal',
               ...(Platform.OS === 'android' ? androidModalAnimation : {}),
@@ -1353,6 +1407,11 @@ function AppContent() {
               // press-and-drag scrubbing on the charts.
               fullScreenGestureEnabled: false,
             })}
+          />
+          <Stack.Screen
+            name="ShareCard"
+            component={SafeShareCard}
+            options={createStackScreenOptions(t('screens.shareCard', { defaultValue: 'Share' }), { headerBackButtonDisplayMode: 'minimal' })}
           />
           <Stack.Screen
             name="ActivityShare"
@@ -1710,6 +1769,11 @@ function AppContent() {
             options={createStackScreenOptions(t('screens.widgetEditor', { defaultValue: 'Widget' }), { headerBackTitle: t('screens.widgets', { defaultValue: 'Widgets' }) })}
           />
           <Stack.Screen
+            name="AppIconShortcutsSettings"
+            component={SafeAppIconShortcutsSettings}
+            options={createStackScreenOptions(t('screens.appIconShortcutsSettings', { defaultValue: 'App Icon Shortcuts' }), { headerBackTitle: t('settings.app', { defaultValue: 'App Settings' }) })}
+          />
+          <Stack.Screen
             name="WorkoutSettings"
             component={SafeWorkoutSettings}
             options={createStackScreenOptions(t('screens.workoutSettings', { defaultValue: 'Workout Settings' }), { headerBackTitle: t('navigation.settings', { defaultValue: 'Settings' }) })}
@@ -2020,6 +2084,7 @@ function AppContent() {
         <TrackerWidgetSync />
         <SymptomNudgeReconciler />
         <ChallengeWeekNotificationReconciler />
+        <AchievementNews />
         <SafeAreaToast />
         </LightboxProvider>
       </SafeAreaProvider>

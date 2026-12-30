@@ -1,4 +1,5 @@
 import { useCopyTime } from '../hooks/useCopyTime';
+import ShareRow from '../components/share/ShareRow';
 import DiaryMealSections, {
   YesterdayChoiceModal,
 } from '../components/DiaryMealSections';
@@ -11,6 +12,7 @@ import {
   normalizeEnergyUnit,
   isCardioModality,
   isRawSeriesCategory,
+  plannedTargetsFromTemplate,
   resolveExerciseModality,
   type ExerciseSessionResponse,
   type PresetSessionExerciseRequest,
@@ -578,6 +580,7 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ navigation }) => {
                           : (set.rest_time ?? null),
                         notes: set.notes ?? null,
                         rpe: null,
+                        planned: plannedTargetsFromTemplate(set, modality),
                         completed_at: null,
                       })),
               });
@@ -610,6 +613,7 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ navigation }) => {
                       : (set.rest_time ?? null),
                     notes: set.notes ?? null,
                     rpe: null,
+                    planned: plannedTargetsFromTemplate(set, modality),
                     completed_at: null,
                   })),
           });
@@ -914,6 +918,10 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ navigation }) => {
             onPressWorkout={openWorkout}
           />
         )}
+        <ShareRow
+          request={{ kind: 'day', date: selectedDate }}
+          label={t('share.shareDay', { defaultValue: 'Share this day' })}
+        />
       </ScrollView>
     );
   };
@@ -1079,7 +1087,11 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ navigation }) => {
               day={selectedDate}
               navigation={navigation}
             />
-            <RoutinesCard variant="section" selectedDate={selectedDate} />
+            <RoutinesCard
+              variant="section"
+              selectedDate={selectedDate}
+              onEdit={() => navigation.navigate('CustomCategories')}
+            />
             <MeasurementsSummary
               measurements={measurements}
               customMeasurements={manualCustomMeasurements}
@@ -1103,6 +1115,10 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ navigation }) => {
             />
           </>
         )}
+        <ShareRow
+          request={{ kind: 'day', date: selectedDate }}
+          label={t('share.shareDay', { defaultValue: 'Share this day' })}
+        />
       </ScrollView>
     );
   };

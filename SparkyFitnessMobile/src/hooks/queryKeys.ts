@@ -152,6 +152,9 @@ export const shoesQueryKey = ['shoes'] as const;
 /** Root of every bike query (list and detail); invalidate it to refresh all. */
 export const bikesQueryKey = ['bikes'] as const;
 export const plateInventoryQueryKey = ['plateInventory'] as const;
+export const exerciseEquipmentLinksQueryKey = [
+  'exerciseEquipmentLinks',
+] as const;
 export const gymMachinesQueryKey = ['gymMachines'] as const;
 export const allergenPreferencesQueryKey = ['allergenPreferences'] as const;
 
@@ -272,6 +275,12 @@ export const labMarkersQueryKey = ['labMarkers'] as const;
 export const labLatestQueryKey = ['labLatest'] as const;
 /** Every lab result for one marker, newest first (`builtin:<key>` or `custom:<id>`). */
 export const labHistoryRootQueryKey = ['labHistory'] as const;
+/** Every lab result, newest first, for the by-date view. */
+export const labAllResultsQueryKey = ['labAllResults'] as const;
+/** The other names of the user's lab markers, saved by merges. */
+export const labAliasesQueryKey = ['labAliases'] as const;
+/** The user's own names for built-in lab markers. */
+export const labNamesQueryKey = ['labNames'] as const;
 export const labHistoryQueryKey = (markerId: string) =>
   [...labHistoryRootQueryKey, markerId] as const;
 export const customMeasurementsByDateQueryKey = (date: string) =>
@@ -517,6 +526,14 @@ export const dailyScoresQueryKey = (date: string) =>
 export const dailyScoresRangeQueryKey = (start: string, end: string) =>
   [...dailyScoresRootQueryKey, 'range', start, end] as const;
 
+export const morningRecoveryQueryKey = (end: string, days: 7 | 30) =>
+  [...dailyScoresRootQueryKey, 'morningRecovery', end, days] as const;
+
+export const bodyBatteryStressRootQueryKey = ['bodyBatteryStress'] as const;
+
+export const bodyBatteryStressQueryKey = (date: string) =>
+  [...bodyBatteryStressRootQueryKey, date] as const;
+
 export const trainingLoadQueryKey = (today: string) =>
   [...trainingLoadRootQueryKey, today] as const;
 
@@ -532,6 +549,9 @@ export const fitnessFatigueQueryKey = (today: string) =>
 export const watchTrainingRootQueryKey = ['watchTraining'] as const;
 export const watchTrainingQueryKey = (start: string, end: string) =>
   [...watchTrainingRootQueryKey, start, end] as const;
+/** Where a runner's strength program added today would go. */
+export const runnerScheduleQueryKey = ['runnerSchedule'] as const;
+
 export const trainingCalendarRootQueryKey = ['trainingCalendar'] as const;
 export const trainingCalendarQueryKey = (start: string, end: string) =>
   [...trainingCalendarRootQueryKey, start, end] as const;
@@ -673,6 +693,8 @@ export const fitnessTestCandidatesQueryKey = (exerciseEntryId: string) =>
 
 /** The person's weekly running distance target and race (server-backed). */
 export const runGoalsQueryKey = ['runGoals'] as const;
+/** The blocks of training that lead up to the person's race. */
+export const seasonPlanQueryKey = ['seasonPlan'] as const;
 /** The person's own saved run programs. */
 export const customRunProgramsQueryKey = ['customRunPrograms'] as const;
 
@@ -689,6 +711,11 @@ export const routeGenerationCapabilitiesQueryKey = [
 
 /** One saved route with its points and cues. */
 export const routeQueryKey = (id: string) => ['routes', id] as const;
+
+/** "What affects me", for the features switched on. */
+export const insightsQueryKeyRoot = ['compare', 'insights'] as const;
+export const insightsQueryKey = (routines: boolean, mindfulness: boolean) =>
+  [...insightsQueryKeyRoot, routines, mindfulness] as const;
 
 /** One Compare answer: the two metrics, how they are paired, and the window. */
 export const compareQueryKey = (p: CompareParams) =>
@@ -721,6 +748,10 @@ export const chatWriteModeQueryKey = ['chatWriteMode'] as const;
 /** The user's immunization records, newest first. */
 export const immunizationsQueryKey = ['immunizations'] as const;
 
+/** Injuries and their pain ratings; a write refreshes the whole family. */
+export const injuriesQueryKey = ['injuries'] as const;
+export const injuryQueryKey = (id: string) => ['injuries', id] as const;
+
 /** Every blood pressure range read; a write refreshes the whole family. */
 export const bloodPressureRootQueryKey = ['bloodPressure'] as const;
 export const bloodPressureRangeQueryKey = (
@@ -729,10 +760,15 @@ export const bloodPressureRangeQueryKey = (
 ) => [...bloodPressureRootQueryKey, 'range', startDate, endDate] as const;
 
 export const garminLinkedQueryKey = ['garminLinked'] as const;
+export const garminConnectedQueryKey = ['garminConnected'] as const;
 
 export const powerCurveRootQueryKey = ['powerCurve'] as const;
 export const powerCurveQueryKey = (today: string, days: number) =>
   [...powerCurveRootQueryKey, today, days] as const;
+
+export const zone2TrendRootQueryKey = ['zone2Trend'] as const;
+export const zone2TrendQueryKey = (today: string, weekStartsOn: number) =>
+  [...zone2TrendRootQueryKey, today, weekStartsOn] as const;
 
 /** The person's shopping list. */
 export const shoppingListQueryKey = ['shoppingList'] as const;

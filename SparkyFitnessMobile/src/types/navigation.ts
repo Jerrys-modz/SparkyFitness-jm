@@ -1,3 +1,4 @@
+import type { ShareRequest } from './share';
 import type { SocialShareSource } from './social';
 import type { RecipeImportPickerTarget } from '../services/recipeImportSelection';
 import type { BarcodeLookupContext } from '../utils/barcodeFoods';
@@ -15,6 +16,7 @@ import type {
   FoodPhotoLogItem,
   FoodPhotoScaleContext,
   ImmunizationResponse,
+  Injury,
   IndividualSessionResponse,
   MedicationEntry,
   MindfulnessSessionResponse,
@@ -23,7 +25,9 @@ import type {
   PresetSessionResponse,
   RaceDistance,
   SharedPregnancy,
+  PregnancyPrefill,
   TrainerOptions,
+  WorkoutSplitGoal,
   WorkoutFormat,
   WorkoutProgramFile,
   SocialPost,
@@ -33,6 +37,7 @@ import type { NutritionLabelScan } from '../utils/labelScanFood';
 import type { SaveFoodPayload } from '../services/api/foodsApi';
 import type { CompletedSetMap, PrSetMap } from '../stores/activeWorkoutStore';
 import type { MealTypeKey } from '../utils/mealNutrition';
+import type { LabImportEdit, LabImportRow } from '../utils/labReportImport';
 import type {
   AssumedSetValues,
   LiveExerciseConfig,
@@ -132,7 +137,14 @@ export type RootStackParamList = {
   CycleOnboarding: undefined;
   CycleHub: undefined;
   CycleLogModal: { date?: string } | undefined;
-  PregnancySetup: { pregnancy?: SharedPregnancy } | undefined;
+  PregnancySetup:
+    | {
+        pregnancy?: SharedPregnancy;
+        /** Opened from a positive test: saving also switches to pregnancy mode. */
+        fromPositiveTest?: boolean;
+        prefill?: PregnancyPrefill;
+      }
+    | undefined;
   FoodsLibrary: undefined;
   MealsLibrary: undefined;
   LibraryHub: undefined;
@@ -152,10 +164,15 @@ export type RootStackParamList = {
   WorkoutPlanDetail: { template: WorkoutPlanTemplate };
   RunPrograms: undefined;
   FuelingPlan: undefined;
-  WorkoutSplits: undefined;
+  WorkoutSplits: { goal?: WorkoutSplitGoal } | undefined;
   WorkoutFinder: undefined;
   RunnerRoutines: undefined;
-  WorkoutSplitImport: { splitId: string; trainer?: TrainerOptions };
+  WorkoutSplitImport: {
+    splitId: string;
+    trainer?: TrainerOptions;
+    /** For a runner's program: the finder's answer on lifting experience. */
+    newToLifting?: boolean;
+  };
   /** A shared workout file, already checked against the shared schema. */
   WorkoutProgramImport: { program: WorkoutProgramFile };
   /** Every built-in program to look through without changing the current one. */
@@ -163,11 +180,17 @@ export type RootStackParamList = {
   /** `programId` is the program the row was shown for; a different active program is "not in your program any more". */
   RunProgramWorkout: { index: number; programId: string };
   RunProgramRace: { distance?: RaceDistance; raceDay?: string } | undefined;
+  /** Blocks of training that lead up to a race. */
+  SeasonPlan: undefined;
   FitnessTest: undefined;
   FitnessTestResult: { id: string };
   RunProgramEdit: { id?: string; fromProgramId?: string } | undefined;
   PersonalRecords: undefined;
   LabResults: undefined;
+  Injuries: undefined;
+  InjuryDetail: { id: string };
+  /** `injury` edits a saved injury; without it a new one is added. */
+  InjuryForm: { injury?: Injury };
   Immunizations: undefined;
   /** `immunization` edits a saved record; without it a new one is added. */
   ImmunizationForm: { immunization?: ImmunizationResponse };
@@ -180,6 +203,8 @@ export type RootStackParamList = {
         /** A diary entry to attach, from a Share to Social button. */
         share?: SocialShareSource;
         repostOf?: string;
+        /** Pictures the post starts with, e.g. a share card. */
+        initialPhotos?: string[];
         /** The post to change, as it was when Edit was pressed. */
         editing?: SocialPost;
       }
@@ -187,6 +212,8 @@ export type RootStackParamList = {
   SocialProfile: { handle: string };
   SocialPeople: undefined;
   SocialNotifications: undefined;
+  /** XP, level, badges, events and the leaderboard. */
+  Achievements: undefined;
   Challenges: undefined;
   /** One challenge's standings; `name` titles the screen until it loads. */
   ChallengeDetail: { id: string; name?: string };
@@ -212,7 +239,16 @@ export type RootStackParamList = {
       note: string | null;
     };
   };
-  LabReportImport: undefined;
+  /** `date` is used when the sheet shows none. */
+  BodyCompositionScan: { date: string };
+  /** `rowEdit` is a correction handed back by `LabImportRowEdit`. */
+  LabReportImport:
+    | {
+        rowEdit?: { key: string; edit: LabImportEdit; value: string };
+      }
+    | undefined;
+  /** Corrects one scanned result; Done hands it back to `LabReportImport`. */
+  LabImportRowEdit: { row: LabImportRow; edit: LabImportEdit; value: string };
   Routes: undefined;
   RouteDetail: { id: string };
   /** `routeId` opens a saved route in the editor and saves over it. */
@@ -400,6 +436,7 @@ export type RootStackParamList = {
     /** The diary entry this was opened from, when it can be edited in the app. */
     diaryEntry?: IndividualSessionResponse;
   };
+  ShareCard: { request: ShareRequest };
   ActivityShare: {
     session: ExerciseActivityQueryItem;
     distanceUnit: 'km' | 'miles';
@@ -654,10 +691,11 @@ export type RootStackParamList = {
   AddMenuSettings: SettingsTargetParams;
   Widgets: undefined;
   WidgetEditor: { layoutId?: string } | undefined;
+  AppIconShortcutsSettings: SettingsTargetParams;
   DiarySettings: SettingsTargetParams;
   OfflineSettings: SettingsTargetParams;
   CustomCategories: undefined;
-  CustomCategoryEdit: { categoryId?: string } | undefined;
+  CustomCategoryEdit: { categoryId?: string; asRoutine?: boolean } | undefined;
   WorkoutSettings: SettingsTargetParams;
   WarmupSettings: SettingsTargetParams;
   TreadmillSettings: { settingId?: string } | undefined;
