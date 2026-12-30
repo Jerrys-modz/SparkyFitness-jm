@@ -777,3 +777,6 @@ export const yearInReviewQueryKey = (year: number) =>
 export const mealPlannerQueryKeyRoot = ['mealPlanner'] as const;
 export const mealPlannerQueryKey = (start: string, end: string) =>
   [...mealPlannerQueryKeyRoot, start, end] as const;
+
+/** Every GPS activity of the person, for My map. */
+export const activityMapQueryKey = ['activityMap'] as const;
