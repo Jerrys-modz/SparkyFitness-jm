@@ -26,6 +26,12 @@ import type { RootStackScreenProps } from '../../src/types/navigation';
 import type { FitnessTestType } from '@workspace/shared';
 import { fitnessTest } from '../helpers/fitnessTestFixture';
 
+jest.mock('../../src/services/cadenceBeat', () => ({
+  getCadenceBeatResult: jest.fn(() => Promise.resolve(null)),
+}));
+jest.mock('../../src/hooks/useUsualCadence', () => ({
+  useUsualCadence: () => null,
+}));
 jest.mock('../../src/services/gpsRecordingService', () => {
   class RecordingPermissionError extends Error {
     reason: string;

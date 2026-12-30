@@ -12,6 +12,7 @@ let restChimePlayer: AudioPlayer | null = null;
 let configuredModeKey: string | null = null;
 let intervalSessionActive = false;
 let recordingCueSessionActive = false;
+let cadenceBeatSessionActive = false;
 
 /**
  * Whether the rest-timer chime should play. Also consulted by the foreground
@@ -70,10 +71,14 @@ async function applyBaseAudioMode({
   const playsInSilentMode =
     intervalSessionActive ||
     recordingCueSessionActive ||
+    cadenceBeatSessionActive ||
     isRestChimeThroughSilentEnabled();
   // A recording speaks with the screen locked; the location task keeps the
   // app running, so no keep-alive track is needed, only the session category.
+  // The cadence beat needs it on Android too, where expo-audio otherwise
+  // pauses every player when the app leaves the screen.
   const shouldPlayInBackground =
+    cadenceBeatSessionActive ||
     isBackgroundRestChimeEnabled() ||
     (recordingCueSessionActive && Platform.OS === 'ios');
   const interruptionMode = duck ? 'duckOthers' : 'mixWithOthers';
@@ -263,6 +268,34 @@ export async function stopRecordingCueSession(): Promise<void> {
 }
 
 /**
+ * Lets the cadence beat play with the screen locked and the silent switch on.
+ * The beat mixes with music and never ducks it, so it takes no part in the
+ * ducking counter; a cue already lowering the music keeps doing so.
+ */
+export async function startCadenceBeatSession(): Promise<void> {
+  cadenceBeatSessionActive = true;
+  await applyCadenceBeatMode();
+}
+
+/** Restores the audio mode the rest of the app asked for. */
+export async function stopCadenceBeatSession(): Promise<void> {
+  if (!cadenceBeatSessionActive) return;
+  cadenceBeatSessionActive = false;
+  await applyCadenceBeatMode();
+}
+
+async function applyCadenceBeatMode(): Promise<void> {
+  try {
+    await applyBaseAudioMode({ duck: duckDepth > 0, force: true });
+  } catch (err) {
+    addLog(
+      `cadence beat audio mode failed: ${(err as Error).message}`,
+      'WARNING'
+    );
+  }
+}
+
+/**
  * Plays a sound cue for interval transitions (work, rest, countdown beep, or workout finish).
  */
 export function playIntervalCue(
@@ -401,6 +434,7 @@ export function __resetSoundsForTests(): void {
   configuredModeKey = null;
   intervalSessionActive = false;
   recordingCueSessionActive = false;
+  cadenceBeatSessionActive = false;
   stopKeepAlive();
   keepAlivePlayer = null;
   keepAliveWanted = false;

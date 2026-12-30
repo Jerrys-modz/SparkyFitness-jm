@@ -1,5 +1,6 @@
 import type { GpsTrackPoint } from '@workspace/shared';
 import type { FormMetrics } from './stride';
+import type { CadenceBeatResult } from './cadenceBeat';
 import {
   computeLaps,
   computeSplits,
@@ -45,6 +46,8 @@ export interface RunSummaryParams {
    * for a run whose distance can be corrected, so the stride can follow it.
    */
   form?: (FormMetrics & { steps?: number }) | null;
+  /** The run's cadence with and without the cadence beat, when it had one. */
+  cadenceBeat?: CadenceBeatResult | null;
   /** The saved diary entry, so the screen can look up the records it set. */
   entryId?: string | null;
   /**
@@ -93,6 +96,7 @@ export function buildRunSummary({
   program,
   entryId,
   form,
+  cadenceBeat,
   clockSeconds,
 }: {
   activity: DiaryActivity;
@@ -106,6 +110,7 @@ export function buildRunSummary({
   program: RunSummaryParams['program'];
   entryId?: string | null;
   form?: RunSummaryParams['form'];
+  cadenceBeat?: CadenceBeatResult | null;
   /**
    * The recording's clock, pauses removed. Shown when there is no route to
    * time (a run saved before the first GPS fix, or an indoor one), which
@@ -140,6 +145,7 @@ export function buildRunSummary({
     program,
     entryId: entryId ?? null,
     ...(form ? { form } : {}),
+    ...(cadenceBeat ? { cadenceBeat } : {}),
   };
 }
 

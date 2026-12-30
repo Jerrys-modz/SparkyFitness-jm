@@ -1,5 +1,6 @@
 import * as Speech from 'expo-speech';
 import {
+  isRecordingCueSpeaking,
   speakRecordingCue,
   stopRecordingCues,
 } from '../../src/services/recordingCues';
@@ -50,5 +51,20 @@ describe('recording cues', () => {
       'Pausiert.',
       expect.objectContaining({ language: 'de-DE' })
     );
+  });
+
+  it('counts as speaking until its own end, not that of a cue it cut off', async () => {
+    await loadSpeechVoices();
+    speakRecordingCue('Kilometer 1');
+    await Promise.resolve();
+    speakRecordingCue('Paused');
+    await Promise.resolve();
+    expect(mockSpeak).toHaveBeenCalledTimes(2);
+    const [first, second] = mockSpeak.mock.calls.map(([, options]) => options);
+    expect(isRecordingCueSpeaking()).toBe(true);
+    first?.onStopped?.();
+    expect(isRecordingCueSpeaking()).toBe(true);
+    second?.onDone?.();
+    expect(isRecordingCueSpeaking()).toBe(false);
   });
 });

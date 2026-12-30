@@ -64,6 +64,7 @@ import {
   type PaceBand,
 } from '@workspace/shared';
 import { newUuid } from '../utils/ids';
+import type { CadenceBeatSettings } from '../utils/cadenceBeat';
 import { fireImpactHaptic } from './haptics';
 import {
   checkInCue,
@@ -189,6 +190,8 @@ export interface RecordingSession {
   checkInMinutes?: number;
   /** Which coaching cues were already said, so a restore never repeats one. */
   coaching?: CoachingState;
+  /** The beat to step to; absent for none. `cadenceBeat.ts` plays it. */
+  cadenceBeat?: CadenceBeatSettings;
   /** The program workout this recording is, so finishing it can tick it off. */
   program?: { id: string; index: number };
   /** The fitness test this recording is, so saving it can work out the result. */
@@ -1515,6 +1518,8 @@ export interface StartRecordingOptions {
    * a while. Without a watch there is no reading and so no alert.
    */
   heartRateBand?: HeartRateBand;
+  /** A beat to step to, for a run. */
+  cadenceBeat?: CadenceBeatSettings;
   /** Record without GPS: no permission is asked and no location task runs. */
   indoor?: boolean;
   /** The program workout the plan came from, if any. */
@@ -1675,6 +1680,9 @@ export function startRecording(options: StartRecordingOptions): Promise<void> {
         : {}),
       ...(normalizeHeartRateBand(options.heartRateBand)
         ? { heartRateBand: normalizeHeartRateBand(options.heartRateBand)! }
+        : {}),
+      ...(options.cadenceBeat && options.activity === 'run'
+        ? { cadenceBeat: options.cadenceBeat }
         : {}),
       ...(options.program && intervals ? { program: options.program } : {}),
       ...(options.fitnessTest ? { fitnessTest: options.fitnessTest } : {}),
@@ -1954,6 +1962,22 @@ export function setRecordingPaceBand(
     session = normalized
       ? { ...rest, paceBand: normalized }
       : { ...rest, paceStepsOff: true };
+    await persistSession();
+    publish();
+  });
+}
+
+/** Turns the cadence beat on or off while a run is recorded. */
+export function setRecordingCadenceBeat(
+  beat: CadenceBeatSettings | undefined
+): Promise<void> {
+  return enqueue(async () => {
+    await hydrate();
+    if (!session || session.status === 'finished') return;
+    if (session.activity !== 'run') return;
+    const { cadenceBeat: _previous, ...rest } = session;
+    void _previous;
+    session = beat ? { ...rest, cadenceBeat: beat } : rest;
     await persistSession();
     publish();
   });

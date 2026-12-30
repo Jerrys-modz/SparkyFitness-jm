@@ -75,6 +75,10 @@ import {
 import type { ScreenOrientationPreference } from '../utils/screenOrientation';
 import { newUuid } from '../utils/ids';
 import {
+  DEFAULT_CADENCE_BEAT_PREFERENCE,
+  type CadenceBeatPreference,
+} from '../utils/cadenceBeatPreference';
+import {
   movePinnedCustomReport,
   withCustomReportPinned,
 } from '../utils/pinnedCustomReports';
@@ -202,6 +206,7 @@ export const PREFERENCE_DEFAULTS = {
   treadmillCorrectionPercent: 0,
   paceReferenceRace: null as PaceReferenceRace | null,
   paceReferenceOnWatch: false,
+  cadenceBeat: DEFAULT_CADENCE_BEAT_PREFERENCE,
   liveWorkoutEvents: false,
   restTimerSoundEnabled: true,
   restChimeThroughSilent: false,
@@ -359,6 +364,8 @@ export type AppPreferencesData = {
   paceReferenceRace: PaceReferenceRace | null;
   /** Also put the race-based pace ranges on the program workout offered on the Apple Watch. */
   paceReferenceOnWatch: boolean;
+  /** The cadence beat of a run recorded on this phone (device-local). */
+  cadenceBeat: CadenceBeatPreference;
   liveWorkoutEvents: boolean;
   restTimerSoundEnabled: boolean;
   /**
@@ -595,6 +602,7 @@ export interface AppPreferencesState extends AppPreferencesData {
   setDefaultRestSec: (value: number) => void;
   setPaceReferenceRace: (value: PaceReferenceRace | null) => void;
   setPaceReferenceOnWatch: (value: boolean) => void;
+  updateCadenceBeat: (change: Partial<CadenceBeatPreference>) => void;
   setTreadmillCorrectionEnabled: (value: boolean) => void;
   setTreadmillCorrectionPercent: (value: number) => void;
   setLiveWorkoutEvents: (value: boolean) => void;
@@ -857,6 +865,8 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
       setDefaultRestSec: (value) => set({ defaultRestSec: value }),
       setPaceReferenceRace: (value) => set({ paceReferenceRace: value }),
       setPaceReferenceOnWatch: (value) => set({ paceReferenceOnWatch: value }),
+      updateCadenceBeat: (change) =>
+        set((state) => ({ cadenceBeat: { ...state.cadenceBeat, ...change } })),
       setTreadmillCorrectionEnabled: (value) =>
         set({ treadmillCorrectionEnabled: value }),
       setTreadmillCorrectionPercent: (value) =>
@@ -1217,6 +1227,7 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
         treadmillCorrectionPercent: state.treadmillCorrectionPercent,
         paceReferenceRace: state.paceReferenceRace,
         paceReferenceOnWatch: state.paceReferenceOnWatch,
+        cadenceBeat: state.cadenceBeat,
         liveWorkoutEvents: state.liveWorkoutEvents,
         restTimerSoundEnabled: state.restTimerSoundEnabled,
         restChimeThroughSilent: state.restChimeThroughSilent,

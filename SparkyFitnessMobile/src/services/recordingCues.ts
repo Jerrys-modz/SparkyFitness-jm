@@ -25,6 +25,30 @@ import {
 // Bumped when a session ends, so a cue still waiting for the voices is dropped.
 let sessionGeneration = 0;
 
+/** A cue that never reports its end stops counting as speech after this. */
+const MAX_CUE_MS = 30_000;
+// When the cue being said began, and which one it is: the end of a cue that was
+// cut off arrives after the next has begun and must not count as its end.
+let speakingSince: number | null = null;
+let cueNumber = 0;
+const speakingListeners = new Set<() => void>();
+
+function setSpeaking(since: number | null): void {
+  speakingSince = since;
+  speakingListeners.forEach((listener) => listener());
+}
+
+/** Whether the phone is speaking a cue, so the cadence beat keeps quiet. */
+export function isRecordingCueSpeaking(): boolean {
+  return speakingSince != null && Date.now() - speakingSince < MAX_CUE_MS;
+}
+
+/** Calls `listener` when a cue begins or ends. */
+export function onRecordingCueSpeaking(listener: () => void): () => void {
+  speakingListeners.add(listener);
+  return () => speakingListeners.delete(listener);
+}
+
 /** Gets the audio session ready; call when a recording that speaks begins. */
 export function beginRecordingCues(): void {
   void startRecordingCueSession();
@@ -79,10 +103,13 @@ function sayRecordingCue(
   onFinished?: () => void,
   language?: string
 ): void {
+  const cue = ++cueNumber;
   try {
     void Speech.stop();
     let ducked = false;
+    setSpeaking(Date.now());
     const settle = () => {
+      if (cue === cueNumber) setSpeaking(null);
       onFinished?.();
       if (ducked) {
         ducked = false;
@@ -105,6 +132,7 @@ function sayRecordingCue(
       },
     });
   } catch (error) {
+    setSpeaking(null);
     addLog(`speakRecordingCue failed: ${(error as Error).message}`, 'ERROR');
   }
 }

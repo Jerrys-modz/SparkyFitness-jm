@@ -13,6 +13,7 @@ import {
   getRecordingPreferences,
   hydrate,
   pauseRecording,
+  setRecordingCadenceBeat,
   startRecording,
   markLap,
   setRecordingAudioCues,
@@ -32,7 +33,10 @@ import { useRunProgram } from '../../src/services/runProgramService';
 import { programStatus } from '@workspace/shared';
 import { saveRecordedActivity } from '../../src/services/gpsRecordingSave';
 import { queueRecordedRun } from '../../src/offline/runHandOver';
-import { useAppPreferencesStore } from '../../src/stores/appPreferencesStore';
+import {
+  __resetAppPreferencesStoreForTests,
+  useAppPreferencesStore,
+} from '../../src/stores/appPreferencesStore';
 import { useIndoorDistanceEstimate } from '../../src/hooks/useIndoorDistanceEstimate';
 import { useLiveHeartRateStore } from '../../src/stores/liveHeartRateStore';
 import { initializeI18n } from '../../src/localization/i18n';
@@ -82,6 +86,7 @@ jest.mock('../../src/services/gpsRecordingService', () => {
     setRecordingPaceBand: jest.fn(() => Promise.resolve()),
     setHeartRateBandPreference: jest.fn(() => Promise.resolve()),
     setRecordingHeartRateBand: jest.fn(() => Promise.resolve()),
+    setRecordingCadenceBeat: jest.fn(() => Promise.resolve()),
     COUNTDOWN_CHOICES: [0, 3, 5, 10],
   };
 });
@@ -109,6 +114,13 @@ jest.mock('../../src/services/recordingCues', () => ({
   beginRecordingCues: jest.fn(),
   speakRecordingCue: jest.fn(),
   stopRecordingCues: jest.fn(),
+}));
+jest.mock('../../src/services/cadenceBeat', () => ({
+  getCadenceBeatResult: jest.fn(() => Promise.resolve(null)),
+}));
+const mockUsualCadence = jest.fn((): number | null => null);
+jest.mock('../../src/hooks/useUsualCadence', () => ({
+  useUsualCadence: (enabled: boolean) => (enabled ? mockUsualCadence() : null),
 }));
 jest.mock('../../src/services/haptics', () => ({
   fireSelectionHaptic: jest.fn(),
@@ -616,6 +628,109 @@ describe('RecordActivityScreen', () => {
       fireEvent.press(screen.getByText('Start'));
       await waitFor(() => expect(startRecording).toHaveBeenCalled());
       expect(startRunOnWatch).not.toHaveBeenCalled();
+    });
+
+    describe('cadence beat', () => {
+      const beat = {
+        target: 172,
+        mode: 'oneInFive',
+        sound: 'click',
+        everyOther: false,
+        volume: 'medium',
+      } as const;
+
+      beforeEach(() => {
+        __resetAppPreferencesStoreForTests();
+        mockUsualCadence.mockReturnValue(164);
+      });
+
+      it('is off by default', async () => {
+        state(null);
+        const screen = await renderScreen();
+        expect(screen.queryByTestId('cadence-beat-options')).toBeNull();
+        fireEvent.press(screen.getByText('Start'));
+        await waitFor(() => expect(startRecording).toHaveBeenCalled());
+        expect(
+          jest.mocked(startRecording).mock.calls[0][0].cadenceBeat
+        ).toBeUndefined();
+      });
+
+      it('suggests 5% above the usual cadence and starts with it', async () => {
+        state(null);
+        const screen = await renderScreen();
+        fireEvent(
+          screen.getByTestId('cadence-beat-switch'),
+          'valueChange',
+          true
+        );
+        expect(screen.getByText('Your usual is 164. Try 172.')).toBeTruthy();
+        fireEvent.press(screen.getByText('Start'));
+        await waitFor(() =>
+          expect(startRecording).toHaveBeenCalledWith(
+            expect.objectContaining({ cadenceBeat: beat })
+          )
+        );
+        expect(useAppPreferencesStore.getState().cadenceBeat).toMatchObject({
+          target: 172,
+          firstUsual: 164,
+        });
+      });
+
+      it('offers a higher target after four runs near it, or to stay', async () => {
+        useAppPreferencesStore.getState().updateCadenceBeat({
+          enabled: true,
+          target: 172,
+          firstUsual: 164,
+          runsNearTarget: 4,
+        });
+        state(null);
+        const screen = await renderScreen();
+        expect(screen.getByText('Your usual is 164.')).toBeTruthy();
+        fireEvent.press(screen.getByText('Stay at 172'));
+        expect(screen.queryByTestId('cadence-beat-offer')).toBeNull();
+        act(() => {
+          useAppPreferencesStore
+            .getState()
+            .updateCadenceBeat({ runsNearTarget: 4 });
+        });
+        fireEvent.press(screen.getByText('Go to 176'));
+        expect(useAppPreferencesStore.getState().cadenceBeat).toMatchObject({
+          target: 176,
+          runsNearTarget: 0,
+        });
+      });
+
+      it('turns off and on again during a run', async () => {
+        useAppPreferencesStore.getState().updateCadenceBeat({ target: 172 });
+        state(session({ cadenceBeat: beat }), track);
+        const screen = await renderScreen();
+        fireEvent(
+          screen.getByTestId('live-cadence-beat-switch'),
+          'valueChange',
+          false
+        );
+        await waitFor(() =>
+          expect(setRecordingCadenceBeat).toHaveBeenLastCalledWith(undefined)
+        );
+        state(session(), track);
+        screen.rerender(renderUi());
+        fireEvent(
+          screen.getByTestId('live-cadence-beat-switch'),
+          'valueChange',
+          true
+        );
+        await waitFor(() =>
+          expect(setRecordingCadenceBeat).toHaveBeenLastCalledWith(beat)
+        );
+      });
+
+      it('is not offered for a walk or a run on the watch', async () => {
+        state(null);
+        const screen = await renderScreen();
+        expect(screen.getByTestId('cadence-beat-switch')).toBeTruthy();
+        fireEvent.press(screen.getByText('Watch GPS'));
+        expect(screen.queryByTestId('cadence-beat-switch')).toBeNull();
+      });
     });
 
     it('starts an outdoor run on the watch', async () => {

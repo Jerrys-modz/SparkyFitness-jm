@@ -107,6 +107,20 @@ The setting is off by default and is remembered for next time. Cues are spoken b
 
 ---
 
+## Cadence beat
+
+For a run recorded on the phone, turn on **Cadence beat** on the Record screen to hear a quiet beat to step to. It is off by default. The app looks at your last ten runs with a measured cadence, outdoor and treadmill, and suggests a target 5% above your usual ("Your usual is 164. Try 172."). It needs at least three such runs from the past 90 days; until then you set the target yourself, from 120 to 220 steps a minute.
+
+**When it plays**: one minute in every five (the default), the whole run, or only the work steps when you follow an interval plan. You can choose between two sounds and three volumes, and have the beat on every step or every other step. It is silent in walk steps, in strides, while the recording is paused and while a voice cue is spoken. It plays over your music without lowering it. You can turn it on or off during the run.
+
+The run summary shows the target, your average cadence with the beat and your average without it. If your phone can't count steps, or you didn't allow it to, the summary says the steps were not measured. In **Work steps** mode there is no average without the beat, because your easy stretches are slower anyway.
+
+After four runs held near the target, the app offers a target 2 to 3% higher, or you can stay where you are. It never offers more than 10% above the cadence you started from.
+
+The beat comes from the phone, so it isn't available for a run recorded on a watch. On Android, keep the app open for an indoor run: the beat can stop when the screen is locked.
+
+---
+
 ## Intervals
 
 Under **Intervals** on the Record screen, pick a timed plan before you start: a beginner run/walk (a 5-minute warm-up, 8 rounds of 1 minute of running and 1 minute 30 seconds of walking, a 5-minute cool-down), longer run/walk blocks, or speed repeats such as 3 minutes fast with 2 minutes easy. **Custom** lets you set the warm-up, the work and recovery times, the number of rounds and the cool-down, and choose whether the steps are called "Run" and "Walk" or "Fast" and "Easy".

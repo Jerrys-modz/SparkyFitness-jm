@@ -459,6 +459,7 @@ export * from './utils/workoutFeedbackForm.ts';
 export * from './utils/adaptiveCoaching.ts';
 export * from './utils/runIntervals.ts';
 export * from './utils/paceTargets.ts';
+export * from './utils/cadenceTarget.ts';
 export * from './utils/heatPace.ts';
 export * from './utils/paceZones.ts';
 export * from './utils/racePaceZones.ts';

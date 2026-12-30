@@ -418,6 +418,47 @@ const RunSummaryScreen: React.FC<Props> = ({ navigation, route }) => {
           </View>
         ) : null}
 
+        {summary.cadenceBeat ? (
+          <View
+            testID="run-summary-cadence-beat"
+            className="bg-surface rounded-xl p-4 mb-4"
+          >
+            <Text className="text-text-primary text-base font-bold">
+              {t('recordActivity.cadenceBeat.title', {
+                defaultValue: 'Cadence beat',
+              })}
+            </Text>
+            <Text className="text-text-secondary text-sm mt-1">
+              {[
+                t('runSummary.cadenceBeat.target', {
+                  defaultValue: 'Target {{value}}',
+                  value: spmText(t, summary.cadenceBeat.target),
+                }),
+                summary.cadenceBeat.onAverage != null
+                  ? t('runSummary.cadenceBeat.on', {
+                      defaultValue: '{{value}} with the beat',
+                      value: formatLocalizedNumber(
+                        summary.cadenceBeat.onAverage
+                      ),
+                    })
+                  : t('runSummary.cadenceBeat.unmeasured', {
+                      defaultValue: 'steps with the beat not measured',
+                    }),
+                ...(summary.cadenceBeat.offAverage != null
+                  ? [
+                      t('runSummary.cadenceBeat.off', {
+                        defaultValue: '{{value}} without',
+                        value: formatLocalizedNumber(
+                          summary.cadenceBeat.offAverage
+                        ),
+                      }),
+                    ]
+                  : []),
+              ].join(' · ')}
+            </Text>
+          </View>
+        ) : null}
+
         {summary.editableDistance && summary.entryId ? (
           <View className="bg-surface rounded-xl p-4 mb-4">
             <Text className="text-text-primary text-base font-bold">

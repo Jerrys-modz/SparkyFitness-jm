@@ -638,3 +638,22 @@ it('shows no waiting note for a run that is on the server', () => {
   renderScreen(params({ entryId: 'entry-1' }));
   expect(screen.queryByTestId('run-summary-waiting')).toBeNull();
 });
+
+it('compares the cadence with and without the beat', () => {
+  const { rerender } = renderScreen(
+    params({ cadenceBeat: { target: 172, onAverage: 170, offAverage: 164 } })
+  );
+  expect(screen.getByTestId('run-summary-cadence-beat')).toBeTruthy();
+  expect(screen.getByText(/172.*170 with the beat · 164 without/)).toBeTruthy();
+  rerender(<></>);
+  renderScreen(
+    params({ cadenceBeat: { target: 172, onAverage: null, offAverage: null } })
+  );
+  expect(screen.getByText(/steps with the beat not measured/)).toBeTruthy();
+  expect(screen.queryByText(/without/)).toBeNull();
+});
+
+it('has no cadence beat line for a run without one', () => {
+  renderScreen(params());
+  expect(screen.queryByTestId('run-summary-cadence-beat')).toBeNull();
+});

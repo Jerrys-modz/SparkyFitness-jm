@@ -33,6 +33,19 @@ async function ensurePedometerPermission(
 }
 
 /**
+ * Asks to count steps before a run whose cadence will be compared, so the
+ * prompt comes up at Start and not at the end. A refusal is fine: the run is
+ * recorded all the same.
+ */
+export async function requestStepAccess(): Promise<void> {
+  try {
+    await ensurePedometerPermission(true);
+  } catch {
+    // No pedometer to ask for.
+  }
+}
+
+/**
  * The hardware step counter right now, for the start of an Android walk or
  * run, or null when it cannot be read. iOS does not need one: it can ask for
  * the steps in a window afterwards. `askForPermission` is true only for an

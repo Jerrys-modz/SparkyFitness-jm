@@ -31,10 +31,12 @@ import PaceBandCard, {
 } from '../components/recording/PaceBandCard';
 import RecordingVoiceCard from '../components/recording/RecordingVoiceCard';
 import CheckInCard from '../components/recording/CheckInCard';
+import CadenceBeatCard from '../components/recording/CadenceBeatCard';
 import SegmentedControl from '../components/SegmentedControl';
 import { SplitRow, Stat } from '../components/recording/SplitRow';
 import SplitsTable from '../components/recording/SplitsTable';
 import { rateDisplay } from '../utils/rideSpeed';
+import { spmText } from '../utils/cardioSessionStats';
 import RunProgramSelect from '../components/recording/RunProgramSelect';
 import FitnessTestCard, {
   FitnessTestFinishedCard,
@@ -62,6 +64,13 @@ import { formatTreadmillPercent } from '../utils/treadmillCorrectionFormat';
 import { invalidateExerciseCache } from '../hooks/invalidateExerciseCache';
 import { usePreferences } from '../hooks/usePreferences';
 import { useSuggestedRanges } from '../hooks/useSuggestedRanges';
+import { useUsualCadence } from '../hooks/useUsualCadence';
+import { getCadenceBeatResult } from '../services/cadenceBeat';
+import { requestStepAccess } from '../services/stepCounter';
+import {
+  afterCadenceBeatRun,
+  cadenceBeatForRun,
+} from '../utils/cadenceBeatPreference';
 import { useHeatConditions } from '../hooks/useHeatConditions';
 import HeatPaceCard from '../components/recording/HeatPaceCard';
 import { useWatchConnectivity } from '../hooks/useWatchConnectivity';
@@ -102,11 +111,13 @@ import {
   setRecordingAutoPause,
   setCheckInPreference,
   setCountdownPreference,
+  setRecordingCadenceBeat,
   setRecordingCheckIn,
   setRecordingPreference,
   startRecording,
   tickIntervals,
   useGpsRecording,
+  type RecordingSession,
 } from '../services/gpsRecordingService';
 import {
   adjustPaceBandForHeat,
@@ -549,6 +560,29 @@ const RecordActivityScreen: React.FC<Props> = ({ navigation, route }) => {
       zone2HeartRateBand,
     ]
   );
+  const cadenceBeat = useAppPreferencesStore((s) => s.cadenceBeat);
+  const updateCadenceBeat = useAppPreferencesStore((s) => s.updateCadenceBeat);
+  // The beat is for a run recorded by the phone, which plays it.
+  const beatOffered = activity === 'run' && !onWatch && !fitnessTestParam;
+  // Mid-run it is only needed to turn the beat on for the first time.
+  const usualCadence = useUsualCadence(
+    session
+      ? session.activity === 'run' && cadenceBeat.target == null
+      : cadenceBeat.enabled && beatOffered
+  );
+  /** The beat a run plays from now, remembered as the target in force. */
+  const chooseCadenceBeat = useCallback(
+    async (hasPlan: boolean) => {
+      const beat = cadenceBeatForRun(cadenceBeat, usualCadence, hasPlan);
+      updateCadenceBeat({
+        target: beat.target,
+        firstUsual: cadenceBeat.firstUsual ?? usualCadence,
+      });
+      await requestStepAccess();
+      return beat;
+    },
+    [cadenceBeat, updateCadenceBeat, usualCadence]
+  );
   // Starting ranges for the plan's fast and easy stretches, offered with a tap.
   const showPlanTargets = intervalChoice !== 'off' && (!indoor || onWatch);
   // How the last two rated workouts felt re-paces the suggestions: two hard
@@ -890,8 +924,13 @@ const RecordActivityScreen: React.FC<Props> = ({ navigation, route }) => {
           // Before the await: the session publishes inside startRecording, and
           // the "already recording" notice must not flash for one render.
           setStartedHere(true);
+          const beat =
+            cadenceBeat.enabled && beatOffered
+              ? await chooseCadenceBeat(startPlan != null)
+              : undefined;
           await startRecording({
             activity,
+            cadenceBeat: beat,
             // Indoors there are no location fixes for it to judge by.
             autoPause: autoPause && !indoor,
             audioCues: audioCues
@@ -946,6 +985,9 @@ const RecordActivityScreen: React.FC<Props> = ({ navigation, route }) => {
       programStatus,
       run,
       t,
+      beatOffered,
+      cadenceBeat.enabled,
+      chooseCadenceBeat,
     ]
   );
   // Counts down once a second, then starts. Each number is felt and, with
@@ -1183,6 +1225,16 @@ const RecordActivityScreen: React.FC<Props> = ({ navigation, route }) => {
   // as the finished card says, rather than sent for the server to reject.
   const testToSave = testOutcome ? testMeasurement : null;
 
+  /** The beat's figures for the summary; counts the run towards its next step. */
+  const readCadenceBeat = useCallback(async (recorded: RecordingSession) => {
+    const result = await getCadenceBeatResult(recorded).catch(() => null);
+    if (result) {
+      const store = useAppPreferencesStore.getState();
+      store.updateCadenceBeat(afterCadenceBeatRun(store.cadenceBeat, result));
+    }
+    return result;
+  }, []);
+
   /**
    * After a run was put in the upload queue: tell the person, show the
    * summary from what the phone measured and clear the recording.
@@ -1213,6 +1265,7 @@ const RecordActivityScreen: React.FC<Props> = ({ navigation, route }) => {
           heartRateSamples,
           program: null,
           entryId: null,
+          cadenceBeat: await readCadenceBeat(session),
           clockSeconds: elapsedSeconds(session),
         }),
         waitingToUpload: true,
@@ -1234,7 +1287,7 @@ const RecordActivityScreen: React.FC<Props> = ({ navigation, route }) => {
     } else {
       navigation.goBack();
     }
-  }, [distanceUnit, navigation, points, session, t]);
+  }, [distanceUnit, navigation, points, readCadenceBeat, session, t]);
 
   const handleSave = useCallback(async () => {
     if (!session) return;
@@ -1416,6 +1469,7 @@ const RecordActivityScreen: React.FC<Props> = ({ navigation, route }) => {
           program,
           entryId: saved.entryId,
           form: saved.form,
+          cadenceBeat: await readCadenceBeat(session),
           clockSeconds: elapsedSeconds(session),
         });
       } catch (error) {
@@ -1461,6 +1515,7 @@ const RecordActivityScreen: React.FC<Props> = ({ navigation, route }) => {
     navigation,
     points,
     queryClient,
+    readCadenceBeat,
     session,
     t,
     testToSave,
@@ -1723,6 +1778,15 @@ const RecordActivityScreen: React.FC<Props> = ({ navigation, route }) => {
                 setCheckInMinutes(minutes);
                 void setCheckInPreference(minutes);
               }}
+            />
+          ) : null}
+          {beatOffered ? (
+            <CadenceBeatCard
+              preference={cadenceBeat}
+              onChange={updateCadenceBeat}
+              usual={usualCadence}
+              hasPlan={intervalChoice !== 'off'}
+              indoor={indoor}
             />
           ) : null}
           {/* A phone indoors has no GPS pace to judge by; the watch has its own. */}
@@ -2523,6 +2587,38 @@ const RecordActivityScreen: React.FC<Props> = ({ navigation, route }) => {
             onValueChange={(value) =>
               void setRecordingAudioCues(
                 value ? (distanceUnit === 'miles' ? 'miles' : 'km') : undefined
+              )
+            }
+          />
+        )}
+        {finished ||
+        session.activity !== 'run' ||
+        session.fitnessTest ? null : (
+          <RecordingSwitchRow
+            testID="live-cadence-beat-switch"
+            title={t('recordActivity.cadenceBeat.title', {
+              defaultValue: 'Cadence beat',
+            })}
+            description={
+              session.cadenceBeat
+                ? t('recordActivity.cadenceBeat.live', {
+                    defaultValue: 'Target {{target}}',
+                    target: spmText(t, session.cadenceBeat.target),
+                  })
+                : undefined
+            }
+            value={session.cadenceBeat != null}
+            onValueChange={(value) =>
+              void run(
+                async () =>
+                  setRecordingCadenceBeat(
+                    value
+                      ? await chooseCadenceBeat(session.intervals != null)
+                      : undefined
+                  ),
+                t('recordActivity.cadenceBeat.failed', {
+                  defaultValue: 'Could not change the beat',
+                })
               )
             }
           />

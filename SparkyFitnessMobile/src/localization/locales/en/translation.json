@@ -10356,6 +10356,37 @@
     }
   },
   "recordActivity": {
+    "cadenceBeat": {
+      "title": "Cadence beat",
+      "description": "A quiet beat to step to, set a little above your usual cadence.",
+      "needsRuns": "After three runs with a measured cadence, a target is suggested from your own runs. Until then, set one yourself.",
+      "suggestion": "Your usual is {{usual}}. Try {{target}}.",
+      "usual": "Your usual is {{usual}}.",
+      "offer": "Your last runs held {{target}} well. Go up to {{next}}, or stay?",
+      "goUp": "Go to {{next}}",
+      "stay": "Stay at {{target}}",
+      "target": "Target",
+      "lower": "One step a minute lower",
+      "higher": "One step a minute higher",
+      "tooHigh": "This is more than 10% above your usual. A big change all at once can make your legs sore.",
+      "when": "When it plays",
+      "oneInFive": "1 min in 5",
+      "whole": "Whole run",
+      "work": "Work steps",
+      "sound": "Sound",
+      "click": "Click",
+      "wood": "Wood block",
+      "beatOn": "Beat on",
+      "everyStep": "Every step",
+      "everyOther": "Every other step",
+      "volume": "Volume",
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High",
+      "androidIndoor": "Keep the app open on an indoor run. Android can stop the beat when the screen is locked.",
+      "live": "Target {{target}}",
+      "failed": "Could not change the beat"
+    },
     "route": {
       "title": "Route",
       "none": "No route",
@@ -11433,6 +11464,12 @@
     "weekAlcohol": "alcohol"
   },
   "runSummary": {
+    "cadenceBeat": {
+      "target": "Target {{value}}",
+      "on": "{{value}} with the beat",
+      "off": "{{value}} without",
+      "unmeasured": "steps with the beat not measured"
+    },
     "done": "Done",
     "waitingToUpload": "Saved on this phone. Personal records and the rest of the analysis appear once it uploads.",
     "runSaved": "Run saved",

@@ -22,6 +22,7 @@ import { Uniwind, useUniwind, useCSSVariable } from 'uniwind';
 
 import { queryClient, serverConnectionQueryKey, serverConfigsQueryKey, useSyncHealthData, useServerConnection, drainQuickActionNavigation, useControlRouteHandoff, useQuickActions, useWatchCheckInBridge, useWatchFastingBridge, useWatchComplicationSync, useWatchPlanSync, useWatchRecordingBridge, useWatchSetTargetsSync, useWatchWorkoutBridge, usePhoneHeartRate, useWatchWorkoutEdit, useWatchRunBridge, useWatchRouteBridge, usePreferences } from './src/hooks';
 import { useCycleSheetLabel } from './src/hooks/useAddMenuItemLabel';
+import { initCadenceBeat } from './src/services/cadenceBeat';
 import { configureRunLiveActivity } from './src/services/runLiveActivity';
 import { useWatchWorkoutStart } from './src/hooks/useWatchWorkoutStart';
 import { useLiveWorkoutInputsCapture } from './src/hooks/useLiveWorkoutInputsCapture';
@@ -392,6 +393,7 @@ function WatchWorkoutGate() {
   useEffect(() => {
     configureRunLiveActivity({ t, distanceUnit });
   }, [t, distanceUnit]);
+  useEffect(() => initCadenceBeat(), []);
   const { isSupported: watchSupported, isPaired: watchPaired } =
     useWatchConnectivity();
   const watchActive = watchSupported && watchPaired;

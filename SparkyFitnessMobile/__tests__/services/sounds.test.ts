@@ -6,6 +6,8 @@ import {
   isRestTimerSoundEnabled,
   playRestCompleteSound,
   setRestKeepAlive,
+  startCadenceBeatSession,
+  stopCadenceBeatSession,
   willPlayRestCompleteSound,
 } from '../../src/services/sounds';
 import {
@@ -226,5 +228,26 @@ describe('sounds service', () => {
       expect(mockCreatePlayer).not.toHaveBeenCalled();
       expect(mockSetAudioMode).not.toHaveBeenCalled();
     });
+  });
+
+  describe('cadence beat session', () => {
+    it.each(['ios', 'android'])(
+      'plays in the background over music on %s, then lets go',
+      async (os) => {
+        setPlatform(os);
+        await startCadenceBeatSession();
+        expect(mockSetAudioMode).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            playsInSilentMode: true,
+            shouldPlayInBackground: true,
+            interruptionMode: 'mixWithOthers',
+          })
+        );
+        await stopCadenceBeatSession();
+        expect(mockSetAudioMode).toHaveBeenLastCalledWith(
+          expect.not.objectContaining({ shouldPlayInBackground: true })
+        );
+      }
+    );
   });
 });
