@@ -47,6 +47,22 @@ async function isDbReachable(): Promise<boolean> {
 
 const RUN = await isDbReachable();
 
+async function reapplyLatestTriggerMigration(db: pg.Client) {
+  const dir = new URL('../db/migrations/', import.meta.url);
+  const files = (await readdir(dir)).filter((f) => f.endsWith('.sql')).sort();
+  for (const file of files.reverse()) {
+    const sql = await readFile(new URL(file, dir), 'utf8');
+    if (
+      sql.includes(
+        'CREATE OR REPLACE FUNCTION public.record_calorie_rule_change'
+      )
+    ) {
+      await db.query(sql);
+      return;
+    }
+  }
+}
+
 const before: CalorieRules = {
   goal_mode: 'maintain',
   goal_mode_calculation_method: 'manual',
@@ -270,10 +286,10 @@ describe.runIf(RUN)('calorie rule history', () => {
       try {
         await db.query(migration);
         // Fills the rules added since, which this older migration cannot know.
-        await restoreLaterRuleTriggers();
+        await reapplyLatestTriggerMigration(db);
         expect(await history()).toEqual(enabledHistory);
         await db.query(migration);
-        await restoreLaterRuleTriggers();
+        await reapplyLatestTriggerMigration(db);
         expect(await history()).toEqual(enabledHistory);
 
         await preferenceRepository.updateUserPreferences(userId, {

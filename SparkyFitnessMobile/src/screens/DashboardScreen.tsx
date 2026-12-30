@@ -50,7 +50,6 @@ import { useBackgroundWaterSync } from '../hooks/useBackgroundWaterSync';
 import { oralCareQueryKeyRoot } from '../hooks/useOralCare';
 import YearInReviewCard from '../components/YearInReviewCard';
 import { routinesQueryKeyRoot } from '../hooks/useRoutines';
-import { achievementsQueryKeyRoot } from '../hooks/useAchievements';
 import { challengesQueryKeyRoot } from '../hooks/useChallenges';
 import { DASHBOARD_TWO_COLUMN_MIN_WIDTH } from '../components/ReadableWidthLayout';
 import StatusView from '../components/StatusView';
@@ -588,7 +587,6 @@ const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation }) => {
             pregnancyCurrentQueryKey,
             pregnancyOverviewQueryKey
           ),
-        hasCard('achievements') && invalidate(achievementsQueryKeyRoot),
         hasCard('challenges') && invalidate(challengesQueryKeyRoot),
         hasCard('trainingLoad') &&
           invalidate(trainingLoadRootQueryKey, fitnessFatigueRootQueryKey),

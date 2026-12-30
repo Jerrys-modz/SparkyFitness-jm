@@ -37,7 +37,6 @@ import LabResultsCard from '../components/labs/LabResultsCard';
 import OralCareCard from '../components/oralCare/OralCareCard';
 import RoutinesCard from '../components/RoutinesCard';
 import { useRoutinesForDay } from '../hooks/useRoutines';
-import AchievementsCard from '../components/achievements/AchievementsCard';
 import ChallengesCard from '../components/challenges/ChallengesCard';
 import ShareRow from '../components/share/ShareRow';
 import ProgressPhotosCard from '../components/ProgressPhotosCard';
@@ -754,8 +753,6 @@ export function useDashboardCards({
             }
           />
         ) : null;
-      case 'achievements':
-        return <AchievementsCard key="achievements" navigation={navigation} />;
       case 'challenges':
         return <ChallengesCard key="challenges" navigation={navigation} />;
       case 'mindfulness':

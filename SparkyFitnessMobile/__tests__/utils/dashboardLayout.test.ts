@@ -127,15 +127,18 @@ describe('Dashboard layout', () => {
     expect(defaults.pages[0].cards.map(({ cardKey }) => cardKey)).toEqual(
       previousHomeOrder
     );
+    const legacyOrder = [
+      ...previousHomeOrder.slice(0, -4),
+      'oralCare',
+      'routines',
+      ...previousHomeOrder.slice(-4, -1),
+    ];
+    expect(migrateDashboardLayout({ dashboardCardOrder: legacyOrder })).toEqual(
+      defaults
+    );
     expect(
       migrateDashboardLayout({
-        dashboardCardOrder: [
-          ...previousHomeOrder.slice(0, -4),
-          'oralCare',
-          'routines',
-          'labResults',
-          'challenges',
-        ],
+        dashboardCardOrder: legacyOrder.filter((key) => key !== 'achievements'),
       })
     ).toEqual(defaults);
   });

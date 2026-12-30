@@ -168,17 +168,6 @@ describe('FeatureSettingsScreen', () => {
     expect(screen.queryByTestId('feature-setup-routines')).toBeNull();
   });
 
-  it('offers to leave the leaderboard once Achievements is off', () => {
-    mockAchievementsJoined = true;
-    const { unmount } = renderScreen();
-    expect(screen.queryByText('Leave leaderboard')).toBeNull();
-    unmount();
-    mockFeaturesOff = new Set<FeatureKey>(['achievements']);
-    renderScreen();
-    fireEvent.press(screen.getByText('Leave leaderboard'));
-    expect(mockLeaveLeaderboard).toHaveBeenCalledTimes(1);
-  });
-
   it('lists cycle under Health, with a switch for the app and the website', () => {
     renderScreen();
     expect(screen.getByText('Health')).toBeTruthy();

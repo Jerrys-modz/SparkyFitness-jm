@@ -1,3 +1,4 @@
+import achievements from '../components/dashboard/cards/achievements';
 import activityHeart from '../components/dashboard/cards/activityHeart';
 import bodyComposition from '../components/dashboard/cards/bodyComposition';
 import goalProgress from '../components/dashboard/cards/goalProgress';
@@ -295,19 +296,7 @@ const catalog = [
     preview: 'trophy',
     defaultVisible: true,
   },
-  {
-    key: 'achievements',
-    hidesWithoutData: true,
-    title: (t) => t('achievements.title', { defaultValue: 'Achievements' }),
-    description: (t) =>
-      t('dashboardSettings.achievementsSubtitle', {
-        defaultValue: "Show your level, today's XP and weekly quests",
-      }),
-    category: 'general',
-    preview: 'trophy',
-    defaultVisible: true,
-    feature: 'achievements',
-  },
+  achievements,
   {
     key: 'shareLoggingStreak',
     title: (t) =>
