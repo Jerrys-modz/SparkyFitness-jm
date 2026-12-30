@@ -89,6 +89,7 @@ BEGIN
     'bike_components',
     'injuries',
     'injury_checkins',
+    'live_shares',
     'custom_run_programs',
     'fitness_tests',
     'routes',
@@ -1046,6 +1047,15 @@ SELECT create_diary_policy('bike_components');
 SELECT create_owner_policy('injuries');
 SELECT create_owner_policy('injury_checkins');
 SELECT create_owner_policy('daily_walking_loads');
+-- A live location: owner-only. Someone with the link has no account; the public
+-- route finds the row by the link's hash on the system client.
+SELECT create_owner_policy('live_shares');
+-- The admin AI tools run SQL as this role, always in a read-only transaction.
+-- Nothing else reads this table that way, so no AI ever sees a link or position.
+DROP POLICY IF EXISTS live_shares_no_read_only_policy ON public.live_shares;
+CREATE POLICY live_shares_no_read_only_policy ON public.live_shares
+AS RESTRICTIVE FOR ALL TO PUBLIC
+USING (current_setting('transaction_read_only') = 'off');
 -- Movement guides describe the person's own body (#2758): owner-only.
 SELECT create_owner_policy('exercise_movement_guides');
 -- The link shows the person's whole training plan to whoever holds it: owner-only.
