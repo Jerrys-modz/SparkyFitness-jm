@@ -12158,7 +12158,6 @@
   "mainLayout": {
     "sparkyFitnessLogo": "SparkyFitness Logo"
   },
-  "ttc": {},
   "errors": {
     "chartErrorFallback": {
       "failedToLoadComponent": "Failed to load component",

@@ -354,7 +354,8 @@
         "dashboardExport": "backup share file json",
         "dashboardImport": "restore append replace backup file",
         "dashboardReset": "default restore clear pages",
-        "featureAchievements": "xp points levels badges quests streak leaderboard awards"
+        "featureAchievements": "xp points levels badges quests streak leaderboard awards",
+        "injuries": "pain recovery hurt strain"
       }
     },
     "rows": {
@@ -17237,7 +17238,9 @@
       "numbness": "Numbness",
       "bonePain": "Pain in the bone",
       "cannotBearWeight": "Being unable to bear weight"
-    }
+    },
+    "deleteRating": "Delete rating",
+    "deleteRatingConfirm": "This removes the rating from {{date}}."
   },
   "gyms": {
     "add": "Add",

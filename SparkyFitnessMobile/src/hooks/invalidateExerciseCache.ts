@@ -22,6 +22,7 @@ import {
   zone2TrendRootQueryKey,
   fitnessTestsQueryKey,
   hybridRaceLastAttemptQueryKeyRoot,
+  injuriesQueryKey,
 } from './queryKeys';
 
 export function invalidateExerciseCache(
@@ -95,6 +96,9 @@ export function invalidateExerciseCache(
   void queryClient.invalidateQueries({
     queryKey: ['workoutPlanTemplates'],
   });
+  // An injury's training totals (running distance, lifting sets) come from the
+  // diary's workouts, and every injury read starts with this prefix.
+  void queryClient.invalidateQueries({ queryKey: [...injuriesQueryKey] });
   // Load, readiness and the plan calendar are all worked out from the diary's
   // workouts, so a saved, edited or deleted workout changes every one of them.
   for (const queryKey of [

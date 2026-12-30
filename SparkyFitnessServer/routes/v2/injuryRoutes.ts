@@ -10,6 +10,7 @@ import { createRequireSelfActor } from '../../middleware/requireSelfMiddleware.j
 import {
   InjuryDatesError,
   InjuryEntryNotFoundError,
+  InjuryNotStartedError,
   InjuryRecoveredError,
   InjurySideError,
   addInjuryCheckin,
@@ -191,7 +192,7 @@ router.delete('/:id', async (req, res, next) => {
  *       404:
  *         description: No such injury, or diary entry (code ENTRY_NOT_FOUND).
  *       409:
- *         description: The injury is marked recovered (code INJURY_RECOVERED).
+ *         description: The injury is marked recovered (code INJURY_RECOVERED), or the day is before it started (code INJURY_NOT_STARTED).
  */
 router.post('/:id/checkins', async (req, res, next) => {
   try {
@@ -212,6 +213,12 @@ router.post('/:id/checkins', async (req, res, next) => {
         code: 'INJURY_RECOVERED',
       });
     }
+    if (error instanceof InjuryNotStartedError) {
+      return res.status(409).json({
+        error: 'This injury had not started on that day.',
+        code: 'INJURY_NOT_STARTED',
+      });
+    }
     if (error instanceof InjuryEntryNotFoundError) {
       return res
         .status(404)
@@ -221,6 +228,31 @@ router.post('/:id/checkins', async (req, res, next) => {
   }
 });
 
+/**
+ * @swagger
+ * /v2/injuries/{id}/checkins/{checkinId}:
+ *   delete:
+ *     summary: Delete one pain rating
+ *     tags: [Wellness & Metrics]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *       - in: path
+ *         name: checkinId
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *     responses:
+ *       204:
+ *         description: Deleted.
+ *       404:
+ *         description: No such injury or rating.
+ */
 router.delete('/:id/checkins/:checkinId', async (req, res, next) => {
   try {
     const deleted =
