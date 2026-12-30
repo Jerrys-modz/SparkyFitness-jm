@@ -998,11 +998,7 @@ const checkInHandleBatch: HandleBatchFn = async (entries, ctx) => {
         measurements: {},
         source: entrySource.source,
         fromWeight: (keptWeight) => {
-          const converted = bodyWaterFromWeight(
-            entry.type,
-            massKg,
-            ownWeight ?? keptWeight
-          );
+          const converted = bodyWaterFromWeight(entry.type, massKg, keptWeight);
           if ('measurements' in converted) return converted.measurements;
           if (converted.outcome.status === 'skipped') {
             log(

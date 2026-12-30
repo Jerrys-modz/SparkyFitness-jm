@@ -146,8 +146,6 @@ const RoutinesCard: React.FC<RoutinesCardProps> = ({
       onSetUp={featureOn && data ? onSetUp : undefined}
       onEdit={onEdit}
       isPending={isPending}
-      onSetUp={featureOn && data ? onSetUp : undefined}
-      onEdit={onEdit}
       onToggle={(routine) =>
         setRoutineDone({
           routineId: routine.id,
@@ -166,8 +164,6 @@ export function RoutinesCardView({
   onSetUp,
   onEdit,
   onToggle,
-  onSetUp,
-  onEdit,
 }: {
   routines: readonly RoutineItem[];
   variant?: RoutinesCardProps['variant'];
@@ -175,8 +171,6 @@ export function RoutinesCardView({
   onSetUp?: RoutinesCardProps['onSetUp'];
   onEdit?: RoutinesCardProps['onEdit'];
   onToggle?: (routine: RoutineItem) => void;
-  onSetUp?: () => void;
-  onEdit?: () => void;
 }) {
   const { t } = useTranslation();
   const textSecondary = useCSSVariable('--color-text-secondary') as string;

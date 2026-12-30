@@ -1,7 +1,6 @@
 // The import planner is shared with the web app.
 export {
   labImportBody,
-  labMarkerAliasLookups,
   labImportEditFromForm,
   labImportMarkerSource,
   labImportSearchStart,
