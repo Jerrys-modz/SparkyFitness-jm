@@ -45,8 +45,15 @@ jest.mock('react-router-dom', () => ({
 
 // The load pass reads the plate inventory for a barbell's empty bar; the
 // standard set stands in for it here.
+jest.mock('@/hooks/ExerciseEquipmentLinks/useExerciseEquipmentLinks', () => ({
+  useLoadExerciseEquipmentLinks: () => async () => [],
+  useExerciseEquipmentLinks: () => ({ data: undefined }),
+}));
+
 jest.mock('@/hooks/PlateInventory/usePlateInventory', () => ({
   useLoadPlateInventory: () => async () => null,
+  usePlateInventory: () => ({ data: null }),
+  usePlateMachines: () => undefined,
 }));
 
 jest.mock('@/contexts/ActiveUserContext', () => ({
