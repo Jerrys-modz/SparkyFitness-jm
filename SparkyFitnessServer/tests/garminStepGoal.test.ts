@@ -10,6 +10,10 @@ import { getGarminStepGoalsByDateRange } from '../models/genericHealthRepository
 vi.mock('../models/calorieRuleHistoryRepository.js', () => ({
   default: { getCalorieRuleHistory: async () => [] },
 }));
+vi.mock('../services/dietPhaseService.js', () => ({
+  loadDietPhasesForCalories: vi.fn(async () => []),
+  resolvePhases: vi.fn(async () => []),
+}));
 vi.mock('../models/goalRepository');
 vi.mock('../models/weeklyGoalPlanRepository');
 vi.mock('../models/goalPresetRepository');
