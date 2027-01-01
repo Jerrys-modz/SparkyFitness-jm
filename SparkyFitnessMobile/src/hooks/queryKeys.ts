@@ -865,16 +865,3 @@ export const hybridRaceLastAttemptQueryKey = (
   ] as const;
 
 export const achievementsQueryKeyRoot = ['achievements'] as const;
-
-export const hybridRaceLastAttemptQueryKeyRoot = [
-  'hybridRaceLastAttempt',
-] as const;
-export const hybridRaceLastAttemptQueryKey = (
-  partNames: readonly string[],
-  beforeSessionId: string | undefined
-) =>
-  [
-    ...hybridRaceLastAttemptQueryKeyRoot,
-    partNames,
-    beforeSessionId ?? null,
-  ] as const;

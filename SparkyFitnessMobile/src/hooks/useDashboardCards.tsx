@@ -27,7 +27,6 @@ import Icon from '../components/Icon';
 import { useEnergyUnit } from '../hooks/useEnergyUnit';
 import { breastfeedingLabel } from '../utils/breastfeedingLabel';
 import { workoutRefuelLabel } from '../utils/workoutRefuelLabel';
-import WeeklyCalorieBudgetCard from '../components/WeeklyCalorieBudgetCard';
 import MaintenanceRangeCard from '../components/MaintenanceRangeCard';
 import { useMaintenanceRange } from './useMaintenanceRange';
 import MedicationsCard from '../components/MedicationsCard';

@@ -18,7 +18,6 @@ vi.mock('../models/reportRepository.js', () => ({
     getEntryDays: vi.fn(async () => new Map()),
     getTrainingLoadSessions: vi.fn(async () => []),
     getPlanAssignmentsLoggedOn: vi.fn(async () => []),
-    getTrainingLoadSessions: vi.fn(async () => []),
   },
 }));
 vi.mock('../models/workoutPlanTemplateRepository.js', () => ({
@@ -37,9 +36,6 @@ vi.mock('../models/runProgramRepository.js', () => ({
 }));
 vi.mock('../models/trainingBreakRepository.js', () => ({
   listTrainingBreaks: vi.fn(async () => []),
-}));
-vi.mock('../services/walkingLoadService.js', () => ({
-  getDailyWalkingLoads: vi.fn(async () => []),
 }));
 vi.mock('../services/walkingLoadService.js', () => ({
   getDailyWalkingLoads: vi.fn(async () => []),
