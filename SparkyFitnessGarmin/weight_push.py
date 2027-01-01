@@ -38,9 +38,9 @@ def garmin_has_weight(
             return True
         garmin_fat = item.get("bodyFat")
         if isinstance(garmin_fat, (int, float)):
-            # Garmin stores whole hundredths and the library truncates, so a
-            # value this app sent comes back as the truncated hundredths,
-            # while one Garmin recorded itself comes back rounded. Float
+            # Garmin stores whole hundredths. The library rounds since 0.3.23
+            # but truncated before, so a value this app sent earlier can come
+            # back as the truncated hundredths, any other as rounded. Float
             # products like 18.4 * 100 = 1839.99... make those differ, so
             # accept either, never a tolerance.
             held = round(garmin_fat * 100)

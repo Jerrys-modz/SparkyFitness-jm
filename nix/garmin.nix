@@ -15,12 +15,12 @@ let
     # Pinned like requirements.txt: finishing an MFA sign-in from its saved
     # state, in a fresh process, needs 0.3.20 or later.
     (ps.garminconnect.overridePythonAttrs {
-      version = "0.3.20";
+      version = "0.3.24";
       src = fetchFromGitHub {
         owner = "cyberjunky";
         repo = "python-garminconnect";
-        tag = "0.3.20";
-        hash = "sha256-3gVJTOIIGjIYqo5NvaIV/OHt0DxY16KCyokyJ9/bHiw=";
+        tag = "0.3.24";
+        hash = "sha256-Ftq75YOrrgpdb0JQ1BCOrK1AcfTZgZoYdw2SoeEGRkc=";
       };
       dependencies = [
         ps.curl-cffi

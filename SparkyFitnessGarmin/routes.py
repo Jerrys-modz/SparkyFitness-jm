@@ -425,6 +425,10 @@ async def garmin_resume_login(request: Request):
     except GarminConnectTooManyRequestsError as e:
         logger.error(f"Garmin MFA rate limit error: {e}")
         raise HTTPException(status_code=429, detail=f"Garmin rate limit hit: {e}")
+    # Garmin could not check the code (an outage), so it was not a wrong code.
+    except GarminConnectConnectionError as e:
+        logger.error(f"Garmin MFA connection error: {e}")
+        raise HTTPException(status_code=503, detail=f"Garmin connection error: {e}")
     except Exception as e:
         logger.error(f"Unexpected error during Garmin MFA: {e}")
         raise HTTPException(

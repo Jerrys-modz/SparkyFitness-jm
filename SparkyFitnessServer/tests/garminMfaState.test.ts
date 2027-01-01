@@ -145,4 +145,16 @@ describe('a refused Garmin sign-in', () => {
       garminConnectService.garminLogin('user-1', 'e', 'wrong')
     ).rejects.toMatchObject({ statusCode: 401 });
   });
+
+  it('does not submit the password again after a Garmin outage', async () => {
+    post.mockRejectedValue({
+      isAxiosError: true,
+      message: 'Request failed with status code 500',
+      response: { status: 500, data: { detail: 'try again later' } },
+    });
+    await expect(
+      garminConnectService.garminLogin('user-1', 'e', 'p')
+    ).rejects.toThrow('Failed to login to Garmin: try again later');
+    expect(post).toHaveBeenCalledTimes(1);
+  });
 });
