@@ -272,5 +272,17 @@ internal object WaterWidgetStore {
                 // reaches it.
             }
         }
+        if (redraw) redrawCustomWidgets(context)
+    }
+
+    /** They read the stored snapshot, so they only have to be drawn again. */
+    suspend fun redrawCustomWidgets(context: Context) {
+        try {
+            TrackerWidgetStore.redraw(context, CustomWidget())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Drawn again by the next write or the periodic update.
+        }
     }
 }

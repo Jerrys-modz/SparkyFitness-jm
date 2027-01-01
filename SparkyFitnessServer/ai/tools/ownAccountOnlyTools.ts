@@ -1,7 +1,6 @@
 // Tools for things that only work in your own account: run programs, seasons
 // and fitness tests (their routes refuse a switched user), the Compare report
-// (likewise), the blood alcohol estimate (likewise), custom widgets (likewise),
-// Sparky's saved food
+// (likewise), the blood alcohol estimate, Achievements and custom widgets (likewise), Sparky's saved food
 // preferences and tasks, which belong to the signed-in person, the provider
 // sync, which signs in to the owner's connected accounts, and the profile and
 // settings, which the web hides after a switch. In a family member's

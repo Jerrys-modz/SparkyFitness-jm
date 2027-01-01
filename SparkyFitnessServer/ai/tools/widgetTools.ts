@@ -297,9 +297,9 @@ ${list(own.reports, (id) => id)}`;
 }
 
 const NEW_WIDGET_HELP =
-  'Tell the user: open the SparkyFitness app on the iPhone once so it picks the widget up. Then add "Custom widget" to the Home or Lock Screen, touch and hold it, tap Edit Widget and choose it. Only the user can place a widget.';
+  'Tell the user: open the SparkyFitness app on the phone once so it picks the widget up. Then add "Custom widget" to the Home Screen (or the Lock Screen on iPhone). On Android, choose the widget when asked; on iPhone, touch and hold it, tap Edit Widget and choose it. Only the user can place a widget.';
 const CHANGED_WIDGET_HELP =
-  'Tell the user: it changes on the iPhone the next time the SparkyFitness app is opened.';
+  'Tell the user: it changes on the phone the next time the SparkyFitness app is opened.';
 
 function saved(
   layout: WidgetLayout,
@@ -317,7 +317,7 @@ function saved(
 export function buildWidgetTools(userId: string, tz: string) {
   return {
     sparky_manage_widgets: tool({
-      description: `iPhone widgets: design, change and delete the custom Home Screen and Lock Screen widgets the user's SparkyFitness iPhone app shows. You save the design; the user places it on their screen. iPhone only (iOS 17+), up to ${WIDGET_LIMIT} widgets.
+      description: `Phone widgets: design, change and delete the custom widgets the user's SparkyFitness app shows on iPhone (iOS 17+) and Android. You save the design; the user places it on their screen. The lock sizes and StandBy work on iPhone only. Up to ${WIDGET_LIMIT} widgets.
 
 This tool takes a FLAT object with an "action" field. Do NOT nest fields under the action name.
 

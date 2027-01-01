@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // @ts-expect-error TS7016 supertest typing
 import request from 'supertest';
 import express from 'express';
+import { authenticate } from '../middleware/authMiddleware.js';
 import errorHandler from '../middleware/errorHandler.js';
 import {
   listWidgetLayouts,
@@ -13,20 +14,18 @@ vi.mock('../models/widgetLayoutRepository.js', () => ({
   listWidgetLayouts: vi.fn(async () => ({ layouts: [], deleted: [] })),
   syncWidgetLayouts: vi.fn(async () => ({ layouts: [], deleted: [] })),
 }));
-vi.mock('../middleware/ipRateLimit.js', () => ({
-  makeIpRateLimit: () => (_req: unknown, _res: unknown, next: () => void) =>
-    next(),
-}));
 vi.mock('../middleware/authMiddleware.js', () => ({
-  authenticate: (
-    req: express.Request,
-    _res: express.Response,
-    next: express.NextFunction
-  ) => {
-    req.userId = 'me';
-    req.authenticatedUserId = 'me';
-    next();
-  },
+  authenticate: vi.fn(
+    (
+      req: express.Request,
+      _res: express.Response,
+      next: express.NextFunction
+    ) => {
+      req.userId = 'me';
+      req.authenticatedUserId = 'me';
+      next();
+    }
+  ),
 }));
 vi.mock('../middleware/onBehalfOfMiddleware.js', () => ({
   default: (_req: unknown, _res: unknown, next: () => void) => next(),
@@ -81,5 +80,19 @@ describe('/api/v2/widget-layouts', () => {
     ).toBe(403);
     expect(listWidgetLayouts).not.toHaveBeenCalled();
     expect(syncWidgetLayouts).not.toHaveBeenCalled();
+  });
+
+  // Last: it uses up the address's budget for the minute.
+  it('stops an address over the limit before signing it in', async () => {
+    const app = appFor();
+    let status = 200;
+    for (let i = 0; i < 301 && status === 200; i++) {
+      status = (await request(app).get('/api/v2/widget-layouts')).status;
+    }
+    expect(status).toBe(429);
+
+    vi.mocked(authenticate).mockClear();
+    expect((await request(app).get('/api/v2/widget-layouts')).status).toBe(429);
+    expect(authenticate).not.toHaveBeenCalled();
   });
 });

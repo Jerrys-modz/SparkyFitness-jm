@@ -130,12 +130,13 @@ describe('syncWidgetLayouts', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('does nothing on Android, which has no widget builder', async () => {
+  it('works on Android too', async () => {
     Object.defineProperty(Platform, 'OS', {
       value: 'android',
       configurable: true,
     });
+    fetchMock.mockResolvedValue(answer({ layouts: [widget()] }));
     await syncWidgetLayouts();
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(store.getState().layouts).toHaveLength(1);
   });
 });

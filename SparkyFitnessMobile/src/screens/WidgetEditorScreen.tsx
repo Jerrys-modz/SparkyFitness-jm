@@ -1,13 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 import {
   WIDGET_ACTIONS,
   WIDGET_CHANGE_PERIODS,
-  WIDGET_FAMILIES,
   WIDGET_FAMILY_MAX_ACTIONS,
   WIDGET_FAMILY_STYLES,
   WIDGET_NAME_MAX_LENGTH,
@@ -30,7 +29,10 @@ import {
 import WidgetPartFields from '../components/widgets/WidgetPartFields';
 import WidgetPreview from '../components/widgets/WidgetPreview';
 import WidgetSectionsField from '../components/widgets/WidgetSectionsField';
-import { WIDGET_TEMPLATES } from '../constants/widgetBuilder';
+import {
+  widgetFamiliesFor,
+  widgetTemplatesFor,
+} from '../constants/widgetBuilder';
 import { useCustomReportList } from '../hooks/useCustomReports';
 import { useCustomReportSources } from '../hooks/useCustomReportSources';
 import { useScreenHeader } from '../hooks/useScreenHeader';
@@ -142,10 +144,16 @@ const WidgetEditorScreen: React.FC<WidgetEditorScreenProps> = ({
     Toast.show({
       type: 'success',
       text1: t('widgets.editor.saved', { defaultValue: 'Widget saved' }),
-      text2: t('widgets.editor.savedHint', {
-        defaultValue:
-          'Add "Custom widget" to your screen, then choose this one in Edit Widget.',
-      }),
+      text2:
+        Platform.OS === 'ios'
+          ? t('widgets.editor.savedHint', {
+              defaultValue:
+                'Add "Custom widget" to your screen, then choose this one in Edit Widget.',
+            })
+          : t('widgets.editor.savedHintAndroid', {
+              defaultValue:
+                'Add "Custom widget" to your home screen and choose this one.',
+            }),
     });
     navigation.goBack();
   };
@@ -190,7 +198,7 @@ const WidgetEditorScreen: React.FC<WidgetEditorScreenProps> = ({
               })}
             </WidgetSectionTitle>
             <View className="flex-row flex-wrap gap-2">
-              {WIDGET_TEMPLATES.map((template) => (
+              {widgetTemplatesFor(Platform.OS).map((template) => (
                 <WidgetChip
                   key={template.key}
                   label={templateLabels[template.key]}
@@ -232,7 +240,7 @@ const WidgetEditorScreen: React.FC<WidgetEditorScreenProps> = ({
           })}
         </Text>
         <View className="flex-row flex-wrap gap-2">
-          {WIDGET_FAMILIES.map((family) => (
+          {widgetFamiliesFor(Platform.OS, draft.family).map((family) => (
             <WidgetChip
               key={family}
               label={familyLabels[family]}
@@ -384,7 +392,7 @@ const WidgetEditorScreen: React.FC<WidgetEditorScreenProps> = ({
                   }
                 />
               ) : null}
-              {draft.family === 'small' ? (
+              {draft.family === 'small' && Platform.OS === 'ios' ? (
                 <SettingsRow
                   title={t('widgets.editor.standBy', {
                     defaultValue: 'Easy to read in StandBy',

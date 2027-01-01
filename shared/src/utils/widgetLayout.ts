@@ -13,8 +13,8 @@ import {
 
 /**
  * Custom widget layouts: the one contract the in-app widget builder, the
- * stored layout JSON and the native widget renderers (iOS WidgetKit today,
- * Android Glance later) all read. A layout says which numbers a widget shows
+ * stored layout JSON and the native widget renderers all read (iOS WidgetKit
+ * reads the layouts; Android Glance paints what the app draws from them). A layout says which numbers a widget shows
  * and how; the numbers themselves come from a separate snapshot keyed by
  * metric (`WidgetMetricValue`), so changing a layout never needs fresh data
  * and fresh data never rewrites a layout.
@@ -612,6 +612,10 @@ export const widgetChartSeriesSchema = z.object({
   change: widgetChangeSchema.optional(),
   /** The newest value with its unit, written out. */
   latest: z.string(),
+  /** `latest` in two parts, for a chart of one number, which shows it large. */
+  figure: z.object({ text: z.string(), unitText: z.string() }).optional(),
+  /** The lowest and highest value drawn, written out: "Low 72 · High 81". */
+  extent: z.string().optional(),
 });
 export type WidgetChartSeries = z.infer<typeof widgetChartSeriesSchema>;
 
@@ -621,6 +625,8 @@ export type WidgetChartSeries = z.infer<typeof widgetChartSeriesSchema>;
  */
 export const widgetChartSchema = z.object({
   days: z.number(),
+  /** `days` written out: "30 days". */
+  range: z.string().optional(),
   series: z.array(widgetChartSeriesSchema),
   /** Where tapping the chart opens the app: a path, as in `links`. */
   link: z.string(),

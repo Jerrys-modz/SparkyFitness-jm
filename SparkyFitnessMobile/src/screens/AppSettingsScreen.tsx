@@ -356,16 +356,14 @@ const AppSettingsScreen: React.FC<AppSettingsScreenProps> = ({
               iconColor={catBlue}
             />
           </NotSearchable>
-          {Platform.OS === 'ios' && (
-            <NotSearchable reason="the page it opens is listed on its own">
-              <SettingsRow
-                icon="dashboard-settings"
-                title={t('settings.rows.widgets', { defaultValue: 'Widgets' })}
-                onPress={() => navigation.navigate('Widgets')}
-                iconColor={catBlue}
-              />
-            </NotSearchable>
-          )}
+          <NotSearchable reason="the page it opens is listed on its own">
+            <SettingsRow
+              icon="dashboard-settings"
+              title={t('settings.rows.widgets', { defaultValue: 'Widgets' })}
+              onPress={() => navigation.navigate('Widgets')}
+              iconColor={catBlue}
+            />
+          </NotSearchable>
           <NotSearchable reason="the page it opens is listed on its own">
             <SettingsRow
               icon="app-shortcuts"

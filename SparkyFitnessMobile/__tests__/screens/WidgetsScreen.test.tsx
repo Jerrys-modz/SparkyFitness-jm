@@ -1,5 +1,5 @@
 import React from 'react';
-import { Alert } from 'react-native';
+import { Alert, Platform } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import WidgetsScreen from '../../src/screens/WidgetsScreen';
@@ -80,8 +80,8 @@ describe('WidgetsScreen', () => {
       ).toBeTruthy();
     });
 
-    it('reloads the saved widgets and says so', () => {
-      mockReloadWidgets.mockReturnValue(true);
+    it('reloads the saved widgets and says so', async () => {
+      mockReloadWidgets.mockResolvedValue(true);
       useWidgetLayoutStore.getState().addLayout({
         name: 'Macros',
         family: 'small',
@@ -91,6 +91,7 @@ describe('WidgetsScreen', () => {
       renderScreen();
 
       fireEvent.press(screen.getByText('Reload widgets'));
+      await act(async () => {});
 
       expect(mockReloadWidgets).toHaveBeenCalledWith(
         useWidgetLayoutStore.getState().layouts
@@ -100,11 +101,12 @@ describe('WidgetsScreen', () => {
       );
     });
 
-    it('points to the logs when the reload does not work', () => {
-      mockReloadWidgets.mockReturnValue(false);
+    it('points to the logs when the reload does not work', async () => {
+      mockReloadWidgets.mockResolvedValue(false);
       renderScreen();
 
       fireEvent.press(screen.getByText('Reload widgets'));
+      await act(async () => {});
 
       expect(Toast.show).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -131,6 +133,31 @@ describe('WidgetsScreen', () => {
     expect(
       screen.getByText(/tap Edit Widget, and pick the widget/)
     ).toBeTruthy();
+  });
+
+  it('explains choosing a widget the Android way on Android', () => {
+    const os = Platform.OS;
+    Object.defineProperty(Platform, 'OS', {
+      get: () => 'android',
+      configurable: true,
+    });
+    try {
+      useWidgetLayoutStore.getState().addLayout({
+        name: 'Macros',
+        family: 'small',
+        style: 'ring',
+        metrics: [{ metric: 'protein' }],
+      });
+      renderScreen();
+
+      expect(screen.getByText('Add a widget to your screen')).toBeTruthy();
+      expect(screen.queryByText(/Edit Widget/)).toBeNull();
+    } finally {
+      Object.defineProperty(Platform, 'OS', {
+        get: () => os,
+        configurable: true,
+      });
+    }
   });
 
   it('does not show the steps before any widget is saved', () => {

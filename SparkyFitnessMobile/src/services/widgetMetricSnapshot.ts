@@ -96,7 +96,7 @@ function isFiniteNumber(n: number | undefined): n is number {
  * Builds the number set every custom widget reads. Energy values stay in kcal
  * and carry the unit token `energy`, with `energyUnit` alongside, like the
  * other widget snapshots; the
- * Swift renderer converts for display.
+ * widget converts for display.
  */
 export function buildWidgetDataSnapshot(
   summary: DailySummary,

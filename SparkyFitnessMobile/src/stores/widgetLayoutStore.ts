@@ -36,7 +36,7 @@ export function newWidgetLayoutDraft(
 /**
  * The custom widgets on this phone, built here or by an AI assistant. They are
  * kept the same as the account's by `services/widgetLayoutAccountSync.ts`, and
- * mirrored to the iOS app group by `useCustomWidgetLayoutSync`, where the one
+ * mirrored to the iOS app group, or drawn for Android, by `useCustomWidgetLayoutSync`, where the one
  * generic custom widget reads them.
  */
 export const useWidgetLayoutStore = create<WidgetLayoutState>()(

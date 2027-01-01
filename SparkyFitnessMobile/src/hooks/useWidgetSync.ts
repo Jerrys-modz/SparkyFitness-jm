@@ -13,6 +13,7 @@ import {
   pushAndroidWaterSnapshot,
   type WaterWidgetInfo,
 } from '../services/androidWidgetSyncService';
+import { setCustomWidgetData } from '../services/androidCustomWidgets';
 import BackgroundWaterModule from '../../modules/background-water';
 import { buildCalorieWidgetSnapshot } from '../services/calorieWidgetSnapshot';
 import {
@@ -200,6 +201,16 @@ export function useWidgetSync(
           'water'
         );
       }
+
+      // Drawn from the saved layouts by useCustomWidgetLayoutSync.
+      setCustomWidgetData(
+        buildWidgetDataSnapshot(
+          summary,
+          JSON.parse(extrasKey) as WidgetMetricExtras,
+          energyUnit,
+          lastUpdated
+        )
+      );
     }
   }, [
     summary,

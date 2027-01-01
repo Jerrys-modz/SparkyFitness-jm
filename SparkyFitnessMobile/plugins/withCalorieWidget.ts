@@ -56,7 +56,34 @@ const WIDGET_RECEIVERS = [
     label: '@string/sparky_medication_widget_name',
     provider: '@xml/sparky_medication_widget_info',
   },
+  {
+    name: `${WIDGET_PACKAGE}.CustomWidgetReceiver`,
+    label: '@string/sparky_custom_widget_name',
+    provider: '@xml/sparky_custom_widget_info',
+  },
 ];
+
+/** Opened by the launcher to pick which custom widget a placed one shows. */
+const CUSTOM_WIDGET_CONFIG_ACTIVITY = {
+  $: {
+    'android:name': `${WIDGET_PACKAGE}.CustomWidgetConfigActivity`,
+    'android:exported': 'true' as const,
+    'android:excludeFromRecents': 'true' as const,
+    'android:label': '@string/widget_custom_choose',
+    'android:theme': '@android:style/Theme.Translucent.NoTitleBar',
+  },
+  'intent-filter': [
+    {
+      action: [
+        {
+          $: {
+            'android:name': 'android.appwidget.action.APPWIDGET_CONFIGURE',
+          },
+        },
+      ],
+    },
+  ],
+};
 
 const TEMPLATE_SUFFIX = '.tmpl';
 const SOURCE_DIR_NAME = 'targets/android-widget';
@@ -191,6 +218,15 @@ const withCalorieWidget: ConfigPlugin = (config) => {
         app.receiver.push(receiverConfig as unknown as never);
       }
     }
+
+    app.activity = [
+      ...(app.activity ?? []).filter(
+        (activity) =>
+          activity.$['android:name'] !==
+          CUSTOM_WIDGET_CONFIG_ACTIVITY.$['android:name']
+      ),
+      CUSTOM_WIDGET_CONFIG_ACTIVITY as never,
+    ];
 
     return config;
   });

@@ -713,16 +713,16 @@ function AppContent() {
           DashboardPages: 'settings/dashboard/pages',
           DashboardPageEditor: 'settings/dashboard/pages/edit/:pageId?',
           HeartRateZonesSettings: 'settings/heart-rate-zones',
-        AppIconShortcutsSettings: 'settings/app-icon-shortcuts',
+          AppIconShortcutsSettings: 'settings/app-icon-shortcuts',
           // Tapping the workout Live Activity opens its associated URL.
           ActiveWorkout: 'active-workout',
           // The run Live Activity opens the recording screen.
           RecordActivity: 'record-activity',
           // The brushing timer's Live Activity opens the oral care screen.
           OralCare: 'oral-care',
-        // The bowel widget's links.
-        Bowel: 'bowel',
-        BowelLog: { path: 'bowel/log', parse: { bristolType: Number } },
+          // The bowel widget's links.
+          Bowel: 'bowel',
+          BowelLog: { path: 'bowel/log', parse: { bristolType: Number } },
           // Taps on a custom widget's numbers (WIDGET_METRIC_LINK_PATHS in
           // shared/src/utils/widgetLayout.ts); a test keeps the two in step.
           NutritionReport: 'reports/nutrition',
@@ -734,7 +734,7 @@ function AppContent() {
           CustomReports: 'reports/custom',
           // Route generation; without a routing provider the screen explains that.
           RouteGenerate: 'routes/generate',
-        ActivityMap: 'routes/my-map',
+          ActivityMap: 'routes/my-map',
           // Planned against completed training: sparkyfitnessmobile://training-calendar
           TrainingCalendar: 'training-calendar',
           // The hybrid race screen: sparkyfitnessmobile://hybrid-race
@@ -1057,7 +1057,10 @@ function AppContent() {
                 <Stack.Screen
                   name="HybridRace"
                   component={SafeHybridRace}
-                  options={createStackScreenOptions(t('splitClock.hybridRace', { defaultValue: 'Hybrid race' }), { headerBackButtonDisplayMode: 'minimal' })}
+                  options={createStackScreenOptions(
+                    t('splitClock.hybridRace', { defaultValue: 'Hybrid race' }),
+                    { headerBackButtonDisplayMode: 'minimal' }
+                  )}
                 />
                 <Stack.Screen
                   name="WorkoutFinder"
@@ -1258,11 +1261,18 @@ function AppContent() {
                   )}
                 />
                 <Stack.Screen
-name="ActivityMap"
-component={SafeActivityMap}
-options={createStackScreenOptions(t('screens.activityMap', { defaultValue: 'My map' }), { headerBackTitle: t('screens.routes', { defaultValue: 'Routes' }) })}
-/>
-<Stack.Screen
+                  name="ActivityMap"
+                  component={SafeActivityMap}
+                  options={createStackScreenOptions(
+                    t('screens.activityMap', { defaultValue: 'My map' }),
+                    {
+                      headerBackTitle: t('screens.routes', {
+                        defaultValue: 'Routes',
+                      }),
+                    }
+                  )}
+                />
+                <Stack.Screen
                   name="PersonalRecords"
                   component={SafePersonalRecords}
                   options={createStackScreenOptions(
@@ -1462,7 +1472,10 @@ options={createStackScreenOptions(t('screens.activityMap', { defaultValue: 'My m
                 <Stack.Screen
                   name="Achievements"
                   component={SafeAchievements}
-                  options={createStackScreenOptions(t('achievements.title', { defaultValue: 'Achievements' }), { headerBackButtonDisplayMode: 'minimal' })}
+                  options={createStackScreenOptions(
+                    t('achievements.title', { defaultValue: 'Achievements' }),
+                    { headerBackButtonDisplayMode: 'minimal' }
+                  )}
                 />
                 <Stack.Screen
                   name="Challenges"
@@ -1549,7 +1562,9 @@ options={createStackScreenOptions(t('screens.activityMap', { defaultValue: 'My m
                   name="BodyCompositionScan"
                   component={SafeBodyCompositionScan}
                   options={createStackScreenOptions(
-                    t('screens.bodyCompositionScan', { defaultValue: 'Scan result sheet' }),
+                    t('screens.bodyCompositionScan', {
+                      defaultValue: 'Scan result sheet',
+                    }),
                     {
                       presentation: 'modal',
                       headerBackButtonDisplayMode: 'minimal',
@@ -2155,11 +2170,14 @@ options={createStackScreenOptions(t('screens.activityMap', { defaultValue: 'My m
                   )}
                 />
                 <Stack.Screen
-            name="BowelReport"
-            component={SafeBowelReport}
-            options={createStackScreenOptions(t('bowelReport.title', { defaultValue: 'Bowel movements' }), { headerBackButtonDisplayMode: 'minimal' })}
-          />
-          <Stack.Screen
+                  name="BowelReport"
+                  component={SafeBowelReport}
+                  options={createStackScreenOptions(
+                    t('bowelReport.title', { defaultValue: 'Bowel movements' }),
+                    { headerBackButtonDisplayMode: 'minimal' }
+                  )}
+                />
+                <Stack.Screen
                   name="OralCareReport"
                   component={SafeOralCareReport}
                   options={createStackScreenOptions(
@@ -2370,8 +2388,13 @@ options={createStackScreenOptions(t('screens.activityMap', { defaultValue: 'My m
                   name="TrimActivity"
                   component={SafeTrimActivity}
                   options={createStackScreenOptions(
-                    t('screens.trimActivity', { defaultValue: 'Trim activity' }),
-                    { headerBackButtonDisplayMode: 'minimal', fullScreenGestureEnabled: false }
+                    t('screens.trimActivity', {
+                      defaultValue: 'Trim activity',
+                    }),
+                    {
+                      headerBackButtonDisplayMode: 'minimal',
+                      fullScreenGestureEnabled: false,
+                    }
                   )}
                 />
                 <Stack.Screen
@@ -2405,11 +2428,18 @@ options={createStackScreenOptions(t('screens.activityMap', { defaultValue: 'My m
                   }}
                 />
                 <Stack.Screen
-            name="Bowel"
-            component={SafeBowel}
-            options={createStackScreenOptions(t('bowel.title', { defaultValue: 'Bowel movements' }), { headerBackTitle: t('navigation.dashboard', { defaultValue: 'Dashboard' }) })}
-          />
-          <Stack.Screen
+                  name="Bowel"
+                  component={SafeBowel}
+                  options={createStackScreenOptions(
+                    t('bowel.title', { defaultValue: 'Bowel movements' }),
+                    {
+                      headerBackTitle: t('navigation.dashboard', {
+                        defaultValue: 'Dashboard',
+                      }),
+                    }
+                  )}
+                />
+                <Stack.Screen
                   name="OralCare"
                   component={SafeOralCare}
                   options={createStackScreenOptions(
@@ -2505,15 +2535,22 @@ options={createStackScreenOptions(t('screens.activityMap', { defaultValue: 'My m
                   )}
                 />
                 <Stack.Screen
-            name="BowelLog"
-            component={SafeBowelLog}
-            options={createStackScreenOptions(t('bowel.dialog.createTitle', { defaultValue: 'Log a bowel movement' }), {
-              presentation: 'modal',
-              headerBackButtonDisplayMode: 'minimal',
-              ...(Platform.OS === 'android' ? androidModalAnimation : {}),
-            })}
-          />
-          <Stack.Screen
+                  name="BowelLog"
+                  component={SafeBowelLog}
+                  options={createStackScreenOptions(
+                    t('bowel.dialog.createTitle', {
+                      defaultValue: 'Log a bowel movement',
+                    }),
+                    {
+                      presentation: 'modal',
+                      headerBackButtonDisplayMode: 'minimal',
+                      ...(Platform.OS === 'android'
+                        ? androidModalAnimation
+                        : {}),
+                    }
+                  )}
+                />
+                <Stack.Screen
                   name="OralCareLog"
                   component={SafeOralCareLog}
                   options={createStackScreenOptions(
@@ -3086,11 +3123,20 @@ options={createStackScreenOptions(t('screens.activityMap', { defaultValue: 'My m
                   )}
                 />
                 <Stack.Screen
-            name="AppIconShortcutsSettings"
-            component={SafeAppIconShortcutsSettings}
-            options={createStackScreenOptions(t('screens.appIconShortcutsSettings', { defaultValue: 'App Icon Shortcuts' }), { headerBackTitle: t('settings.app', { defaultValue: 'App Settings' }) })}
-          />
-          <Stack.Screen
+                  name="AppIconShortcutsSettings"
+                  component={SafeAppIconShortcutsSettings}
+                  options={createStackScreenOptions(
+                    t('screens.appIconShortcutsSettings', {
+                      defaultValue: 'App Icon Shortcuts',
+                    }),
+                    {
+                      headerBackTitle: t('settings.app', {
+                        defaultValue: 'App Settings',
+                      }),
+                    }
+                  )}
+                />
+                <Stack.Screen
                   name="WorkoutSettings"
                   component={SafeWorkoutSettings}
                   options={createStackScreenOptions(
@@ -3179,11 +3225,20 @@ options={createStackScreenOptions(t('screens.activityMap', { defaultValue: 'My m
                   )}
                 />
                 <Stack.Screen
-            name="RunWindowSettings"
-            component={SafeRunWindowSettings}
-            options={createStackScreenOptions(t('runWindowSettings.title', { defaultValue: 'Best time to run' }), { headerBackTitle: t('screens.workoutSettings', { defaultValue: 'Workout Settings' }) })}
-          />
-          <Stack.Screen
+                  name="RunWindowSettings"
+                  component={SafeRunWindowSettings}
+                  options={createStackScreenOptions(
+                    t('runWindowSettings.title', {
+                      defaultValue: 'Best time to run',
+                    }),
+                    {
+                      headerBackTitle: t('screens.workoutSettings', {
+                        defaultValue: 'Workout Settings',
+                      }),
+                    }
+                  )}
+                />
+                <Stack.Screen
                   name="HeartRateZonesSettings"
                   component={SafeHeartRateZonesSettings}
                   options={createStackScreenOptions(
@@ -3639,10 +3694,10 @@ options={createStackScreenOptions(t('screens.activityMap', { defaultValue: 'My m
               onAddMood={handleAddMood}
               onAddMindfulness={handleAddMindfulness}
               onAddOralCare={handleAddOralCare}
-          onAddBowel={handleAddBowel}
-          onAddBloodPressure={handleAddBloodPressure}
-          onAddLabResult={handleAddLabResult}
-          onImportLabResult={handleImportLabResult}
+              onAddBowel={handleAddBowel}
+              onAddBloodPressure={handleAddBloodPressure}
+              onAddLabResult={handleAddLabResult}
+              onImportLabResult={handleImportLabResult}
               onCopyFromYesterday={handleCopyFromYesterday}
               onRecordActivity={handleRecordActivity}
               onAskSparky={handleAskSparky}
@@ -3658,9 +3713,9 @@ options={createStackScreenOptions(t('screens.activityMap', { defaultValue: 'My m
               isPending={copyFromYesterdayPending}
               onCopy={copyFromYesterday}
             />
-        {!showSetupModal && !showApiKeySwitchModal && !showReauthModal && (
-          <HealthImportConsent />
-        )}
+            {!showSetupModal && !showApiKeySwitchModal && !showReauthModal && (
+              <HealthImportConsent />
+            )}
             <ReauthModal
               visible={showReauthModal}
               expiredConfigId={expiredConfigId}
@@ -3705,7 +3760,7 @@ options={createStackScreenOptions(t('screens.activityMap', { defaultValue: 'My m
           <MedicationReminderReconciler />
           <MoodCheckinReminderReconciler />
           <OralCareReminderReconciler />
-        <BowelReminderReconciler />
+          <BowelReminderReconciler />
           <BedtimeReminderReconciler />
           <RoutineReminderReconciler />
           <ImmunizationReminderReconciler />

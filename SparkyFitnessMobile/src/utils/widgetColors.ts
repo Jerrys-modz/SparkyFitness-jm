@@ -1,5 +1,6 @@
 import {
   isWidgetAccent,
+  isWidgetHexColor,
   type WidgetAccent,
   type WidgetBackground,
   type WidgetColor,
@@ -77,4 +78,26 @@ export function widgetInk(
   const to = background.kind === 'gradient' ? background.color2 : from;
   const primary = isLightColor(from) && isLightColor(to) ? BLACK : WHITE;
   return { from, to, primary, secondary: withAlpha(primary, 0.65) };
+}
+
+const HSL_COLOR = /^hsla?\(\s*([\d.]+)(?:deg)?[,\s]+([\d.]+)%[,\s]+([\d.]+)%/i;
+
+/**
+ * Any widget color as the `#aarrggbb` Android reads. The app's theme colors are
+ * `hsl()`; one it cannot read (or has not resolved) is drawn gray.
+ */
+export function androidWidgetColor(
+  color: string | undefined,
+  alpha = 1
+): string {
+  const parts = color ? HSL_COLOR.exec(color.trim()) : null;
+  const hex = parts
+    ? hsl(Number(parts[1]), Number(parts[2]) / 100, Number(parts[3]) / 100)
+    : color && isWidgetHexColor(color.trim())
+      ? color.trim()
+      : '#808080';
+  const opacity = Math.round(alpha * 255)
+    .toString(16)
+    .padStart(2, '0');
+  return `#${opacity}${hex.slice(1)}`;
 }

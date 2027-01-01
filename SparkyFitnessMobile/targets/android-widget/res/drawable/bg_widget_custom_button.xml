@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A custom widget's buttons before Android 12, where Glance cannot round a
+     view's corners. Tinted with the widget's color, which keeps this alpha. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="20dp" />
+    <solid android:color="#33FFFFFF" />
+</shape>

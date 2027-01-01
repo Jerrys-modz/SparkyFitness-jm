@@ -5,8 +5,16 @@ import { ExtensionStorage } from '@bacons/apple-targets';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
+import i18n from '../localization/i18n';
+import {
+  pushCustomWidgets,
+  setCustomWidgetColors,
+  useCustomWidgetDataStore,
+} from '../services/androidCustomWidgets';
+import { CalorieWidgetBridge } from '../services/CalorieWidgetBridge';
 import { addLog } from '../services/LogService';
 import { useWidgetLayoutStore } from '../stores/widgetLayoutStore';
+import { useWidgetAccentColors } from './useWidgetAccentColors';
 
 /** The widget kind and the app-group key the custom widget reads. */
 export const CUSTOM_WIDGET_KIND = 'customWidget';
@@ -16,7 +24,7 @@ const iosAppGroup = (
   Constants.expoConfig?.extra as { iosAppGroup?: string } | undefined
 )?.iosAppGroup;
 
-const canSync = (): boolean => Platform.OS === 'ios' && !!iosAppGroup;
+const canSyncIos = (): boolean => Platform.OS === 'ios' && !!iosAppGroup;
 
 /**
  * Writes the saved widgets to the app group and reads them back. True when the
@@ -36,14 +44,29 @@ function writeLayouts(layouts: WidgetLayout[]): boolean {
   return matches;
 }
 
+/** Hands the drawn widgets to Android. True when it took them. */
+async function pushToAndroid(force = false): Promise<boolean> {
+  try {
+    await pushCustomWidgets(force);
+    return true;
+  } catch (error) {
+    addLog(`[customWidget] Failed to update the widgets: ${error}`, 'ERROR');
+    return false;
+  }
+}
+
 /**
  * The "Reload widgets" button: writes the saved widgets again and reloads every
  * widget, for one that is blank or not updating. True when the widget's copy
  * of the list matches. The numbers on a widget come from the Dashboard's sync
  * and refresh when it next runs.
  */
-export function reloadWidgets(layouts: WidgetLayout[]): boolean {
-  if (!canSync()) return false;
+export async function reloadWidgets(layouts: WidgetLayout[]): Promise<boolean> {
+  if (Platform.OS === 'android') {
+    if (!CalorieWidgetBridge.hasCustomWidgets) return false;
+    return pushToAndroid(true);
+  }
+  if (!canSyncIos()) return false;
   try {
     const matches = writeLayouts(layouts);
     if (matches) {
@@ -62,10 +85,35 @@ export function reloadWidgets(layouts: WidgetLayout[]): boolean {
 }
 
 /**
- * Keeps the app group's copy of the saved widgets equal to the store, so the
- * custom widget (and its Edit Widget list) see every one. Mounted at the app
- * root: it must not depend on which screen is showing, as it did when it lived
- * in the Dashboard's sync hook.
+ * Android draws its widgets in the app, so they are sent again whenever a
+ * layout, a figure, the theme or the language changes.
+ */
+function useAndroidCustomWidgets(layouts: WidgetLayout[]): void {
+  const snapshot = useCustomWidgetDataStore((state) => state.snapshot);
+  const storedColors = useCustomWidgetDataStore((state) => state.colors);
+  const colors = useWidgetAccentColors();
+
+  useEffect(() => {
+    if (Platform.OS === 'android') setCustomWidgetColors(colors);
+  }, [colors]);
+
+  useEffect(() => {
+    if (Platform.OS === 'android') void pushToAndroid();
+  }, [layouts, snapshot, storedColors]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const push = () => void pushToAndroid();
+    i18n.on('languageChanged', push);
+    return () => i18n.off('languageChanged', push);
+  }, []);
+}
+
+/**
+ * Keeps the widgets equal to the saved ones. On iOS that is the app group's
+ * copy, so the custom widget (and its Edit Widget list) see every one.
+ * Mounted at the app root: it must not depend on which screen is showing, as
+ * it did when it lived in the Dashboard's sync hook.
  *
  * The list is always written, even empty, so a deleted widget does not linger.
  * Writing is read back and logged (Settings > View Logs) so a layout that did
@@ -76,9 +124,10 @@ export function reloadWidgets(layouts: WidgetLayout[]): boolean {
 export function useCustomWidgetLayoutSync(): void {
   const layouts = useWidgetLayoutStore((state) => state.layouts);
   const writtenRef = useRef(false);
+  useAndroidCustomWidgets(layouts);
 
   useEffect(() => {
-    if (!canSync()) return;
+    if (!canSyncIos()) return;
     try {
       const matches = writeLayouts(layouts);
       const worthReloading = layouts.length > 0 || writtenRef.current;

@@ -27,7 +27,7 @@ export const CATEGORY_SUMMARIES: Record<ChatToolCategorySlug, string> = {
   vision:
     'analyze food photos, estimate described meals, scan nutrition labels',
   profile:
-    'profile, preferences, units, timezone, habits, connected integrations, synced data, custom iPhone widgets',
+    'profile, preferences, units, timezone, habits, connected integrations, synced data, phone widgets',
   medications: 'medication and GLP-1 tracking',
 };
 

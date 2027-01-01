@@ -6,6 +6,7 @@ import {
   reloadWidgets,
   useCustomWidgetLayoutSync,
 } from '../../src/hooks/useCustomWidgetLayoutSync';
+import { CalorieWidgetBridge } from '../../src/services/CalorieWidgetBridge';
 import { addLog } from '../../src/services/LogService';
 import { useWidgetLayoutStore } from '../../src/stores/widgetLayoutStore';
 
@@ -40,17 +41,34 @@ jest.mock('@bacons/apple-targets', () => {
       mockReload(name);
     }
   }
-  (ExtensionStorage as any).__mockSet = mockSet;
-  (ExtensionStorage as any).__mockReload = mockReload;
-  (ExtensionStorage as any).__mockStore = mockStore;
-  return { ExtensionStorage };
+  return {
+    ExtensionStorage: Object.assign(ExtensionStorage, {
+      __mockSet: mockSet,
+      __mockReload: mockReload,
+      __mockStore: mockStore,
+    }),
+  };
 });
 
 jest.mock('../../src/services/LogService', () => ({ addLog: jest.fn() }));
 
-const setMock = (ExtensionStorage as any).__mockSet as jest.Mock;
-const reloadMock = (ExtensionStorage as any).__mockReload as jest.Mock;
-const store = (ExtensionStorage as any).__mockStore as Map<string, unknown>;
+jest.mock('../../src/services/CalorieWidgetBridge', () => ({
+  CalorieWidgetBridge: {
+    hasCustomWidgets: true,
+    setCustomWidgets: jest.fn(() => Promise.resolve()),
+  },
+}));
+
+const setCustomWidgets = jest.mocked(CalorieWidgetBridge.setCustomWidgets);
+const {
+  __mockSet: setMock,
+  __mockReload: reloadMock,
+  __mockStore: store,
+} = ExtensionStorage as unknown as {
+  __mockSet: jest.Mock;
+  __mockReload: jest.Mock;
+  __mockStore: Map<string, unknown>;
+};
 const mockAddLog = addLog as jest.MockedFunction<typeof addLog>;
 
 const layout = (id: string, name: string) => ({
@@ -158,20 +176,22 @@ describe('useCustomWidgetLayoutSync', () => {
     );
   });
 
-  it('does nothing on Android', () => {
+  it('sends drawn widgets to Android and leaves the app group alone', async () => {
     Object.defineProperty(Platform, 'OS', { get: () => 'android' });
     useWidgetLayoutStore.setState({ layouts: [layout('a', 'First')] });
     renderHook(() => useCustomWidgetLayoutSync());
+    await act(async () => {});
 
     expect(setMock).not.toHaveBeenCalled();
-    expect(reloadMock).not.toHaveBeenCalled();
+    const { plans } = JSON.parse(setCustomWidgets.mock.calls.at(-1)![0]);
+    expect(plans.map((plan: { id: string }) => plan.id)).toEqual(['a']);
   });
 
   describe('reloadWidgets', () => {
-    it('writes the saved widgets again and reloads every widget', () => {
+    it('writes the saved widgets again and reloads every widget', async () => {
       const layouts = [layout('a', 'First'), layout('b', 'Second')];
 
-      expect(reloadWidgets(layouts)).toBe(true);
+      expect(await reloadWidgets(layouts)).toBe(true);
 
       expect(written().map((l) => l.id)).toEqual(['a', 'b']);
       // No name: every widget, not only the custom one.
@@ -182,12 +202,12 @@ describe('useCustomWidgetLayoutSync', () => {
       );
     });
 
-    it('still reloads, but reports failure, when the write does not stick', () => {
+    it('still reloads, but reports failure, when the write does not stick', async () => {
       setMock.mockImplementationOnce(() => {
         // The write silently does not stick.
       });
 
-      expect(reloadWidgets([layout('a', 'First')])).toBe(false);
+      expect(await reloadWidgets([layout('a', 'First')])).toBe(false);
       expect(reloadMock).toHaveBeenCalledWith(undefined);
       expect(mockAddLog).toHaveBeenCalledWith(
         expect.stringContaining('did not reach the widget'),
@@ -195,24 +215,34 @@ describe('useCustomWidgetLayoutSync', () => {
       );
     });
 
-    it('reports failure when the storage throws', () => {
+    it('reports failure when the storage throws', async () => {
       setMock.mockImplementationOnce(() => {
         throw new Error('no app group');
       });
 
-      expect(reloadWidgets([layout('a', 'First')])).toBe(false);
+      expect(await reloadWidgets([layout('a', 'First')])).toBe(false);
       expect(mockAddLog).toHaveBeenCalledWith(
         expect.stringContaining('Failed to reload the widgets'),
         'ERROR'
       );
     });
 
-    it('does nothing on Android', () => {
+    it('sends every widget again on Android', async () => {
       Object.defineProperty(Platform, 'OS', { get: () => 'android' });
+      const layouts = [layout('a', 'First')];
+      useWidgetLayoutStore.setState({ layouts });
 
-      expect(reloadWidgets([layout('a', 'First')])).toBe(false);
+      expect(await reloadWidgets(layouts)).toBe(true);
+      expect(await reloadWidgets(layouts)).toBe(true);
+      expect(setCustomWidgets).toHaveBeenCalledTimes(2);
       expect(setMock).not.toHaveBeenCalled();
-      expect(reloadMock).not.toHaveBeenCalled();
+    });
+
+    it('reports failure when Android refuses them', async () => {
+      Object.defineProperty(Platform, 'OS', { get: () => 'android' });
+      setCustomWidgets.mockRejectedValueOnce(new Error('full'));
+
+      expect(await reloadWidgets([layout('a', 'First')])).toBe(false);
     });
   });
 });

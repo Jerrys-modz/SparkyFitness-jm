@@ -4,6 +4,10 @@ import { useCSSVariable } from 'uniwind';
 
 import { WIDGET_ACCENT_TOKENS } from '../constants/widgetBuilder';
 
+const ACCENT_VARIABLES = WIDGET_ACCENTS.map(
+  (accent) => WIDGET_ACCENT_TOKENS[accent]
+);
+
 /**
  * The widget accents as colors for the current theme, read from the
  * `global.css` tokens in `WIDGET_ACCENT_TOKENS`. A color is undefined only
@@ -13,17 +17,16 @@ export function useWidgetAccentColors(): Record<
   WidgetAccent,
   string | undefined
 > {
-  const values = useCSSVariable(
-    WIDGET_ACCENTS.map((accent) => WIDGET_ACCENT_TOKENS[accent])
-  ) as (string | undefined)[];
-  const key = values.join('|');
-  return useMemo(
-    () =>
-      Object.fromEntries(
-        WIDGET_ACCENTS.map((accent, index) => [accent, values[index]])
-      ) as Record<WidgetAccent, string | undefined>,
-    // `values` is a new array each render; its contents are what matter.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [key]
-  );
+  const values = useCSSVariable(ACCENT_VARIABLES) as (string | undefined)[];
+  // Text, so the result stays the same object until a color in it changes.
+  const key = values.map((value) => value ?? '').join('|');
+  return useMemo(() => {
+    const colors = key.split('|');
+    return Object.fromEntries(
+      WIDGET_ACCENTS.map((accent, index) => [
+        accent,
+        colors[index] || undefined,
+      ])
+    ) as Record<WidgetAccent, string | undefined>;
+  }, [key]);
 }

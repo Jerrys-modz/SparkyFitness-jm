@@ -202,6 +202,11 @@ const performBackgroundSyncInternal = async (taskId: string): Promise<void> => {
   await remindAboutLongWaitingUploads().catch(() => undefined);
   if (Platform.OS === 'android') {
     try {
+      // The custom widgets are written in the app, in its language.
+      await whenPreferencesHydrated();
+      await ensureI18nInitialized(
+        useAppPreferencesStore.getState().languagePreference
+      );
       await refreshAndroidWidgetsFromServer();
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

@@ -166,6 +166,10 @@ class CalorieWidgetModule(reactContext: ReactApplicationContext) :
     /** The fasting and medication widgets' data, medicine names included. */
     private suspend fun clearTrackerWidgets(ctx: Context): List<Exception> {
         val failures = mutableListOf<Exception>()
+        // First, so the redraws below already find nothing to show.
+        if (!CustomWidgetStore.clear(ctx)) {
+            failures += IllegalStateException("Failed to clear the custom widgets")
+        }
         if (!TrackerWidgetStore.clear(ctx)) {
             failures += IllegalStateException("Failed to clear the tracker widgets")
         }
@@ -174,6 +178,7 @@ class CalorieWidgetModule(reactContext: ReactApplicationContext) :
             { FastingNotification.sync(ctx) },
             { TrackerWidgetStore.redraw(ctx, FastingWidget()) },
             { TrackerWidgetStore.redraw(ctx, MedicationWidget()) },
+            { TrackerWidgetStore.redraw(ctx, CustomWidget()) },
         )
         for (step in steps) {
             try {
@@ -209,6 +214,15 @@ class CalorieWidgetModule(reactContext: ReactApplicationContext) :
         writeTracker(promise) { ctx ->
             check(TrackerWidgetStore.saveMedication(ctx, json)) { "Failed to store the medication snapshot" }
             TrackerWidgetStore.redraw(ctx, MedicationWidget())
+        }
+    }
+
+    /** What every custom widget shows, drawn by androidCustomWidgetPlan.ts. */
+    @ReactMethod
+    fun setCustomWidgets(json: String, promise: Promise) {
+        writeTracker(promise) { ctx ->
+            check(CustomWidgetStore.save(ctx, json)) { "Failed to store the custom widgets" }
+            TrackerWidgetStore.redraw(ctx, CustomWidget())
         }
     }
 
@@ -324,6 +338,8 @@ class CalorieWidgetModule(reactContext: ReactApplicationContext) :
                 manager.getGlanceIds(WaterWidget::class.java).forEach { id ->
                     WidgetLocale.bumpLocaleRenderRevision(ctx, id)
                 }
+                // JS sends its texts again; this covers the buttons.
+                TrackerWidgetStore.redraw(ctx, CustomWidget())
 
                 promise.resolve(null)
             } catch (e: Exception) {
@@ -421,6 +437,7 @@ class CalorieWidgetModule(reactContext: ReactApplicationContext) :
                         if (firstFailure == null) firstFailure = e
                     }
                 }
+                WaterWidgetStore.redrawCustomWidgets(ctx)
                 if (failures > 0) {
                     promise.reject(
                         "E_RELOAD_FAILED",

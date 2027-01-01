@@ -87,7 +87,7 @@ Set targets and get consolidated performance reviews.
 - **Weekly Reports** (`sparky_get_report`): "Give me a weekly performance summary."
 - **Achievements** (`sparky_get_achievements`): "What level am I, and what are my quests this week?"
 - **Profile Settings** (`sparky_manage_profile`): "Change my energy unit to kJ."
-- **iPhone Widgets** (`sparky_manage_widgets`): "Make me a medium widget with my protein, carbs and a weight chart." See [Have an assistant build one](/mobile-app/widgets#have-an-assistant-build-one).
+- **Phone Widgets** (`sparky_manage_widgets`): "Make me a medium widget with my protein, carbs and a weight chart." See [Have an assistant build one](/mobile-app/widgets#have-an-assistant-build-one).
 
 ---
 

@@ -2302,7 +2302,7 @@ export function buildSettingsSearchIndex(
       path: t('settings.title', { defaultValue: 'Settings' }),
       route: 'GarminSettings',
     },
-    a.isIOS && {
+    {
       id: 'widgets',
       title: t('settings.rows.widgets', { defaultValue: 'Widgets' }),
       path: t('settings.rows.app', { defaultValue: 'App Settings' }),

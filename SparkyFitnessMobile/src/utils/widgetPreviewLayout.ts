@@ -124,6 +124,59 @@ export function previewLayout(draft: WidgetDraft): PreviewLayout {
   };
 }
 
+const CHART_LEGEND_ROW = 16;
+export const CHART_FIGURE_HEIGHT = 30;
+export const CHART_GAP = 6;
+export const CHART_FOOTER_HEIGHT = 14;
+
+export interface ChartFrame {
+  /** One number is written large above its line; more get a legend. */
+  hero: boolean;
+  /** The days shown, under the plot. */
+  footer: boolean;
+  /** The lowest and highest value, in the footer. */
+  extent: boolean;
+  plotHeight: number;
+}
+
+/**
+ * What goes around a chart, and the height left for the plot. `CustomRenderPlan`
+ * in customWidget.swift decides the same way.
+ */
+export function chartFrame({
+  family,
+  isSection,
+  hasActions,
+  seriesCount,
+  legendRows,
+  bodyHeight,
+}: {
+  family: WidgetFamily;
+  isSection: boolean;
+  hasActions: boolean;
+  /** Every line drawn, also those the legend has no room for. */
+  seriesCount: number;
+  legendRows: number;
+  bodyHeight: number;
+}): ChartFrame {
+  const isLock = family.startsWith('lock');
+  const hero = seriesCount === 1 && !isLock;
+  // A part, or a small widget with buttons, needs the height for the plot.
+  const footer = !isLock && !isSection && !(family === 'small' && hasActions);
+  const head = hero
+    ? CHART_LEGEND_ROW + CHART_FIGURE_HEIGHT
+    : legendRows * CHART_LEGEND_ROW;
+  return {
+    hero,
+    footer,
+    extent: footer && hero && family !== 'small',
+    plotHeight: Math.max(
+      24,
+      bodyHeight - head - CHART_GAP - (footer ? CHART_FOOTER_HEIGHT : 0)
+    ),
+  };
+}
+
 /** One part of a mixed widget: an equal share of the body, with tighter rows. */
 export function previewSectionLayout(
   draft: WidgetDraft,

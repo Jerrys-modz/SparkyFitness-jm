@@ -186,9 +186,20 @@ struct CustomChartSeries: Decodable {
     /// Where the goal line goes, on the same 0 to 1 scale.
     var goal: Double? = nil
     var change: CustomChange? = nil
+    /// `latest` in two parts, for a chart of one number, which shows it large.
+    var figure: CustomChartFigure? = nil
+    /// "Low 72 · High 81"
+    var extent: String? = nil
+}
+
+struct CustomChartFigure: Decodable {
+    let text: String
+    let unitText: String
 }
 
 struct CustomChart: Decodable {
+    /// "30 days". Absent from a snapshot written by an older app.
+    var range: String? = nil
     let series: [CustomChartSeries]
     let link: String
 }
@@ -606,6 +617,10 @@ struct CustomRenderPlan {
     /// What the "chart" style draws. Empty until the app has sent the chart.
     let chartSeries: [CustomChartSeries]
     let chartLegendRows: Int
+    /// The days shown, under the plot; nil where the plot needs the height.
+    let chartRange: String?
+    /// Whether the lowest and highest value go beside it.
+    let chartShowsExtent: Bool
     /// The parts of a "mixed" widget, empty for any other style.
     let sections: [CustomRenderPlan]
     /// Whether this is one of those parts, which has less room.
@@ -692,6 +707,11 @@ struct CustomRenderPlan {
         let series = chart?.series ?? []
         chartSeries = layout.chart?.reportId == nil ? Array(series.prefix(limit)) : series
         chartLegendRows = isSection ? sectionLimits["chart"] ?? 1 : customChartLegendRows[familyKey] ?? 1
+        // Mirrors `chartFrame` in the app: a part, or a small widget with
+        // buttons, needs the height for the plot.
+        let hasFooter = linkable || familyKey == "small" && shownActions.isEmpty
+        chartRange = hasFooter && !isSection ? chart?.range : nil
+        chartShowsExtent = linkable && !isSection
         chartLink = chart?.link
     }
 
@@ -700,6 +720,11 @@ struct CustomRenderPlan {
         var copy = self
         copy.items = Array(items.prefix(count))
         return copy
+    }
+
+    /// The one number of a chart, written large above its line.
+    var chartHero: CustomChartSeries? {
+        chartSeries.count == 1 ? chartSeries.first : nil
     }
 
     /// Where a tap on the chart opens the app.
@@ -1503,7 +1528,9 @@ private func customChartPoints(_ points: [[Double]], in rect: CGRect, inset: CGF
     }
 }
 
-private let customChartDotRadius: CGFloat = 2.5
+private let customChartScatterRadius: CGFloat = 2.5
+/// The dot on the newest reading; the plot keeps this much clear of its edges.
+private let customChartDotRadius: CGFloat = 3.5
 
 /// The line of a "line", "smooth", "step" or "area" series; with `closed`, the
 /// area between it and its zero.
@@ -1547,18 +1574,28 @@ struct CustomChartLine: Shape {
 struct CustomChartBars: Shape {
     let points: [[Double]]
     let baseline: Double
+    /// Draws only the newest bar, or only the ones before it.
+    let latest: Bool
 
     func path(in rect: CGRect) -> Path {
         var path = Path()
         guard !points.isEmpty else { return path }
         let slot = barSlot(width: rect.width)
         let zero = rect.minY + (1 - CGFloat(baseline)) * rect.height
-        for point in customChartPoints(points, in: rect, inset: slot / 2) {
-            path.addRect(
-                CGRect(
-                    x: point.x - slot * 0.32, y: min(point.y, zero),
-                    width: slot * 0.64, height: abs(zero - point.y)
-                )
+        let placed = customChartPoints(points, in: rect, inset: slot / 2)
+        for point in latest ? placed.suffix(1) : placed.dropLast() {
+            let bar = CGRect(
+                x: point.x - slot * 0.32, y: min(point.y, zero),
+                width: slot * 0.64, height: abs(zero - point.y)
+            )
+            // Rounded at the end away from zero.
+            let radius = min(3, bar.width / 2, bar.height)
+            let isUp = point.y <= zero
+            path.addPath(
+                UnevenRoundedRectangle(
+                    topLeadingRadius: isUp ? radius : 0, bottomLeadingRadius: isUp ? 0 : radius,
+                    bottomTrailingRadius: isUp ? 0 : radius, topTrailingRadius: isUp ? radius : 0
+                ).path(in: bar)
             )
         }
         return path
@@ -1577,14 +1614,14 @@ struct CustomChartBars: Shape {
 
 struct CustomChartDots: Shape {
     let points: [[Double]]
+    var radius = customChartScatterRadius
 
     func path(in rect: CGRect) -> Path {
         var path = Path()
         for point in customChartPoints(points, in: rect, inset: customChartDotRadius) {
             path.addEllipse(
                 in: CGRect(
-                    x: point.x - customChartDotRadius, y: point.y - customChartDotRadius,
-                    width: customChartDotRadius * 2, height: customChartDotRadius * 2
+                    x: point.x - radius, y: point.y - radius, width: radius * 2, height: radius * 2
                 )
             )
         }
@@ -1594,24 +1631,36 @@ struct CustomChartDots: Shape {
 
 struct CustomChartSeriesView: View {
     let series: CustomChartSeries
+    /// The only line of a chart gets a faint fill under it.
+    let isAlone: Bool
 
     var body: some View {
         let color = customChartColor(series.color)
         ZStack {
-            // One reading has no line to draw, so it shows as a dot.
-            if series.type == "scatter" || (series.type != "bar" && series.points.count == 1) {
+            if series.type == "scatter" {
                 CustomChartDots(points: series.points).fill(color)
             } else if series.type == "bar" {
-                CustomChartBars(points: series.points, baseline: series.baseline).fill(color.opacity(0.85))
+                CustomChartBars(points: series.points, baseline: series.baseline, latest: false)
+                    .fill(color.opacity(0.45))
+                CustomChartBars(points: series.points, baseline: series.baseline, latest: true)
+                    .fill(color)
             } else {
-                if series.type == "area" {
+                if (series.type == "area" || isAlone) && series.points.count > 1 {
                     CustomChartLine(
                         points: series.points, type: series.type, baseline: series.baseline, closed: true
                     )
-                    .fill(color.opacity(0.2))
+                    .fill(
+                        LinearGradient(
+                            colors: [color.opacity(series.type == "area" ? 0.4 : 0.22), color.opacity(0)],
+                            startPoint: .top, endPoint: .bottom
+                        )
+                    )
                 }
                 CustomChartLine(points: series.points, type: series.type, baseline: series.baseline)
                     .stroke(color, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                // The newest reading; one reading alone is only this dot.
+                CustomChartDots(points: Array(series.points.suffix(1)), radius: customChartDotRadius)
+                    .fill(color)
             }
             if let goal = series.goal {
                 CustomChartLine(points: [[0, goal], [1, goal]], type: "line", baseline: series.baseline)
@@ -1625,11 +1674,47 @@ struct CustomChartSeriesView: View {
     }
 }
 
-/// The lines, bars or dots the app worked out, under a legend with each one's
-/// newest value.
+/// The one number of a chart, large, with its change beside it.
+struct CustomChartHeroView: View {
+    let series: CustomChartSeries
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 5) {
+                Circle().fill(customChartColor(series.color)).frame(width: 7, height: 7)
+                Text(verbatim: series.label)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(verbatim: series.figure?.text ?? series.latest)
+                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .layoutPriority(1)
+                if let unit = series.figure?.unitText, !unit.isEmpty {
+                    Text(verbatim: unit)
+                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                if let change = series.change {
+                    CustomChangeView(change: change).font(.caption2).padding(.leading, 4)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The lines, bars or dots the app worked out, under the number they show, or
+/// a legend with each one's newest value.
 struct CustomChartStyleView: View {
     let plan: CustomRenderPlan
     let showsTitle: Bool
+    /// The Lock Screen has no height for the large number.
+    var showsHero = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -1641,32 +1726,54 @@ struct CustomChartStyleView: View {
                     .minimumScaleFactor(0.7)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ForEach(Array(plan.chartSeries.prefix(plan.chartLegendRows).enumerated()), id: \.offset) { _, series in
-                    HStack(spacing: 5) {
-                        Circle().fill(customChartColor(series.color)).frame(width: 7, height: 7)
-                        Text(verbatim: series.label)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                        Spacer(minLength: 2)
-                        if let change = series.change {
-                            CustomChangeView(change: change).font(.caption2)
-                        }
-                        Text(verbatim: series.latest)
-                            .font(.system(.caption, design: .rounded).weight(.semibold))
-                            .lineLimit(1)
-                    }
-                    .accessibilityElement(children: .combine)
+                if showsHero, let series = plan.chartHero {
+                    CustomChartHeroView(series: series)
+                } else {
+                    legend
                 }
                 ZStack {
                     ForEach(Array(plan.chartSeries.enumerated()), id: \.offset) { _, series in
-                        CustomChartSeriesView(series: series)
+                        CustomChartSeriesView(series: series, isAlone: plan.chartHero != nil)
                     }
                 }
+                .padding(.vertical, customChartDotRadius)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .widgetAccentable()
                 .accessibilityHidden(true)
+                if let range = plan.chartRange {
+                    HStack(spacing: 6) {
+                        Text(verbatim: range)
+                        Spacer(minLength: 2)
+                        if plan.chartShowsExtent, let extent = plan.chartHero?.extent {
+                            Text(verbatim: extent)
+                        }
+                    }
+                    .font(.system(size: 10, design: .rounded))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                }
             }
+        }
+    }
+
+    private var legend: some View {
+        ForEach(Array(plan.chartSeries.prefix(plan.chartLegendRows).enumerated()), id: \.offset) { _, series in
+            HStack(spacing: 5) {
+                Circle().fill(customChartColor(series.color)).frame(width: 7, height: 7)
+                Text(verbatim: series.label)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Spacer(minLength: 2)
+                if let change = series.change {
+                    CustomChangeView(change: change).font(.caption2)
+                }
+                Text(verbatim: series.latest)
+                    .font(.system(.caption, design: .rounded).weight(.semibold))
+                    .lineLimit(1)
+            }
+            .accessibilityElement(children: .combine)
         }
     }
 }
@@ -1705,7 +1812,7 @@ struct CustomLockRectangularView: View {
 
     var body: some View {
         if plan.style == "chart" {
-            CustomChartStyleView(plan: plan, showsTitle: false)
+            CustomChartStyleView(plan: plan, showsTitle: false, showsHero: false)
         } else {
             rows
         }
