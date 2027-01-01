@@ -205,6 +205,11 @@ describe('scheduleBackgroundJobs', () => {
         distributed: true,
       })
     );
+    expect(mocks.schedule).toHaveBeenCalledWith(
+      '*/5 * * * *',
+      expect.any(Function),
+      expect.objectContaining({ name: 'live-share-cleanup', distributed: true })
+    );
     expect(mocks.schedule).toHaveBeenCalledTimes(19);
   });
 

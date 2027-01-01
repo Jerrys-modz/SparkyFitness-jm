@@ -65,6 +65,14 @@ let loaded = false;
 let lastSentAt = 0;
 let lastPointAt = 0;
 let lastPaused: boolean | null = null;
+// Whether the last position sent was on the trail: a return from the hidden
+// start area begins a new line instead of joining across it.
+let lastOnTrail: boolean | null = null;
+/** The link being made, so Start and the setup card share one request. */
+let creation: Promise<LiveShare> | null = null;
+let creationSawSession = false;
+/** Bumped to drop a link whose answer has not come back yet. */
+let creationGeneration = 0;
 let running: Promise<void> | null = null;
 let runAgain = false;
 let sending: AbortController | null = null;
@@ -121,28 +129,40 @@ const configOf = async (current: LiveShare): Promise<ServerConfig | null> =>
     (config) => config.id === current.serverConfigId
   ) ?? null;
 
-/** Whether the server says the link is over, rather than being unreachable. */
-const isOver = (error: unknown): boolean =>
-  error instanceof ApiError &&
-  (error.statusCode === 404 || error.statusCode === 403);
+/** Whether the server says the link is gone, rather than being unreachable. */
+const isGone = (error: unknown): boolean =>
+  error instanceof ApiError && error.statusCode === 404;
+
+/** Sharing is switched off on the server: the row is still there, unended. */
+const isDisabled = (error: unknown): boolean =>
+  error instanceof ApiError && error.statusCode === 403;
+
+function retryEndLater(): void {
+  if (retryTimer) clearTimeout(retryTimer);
+  retryTimer = setTimeout(() => void run(), RETRY_END_MS);
+}
 
 async function end(current: LiveShare): Promise<void> {
   try {
     const config = await configOf(current);
-    if (config) {
-      await (current.ending === 'stop' ? deleteLiveShare : finishLiveShare)(
-        config,
-        current.id
-      );
+    // Without its server the row cannot be ended: keep trying until the link
+    // expires, rather than report an end that has not happened.
+    if (!config) {
+      retryEndLater();
+      return;
     }
+    await (current.ending === 'stop' ? deleteLiveShare : finishLiveShare)(
+      config,
+      current.id
+    );
     await setShare(null);
   } catch (error) {
-    if (isOver(error)) {
+    if (isGone(error)) {
       await setShare(null);
       return;
     }
-    if (retryTimer) clearTimeout(retryTimer);
-    retryTimer = setTimeout(() => void run(), RETRY_END_MS);
+    // Also while sharing is switched off: the row is ended once it is on again.
+    retryEndLater();
   }
 }
 
@@ -164,7 +184,12 @@ async function send(
   if (!config) return;
   lastSentAt = now;
   lastPaused = paused;
-  if (fresh) lastPointAt = fresh.t;
+  const onTrail = fresh ? isOnLiveShareTrail(points[0], fresh) : false;
+  const trailGap = onTrail && lastOnTrail === false;
+  if (fresh) {
+    lastPointAt = fresh.t;
+    lastOnTrail = onTrail;
+  }
   // Stop sharing may have been pressed while the config was read.
   if (getShare()?.ending) return;
   sending = new AbortController();
@@ -178,7 +203,8 @@ async function send(
         position_age_seconds: fresh
           ? Math.min(86_400, Math.max(0, Math.round((now - fresh.t) / 1000)))
           : 0,
-        on_trail: fresh ? isOnLiveShareTrail(points[0], fresh) : false,
+        on_trail: onTrail,
+        trail_gap: trailGap,
         paused,
         elapsed_seconds: Math.max(0, Math.floor(elapsedSeconds(session, now))),
         distance_meters: Math.round(summarizeRecording(points).distanceMeters),
@@ -187,7 +213,9 @@ async function send(
     );
   } catch (error) {
     // Anything else is dropped on purpose: the next position replaces it.
-    if (isOver(error)) await setShare(null);
+    if (isGone(error)) await setShare(null);
+    // Switched off on the server: the row stays, so it is ended when it can be.
+    else if (isDisabled(error)) await setShare({ ...current, ending: 'stop' });
   } finally {
     sending = null;
   }
@@ -224,7 +252,13 @@ async function step(): Promise<void> {
     if (shouldFinish(current, session)) {
       await setShare({ ...current, ending: 'finish' });
     } else if (session && current.recordingId === null) {
-      await setShare({ ...current, recordingId: session.id });
+      // A link made on another server is not for this recording.
+      const active = await getActiveServerConfig();
+      await setShare(
+        active?.id === current.serverConfigId
+          ? { ...current, recordingId: session.id }
+          : { ...current, ending: 'stop' }
+      );
     }
     current = getShare();
     if (!current) return;
@@ -256,6 +290,11 @@ function run(): Promise<void> {
 /** Follows the recording. Called once at launch, also when a fix wakes the app. */
 export function initLiveShare(): void {
   subscribeGpsRecording(() => {
+    // A link still being made for a recording that is gone is not wanted.
+    if (creation) {
+      if (getGpsRecordingSnapshot().session) creationSawSession = true;
+      else if (creationSawSession) cancelLiveShareCreation();
+    }
     // Almost always the case: nothing is shared.
     if (loaded && !share) return;
     void run();
@@ -266,26 +305,53 @@ export function initLiveShare(): void {
   void run();
 }
 
-export async function startLiveShare(
-  body: CreateLiveShareBody
-): Promise<LiveShare> {
-  await load();
-  const config = await getActiveServerConfig();
-  if (!config) throw new Error('No server is connected');
-  const created = await createLiveShare(config, body);
-  lastSentAt = 0;
-  lastPointAt = 0;
-  lastPaused = null;
-  const next: LiveShare = {
-    id: created.id,
-    url: created.url,
-    expiresAt: Date.parse(created.expires_at),
-    serverConfigId: config.id,
-    recordingId: null,
-  };
-  await setShare(next);
-  void run();
-  return next;
+/** Thrown when sharing was switched off while the link was being made. */
+export class LiveShareCancelled extends Error {
+  constructor() {
+    super('Sharing was switched off');
+    this.name = 'LiveShareCancelled';
+  }
+}
+
+/** Drops a link still being made: the answer is deleted when it arrives. */
+export function cancelLiveShareCreation(): void {
+  creationGeneration += 1;
+  creation = null;
+}
+
+/** Makes a link. While one is being made, a second request gets the same. */
+export function startLiveShare(body: CreateLiveShareBody): Promise<LiveShare> {
+  if (creation) return creation;
+  const generation = creationGeneration;
+  creationSawSession = getGpsRecordingSnapshot().session != null;
+  const promise: Promise<LiveShare> = (async () => {
+    await load();
+    const config = await getActiveServerConfig();
+    if (!config) throw new Error('No server is connected');
+    const created = await createLiveShare(config, body);
+    if (generation !== creationGeneration) {
+      await deleteLiveShare(config, created.id).catch(() => undefined);
+      throw new LiveShareCancelled();
+    }
+    lastSentAt = 0;
+    lastPointAt = 0;
+    lastPaused = null;
+    lastOnTrail = null;
+    const next: LiveShare = {
+      id: created.id,
+      url: created.url,
+      expiresAt: Date.parse(created.expires_at),
+      serverConfigId: config.id,
+      recordingId: null,
+    };
+    await setShare(next);
+    void run();
+    return next;
+  })().finally(() => {
+    if (creation === promise) creation = null;
+  });
+  creation = promise;
+  return promise;
 }
 
 /**
@@ -293,6 +359,7 @@ export async function startLiveShare(
  * could not be told yet, which is then tried again until it works.
  */
 export async function stopLiveShare(): Promise<boolean> {
+  cancelLiveShareCreation();
   await load();
   if (!share) return true;
   await setShare({ ...share, ending: 'stop' });
@@ -318,6 +385,10 @@ export function resetLiveShareForTests(): void {
   lastSentAt = 0;
   lastPointAt = 0;
   lastPaused = null;
+  lastOnTrail = null;
+  creation = null;
+  creationSawSession = false;
+  creationGeneration = 0;
   running = null;
   runAgain = false;
   sending = null;
