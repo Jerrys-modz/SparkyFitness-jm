@@ -18,6 +18,7 @@ export const REPORT_KEYS = [
   'heartRate',
   'oralCare',
   'healthAge',
+  'bowel',
   'compare',
   'custom',
 ] as const;
@@ -32,6 +33,7 @@ export type ReportKey = (typeof REPORT_KEYS)[number];
 export const REPORT_FEATURES: Partial<Record<ReportKey, FeatureKey>> = {
   oralCare: 'oralCare',
   healthAge: 'healthAge',
+  bowel: 'bowelTracking',
 };
 
 export type Translator = (
@@ -58,6 +60,7 @@ export const REPORT_LABELS: Record<ReportKey, (t: Translator) => string> = {
   heartRate: (t) => t('reports.heartRate', { defaultValue: 'Heart Rate' }),
   oralCare: (t) => t('reports.oralCare', { defaultValue: 'Oral care' }),
   healthAge: (t) => t('reports.healthAge', { defaultValue: 'Health age' }),
+  bowel: (t) => t('reports.bowel', { defaultValue: 'Bowel movements' }),
   compare: (t) => t('reports.compare', { defaultValue: 'Compare' }),
   custom: (t) => t('reports.custom', { defaultValue: 'Custom charts' }),
 };
@@ -169,11 +172,18 @@ export const ORAL_CARE_SECTIONS = [
   'oralCare.summary',
 ] as const;
 
+export const BOWEL_SECTIONS = [
+  'bowel.overview',
+  'bowel.chart',
+  'bowel.consistency',
+] as const;
+
 /** One chart per overnight reading on the sleep report; each can be hidden. */
 export const sleepMetricSection = (metric: SleepAnalyticsMetric) =>
   `sleep.metric.${metric}` as const;
 
 export type ReportSectionKey =
+  | (typeof BOWEL_SECTIONS)[number]
   | (typeof NUTRITION_SECTIONS)[number]
   | (typeof EXERCISE_SECTIONS)[number]
   | (typeof SUBSTANCES_SECTIONS)[number]

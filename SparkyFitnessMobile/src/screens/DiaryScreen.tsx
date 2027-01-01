@@ -47,7 +47,9 @@ import CalendarSheet, {
 } from '../components/CalendarSheet';
 import CheckInPhotosSummary from '../components/CheckInPhotosSummary';
 import DateNavigator from '../components/DateNavigator';
-import HideableHeader from '../components/HideableHeader';
+import HideableHeader, {
+  DEFAULT_HIDEABLE_HEADER_HEIGHT,
+} from '../components/HideableHeader';
 import { useHideNativeHeaderOnScroll } from '../hooks/useHideNativeHeaderOnScroll';
 import CopyMealSheet, {
   type CopyMealSheetRef,
@@ -88,6 +90,7 @@ import TimeOffCard from '../components/timeOff/TimeOffCard';
 import { useIsDayOff, useTrainingBreaks } from '../hooks/useTrainingBreaks';
 import { useRunProgram } from '../services/runProgramService';
 import RunProgramBanner from '../components/recording/RunProgramBanner';
+import RunWindowCard from '../components/recording/RunWindowCard';
 import RunEffortPrompt from '../components/recording/RunEffortPrompt';
 import ProgramRetestPrompt from '../components/recording/ProgramRetestPrompt';
 import { useActiveWorkoutPlans } from '../hooks/useActiveWorkoutPlan';
@@ -517,8 +520,17 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ navigation }) => {
     timeOff.status.phase !== 'none';
 
   const [refreshing, setRefreshing] = useState(false);
+  const [headerHeight, setHeaderHeight] = useState(
+    DEFAULT_HIDEABLE_HEADER_HEIGHT
+  );
+  const showHideableHeader =
+    !usesNativeTabs &&
+    !isSelecting &&
+    !isConnectionLoading &&
+    (isConnected || isOffline);
+  const topHeaderOffset = showHideableHeader ? headerHeight : 0;
   const activeWorkoutBarPadding = useActiveWorkoutBarPadding();
-  const onTabBarScroll = useHideTabBarOnScroll();
+  const onTabBarScroll = useHideTabBarOnScroll(topHeaderOffset);
   const onRefresh = useCallback(async () => {
     if (!isConnected) return;
     setRefreshing(true);
@@ -729,7 +741,8 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ navigation }) => {
         style={{ flex: 1 }}
         contentContainerStyle={{
           paddingHorizontal: 16,
-          paddingTop: usesNativeTabs && verticalBar ? 12 : 8,
+          paddingTop:
+            (usesNativeTabs && verticalBar ? 12 : 8) + topHeaderOffset,
           paddingBottom: 80 + activeWorkoutBarPadding,
         }}
         contentInsetAdjustmentBehavior={usesNativeTabs ? 'automatic' : 'never'}
@@ -740,6 +753,7 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ navigation }) => {
           <RefreshControl
             refreshing={false}
             onRefresh={() => void recheckConnection()}
+            progressViewOffset={topHeaderOffset}
             tintColor={accentColor}
           />
         }
@@ -806,7 +820,7 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ navigation }) => {
     enabled: !isSelecting,
     view: `${selectedDate}|${connectionStatus}`,
   });
-  useShowTabBarOnChange(`${selectedDate}|${connectionStatus}`);
+  useShowTabBarOnChange(`${selectedDate}|${connectionStatus}|${isSelecting}`);
 
   const renderContent = () => {
     if (isOffline) return renderOfflineDay();
@@ -819,31 +833,41 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ navigation }) => {
     // food and exercise that already loaded behind "Loading diary...".
     if (isLoading || isConnectionLoading) {
       return (
-        <StatusView
-          loading
-          title={t('diary.loading', { defaultValue: 'Loading diary...' })}
-        />
+        <View
+          className="flex-1"
+          style={topHeaderOffset ? { paddingTop: topHeaderOffset } : undefined}
+        >
+          <StatusView
+            loading
+            title={t('diary.loading', { defaultValue: 'Loading diary...' })}
+          />
+        </View>
       );
     }
 
     if (isError) {
       return (
-        <StatusView
-          icon="alert-circle"
-          iconTone="danger"
-          iconSize={64}
-          title={t('diary.loadFailed', {
-            defaultValue: 'Failed to load diary',
-          })}
-          subtitle={t('diary.checkConnection', {
-            defaultValue: 'Please check your connection and try again.',
-          })}
-          action={{
-            label: t('diary.retry', { defaultValue: 'Retry' }),
-            onPress: () => refetch(),
-            variant: 'primary',
-          }}
-        />
+        <View
+          className="flex-1"
+          style={topHeaderOffset ? { paddingTop: topHeaderOffset } : undefined}
+        >
+          <StatusView
+            icon="alert-circle"
+            iconTone="danger"
+            iconSize={64}
+            title={t('diary.loadFailed', {
+              defaultValue: 'Failed to load diary',
+            })}
+            subtitle={t('diary.checkConnection', {
+              defaultValue: 'Please check your connection and try again.',
+            })}
+            action={{
+              label: t('diary.retry', { defaultValue: 'Retry' }),
+              onPress: () => refetch(),
+              variant: 'primary',
+            }}
+          />
+        </View>
       );
     }
 
@@ -860,7 +884,8 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ navigation }) => {
           paddingHorizontal: 16,
           // Beside a vertical bar the gap under the large title is 12 pt, the
           // same as Dashboard, Library and Settings.
-          paddingTop: usesNativeTabs && verticalBar ? 12 : 8,
+          paddingTop:
+            (usesNativeTabs && verticalBar ? 12 : 8) + topHeaderOffset,
           paddingBottom: 80 + activeWorkoutBarPadding,
         }}
         showsVerticalScrollIndicator={false}
@@ -872,6 +897,7 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ navigation }) => {
           <RefreshControl
             refreshing={isRefreshing}
             onRefresh={onRefresh}
+            progressViewOffset={topHeaderOffset}
             tintColor={accentColor}
           />
         }
@@ -923,6 +949,11 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ navigation }) => {
         ) : (
           renderFoodSection(summary.foodEntries)
         )}
+        {/* A morning with nothing logged yet is when the best time to run
+            matters most, and the exercise section is left out then. */}
+        {isDayEmpty && selectedDate === toLocalDateString(new Date()) ? (
+          <RunWindowCard className="mt-2" />
+        ) : null}
         {sectionAnchor('exercise')}
         {!isDayEmpty && (
           <>
@@ -966,6 +997,9 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ navigation }) => {
                       })
                     }
                   />
+                  {selectedDate === toLocalDateString(new Date()) ? (
+                    <RunWindowCard className="mb-2" />
+                  ) : null}
                 </>
               }
               dayOff={dayOff}
@@ -1065,37 +1099,40 @@ const DiaryScreen: React.FC<DiaryScreenProps> = ({ navigation }) => {
     <>
       {isSelecting ? (
         <DiaryEntrySelectionBar {...diarySelection} />
-      ) : !isConnectionLoading && (isConnected || isOffline) ? (
-        <HideableHeader>
-          <DateNavigator
-            skipTopInset
-            title={t('diary.title', { defaultValue: 'Diary' })}
-            selectedDate={selectedDate}
-            onPreviousDay={goToPreviousDay}
-            onNextDay={goToNextDay}
-            onToday={goToToday}
-            onDatePress={openCalendar}
-            action={
-              hasFamilyDiaries
-                ? {
-                    icon: 'people',
-                    accessibilityLabel: familyDiariesAccessibilityLabel,
-                    onPress: openFamilyDiaries,
-                  }
-                : undefined
-            }
-          />
-        </HideableHeader>
-      ) : (
-        !isConnectionLoading && (
-          <View className="px-4 pb-5" style={{ paddingTop: insets.top + 16 }}>
-            <Text className="text-2xl font-bold text-text-primary">
-              {t('diary.title', { defaultValue: 'Diary' })}
-            </Text>
-          </View>
-        )
-      )}
-      {renderedContent}
+      ) : !showHideableHeader && !isConnectionLoading ? (
+        <View className="px-4 pb-5" style={{ paddingTop: insets.top + 16 }}>
+          <Text className="text-2xl font-bold text-text-primary">
+            {t('diary.title', { defaultValue: 'Diary' })}
+          </Text>
+        </View>
+      ) : null}
+      <HideableHeader
+        header={
+          showHideableHeader ? (
+            <DateNavigator
+              skipTopInset
+              title={t('diary.title', { defaultValue: 'Diary' })}
+              selectedDate={selectedDate}
+              onPreviousDay={goToPreviousDay}
+              onNextDay={goToNextDay}
+              onToday={goToToday}
+              onDatePress={openCalendar}
+              action={
+                hasFamilyDiaries
+                  ? {
+                      icon: 'people',
+                      accessibilityLabel: familyDiariesAccessibilityLabel,
+                      onPress: openFamilyDiaries,
+                    }
+                  : undefined
+              }
+            />
+          ) : null
+        }
+        onHeightChange={setHeaderHeight}
+      >
+        {renderedContent}
+      </HideableHeader>
       {destinationSheet}
       {preferenceEditor}
       <TimeSheet

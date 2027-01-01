@@ -376,7 +376,62 @@ function setCards(...keys: DashboardInstanceKey[]) {
   }));
 }
 
-describe('DashboardScreen calorie goal note', () => {
+describe('DashboardScreen calorie ring', () => {
+  it.each([true, false])(
+    'shows the weekly budget only when it is returned for the selected day (%s)',
+    (hasBudget) => {
+      __resetAppPreferencesStoreForTests();
+      setCards('calorieRing');
+      (useDailySummary as jest.Mock).withImplementation(
+        () => ({
+          summary: {
+            ...summary,
+            calorieBalance: { ...summary.calorieBalance, eaten: 500 },
+            weeklyCalorieBudget: hasBudget
+              ? {
+                  weekStart: '2026-09-28',
+                  weekEnd: '2026-10-04',
+                  daysLeft: 2,
+                  baseTarget: 2000,
+                  target: 2120,
+                  shift: 120,
+                  uncappedShift: 120,
+                  limitedBy: 'none',
+                  maxShift: 400,
+                  maxShiftPercent: 20,
+                  floor: 1500,
+                  carryover: 240,
+                  allowanceSoFar: 10000,
+                  eatenSoFar: 9760,
+                  countedDays: 5,
+                  unloggedDays: 0,
+                  weekBudget: 14000,
+                  followsCycling: false,
+                }
+              : undefined,
+          } satisfies DailySummary,
+          isLoading: false,
+          isError: false,
+          refetch: jest.fn(),
+        }),
+        () => {
+          renderDashboard();
+
+          expect(screen.getByTestId('calorie-ring-card')).toBeOnTheScreen();
+          if (hasBudget) {
+            expect(screen.getByTestId('weekly-budget-used')).toHaveTextContent(
+              /10,?260/
+            );
+          } else {
+            expect(
+              screen.queryByTestId('weekly-calorie-budget-card')
+            ).toBeNull();
+          }
+        }
+      );
+    }
+  );
+
   it.each(['connected', 'unreachable'])(
     'shows breastfeeding and workout refueling when the server is %s',
     (status) => {
@@ -1033,6 +1088,29 @@ describe('DashboardScreen pull to refresh', () => {
   beforeEach(() => {
     __resetAppPreferencesStoreForTests();
     setCards('healthTrends', 'cycle');
+  });
+
+  it('offsets pull to refresh by the measured header with page tabs', () => {
+    seedLayout((layout) => ({
+      ...layout,
+      pages: [
+        ...layout.pages,
+        { ...layout.pages[0], id: 'training', name: 'Training', cards: [] },
+      ],
+    }));
+    const view = renderDashboard();
+    const header = screen.getByTestId('hideable-header-content');
+
+    expect(
+      within(header).getByRole('tab', { name: 'Training' })
+    ).toBeOnTheScreen();
+    fireEvent(header, 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 140 } },
+    });
+
+    expect(view.UNSAFE_getByType(RefreshControl).props.progressViewOffset).toBe(
+      140
+    );
   });
 
   it('refreshes preferences and sleep on a Sleep Snapshot-only page', async () => {

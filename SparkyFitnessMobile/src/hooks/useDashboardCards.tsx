@@ -10,6 +10,7 @@ import { useCSSVariable } from 'uniwind';
 import { BodyBatteryStressView } from '../components/BodyBatteryStressCard';
 import { formatDateToTimeLabel } from '../utils/entryTimeDisplay';
 import CalorieRingCard from '../components/CalorieRingCard';
+import WeeklyCalorieBudgetCard from '../components/WeeklyCalorieBudgetCard';
 import CycleCard from '../components/CycleCard';
 import ExerciseProgressCard from '../components/ExerciseProgressCard';
 import FastingCard from '../components/FastingCard';
@@ -33,6 +34,7 @@ import MedicationsCard from '../components/MedicationsCard';
 import { MindfulnessCard } from '../components/mindfulness/MindfulnessCard';
 import SymptomsCard from '../components/SymptomsCard';
 import MoodCard from '../components/mood/MoodCard';
+import BowelCard from '../components/bowel/BowelCard';
 import LabResultsCard from '../components/labs/LabResultsCard';
 import OralCareCard from '../components/oralCare/OralCareCard';
 import RoutinesCard from '../components/RoutinesCard';
@@ -723,6 +725,14 @@ export function useDashboardCards({
           <TrainingLoadDashboardCard
             key="trainingLoad"
             navigation={navigation}
+          />
+        );
+      case 'bowel':
+        return (
+          <BowelCard
+            key="bowel"
+            navigation={navigation}
+            selectedDate={selectedDate}
           />
         );
       case 'labResults':

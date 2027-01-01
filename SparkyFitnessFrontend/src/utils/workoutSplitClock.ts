@@ -1,6 +1,7 @@
 import {
   defaultsToTransitions,
   formatRaceTime,
+  isHybridRacePreset,
   isHybridRaceShape,
   shiftSplit,
   splitPartKind,
@@ -100,7 +101,11 @@ export function splitDurationMinutes(
   return timed ? ms / 60000 : null;
 }
 
-/** The clock is on by default for a workout shaped like a hybrid race. */
+/**
+ * The clock is on by default for a workout made as a hybrid race (a template)
+ * that is shaped like one. Any other For Time workout keeps its own timing,
+ * and the clock is switched on from the workout.
+ */
 export function withSplitClockDefaults(
   draft: WorkoutPlaybackDraft
 ): WorkoutPlaybackDraft {
@@ -108,7 +113,8 @@ export function withSplitClockDefaults(
   const kinds = buildDraftSplitParts(draft).map((p) => p.kind);
   return {
     ...draft,
-    split_clock: isHybridRaceShape(kinds),
+    split_clock:
+      isHybridRacePreset(draft.description) && isHybridRaceShape(kinds),
     split_transitions: defaultsToTransitions(kinds),
   };
 }
@@ -206,10 +212,13 @@ export function undoSplit(draft: WorkoutPlaybackDraft): WorkoutPlaybackDraft {
     return patchSets(draft, new Map([[index, { started_at: null }]]));
   }
   if (index === 0) return draft;
-  return patchSets(
-    draft,
-    new Map([[index - 1, { completed: false, completed_at: null }]])
-  );
+  const reopened = new Map<number, Partial<WorkoutPlaybackSetDraft>>([
+    [index - 1, { completed: false, completed_at: null }],
+  ]);
+  // Without transitions a part starts when the one before it ends, so the
+  // start left on the part after it by an earlier tap must not outlive this.
+  if (!draft.split_transitions) reopened.set(index, { started_at: null });
+  return patchSets(draft, reopened);
 }
 
 /** Moves `deltaSec` into finished part `index` from its neighbor. */

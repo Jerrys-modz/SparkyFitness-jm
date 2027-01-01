@@ -27,6 +27,8 @@ import {
   DEFAULT_WARMUP_PLATE_ROUNDING,
   normalizeWarmupMethod,
   type PaceReferenceRace,
+  RUN_WINDOW_DEFAULT_EARLIEST_HOUR,
+  RUN_WINDOW_DEFAULT_LATEST_HOUR,
   type WarmupMethodStep,
   withRecentQuestion,
 } from '@workspace/shared';
@@ -46,6 +48,8 @@ import {
   resolveAddMenuCards,
   type AddMenuRowStyleOverrides,
 } from '../utils/addMenu';
+import type { AppIconShortcutId } from '../constants/appIconShortcuts';
+import { resolveAppIconShortcuts } from '../utils/appIconShortcuts';
 import {
   HEALTH_TREND_KEYS,
   type HealthTrendKey,
@@ -131,6 +135,7 @@ export type FocusMediaDefault = 'expanded' | 'minimized';
 export type ExerciseSearchLanguage = 'app' | SupportedLanguage;
 /** What a timed hold does at its planned length in the focus view. */
 export type FocusHoldAtZero = 'keep' | 'log';
+export type FocusSetInput = 'keyboard' | 'wheels';
 
 /** Which stat the active-workout log shows in its per-set metric column. */
 export type ActiveWorkoutMetricColumn =
@@ -172,6 +177,8 @@ export const PREFERENCE_DEFAULTS = {
   checkinRemindersEnabled: false,
   checkinReminderTimes: [DEFAULT_CHECKIN_REMINDER_TIME] as string[],
   oralCareRemindersEnabled: false,
+  bowelReminderEnabled: false,
+  bowelReminderDays: 2,
   routineRemindersEnabled: true,
   immunizationRemindersEnabled: true,
   coachNotificationsEnabled: true,
@@ -195,6 +202,10 @@ export const PREFERENCE_DEFAULTS = {
   defaultRestSec: DEFAULT_REST_SEC as number,
   treadmillCorrectionEnabled: false,
   treadmillCorrectionPercent: 0,
+  runWindowEarliestHour: RUN_WINDOW_DEFAULT_EARLIEST_HOUR,
+  runWindowLatestHour: RUN_WINDOW_DEFAULT_LATEST_HOUR,
+  runWindowAvoidDark: false,
+  runWindowArea: null,
   paceReferenceRace: null as PaceReferenceRace | null,
   paceReferenceOnWatch: false,
   showRaceAgeGrade: false,
@@ -228,6 +239,7 @@ export const PREFERENCE_DEFAULTS = {
   hiddenAddMenuItems: [] as AddMenuItemKey[],
   shownOptInAddMenuItems: [] as AddMenuItemKey[],
   addMenuRowStyles: {} as AddMenuRowStyleOverrides,
+  appIconShortcuts: null as AppIconShortcutId[] | null,
   watchPageOrder: [...WATCH_PAGE_KEYS] as WatchPageKey[],
   hiddenWatchPages: [] as WatchPageKey[],
   garminPageOrder: [...GARMIN_PAGE_KEYS] as GarminPageKey[],
@@ -248,6 +260,7 @@ export const PREFERENCE_DEFAULTS = {
   focusNowBanner: true,
   focusHoldAtZero: 'keep' as FocusHoldAtZero,
   focusShowPrevious: true,
+  focusSetInput: 'keyboard' as FocusSetInput,
   focusCelebrateRecords: true,
   watchNutrientOrder: [] as string[],
   shownWatchNutrients: [...DEFAULT_WATCH_NUTRIENTS] as string[],
@@ -302,6 +315,9 @@ export type AppPreferencesData = {
   checkinRemindersEnabled: boolean;
   checkinReminderTimes: string[];
   oralCareRemindersEnabled: boolean;
+  /** A nudge after `bowelReminderDays` days with nothing logged (#4798). */
+  bowelReminderEnabled: boolean;
+  bowelReminderDays: number;
   routineRemindersEnabled: boolean;
   immunizationRemindersEnabled: boolean;
   /** Phone notifications for AI coach messages (#2013). */
@@ -335,6 +351,13 @@ export type AppPreferencesData = {
   treadmillCorrectionEnabled: boolean;
   /** How far the treadmill display reads over (positive) or under (negative) the true distance. */
   treadmillCorrectionPercent: number;
+  /** Best time to run: the hours the person can run, on this phone. */
+  runWindowEarliestHour: number;
+  /** The hour a run must be over by. */
+  runWindowLatestHour: number;
+  runWindowAvoidDark: boolean;
+  /** A home area used when the phone has no last known place. */
+  runWindowArea: RunWindowArea | null;
   /**
    * A recent race result the training paces are worked out from (device-local),
    * or null to use the pace of recent sessions.
@@ -420,6 +443,11 @@ export type AppPreferencesData = {
   shownOptInAddMenuItems: AddMenuItemKey[];
   /** Items shown as another style than their default (list, pair or button). */
   addMenuRowStyles: AddMenuRowStyleOverrides;
+  /**
+   * Ordered list of up to 4 shortcuts shown on app icon long-press; null uses
+   * the shipped defaults.
+   */
+  appIconShortcuts: AppIconShortcutId[] | null;
   /** Swipe order of the Apple Watch app's pages; sent to the watch. */
   watchPageOrder: WatchPageKey[];
   /** Watch pages turned off in Settings → Apple Watch. */
@@ -499,6 +527,8 @@ export type AppPreferencesData = {
   focusHoldAtZero: FocusHoldAtZero;
   /** Whether the focus view's set table shows the Previous column. */
   focusShowPrevious: boolean;
+  /** What a tap on the current set's weight or reps opens in the focus view. */
+  focusSetInput: FocusSetInput;
   /** Whether a personal record logged in the focus view opens the full-screen PR card. */
   focusCelebrateRecords: boolean;
   /**
@@ -547,6 +577,8 @@ export interface AppPreferencesState extends AppPreferencesData {
   setCheckinRemindersEnabled: (enabled: boolean) => void;
   setCheckinReminderTimes: (times: string[]) => void;
   setOralCareRemindersEnabled: (enabled: boolean) => void;
+  setBowelReminderEnabled: (value: boolean) => void;
+  setBowelReminderDays: (value: number) => void;
   setRoutineRemindersEnabled: (enabled: boolean) => void;
   setImmunizationRemindersEnabled: (enabled: boolean) => void;
   setCoachNotificationsEnabled: (enabled: boolean) => void;
@@ -616,6 +648,8 @@ export interface AppPreferencesState extends AppPreferencesData {
   /** Shows an item as `style`; its own default style clears the choice. */
   setAddMenuRowStyle: (key: AddMenuItemKey, style: AddMenuRowStyle) => void;
   resetAddMenu: () => void;
+  setAppIconShortcuts: (ids: AppIconShortcutId[]) => void;
+  resetAppIconShortcuts: () => void;
   setWatchPageOrder: (order: WatchPageKey[]) => void;
   setWatchComplications: (list: WatchComplicationDefinition[] | null) => void;
   setWatchBuiltInStyles: (styles: WatchBuiltInStyles) => void;
@@ -647,11 +681,15 @@ export interface AppPreferencesState extends AppPreferencesData {
   setFocusNowBanner: (value: boolean) => void;
   setFocusHoldAtZero: (value: FocusHoldAtZero) => void;
   setFocusShowPrevious: (value: boolean) => void;
+  setFocusSetInput: (value: FocusSetInput) => void;
   setFocusCelebrateRecords: (value: boolean) => void;
   setWatchNutrientOrder: (order: string[]) => void;
   setWatchNutrientShown: (key: string, isShown: boolean) => void;
   setWatchSetInputStyle: (value: WatchSetInputStyle) => void;
   setWearSetInputStyle: (value: WearSetInputStyle) => void;
+  setRunWindowHours: (earliest: number, latest: number) => void;
+  setRunWindowAvoidDark: (value: boolean) => void;
+  setRunWindowArea: (value: RunWindowArea | null) => void;
   setFoodSearchOwnershipFilter: (value: OwnershipFilter) => void;
   setFoodsLibraryOwnershipFilter: (value: OwnershipFilter) => void;
   setMealsLibraryOwnershipFilter: (value: OwnershipFilter) => void;
@@ -659,6 +697,13 @@ export interface AppPreferencesState extends AppPreferencesData {
   setWorkoutPresetsLibraryOwnershipFilter: (value: OwnershipFilter) => void;
   setExerciseSearchOwnershipFilter: (value: OwnershipFilter) => void;
   setPresetSearchOwnershipFilter: (value: OwnershipFilter) => void;
+}
+
+/** A place typed in for Best time to run, rounded as the forecast needs. */
+export interface RunWindowArea {
+  label: string;
+  lat: number;
+  lon: number;
 }
 
 /**
@@ -818,6 +863,8 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
         set({ bedtimeReminderSource: source }),
       setOralCareRemindersEnabled: (enabled) =>
         set({ oralCareRemindersEnabled: enabled }),
+      setBowelReminderEnabled: (value) => set({ bowelReminderEnabled: value }),
+      setBowelReminderDays: (value) => set({ bowelReminderDays: value }),
       setRoutineRemindersEnabled: (enabled) =>
         set({ routineRemindersEnabled: enabled }),
       setImmunizationRemindersEnabled: (enabled) =>
@@ -998,6 +1045,9 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
           shownOptInAddMenuItems: [],
           addMenuRowStyles: {},
         }),
+      setAppIconShortcuts: (ids) =>
+        set({ appIconShortcuts: resolveAppIconShortcuts(ids) }),
+      resetAppIconShortcuts: () => set({ appIconShortcuts: null }),
       setWatchPageOrder: (order) => set({ watchPageOrder: order }),
       setGarminPageOrder: (order) => set({ garminPageOrder: order }),
       setGarminPageHidden: (key, isHidden) =>
@@ -1128,6 +1178,7 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
       setFocusNowBanner: (value) => set({ focusNowBanner: value }),
       setFocusHoldAtZero: (value) => set({ focusHoldAtZero: value }),
       setFocusShowPrevious: (value) => set({ focusShowPrevious: value }),
+      setFocusSetInput: (value) => set({ focusSetInput: value }),
       setFocusCelebrateRecords: (value) =>
         set({ focusCelebrateRecords: value }),
       setWatchPageHidden: (key, isHidden) =>
@@ -1138,6 +1189,10 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
             isHidden
           ),
         })),
+      setRunWindowHours: (earliest, latest) =>
+        set({ runWindowEarliestHour: earliest, runWindowLatestHour: latest }),
+      setRunWindowAvoidDark: (value) => set({ runWindowAvoidDark: value }),
+      setRunWindowArea: (value) => set({ runWindowArea: value }),
       setFoodSearchOwnershipFilter: (value) =>
         set({ foodSearchOwnershipFilter: value }),
       setFoodsLibraryOwnershipFilter: (value) =>
@@ -1201,6 +1256,8 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
         checkinRemindersEnabled: state.checkinRemindersEnabled,
         checkinReminderTimes: state.checkinReminderTimes,
         oralCareRemindersEnabled: state.oralCareRemindersEnabled,
+        bowelReminderEnabled: state.bowelReminderEnabled,
+        bowelReminderDays: state.bowelReminderDays,
         routineRemindersEnabled: state.routineRemindersEnabled,
         immunizationRemindersEnabled: state.immunizationRemindersEnabled,
         coachNotificationsEnabled: state.coachNotificationsEnabled,
@@ -1227,6 +1284,10 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
         defaultRestSec: state.defaultRestSec,
         treadmillCorrectionEnabled: state.treadmillCorrectionEnabled,
         treadmillCorrectionPercent: state.treadmillCorrectionPercent,
+        runWindowEarliestHour: state.runWindowEarliestHour,
+        runWindowLatestHour: state.runWindowLatestHour,
+        runWindowAvoidDark: state.runWindowAvoidDark,
+        runWindowArea: state.runWindowArea,
         paceReferenceRace: state.paceReferenceRace,
         paceReferenceOnWatch: state.paceReferenceOnWatch,
         showRaceAgeGrade: state.showRaceAgeGrade,
@@ -1260,6 +1321,7 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
         hiddenAddMenuItems: state.hiddenAddMenuItems,
         shownOptInAddMenuItems: state.shownOptInAddMenuItems,
         addMenuRowStyles: state.addMenuRowStyles,
+        appIconShortcuts: state.appIconShortcuts,
         watchPageOrder: state.watchPageOrder,
         hiddenWatchPages: state.hiddenWatchPages,
         garminPageOrder: state.garminPageOrder,
@@ -1280,6 +1342,7 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
         focusNowBanner: state.focusNowBanner,
         focusHoldAtZero: state.focusHoldAtZero,
         focusShowPrevious: state.focusShowPrevious,
+        focusSetInput: state.focusSetInput,
         focusCelebrateRecords: state.focusCelebrateRecords,
         watchNutrientOrder: state.watchNutrientOrder,
         shownWatchNutrients: state.shownWatchNutrients,

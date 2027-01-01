@@ -206,7 +206,11 @@ async function getAllDayStepsByDay(
   // Every provider's samples of each day; the one that counts is chosen once
   // the workout windows are known, by the steps outside them.
   const candidates = new Map<string, StepsIntervalSample[][]>();
-  for (const days of perProvider.values()) {
+  // By provider name, so a tie on steps picks the same provider whatever range
+  // was read or which provider synced last.
+  const providers = [...perProvider.keys()].sort();
+  for (const provider of providers) {
+    const days = perProvider.get(provider) ?? new Map();
     for (const [day, entry] of days) {
       if (day < startDay || day > endDay) continue;
       candidates.set(day, [...(candidates.get(day) ?? []), entry.samples]);
@@ -344,6 +348,18 @@ function getWalkingHistory(
     windows,
     timezone
   );
+  const compute = async (from: string, to: string) => {
+    const steps = pickStepsByDay(
+      await getAllDayStepsByDay(userId, from, to, timezone),
+      windowsByDay
+    );
+    return new Map(
+      [...steps].map(([day, samples]) => [
+        day,
+        dayWalkingLoad(samples, windowsByDay.get(day) ?? []),
+      ])
+    );
+  };
   return cachedWalkingLoads({
     userId,
     kind: 'strain',
@@ -353,18 +369,13 @@ function getWalkingHistory(
     reachDays: 1,
     timezone,
     windowsByDay,
-    compute: async (from, to) => {
-      const steps = pickStepsByDay(
-        await getAllDayStepsByDay(userId, from, to, timezone),
-        windowsByDay
-      );
-      return new Map(
-        [...steps].map(([day, samples]) => [
-          day,
-          dayWalkingLoad(samples, windowsByDay.get(day) ?? []),
-        ])
-      );
-    },
+    compute,
+  }).catch((error) => {
+    // The saved loads could not be checked, but the samples may still be read.
+    log('warn', `Could not use saved walking loads for ${userId}:`, error);
+    return compute(start, end).then(
+      (loads) => new Map([...loads].filter(([, load]) => load > 0))
+    );
   });
 }
 

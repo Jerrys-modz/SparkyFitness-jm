@@ -14,6 +14,7 @@ vi.mock('../models/runProgramRepository.js', () => ({
   ...mocks,
   adjustRunProgram: vi.fn(),
   CustomRunProgramLimitError: class extends Error {},
+  CustomRunProgramStaleError: class extends Error {},
   InvalidRunProgramScheduleError: class extends Error {},
   UnknownRunProgramError: class extends Error {},
 }));
@@ -32,10 +33,12 @@ vi.mock('../config/logging.js', () => ({ log: vi.fn() }));
 import type { CustomRunProgramInput } from '@workspace/shared';
 import {
   CustomRunProgramLimitError,
+  CustomRunProgramStaleError,
   UnknownRunProgramError,
 } from '../models/runProgramRepository.js';
 import { InvalidRunGoalsError } from '../models/runGoalRepository.js';
 import { buildRunProgramTools } from '../ai/tools/runProgramTools.js';
+import { normalizeToolArguments } from '../ai/tools/normalizeToolArguments.js';
 import { getChatApprovalSummary } from '../ai/chatApprovalSummary.js';
 import { toolOpts } from './helpers/toolExecutionOptions.js';
 
@@ -100,6 +103,16 @@ beforeEach(() => {
 });
 
 describe("the person's own run programs", () => {
+  it('refuses repeats that unroll past the step limit', async () => {
+    const steps = Array.from({ length: 10 }, () => ({
+      kind: 'work',
+      seconds: 30,
+    }));
+    const big = { ...hills, steps: [{ repeat: 30, steps }] };
+    expect(await run({ ...create, workouts: [big] })).toContain('Error [');
+    expect(mocks.createCustomRunProgram).not.toHaveBeenCalled();
+  });
+
   it('shows a new program first and saves it after a yes', async () => {
     const preview = await run(create);
     expect(preview).toContain(
@@ -204,6 +217,22 @@ describe("the person's own run programs", () => {
     expect(mocks.updateCustomRunProgram).toHaveBeenCalledTimes(1);
   });
 
+  it('does not overwrite a program saved while the change was being made', async () => {
+    mocks.updateCustomRunProgram.mockRejectedValue(
+      new CustomRunProgramStaleError()
+    );
+    const edit = {
+      action: 'update_own_run_program',
+      program_id: `custom:${ID}`,
+      program_version: VERSION,
+      edits: [{ number: 1 }],
+      confirmed: true,
+    };
+    expect(await run(edit)).toContain('saved since it was read');
+    // The version the person read goes to the save, which checks it under the lock.
+    expect(mocks.updateCustomRunProgram.mock.calls.at(-1)?.[4]).toBe(VERSION);
+  });
+
   it('deletes one only when confirmed', async () => {
     const remove = { action: 'delete_own_run_program', program_id: ID };
     expect(await run(remove)).toContain('cannot be undone');
@@ -235,6 +264,23 @@ describe("the person's own run programs", () => {
         'user-1'
       )
     ).toEqual({ text: 'Clear the race in your running goals', kind: 'change' });
+  });
+
+  it('names a clear and a new value together on the approval card', async () => {
+    expect(
+      await getChatApprovalSummary(
+        'sparky_manage_run_program',
+        {
+          action: 'set_running_goals',
+          race_date: 'none',
+          weekly_distance_km: 50,
+        },
+        'user-1'
+      )
+    ).toEqual({
+      text: 'Change your running goals: weekly distance 50 km, clear the race',
+      kind: 'change',
+    });
   });
 
   it('says so when a program to start does not exist', async () => {
@@ -288,6 +334,7 @@ describe('running goals', () => {
     expect(mocks.upsertRunGoals).toHaveBeenCalledWith(
       'user-1',
       { race_date: '2027-05-09' },
+      expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
       'user-1'
     );
     expect(await run({ action: 'set_running_goals' })).toContain('Error [');
@@ -302,6 +349,7 @@ describe('running goals', () => {
     expect(mocks.upsertRunGoals).toHaveBeenCalledWith(
       'user-1',
       { race_date: null, race_name: null, race_distance_km: null },
+      expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
       'user-1'
     );
   });
@@ -316,6 +364,26 @@ describe('running goals', () => {
     });
     expect(await run({ ...set, race_date: '' })).toContain('Error [');
     expect(mocks.upsertRunGoals).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears the race with none once the normalizer has dropped the nulls', async () => {
+    const normalized = normalizeToolArguments('sparky_manage_run_program', {
+      action: 'set_running_goals',
+      race_date: 'none',
+      race_name: null,
+      confirmed: true,
+    });
+    expect(normalized).toEqual({
+      action: 'set_running_goals',
+      race_date: 'none',
+      confirmed: true,
+    });
+    await run(normalized as Record<string, unknown>);
+    expect(mocks.upsertRunGoals.mock.calls[0]?.[1]).toEqual({
+      race_date: null,
+      race_name: null,
+      race_distance_km: null,
+    });
   });
 
   it('says when a race has no day', async () => {

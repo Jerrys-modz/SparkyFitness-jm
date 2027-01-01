@@ -140,6 +140,7 @@ import WatchComplicationEditScreen from '../screens/WatchComplicationEditScreen'
 import AddMenuSettingsScreen from '../screens/AddMenuSettingsScreen';
 import WidgetsScreen from '../screens/WidgetsScreen';
 import WidgetEditorScreen from '../screens/WidgetEditorScreen';
+import AppIconShortcutsSettingsScreen from '../screens/AppIconShortcutsSettingsScreen';
 import CustomCategoriesScreen from '../screens/CustomCategoriesScreen';
 import CustomCategoryEditScreen from '../screens/CustomCategoryEditScreen';
 import DiarySettingsScreen from '../screens/DiarySettingsScreen';
@@ -150,6 +151,7 @@ import WarmupSettingsScreen from '../screens/WarmupSettingsScreen';
 import NutrientLevelThresholdsScreen from '../screens/NutrientLevelThresholdsScreen';
 import MaxDayScreen from '../screens/MaxDayScreen';
 import TreadmillSettingsScreen from '../screens/TreadmillSettingsScreen';
+import RunWindowSettingsScreen from '../screens/RunWindowSettingsScreen';
 import HeartRateZonesSettingsScreen from '../screens/HeartRateZonesSettingsScreen';
 import ServerSettingsScreen from '../screens/ServerSettingsScreen';
 import PasskeySettingsScreen from '../screens/PasskeySettingsScreen';
@@ -162,6 +164,9 @@ import MeasurementsAddScreen from '../screens/MeasurementsAddScreen';
 import MindfulnessLogScreen from '../screens/MindfulnessLogScreen';
 import OralCareScreen from '../screens/OralCareScreen';
 import OralCareLogScreen from '../screens/OralCareLogScreen';
+import BowelScreen from '../screens/BowelScreen';
+import BowelLogScreen from '../screens/BowelLogScreen';
+import BowelReportScreen from '../screens/BowelReportScreen';
 import ProgressPhotosScreen from '../screens/ProgressPhotosScreen';
 import ProgressPhotoCompareScreen from '../screens/ProgressPhotoCompareScreen';
 import ProgressPhotoTimelapseScreen from '../screens/ProgressPhotoTimelapseScreen';
@@ -341,6 +346,8 @@ export const SafeMeasurementsAdd = withErrorBoundary(MeasurementsAddScreen, 'Mea
 export const SafeMindfulnessLog = withErrorBoundary(MindfulnessLogScreen, 'MindfulnessLog', { canGoBack: true });
 export const SafeOralCare = withErrorBoundary(OralCareScreen, 'OralCare', { canGoBack: true });
 export const SafeOralCareLog = withErrorBoundary(OralCareLogScreen, 'OralCareLog', { canGoBack: true });
+export const SafeBowel = withErrorBoundary(BowelScreen, 'Bowel', { canGoBack: true });
+export const SafeBowelLog = withErrorBoundary(BowelLogScreen, 'BowelLog', { canGoBack: true });
 export const SafeProgressPhotos = withErrorBoundary(ProgressPhotosScreen, 'ProgressPhotos', { canGoBack: true });
 export const SafeProgressPhotoCompare = withErrorBoundary(ProgressPhotoCompareScreen, 'ProgressPhotoCompare', { canGoBack: true });
 export const SafeProgressPhotoTimelapse = withErrorBoundary(ProgressPhotoTimelapseScreen, 'ProgressPhotoTimelapse', { canGoBack: true });
@@ -385,6 +392,7 @@ export const SafeWatchComplicationEdit = withErrorBoundary(WatchComplicationEdit
 export const SafeAddMenuSettings = withErrorBoundary(AddMenuSettingsScreen, 'AddMenuSettings', { canGoBack: true });
 export const SafeWidgets = withErrorBoundary(WidgetsScreen, 'Widgets', { canGoBack: true });
 export const SafeWidgetEditor = withErrorBoundary(WidgetEditorScreen, 'WidgetEditor', { canGoBack: true });
+export const SafeAppIconShortcutsSettings = withErrorBoundary(AppIconShortcutsSettingsScreen, 'AppIconShortcutsSettings', { canGoBack: true });
 export const SafeDiarySettings = withErrorBoundary(DiarySettingsScreen, 'DiarySettings', { canGoBack: true });
 export const SafeOfflineSettings = withErrorBoundary(OfflineSettingsScreen, 'OfflineSettings', { canGoBack: true });
 export const SafeCustomCategories = withErrorBoundary(CustomCategoriesScreen, 'CustomCategories', { canGoBack: true });
@@ -393,6 +401,7 @@ export const SafeWorkoutSettings = withErrorBoundary(WorkoutSettingsScreen, 'Wor
 export const SafeCalendarLinkSettings = withErrorBoundary(CalendarLinkSettingsScreen, 'CalendarLinkSettings', { canGoBack: true });
 export const SafeTreadmillSettings = withErrorBoundary(TreadmillSettingsScreen, 'TreadmillSettings', { canGoBack: true });
 export const SafeNutrientLevelThresholds = withErrorBoundary(NutrientLevelThresholdsScreen, 'NutrientLevelThresholds', { canGoBack: true });
+export const SafeRunWindowSettings = withErrorBoundary(RunWindowSettingsScreen, 'RunWindowSettings', { canGoBack: true });
 export const SafeWarmupSettings = withErrorBoundary(WarmupSettingsScreen, 'WarmupSettings', { canGoBack: true });
 export const SafeMaxDay = withErrorBoundary(MaxDayScreen, 'MaxDay', { canGoBack: true });
 export const SafeHeartRateZonesSettings = withErrorBoundary(HeartRateZonesSettingsScreen, 'HeartRateZonesSettings', { canGoBack: true });
@@ -415,6 +424,7 @@ export const SafeReportsSettings = withErrorBoundary(ReportsSettingsScreen, 'Rep
 export const SafeHydrationReport = withErrorBoundary(HydrationReportScreen, 'HydrationReport', { canGoBack: true });
 export const SafeOralCareReport = withErrorBoundary(OralCareReportScreen, 'OralCareReport', { canGoBack: true });
 export const SafeHealthAgeReport = withErrorBoundary(HealthAgeReportScreen, 'HealthAgeReport', { canGoBack: true });
+export const SafeBowelReport = withErrorBoundary(BowelReportScreen, 'BowelReport', { canGoBack: true });
 export const SafeSubstancesReport = withErrorBoundary(SubstancesReportScreen, 'SubstancesReport', { canGoBack: true });
 export const SafeMeasurementsReport = withErrorBoundary(MeasurementsReportScreen, 'MeasurementsReport', { canGoBack: true });
 export const SafeMoodReport = withErrorBoundary(MoodReportScreen, 'MoodReport', { canGoBack: true });

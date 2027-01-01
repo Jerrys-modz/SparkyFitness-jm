@@ -336,6 +336,6 @@ describe('useAppStartup', () => {
     await waitFor(() => expect(mockConfigureBackgroundSync).toHaveBeenCalled());
 
     unmount();
-    expect(mockStopObservers).toHaveBeenCalled();
+    expect(mockStopObservers).toHaveBeenCalledWith('unmount');
   });
 });

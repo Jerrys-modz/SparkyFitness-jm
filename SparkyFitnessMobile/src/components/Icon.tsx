@@ -152,6 +152,7 @@ const ICON_MAP = {
   'exercise-yoga': { sf: 'figure.yoga', ion: 'body-outline' },
   // Neither SF Symbols nor Ionicons draw a tooth, so both platforms use the
   // Material Community glyph (`mci`); `sf`/`ion` stay for the type's shape.
+  bowel: { sf: 'toilet', ion: 'water-outline', mci: 'toilet' },
   'oral-care': { sf: 'mouth', ion: 'happy-outline', mci: 'tooth-outline' },
   'exercise-tennis': { sf: 'figure.tennis', ion: 'tennisball-outline' },
   'exercise-basketball': { sf: 'figure.basketball', ion: 'basketball-outline' },
@@ -192,6 +193,8 @@ const ICON_MAP = {
   'cycling-rest': { sf: 'moon', ion: 'moon-outline' },
   'watch-settings': { sf: 'applewatch', ion: 'watch-outline' },
   'app-settings': { sf: 'slider.horizontal.3', ion: 'options-outline' },
+  'app-shortcuts': { sf: 'square.stack.3d.up', ion: 'apps-outline' },
+  pin: { sf: 'pin', ion: 'pin-outline' },
   'feature-settings': { sf: 'switch.2', ion: 'toggle-outline' },
   'lab-results': { sf: 'flask', ion: 'flask-outline' },
   immunizations: { sf: 'syringe', ion: 'medkit-outline' },

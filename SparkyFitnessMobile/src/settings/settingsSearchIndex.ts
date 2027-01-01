@@ -39,10 +39,12 @@ export type SettingsSearchRoute =
   | 'DiarySettings'
   | 'ReportsSettings'
   | 'AddMenuSettings'
+  | 'AppIconShortcutsSettings'
   | 'WarmupSettings'
   | 'HeartRateZonesSettings'
   | 'HealthTrendsSettings'
   | 'TreadmillSettings'
+  | 'RunWindowSettings'
   | 'GarminSettings'
   | 'Widgets';
 
@@ -107,6 +109,9 @@ export function buildSettingsSearchIndex(
     }),
     healthAge: t('featureSettings.healthAge.title', {
       defaultValue: 'Health age',
+    }),
+    bowelTracking: t('featureSettings.bowelTracking.title', {
+      defaultValue: 'Bowel movements',
     }),
     routines: t('featureSettings.routines.title', { defaultValue: 'Routines' }),
     fasting: t('featureSettings.fasting.title', { defaultValue: 'Fasting' }),
@@ -382,6 +387,17 @@ export function buildSettingsSearchIndex(
         defaultValue: 'plus button add menu',
       }),
       route: 'AddMenuSettings',
+    },
+    {
+      id: 'appIconShortcuts',
+      title: t('settings.rows.appIconShortcuts', {
+        defaultValue: 'App Icon Shortcuts',
+      }),
+      path: t('settings.rows.app', { defaultValue: 'App Settings' }),
+      keywords: t('settings.search.keywords.appIconShortcuts', {
+        defaultValue: 'launcher long press home screen pin quick actions',
+      }),
+      route: 'AppIconShortcutsSettings',
     },
     a.connected &&
       a.sessionAuth && {
@@ -721,6 +737,20 @@ export function buildSettingsSearchIndex(
       }),
       route: 'NotificationSettings',
       settingId: a.alerts ? 'bedtimeReminder' : 'allowNotifications',
+    },
+    a.isOn('bowelTracking') && {
+      id: 'bowelReminder',
+      title: t('notificationSettings.bowelReminder', {
+        defaultValue: 'Check-in reminder',
+      }),
+      path: t('settings.notifications.title', {
+        defaultValue: 'Notifications',
+      }),
+      keywords: t('settings.search.keywords.bowelReminder', {
+        defaultValue: 'bowel toilet constipation stool',
+      }),
+      route: 'NotificationSettings',
+      settingId: a.alerts ? 'bowelReminder' : 'allowNotifications',
     },
     a.isOn('oralCare') && {
       id: 'brushingReminders',
@@ -1440,6 +1470,76 @@ export function buildSettingsSearchIndex(
       }),
       route: 'NotificationSettings',
       settingId: a.alerts ? 'waterReminderEnd' : 'allowNotifications',
+    },
+    {
+      id: 'runWindow',
+      title: t('workoutSettings.runWindow', {
+        defaultValue: 'Best time to run',
+      }),
+      path: t('screens.workoutSettings', {
+        defaultValue: 'Workout Settings',
+      }),
+      keywords: t('settings.search.keywords.runWindow', {
+        defaultValue: 'weather forecast running hour',
+      }),
+      route: 'WorkoutSettings',
+      settingId: 'runWindow',
+    },
+    {
+      id: 'runWindowEarliest',
+      title: t('runWindowSettings.earliest', {
+        defaultValue: 'Earliest I can run',
+      }),
+      path: t('workoutSettings.runWindow', {
+        defaultValue: 'Best time to run',
+      }),
+      keywords: t('settings.search.keywords.runWindowEarliest', {
+        defaultValue: 'morning start hour',
+      }),
+      route: 'RunWindowSettings',
+      settingId: 'runWindowEarliest',
+    },
+    {
+      id: 'runWindowLatest',
+      title: t('runWindowSettings.latest', {
+        defaultValue: 'Done running by',
+      }),
+      path: t('workoutSettings.runWindow', {
+        defaultValue: 'Best time to run',
+      }),
+      keywords: t('settings.search.keywords.runWindowLatest', {
+        defaultValue: 'evening end hour',
+      }),
+      route: 'RunWindowSettings',
+      settingId: 'runWindowLatest',
+    },
+    {
+      id: 'runWindowAvoidDark',
+      title: t('runWindowSettings.avoidDark', {
+        defaultValue: 'Avoid the dark',
+      }),
+      path: t('workoutSettings.runWindow', {
+        defaultValue: 'Best time to run',
+      }),
+      keywords: t('settings.search.keywords.runWindowAvoidDark', {
+        defaultValue: 'daylight night sunrise sunset',
+      }),
+      route: 'RunWindowSettings',
+      settingId: 'runWindowAvoidDark',
+    },
+    {
+      id: 'runWindowArea',
+      title: t('runWindowSettings.area', {
+        defaultValue: 'My area',
+      }),
+      path: t('workoutSettings.runWindow', {
+        defaultValue: 'Best time to run',
+      }),
+      keywords: t('settings.search.keywords.runWindowArea', {
+        defaultValue: 'home town place weather',
+      }),
+      route: 'RunWindowSettings',
+      settingId: 'runWindowArea',
     },
     {
       id: 'treadmillStride',
@@ -2252,6 +2352,32 @@ export function buildSettingsSearchIndex(
       path: t('settings.rows.calories', { defaultValue: 'Calories & BMR' }),
       route: 'CalorieSettings',
       settingId: 'weeklyBudget',
+    },
+    a.connected && {
+      id: 'weeklyBudget',
+      title: t('calorieSettings.weeklyBudget.title', {
+        defaultValue: 'Weekly calorie budget',
+      }),
+      keywords: t('settings.search.keywords.weeklyBudget', {
+        defaultValue: 'carry over carryover largest daily change cap percent',
+      }),
+      path: t('settings.rows.calories', { defaultValue: 'Calories & BMR' }),
+      route: 'CalorieSettings',
+      settingId: 'weeklyBudget',
+    },
+    {
+      id: 'appIconShortcutsMenu',
+      title: t('appIconShortcuts.searchMenuTitle', {
+        defaultValue: 'Menu shortcuts',
+      }),
+      path: t('settings.rows.appIconShortcuts', {
+        defaultValue: 'App Icon Shortcuts',
+      }),
+      keywords: t('settings.search.keywords.appIconShortcutsMenu', {
+        defaultValue: 'launcher long press home screen pin reorder',
+      }),
+      route: 'AppIconShortcutsSettings',
+      settingId: 'appIconShortcutsMenu',
     },
     ...FEATURE_KEYS.filter(
       (key) => a.connected && isFeatureOffered(key, 'mobile')

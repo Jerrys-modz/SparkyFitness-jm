@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import type { ToolCallMessagePartComponent } from '@assistant-ui/react';
-import { lastUserImageSources } from '@/utils/chatPhotoAttachment';
+import { lastUserImageSources } from '@workspace/shared';
 import {
   FoodPhotoEstimateCard,
   type EstimateToolResult,

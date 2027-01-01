@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -10,6 +10,7 @@ import {
   type ActivityTrimState,
 } from '@workspace/shared';
 import Button from '../components/ui/Button';
+import StatusView from '../components/StatusView';
 import PercentSlider from '../components/PercentSlider';
 import RouteMap from '../components/exerciseStats/RouteMap';
 import { useTrimActivity, useTrimState } from '../hooks/useActivityTrim';
@@ -93,6 +94,18 @@ const TrimEditor: React.FC<{
     window.keep_from !== (state.keep_from ?? points[0]?.t) ||
     window.keep_to !== (state.keep_to ?? points[points.length - 1]?.t);
   const clock = (value: number) => formatRaceTime(Math.round(value));
+  // The saved window runs between the retained samples, not the handles.
+  const keptStart = Date.parse(points[firstKept]?.t ?? '');
+  const keptEnd = Date.parse(points[lastKept]?.t ?? '');
+  const tooShort = (keptEnd - keptStart) / 1000 < MIN_TRIMMED_SECONDS;
+  const unitLabel =
+    unit === 'miles'
+      ? t('exerciseStatistics.cardio.unitMi', { defaultValue: 'mi' })
+      : t('exerciseStatistics.cardio.unitKm', { defaultValue: 'km' });
+  const paceLabel =
+    unit === 'miles'
+      ? t('exerciseStatistics.cardio.perMile', { defaultValue: '/mi' })
+      : t('exerciseStatistics.cardio.perKm', { defaultValue: '/km' });
   const moveFrom = (next: number) =>
     setFrom(Math.max(0, Math.min(next, to - MIN_TRIMMED_SECONDS)));
   const moveTo = (next: number) =>
@@ -200,7 +213,7 @@ const TrimEditor: React.FC<{
           t('trimActivity.distance', { defaultValue: 'Distance' }),
           distance === null
             ? '–'
-            : `${formatLocalizedNumber(distance, { maximumFractionDigits: 2 })} ${unit === 'miles' ? 'mi' : 'km'}`
+            : `${formatLocalizedNumber(distance, { maximumFractionDigits: 2 })} ${unitLabel}`
         )}
         {figure(
           t('trimActivity.time', { defaultValue: 'Time' }),
@@ -209,7 +222,7 @@ const TrimEditor: React.FC<{
         {figure(
           t('trimActivity.pace', { defaultValue: 'Pace' }),
           distance && minutes
-            ? `${clock((minutes * 60) / distance)} /${unit === 'miles' ? 'mi' : 'km'}`
+            ? `${clock((minutes * 60) / distance)} ${paceLabel}`
             : '–'
         )}
       </View>
@@ -217,7 +230,7 @@ const TrimEditor: React.FC<{
       <Button
         className="mt-5"
         testID="save-trim"
-        disabled={!changed || saving}
+        disabled={!changed || tooShort || saving}
         loading={saving}
         onPress={() => onSave(window)}
       >
@@ -243,7 +256,14 @@ const TrimActivityScreen: React.FC<RootStackScreenProps<'TrimActivity'>> = ({
   });
 
   const body = () => {
-    if (isLoading) return <ActivityIndicator className="mt-8" />;
+    if (isLoading) {
+      return (
+        <StatusView
+          loading
+          title={t('common.loading', { defaultValue: 'Loading...' })}
+        />
+      );
+    }
     if (!state?.can_trim) {
       return (
         <Text className="p-4 text-text-secondary">

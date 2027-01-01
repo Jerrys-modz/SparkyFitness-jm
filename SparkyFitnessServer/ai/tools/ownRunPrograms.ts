@@ -13,6 +13,7 @@ import { actorUserIdFor } from '../../db/poolManager.js';
 import {
   createCustomRunProgram,
   CustomRunProgramLimitError,
+  CustomRunProgramStaleError,
   deleteCustomRunProgram,
   getRunProgram,
   listCustomRunPrograms,
@@ -30,8 +31,21 @@ export type OwnRunProgramInput = Extract<
   ManageRunProgramInput,
   { action: `${string}_own_run_program${string}` }
 >;
+const STALE_PROGRAM =
+  'That program was saved since it was read. Nothing was changed. Call get_own_run_program again.';
 type ProgramWorkout = CustomRunProgramInput['workouts'][number];
 type Activity = CustomRunProgramInput['activity'];
+
+/** Most steps one workout may hold once its repeats are unrolled. */
+const MAX_WORKOUT_STEPS = 200;
+const TOO_MANY_STEPS = `A workout can hold at most ${MAX_WORKOUT_STEPS} steps once repeats are counted out. Nothing was saved.`;
+// Counted before anything is unrolled, so a huge repeat cannot be built first.
+const unrolledSteps = (workout: OwnProgramWorkout): number =>
+  workout.steps.reduce(
+    (total, step) =>
+      total + ('repeat' in step ? step.repeat * step.steps.length : 1),
+    0
+  );
 
 const clock = (totalSeconds: number): string =>
   `${Math.floor(totalSeconds / 60)}:${String(Math.round(totalSeconds % 60)).padStart(2, '0')}`;
@@ -176,6 +190,9 @@ export async function manageOwnRunPrograms(
   const actor = actorUserIdFor(userId);
 
   if (args.action === 'create_own_run_program') {
+    if (args.workouts.some((w) => unrolledSteps(w) > MAX_WORKOUT_STEPS)) {
+      return ERRORS.VALIDATION(TOO_MANY_STEPS);
+    }
     const input = customRunProgramInputSchema.safeParse({
       name: args.name,
       activity: args.activity,
@@ -238,9 +255,7 @@ export async function manageOwnRunPrograms(
   }
 
   if (args.program_version !== program.updated_at) {
-    return ERRORS.VALIDATION(
-      'That program was saved since it was read. Nothing was changed. Call get_own_run_program again.'
-    );
+    return ERRORS.VALIDATION(STALE_PROGRAM);
   }
   const activity = args.activity ?? program.activity;
   const current: ProgramWorkout[] = program.workouts.map(({ title, plan }) => ({
@@ -250,6 +265,12 @@ export async function manageOwnRunPrograms(
         ? plan
         : { ...plan, style: customProgramStyle(activity) },
   }));
+  const sent =
+    args.workouts ??
+    (args.edits ?? []).flatMap((e) => (e.workout ? [e.workout] : []));
+  if (sent.some((w) => unrolledSteps(w) > MAX_WORKOUT_STEPS)) {
+    return ERRORS.VALIDATION(TOO_MANY_STEPS);
+  }
   const workouts = args.workouts
     ? args.workouts.map((w) => toWorkout(w, activity))
     : applyEdits(current, args.edits ?? [], activity);
@@ -273,12 +294,21 @@ export async function manageOwnRunPrograms(
       } Afterwards "${input.data.name}" (recorded as a ${activity}) is:\n${describeWorkouts(input.data.workouts)}\n`
     );
   }
-  const updated = await updateCustomRunProgram(
-    userId,
-    program.id,
-    input.data,
-    actor
-  );
+  let updated: Awaited<ReturnType<typeof updateCustomRunProgram>>;
+  try {
+    updated = await updateCustomRunProgram(
+      userId,
+      program.id,
+      input.data,
+      actor,
+      args.program_version
+    );
+  } catch (error) {
+    if (error instanceof CustomRunProgramStaleError) {
+      return ERRORS.VALIDATION(STALE_PROGRAM);
+    }
+    throw error;
+  }
   return updated
     ? `${formatConfirmation('Program changed.')}\n\n${describeProgram(updated)}`
     : ERRORS.VALIDATION('That program was deleted. Nothing was changed.');

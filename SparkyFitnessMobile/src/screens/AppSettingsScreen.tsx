@@ -366,6 +366,16 @@ const AppSettingsScreen: React.FC<AppSettingsScreenProps> = ({
               />
             </NotSearchable>
           )}
+          <NotSearchable reason="the page it opens is listed on its own">
+            <SettingsRow
+              icon="app-shortcuts"
+              title={t('settings.rows.appIconShortcuts', {
+                defaultValue: 'App Icon Shortcuts',
+              })}
+              onPress={() => navigation.navigate('AppIconShortcutsSettings')}
+              iconColor={catBlue}
+            />
+          </NotSearchable>
         </SettingsRowGroup>
         {isConnected && (
           <SettingsSectionTitle

@@ -93,6 +93,29 @@ describe('trimming a recorded activity', () => {
     expect(suggestTrimEnd(stopped, true)?.reason).toBe('stopped');
   });
 
+  it('does not read samples without a position as a stop', () => {
+    const moving = track([{ seconds: 600, mps: 1, hr: 150 }]);
+    const sparse = moving.map((point, i) =>
+      i > 200 && i < moving.length - 1
+        ? { ...point, lat: undefined, lon: undefined }
+        : point
+    );
+    // A ride: the drive-speed rule is for runs and would answer here instead.
+    expect(suggestTrimEnd(sparse, false)).toBeNull();
+  });
+
+  it('does not cut a stop that the person moved on from without a position', () => {
+    const resumed = track([
+      { seconds: 600, mps: 3, hr: 150 },
+      { seconds: 400, mps: 0, hr: 90 },
+      { seconds: 600, mps: 3, hr: 150 },
+    ]);
+    const sensorOnly = resumed.map((point, i) =>
+      i > 1000 ? { ...point, lat: undefined, lon: undefined, speed: 3 } : point
+    );
+    expect(suggestTrimEnd(sensorOnly, false)).toBeNull();
+  });
+
   it('makes distance, time, heart rate and zones follow the cut', () => {
     const trimmed = trimActivity(parts, window);
     expect(Number(trimmed.entry.distance)).toBeCloseTo(5, 0);

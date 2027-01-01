@@ -90,6 +90,8 @@ BEGIN
     'injuries',
     'injury_checkins',
     'live_shares',
+    'meal_share_links',
+    'meal_share_redemptions',
     'custom_run_programs',
     'fitness_tests',
     'routes',
@@ -100,6 +102,7 @@ BEGIN
     'profiles',
     'rate_limit',
     'sparky_chat_history',
+    'sparky_chats',
     'food_assistant_preferences',
     'food_assistant_tasks',
     'food_assistant_operations',
@@ -172,6 +175,8 @@ BEGIN
     'symptom_entry_treatments',
     'symptom_entry_photos',
     'symptom_free_days',
+    'bowel_movements',
+    'bowel_no_movement_days',
     'cycle_settings',
     'cycle_daily_entries',
     'cycles',
@@ -546,6 +551,24 @@ AS $function$
   );
 $function$;
 
+-- Meal share links: the one live link whose code hashes to p_code_hash, for
+-- the person opening it. SECURITY DEFINER because the row belongs to the
+-- link's owner (owner-only policy); it answers only for an exact sha256 of a
+-- 128-bit code, only while the link is live, and never returns the stored
+-- (encrypted) code. The row is held FOR SHARE until the caller's transaction
+-- ends, so a copy that read it finishes before the owner's stop or new link.
+CREATE OR REPLACE FUNCTION public.meal_share_link_by_hash(p_code_hash text)
+RETURNS TABLE (meal_id uuid, user_id uuid, snapshot jsonb, expires_at timestamptz)
+LANGUAGE sql VOLATILE SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $function$
+  SELECT l.meal_id, l.user_id, l.snapshot, l.expires_at
+    FROM public.meal_share_links l
+   WHERE l.code_hash = p_code_hash
+     AND l.expires_at > NOW()
+     FOR SHARE;
+$function$;
+
 -- Foods: which of these foods, all owned by the current profile, does another
 -- account still use (a family member logged, planned or saved one in their
 -- own account, or put it on an action tag)? merge_foods refuses to merge such
@@ -798,6 +821,7 @@ USING (
 SELECT create_owner_policy('api_key', 'reference_id');
 SELECT create_owner_policy('user_oidc_links');
 SELECT create_owner_policy('sparky_chat_history');
+SELECT create_owner_policy('sparky_chats');
 SELECT create_owner_policy('food_assistant_preferences');
 SELECT create_owner_policy('food_assistant_tasks');
 SELECT create_owner_policy('food_assistant_operations');
@@ -1060,6 +1084,12 @@ USING (current_setting('transaction_read_only') = 'off');
 SELECT create_owner_policy('exercise_movement_guides');
 -- The link shows the person's whole training plan to whoever holds it: owner-only.
 SELECT create_owner_policy('calendar_feeds');
+-- Meal share links: owner-only. Opening a link is done by the server, which
+-- reads the one row whose code hash matches and copies its snapshot into the
+-- opener's own library under their own context.
+SELECT create_owner_policy('meal_share_links');
+-- Which copy a person got from a link: their own rows only.
+SELECT create_owner_policy('meal_share_redemptions');
 -- Custom policy for exercise_entries to allow access if linked to an owned exercise_preset_entry
 CREATE POLICY select_exercise_preset_entry_linked_policy ON public.exercise_entries FOR SELECT TO PUBLIC
 USING (
@@ -1486,6 +1516,10 @@ SELECT create_symptom_policy('user_symptom_options');
 SELECT create_symptom_policy('symptom_entry_treatments');
 SELECT create_symptom_policy('symptom_entry_photos');
 SELECT create_symptom_policy('symptom_free_days');
+-- Bowel tracking (#4798) uses the symptom permission: the same data was logged
+-- as symptoms before, and check-in access must not reveal it.
+SELECT create_symptom_policy('bowel_movements');
+SELECT create_symptom_policy('bowel_no_movement_days');
 
 -- symptom_entries also stores cycle-hub symptoms (source = 'cycle'). Cycle data
 -- is owner-only (Tier 1), so those rows are hidden from every delegate even

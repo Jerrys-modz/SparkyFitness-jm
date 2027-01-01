@@ -78,11 +78,13 @@ export * from './schemas/api/ClinicalRecords.api.zod.ts';
 export * from './mindfulness/breathPatterns.ts';
 export * from './schemas/api/Mindfulness.api.zod.ts';
 export * from './schemas/api/OralCare.api.zod.ts';
+export * from './schemas/api/BowelTracking.api.zod.ts';
 export * from './constants/foodLoggingPreferences.ts';
 export * from './schemas/api/FastingOutcome.api.zod.ts';
 export * from './utils/fastingOutcomeForm.ts';
 export * from './schemas/api/Challenges.api.zod.ts';
 export * from './schemas/api/Achievements.api.zod.ts';
+export * from './schemas/api/MealShares.api.zod.ts';
 export * from './schemas/api/Mood.api.zod.ts';
 export * from './schemas/api/RunProgram.api.zod.ts';
 export * from './schemas/api/TrainingBreak.api.zod.ts';
@@ -160,6 +162,7 @@ export * from './schemas/database/MealPlans.zod.ts';
 export * from './schemas/database/MealPlanTemplateAssignments.zod.ts';
 export * from './schemas/database/MealPlanTemplates.zod.ts';
 export * from './schemas/database/Meals.zod.ts';
+export * from './schemas/database/MealShareLinks.zod.ts';
 export * from './schemas/database/MealTypes.zod.ts';
 export * from './schemas/database/MedicationEntries.zod.ts';
 export * from './schemas/database/Medications.zod.ts';
@@ -190,6 +193,7 @@ export * from './schemas/database/SleepEntries.zod.ts';
 export * from './schemas/database/SleepEntryStages.zod.ts';
 export * from './schemas/database/SleepNeedCalculations.zod.ts';
 export * from './schemas/database/SparkyChatHistory.zod.ts';
+export * from './schemas/database/SparkyChats.zod.ts';
 export * from './schemas/database/SsoProvider.zod.ts';
 export * from './schemas/database/TwoFactor.zod.ts';
 export * from './schemas/database/UserCustomNutrients.zod.ts';
@@ -269,6 +273,8 @@ export * from './utils/macroGoals.ts';
 export * from './utils/energyUnit.ts';
 export * from './utils/sleepSameNight.ts';
 export * from './utils/oralCare.ts';
+export * from './utils/bowelTracking.ts';
+export * from './utils/bristolArt.ts';
 export * from './utils/rawDataSeries.ts';
 export * from './utils/spreadsheetFormula.ts';
 export * from './challenges/rules.ts';
@@ -394,6 +400,8 @@ export * from './schemas/database/Immunizations.zod.ts';
 export * from './schemas/database/MindfulnessSessions.zod.ts';
 export * from './schemas/database/BreathingPatterns.zod.ts';
 export * from './schemas/database/OralCareSessions.zod.ts';
+export * from './schemas/database/BowelMovements.zod.ts';
+export * from './schemas/database/BowelNoMovementDays.zod.ts';
 export * from './schemas/database/Challenges.zod.ts';
 export * from './schemas/database/ChallengeMembers.zod.ts';
 export * from './schemas/database/ChallengeDailyScores.zod.ts';
@@ -504,6 +512,8 @@ export * from './utils/adaptiveCoaching.ts';
 export * from './utils/runIntervals.ts';
 export * from './utils/paceTargets.ts';
 export * from './utils/heatPace.ts';
+export * from './utils/sunTimes.ts';
+export * from './utils/runWindow.ts';
 export * from './utils/paceZones.ts';
 export * from './utils/racePaceZones.ts';
 export * from './utils/heartRateTargets.ts';
@@ -625,6 +635,7 @@ export * from './schemas/database/RecipeFoodMappings.zod.ts';
 
 export * from './utils/recipeImport.ts';
 export * from './utils/temperatureUnit.ts';
+export * from './utils/customMeasurementUnits.ts';
 
 export {
   BLOOD_GLUCOSE_MG_DL_PER_MMOL_L,
@@ -650,6 +661,7 @@ export {
 
 export * from './schemas/api/Chat.api.zod.ts';
 export * from './schemas/api/ChatWriteMode.api.zod.ts';
+export * from './schemas/api/SparkyChats.api.zod.ts';
 export * from './schemas/api/Coaches.api.zod.ts';
 export * from './schemas/database/CoachProfile.zod.ts';
 export * from './schemas/database/UserCoaches.zod.ts';
@@ -660,6 +672,7 @@ export * from './utils/loggingStreak.ts';
 export * from './utils/measuredRest.ts';
 
 export * from './utils/chatTools.ts';
+export * from './utils/chatPhoto.ts';
 export * from './constants/expenditureRange.ts';
 export * from './utils/expenditureTrend.ts';
 export * from './utils/formula.ts';
@@ -734,3 +747,4 @@ export {
 } from './utils/recoveryVitalTrend.ts';
 
 export { recoveryStrainTrend } from './utils/recoveryStrainTrend.ts';
+export * from './utils/packedSeries.ts';

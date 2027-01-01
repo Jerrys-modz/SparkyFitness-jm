@@ -29,10 +29,6 @@ vi.mock('../models/measurementRepository.js');
 vi.mock('../models/calorieRuleHistoryRepository.js', () => ({
   default: { getCalorieRuleHistory: vi.fn().mockResolvedValue([]) },
 }));
-vi.mock('../services/dietPhaseService.js', () => ({
-  loadDietPhasesForCalories: vi.fn().mockResolvedValue([]),
-  resolvePhases: vi.fn().mockResolvedValue([]),
-}));
 vi.mock('../models/exerciseEntry.js');
 vi.mock('../models/genericHealthRepository.js', () => ({
   getDeviceTotalCaloriesByDateRange: vi.fn().mockResolvedValue([]),

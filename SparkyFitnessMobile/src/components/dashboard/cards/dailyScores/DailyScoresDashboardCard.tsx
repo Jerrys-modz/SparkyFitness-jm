@@ -274,11 +274,13 @@ export const DailyScoresView: React.FC<DailyScoresViewProps> = ({
  * The card's outline with empty rings while the first answer loads, about the
  * size of the loaded card so what is below it moves little.
  */
-const DailyScoresPlaceholder: React.FC = () => {
+function DailyScoresPlaceholder({ showTitle = true }: { showTitle?: boolean }) {
   const { t } = useTranslation();
   const track = useCSSVariable('--color-progress-track') as string;
   const { width, fontScale } = useWindowDimensions();
-  const inline = Math.min(width - 48, 380) / fontScale >= 252;
+  const [contentWidth, setContentWidth] = useState(0);
+  const availableWidth = contentWidth || Math.min(width - 48, 380);
+  const inline = availableWidth / fontScale >= 252;
   const ringSize = Math.round((inline ? 66 : 54) * Math.max(1, fontScale));
   const cards = [
     {
@@ -300,6 +302,9 @@ const DailyScoresPlaceholder: React.FC = () => {
   return (
     <View
       testID="daily-scores-dashboard-card-loading"
+      onLayout={(event) =>
+        setContentWidth(Math.max(0, event.nativeEvent.layout.width - 26))
+      }
       accessible
       accessibilityLabel={`${t('dailyScores.title', {
         defaultValue: 'Daily Scores',
@@ -308,9 +313,11 @@ const DailyScoresPlaceholder: React.FC = () => {
       className="mb-3 rounded-2xl border border-border-subtle bg-surface px-3 py-2"
     >
       <View className="min-h-11 justify-center">
-        <Text className="text-base font-semibold text-text-primary">
-          {t('dailyScores.title', { defaultValue: 'Daily Scores' })}
-        </Text>
+        {showTitle && (
+          <Text className="text-base font-semibold text-text-primary">
+            {t('dailyScores.title', { defaultValue: 'Daily Scores' })}
+          </Text>
+        )}
       </View>
       <View className={inline ? 'flex-row gap-1' : 'gap-1'}>
         {cards.map((card) => (
@@ -327,8 +334,9 @@ const DailyScoresPlaceholder: React.FC = () => {
                 borderColor: track,
               }}
             />
-            <View className="gap-0.5">
+            <View className="min-w-0 shrink gap-0.5">
               <Text
+                numberOfLines={1}
                 className={`font-semibold text-text-primary ${inline ? 'text-center text-sm' : ''}`}
               >
                 {card.label}
@@ -341,7 +349,7 @@ const DailyScoresPlaceholder: React.FC = () => {
       </View>
     </View>
   );
-};
+}
 
 /**
  * The Dashboard's Recovery, Strain and Sleep rings for the day the Dashboard
@@ -374,7 +382,11 @@ const DailyScoresDashboardCard: React.FC<
       </View>
     );
   }
-  if (!scores) return isLoading ? <DailyScoresPlaceholder /> : null;
+  if (!scores) {
+    return isLoading ? (
+      <DailyScoresPlaceholder showTitle={settings?.showTitle} />
+    ) : null;
+  }
   return (
     <>
       <DailyScoresView

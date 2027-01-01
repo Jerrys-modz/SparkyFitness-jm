@@ -90,17 +90,36 @@ export function trimRatios(
     whole > 0 ? Math.min(1, part / whole) : 1;
   return {
     distance: ratio(kept.meters, full.meters),
-    time: ratio(kept.activeSeconds, full.activeSeconds),
+    // A track with no measured active span (every gap too long) scales by the
+    // wall-clock span instead of keeping the whole time.
+    time:
+      full.activeSeconds > 0
+        ? ratio(kept.activeSeconds, full.activeSeconds)
+        : ratio(kept.elapsedSeconds, full.elapsedSeconds),
   };
 }
 
 function suggestTooFast(
   points: readonly ActivityTrackSample[]
 ): TrimSuggestion | null {
+  // Moving and fast seconds from each point to the end, so a window is judged
+  // without walking the rest of the track again.
   const speedBetween = (a: ActivityTrackSample, b: ActivityTrackSample) => {
     const seconds = (Date.parse(b.t) - Date.parse(a.t)) / 1000;
     return seconds > 0 ? ((b.dist ?? 0) - (a.dist ?? 0)) / seconds : 0;
   };
+  const fastFrom: number[] = new Array(points.length + 1).fill(0);
+  const movingFrom: number[] = new Array(points.length + 1).fill(0);
+  for (let j = points.length - 1; j >= 1; j--) {
+    fastFrom[j] = fastFrom[j + 1]!;
+    movingFrom[j] = movingFrom[j + 1]!;
+    const seconds =
+      (Date.parse(points[j]!.t) - Date.parse(points[j - 1]!.t)) / 1000;
+    if (!(seconds > 0) || seconds > PAUSE_GAP_SECONDS) continue;
+    const speed = speedBetween(points[j - 1]!, points[j]!);
+    if (speed > 0.5) movingFrom[j] = movingFrom[j]! + seconds;
+    if (speed > TOO_FAST_MPS) fastFrom[j] = fastFrom[j]! + seconds;
+  }
   let end = 0;
   for (let i = 0; i < points.length; i++) {
     const startMs = Date.parse(points[i]!.t);
@@ -128,28 +147,23 @@ function suggestTooFast(
     }
     // Only a drive that makes up most of what follows: a fast finish in the
     // middle of a run is not a reason to cut the rest of it.
-    let fast = 0;
-    let moving = 0;
-    for (let j = cut + 1; j < points.length; j++) {
-      const seconds =
-        (Date.parse(points[j]!.t) - Date.parse(points[j - 1]!.t)) / 1000;
-      if (!(seconds > 0) || seconds > PAUSE_GAP_SECONDS) continue;
-      const speed = speedBetween(points[j - 1]!, points[j]!);
-      if (speed > 0.5) moving += seconds;
-      if (speed > TOO_FAST_MPS) fast += seconds;
-    }
+    const fast = fastFrom[cut + 1]!;
+    const moving = movingFrom[cut + 1]!;
     if (fast >= moving / 2) return { at: points[cut]!.t, reason: 'too_fast' };
   }
   return null;
 }
 
 function suggestStopped(
-  points: readonly ActivityTrackSample[]
+  allPoints: readonly ActivityTrackSample[]
 ): TrimSuggestion | null {
+  // Samples without a position say nothing about where the person was.
+  const points = allPoints.filter(
+    (point) => point.lat !== undefined && point.lon !== undefined
+  );
   const last = points[points.length - 1];
-  if (!last || last.lat === undefined || last.lon === undefined) return null;
+  if (!last) return null;
   const metresFromLast = (point: ActivityTrackSample) => {
-    if (point.lat === undefined || point.lon === undefined) return 0;
     const north = (point.lat! - last.lat!) * 111_320;
     const east =
       (point.lon! - last.lon!) *
@@ -164,7 +178,16 @@ function suggestStopped(
   ) {
     start--;
   }
-  const seconds = (Date.parse(last.t) - Date.parse(points[start]!.t)) / 1000;
+  const cutMs = Date.parse(points[start]!.t);
+  // Samples without a position can still show the person moving on again.
+  const resumed = allPoints.some(
+    (point) =>
+      point.lat === undefined &&
+      Date.parse(point.t) > cutMs &&
+      (point.speed ?? 0) > 0.5
+  );
+  if (resumed) return null;
+  const seconds = (Date.parse(last.t) - cutMs) / 1000;
   return seconds >= STOPPED_SECONDS
     ? { at: points[start]!.t, reason: 'stopped' }
     : null;

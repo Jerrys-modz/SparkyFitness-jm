@@ -178,6 +178,8 @@ export interface StartLiveWorkoutArgs {
   sessionChanges?: AppliedSessionChange[];
   /** Plan assignment id if starting from a workout plan session. */
   workoutPlanAssignmentId?: number;
+  /** The preset's description, kept on a workout started offline. */
+  presetDescription?: string | null;
   workoutFormat?: WorkoutFormat;
   timeCapSeconds?: number | null;
 }
@@ -1272,6 +1274,7 @@ export function useStartLiveWorkout(navigation: StartLiveWorkoutNavigation): {
       sourcePresetId,
       sessionChanges,
       workoutPlanAssignmentId,
+      presetDescription,
       workoutFormat,
       timeCapSeconds,
     }: StartLiveWorkoutArgs) => {
@@ -1408,6 +1411,7 @@ export function useStartLiveWorkout(navigation: StartLiveWorkoutNavigation): {
             entryDate,
             workoutPresetId: sourcePresetId ?? null,
             workoutPlanAssignmentId: workoutPlanAssignmentId ?? null,
+            description: presetDescription ?? null,
             exercises: createBody.exercises ?? [],
           });
           if (!offline.ok) {

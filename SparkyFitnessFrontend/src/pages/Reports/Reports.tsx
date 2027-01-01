@@ -53,6 +53,7 @@ import { debug, info } from '@/utils/logging';
 import MoodChart from '@/pages/Reports/MoodChart';
 import OralCareReport from '@/pages/Reports/OralCareReport';
 import HealthAgeCard from '@/pages/Reports/HealthAgeCard';
+import BowelReport from '@/pages/Reports/BowelReport';
 import { useCustomNutrients } from '@/hooks/Foods/useCustomNutrients';
 import { useMoodEntries } from '@/hooks/CheckIn/useMood';
 import {
@@ -242,8 +243,16 @@ const Reports = () => {
   // acting on the owner's behalf; their data is kept.
   const showSymptomData = !isExplicitlyOff('symptoms');
   const customCategories = useMemo(
-    () => withoutHiddenCategories(allCustomCategories, hiddenCustomCategories),
-    [allCustomCategories, hiddenCustomCategories]
+    () =>
+      withoutHiddenCategories(
+        allCustomCategories,
+        hiddenCustomCategories
+      ).filter(
+        (category) =>
+          !category.is_archived ||
+          customMeasurementsData.some((m) => m.category_id === category.id)
+      ),
+    [allCustomCategories, hiddenCustomCategories, customMeasurementsData]
   );
   // A table that is no longer listed falls back to all tables.
   const shownTable: TableFilterValue =
@@ -650,6 +659,14 @@ const Reports = () => {
               </ChartErrorBoundary>
               {renderPinnedCustomReports('oralCare')}
             </div>
+          </FeatureRoute>
+        );
+      case 'bowel':
+        return (
+          <FeatureRoute feature="bowelTracking">
+            <ChartErrorBoundary>
+              <BowelReport startDate={startDate} endDate={endDate} />
+            </ChartErrorBoundary>
           </FeatureRoute>
         );
       case 'exercise-charts':

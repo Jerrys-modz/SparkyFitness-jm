@@ -12,6 +12,7 @@ struct exportWidgets: WidgetBundle {
         }
         fastingWidget()
         medicationWidget()
+        bowelWidget()
         if #available(iOS 18.0, *) {
             LogWaterControl()
             RemoveWaterControl()

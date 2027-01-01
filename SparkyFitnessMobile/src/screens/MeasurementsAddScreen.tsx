@@ -18,6 +18,7 @@ import {
 } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import Toast from 'react-native-toast-message';
+import { getApiErrorMessage } from '../services/api/errors';
 import { useCSSVariable } from 'uniwind';
 import Icon from '../components/Icon';
 import Button from '../components/ui/Button';
@@ -172,11 +173,16 @@ const UseLastButton: React.FC<{
  * manual series for that day (#3848).
  */
 function isDailyCustomCategory(category: {
+  is_archived?: boolean;
   name: string;
   frequency: string | null | undefined;
   measurement_type: string | null | undefined;
 }): boolean {
-  return category.frequency === 'Daily' && !isRawSeriesCategory(category);
+  return (
+    !category.is_archived &&
+    category.frequency === 'Daily' &&
+    !isRawSeriesCategory(category)
+  );
 }
 
 // Compound measurements (such as stones and pounds) are one edit.
@@ -271,6 +277,7 @@ const MeasurementsAddScreen: React.FC<Props> = ({ navigation, route }) => {
   // Per-row dirty tracking: a refetch preserves dirty rows (local values) and
   // drops untouched rows that no longer exist on the server.
   const dirtyCustomKeysRef = useRef<Set<string>>(new Set());
+  const dirtyCustomUnitsRef = useRef<Map<string, string>>(new Map());
   const lastCustomDateRef = useRef<string | null>(null);
 
   const {
@@ -516,6 +523,7 @@ const MeasurementsAddScreen: React.FC<Props> = ({ navigation, route }) => {
     if (lastCustomDateRef.current !== selectedDate) {
       lastCustomDateRef.current = selectedDate;
       dirtyCustomKeysRef.current = new Set();
+      dirtyCustomUnitsRef.current = new Map();
     }
     const dirtyKeys = new Set(dirtyCustomKeysRef.current);
     const synced = syncCustomForm({
@@ -631,6 +639,16 @@ const MeasurementsAddScreen: React.FC<Props> = ({ navigation, route }) => {
       const existing = customFormRef.current[categoryId]?.rows[0] ?? null;
       const key = existing?.key ?? `single-${categoryId}`;
       dirtyCustomKeysRef.current.add(key);
+      if (existing?.entryId == null && value.trim() === '') {
+        dirtyCustomUnitsRef.current.delete(key);
+      } else {
+        const categoryUnit = shownCustomCategories.find(
+          (c) => c.id === categoryId
+        )?.measurement_type;
+        if (typeof categoryUnit === 'string' && categoryUnit.trim() !== '') {
+          dirtyCustomUnitsRef.current.set(key, categoryUnit);
+        }
+      }
       setCustomForm((prev) => {
         const catForm = prev[categoryId];
         const row = catForm?.rows[0] ?? null;
@@ -643,10 +661,11 @@ const MeasurementsAddScreen: React.FC<Props> = ({ navigation, route }) => {
         };
       });
     },
-    []
+    [shownCustomCategories]
   );
 
   const deleteCustomRow = useCallback((categoryId: string, row: CustomRow) => {
+    dirtyCustomUnitsRef.current.delete(row.key);
     setCustomForm((prev) => {
       const catForm = prev[categoryId];
       if (!catForm) return prev;
@@ -1143,6 +1162,7 @@ const MeasurementsAddScreen: React.FC<Props> = ({ navigation, route }) => {
       categories: shownCustomCategories,
       form: customForm,
       dirtyKeys: new Set(dirtyCustomKeysRef.current),
+      draftUnits: dirtyCustomUnitsRef.current,
       onInvalid: (label) => {
         Toast.show({
           type: 'error',
@@ -1189,6 +1209,7 @@ const MeasurementsAddScreen: React.FC<Props> = ({ navigation, route }) => {
       const remainingDirtyCustom = new Set(dirtyCustomKeysRef.current);
       const queuedBefore = queuedCount();
       let customSucceeded = true;
+      let customErrorMessage: string | null = null;
 
       try {
         for (const op of customOps) {
@@ -1225,14 +1246,21 @@ const MeasurementsAddScreen: React.FC<Props> = ({ navigation, route }) => {
                 value: op.value,
                 entry_date: selectedDate,
                 source: op.source,
+                ...(op.expectedUnit !== undefined && {
+                  expected_unit: op.expectedUnit,
+                }),
               });
             }
             // This operation reached the server successfully; it must not be
             // retried by a later partial-failure retry.
-            if (op.rowKey) remainingDirtyCustom.delete(op.rowKey);
+            if (op.rowKey) {
+              remainingDirtyCustom.delete(op.rowKey);
+              dirtyCustomUnitsRef.current.delete(op.rowKey);
+            }
             stepSavedRef.current = true;
-          } catch {
+          } catch (error) {
             // Stop at the first failure; later operations remain pending.
+            customErrorMessage = getApiErrorMessage(error);
             customSucceeded = false;
             break;
           }
@@ -1284,6 +1312,7 @@ const MeasurementsAddScreen: React.FC<Props> = ({ navigation, route }) => {
         text1: t('measurements.partialSave', {
           defaultValue: 'Some changes may not have been saved.',
         }),
+        ...(customErrorMessage && { text2: customErrorMessage }),
       });
     };
 

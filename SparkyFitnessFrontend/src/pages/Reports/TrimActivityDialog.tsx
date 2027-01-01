@@ -112,7 +112,10 @@ const TrimActivityDialog = ({
   const changed =
     window.keep_from !== (state.keep_from ?? points[0]?.t) ||
     window.keep_to !== (state.keep_to ?? points[points.length - 1]?.t);
-  const tooShort = to - from < MIN_TRIMMED_SECONDS;
+  // The saved window runs between the retained samples, not the handles.
+  const keptStart = Date.parse(points[firstKept]?.t ?? '');
+  const keptEnd = Date.parse(points[lastKept]?.t ?? '');
+  const tooShort = (keptEnd - keptStart) / 1000 < MIN_TRIMMED_SECONDS;
   const clock = (value: number) => formatRaceTime(Math.round(value));
 
   const handle = (
@@ -131,10 +134,14 @@ const TrimActivityDialog = ({
         aria-label={label}
         valueText={clock(value)}
         min={0}
-        max={total}
+        // The slider steps in whole seconds, so its end is rounded up and a
+        // value past the recording is read as the recording's end.
+        max={Math.ceil(total)}
         step={1}
         value={[value]}
-        onValueChange={([next]) => next !== undefined && onChange(next)}
+        onValueChange={([next]) =>
+          next !== undefined && onChange(Math.min(next, total))
+        }
       />
     </div>
   );

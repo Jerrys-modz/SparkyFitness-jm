@@ -10,6 +10,7 @@ import {
   coveredByLinkedSyncSql,
   effectiveLinkSql,
 } from '../utils/exerciseLoadSql.js';
+import { splitClockLegPredicateSql } from '../utils/splitClockLegs.js';
 
 /** The dates as YYYY-MM-DD text: the driver would turn a DATE into a JS Date. */
 const SELECT_GOALS = `SELECT g.weekly_distance_km, g.updated_at, r.name AS race_name,
@@ -62,13 +63,16 @@ interface CountdownRace {
   distance: string | null;
   /** Holds something the race log added, so it is never removed for the person. */
   kept: boolean;
+  /** Has an official result, so it is a race that was run. */
+  finished: boolean;
 }
 
 const COUNTDOWN_COLUMNS = `id, to_char(race_date, 'YYYY-MM-DD') AS day, name,
   distance_km AS distance,
   (official_seconds IS NOT NULL OR goal_seconds IS NOT NULL OR notes IS NOT NULL
    OR place IS NOT NULL OR category IS NOT NULL
-   OR exercise_entry_id IS NOT NULL) AS kept`;
+   OR exercise_entry_id IS NOT NULL) AS kept,
+  official_seconds IS NOT NULL AS finished`;
 
 export interface RaceChangeOptions {
   /** Today in the person's timezone. */
@@ -109,21 +113,16 @@ async function applyRaceChange(
       'UPDATE run_goals SET race_id = NULL WHERE user_id = $1',
       [userId]
     );
-    // A race removed before it is run, with nothing else on it, is gone.
-    if (current.day >= today && !current.kept) {
-      await client.query('DELETE FROM races WHERE id = $1 AND user_id = $2', [
-        current.id,
-        userId,
-      ]);
-    }
+    // Only the countdown moves on: the race stays in the log.
     return;
   }
 
   const movesOn =
     current !== null &&
     current.day !== day &&
-    (newDayIsNewRace || (current.day < today && day >= today));
-  let target = movesOn ? null : current;
+    (newDayIsNewRace ||
+      ((current.day < today || current.finished) && day >= today));
+  let target = current?.day === day ? current : null;
   if (!target) {
     // A race already logged on that day is the one meant.
     const logged = await client.query(
@@ -134,13 +133,24 @@ async function applyRaceChange(
     );
     target = (logged.rows[0] as CountdownRace | undefined) ?? null;
   }
+  // No race on that day yet: the same race moved, unless it is a new one.
+  if (!target && !movesOn) target = current;
 
+  // Another race was picked: what still matches the old countdown was not
+  // edited, so it must not overwrite the picked race's own name or distance.
+  const switched = !!target && !!current && target.id !== current.id;
+  let name = body.race_name;
+  if (switched && name !== undefined && name === current?.name) {
+    name = undefined;
+  }
   let distance = body.race_distance_km;
-  if (
-    distance &&
-    target?.distance &&
-    Math.abs(distance - Number(target.distance)) < ROUNDING_KM
-  ) {
+  const sameAs = (kept: string | null | undefined) =>
+    !!distance && !!kept && Math.abs(distance - Number(kept)) < ROUNDING_KM;
+  if (sameAs(target?.distance) || (switched && sameAs(current?.distance))) {
+    distance = undefined;
+  }
+  // The old countdown had no distance, so a blank one is no edit either.
+  if (switched && distance === null && !current?.distance) {
     distance = undefined;
   }
 
@@ -158,8 +168,8 @@ async function applyRaceChange(
         raceId,
         userId,
         day,
-        body.race_name !== undefined,
-        body.race_name ?? null,
+        name !== undefined,
+        name ?? null,
         distance !== undefined,
         distance ?? null,
       ]
@@ -247,6 +257,7 @@ interface DistanceRow {
   distance: string | number;
   link_id: string | null;
   covered: boolean | null;
+  race_key: string | null;
 }
 
 const isRun = (row: DistanceRow) =>
@@ -305,7 +316,9 @@ export async function getEntriesWithDistance(
               to_char(entry_date, 'YYYY-MM-DD') AS day, exercise_name,
               category, notes, distance,
               ${effectiveLinkSql('exercise_entries')} AS link_id,
-              ${coveredByLinkedSyncSql('exercise_entries', 'distance')} AS covered
+              ${coveredByLinkedSyncSql('exercise_entries', 'distance')} AS covered,
+              CASE WHEN ${splitClockLegPredicateSql('exercise_entries')}
+                   THEN exercise_preset_entry_id::text END AS race_key
          FROM exercise_entries
         WHERE user_id = $1
           AND entry_date BETWEEN $2 AND $3
@@ -323,6 +336,7 @@ export async function getEntriesWithDistance(
       category: row.category,
       notes: row.notes,
       distanceKm: Number(row.distance),
+      raceKey: row.race_key,
     }));
   } finally {
     client.release();

@@ -182,6 +182,8 @@ import {
   SafeMindfulnessLog,
   SafeOralCare,
   SafeOralCareLog,
+  SafeBowel,
+  SafeBowelLog,
   SafeProgressPhotos,
   SafeProgressPhotoCompare,
   SafeProgressPhotoTimelapse,
@@ -227,6 +229,7 @@ import {
   SafeAddMenuSettings,
   SafeWidgets,
   SafeWidgetEditor,
+  SafeAppIconShortcutsSettings,
   SafeDiarySettings,
   SafeOfflineSettings,
   SafeCustomCategories,
@@ -237,6 +240,7 @@ import {
   SafeNutrientLevelThresholds,
   SafeMaxDay,
   SafeTreadmillSettings,
+  SafeRunWindowSettings,
   SafeHeartRateZonesSettings,
   SafeServerSettings,
   SafePasskeySettings,
@@ -261,6 +265,7 @@ import {
   SafeHydrationReport,
   SafeOralCareReport,
   SafeHealthAgeReport,
+  SafeBowelReport,
   SafeSubstancesReport,
   SafeMeasurementsReport,
   SafeReportsSettings,
@@ -298,6 +303,7 @@ import {
   SafeManageSymptoms,
   SafeSymptomDefinitionEditor,
 } from './src/navigation/safeScreens';
+import HealthImportConsent from './src/components/HealthImportConsent';
 import ReauthModal from './src/components/ReauthModal';
 import ServerConfigModal from './src/components/ServerConfigModal';
 import { useAuth } from './src/hooks/useAuth';
@@ -330,6 +336,7 @@ import MedicationReminderReconciler from './src/components/MedicationReminderRec
 import MoodCheckinReminderReconciler from './src/components/MoodCheckinReminderReconciler';
 import ImmunizationReminderReconciler from './src/components/ImmunizationReminderReconciler';
 import OralCareReminderReconciler from './src/components/OralCareReminderReconciler';
+import BowelReminderReconciler from './src/components/BowelReminderReconciler';
 import BedtimeReminderReconciler from './src/components/BedtimeReminderReconciler';
 import RoutineReminderReconciler from './src/components/RoutineReminderReconciler';
 import FastingGoalReconciler from './src/components/FastingGoalReconciler';
@@ -584,6 +591,10 @@ function AppContent() {
     handleStartCheckIn,
     handleAddMindfulness,
     handleAddOralCare,
+    handleAddBowel,
+    handleAddBloodPressure,
+    handleAddLabResult,
+    handleImportLabResult,
     handleCopyFromYesterday,
     handleRecordActivity,
     handleAskSparky,
@@ -701,12 +712,16 @@ function AppContent() {
           DashboardPages: 'settings/dashboard/pages',
           DashboardPageEditor: 'settings/dashboard/pages/edit/:pageId?',
           HeartRateZonesSettings: 'settings/heart-rate-zones',
+        AppIconShortcutsSettings: 'settings/app-icon-shortcuts',
           // Tapping the workout Live Activity opens its associated URL.
           ActiveWorkout: 'active-workout',
           // The run Live Activity opens the recording screen.
           RecordActivity: 'record-activity',
           // The brushing timer's Live Activity opens the oral care screen.
           OralCare: 'oral-care',
+        // The bowel widget's links.
+        Bowel: 'bowel',
+        BowelLog: { path: 'bowel/log', parse: { bristolType: Number } },
           // Taps on a custom widget's numbers (WIDGET_METRIC_LINK_PATHS in
           // shared/src/utils/widgetLayout.ts); a test keeps the two in step.
           NutritionReport: 'reports/nutrition',
@@ -2133,6 +2148,11 @@ function AppContent() {
                   )}
                 />
                 <Stack.Screen
+            name="BowelReport"
+            component={SafeBowelReport}
+            options={createStackScreenOptions(t('bowelReport.title', { defaultValue: 'Bowel movements' }), { headerBackButtonDisplayMode: 'minimal' })}
+          />
+          <Stack.Screen
                   name="OralCareReport"
                   component={SafeOralCareReport}
                   options={createStackScreenOptions(
@@ -2344,7 +2364,7 @@ function AppContent() {
                   component={SafeTrimActivity}
                   options={createStackScreenOptions(
                     t('screens.trimActivity', { defaultValue: 'Trim activity' }),
-                    { headerBackButtonDisplayMode: 'minimal' }
+                    { headerBackButtonDisplayMode: 'minimal', fullScreenGestureEnabled: false }
                   )}
                 />
                 <Stack.Screen
@@ -2378,6 +2398,11 @@ function AppContent() {
                   }}
                 />
                 <Stack.Screen
+            name="Bowel"
+            component={SafeBowel}
+            options={createStackScreenOptions(t('bowel.title', { defaultValue: 'Bowel movements' }), { headerBackTitle: t('navigation.dashboard', { defaultValue: 'Dashboard' }) })}
+          />
+          <Stack.Screen
                   name="OralCare"
                   component={SafeOralCare}
                   options={createStackScreenOptions(
@@ -2473,6 +2498,15 @@ function AppContent() {
                   )}
                 />
                 <Stack.Screen
+            name="BowelLog"
+            component={SafeBowelLog}
+            options={createStackScreenOptions(t('bowel.dialog.createTitle', { defaultValue: 'Log a bowel movement' }), {
+              presentation: 'modal',
+              headerBackButtonDisplayMode: 'minimal',
+              ...(Platform.OS === 'android' ? androidModalAnimation : {}),
+            })}
+          />
+          <Stack.Screen
                   name="OralCareLog"
                   component={SafeOralCareLog}
                   options={createStackScreenOptions(
@@ -3045,6 +3079,11 @@ function AppContent() {
                   )}
                 />
                 <Stack.Screen
+            name="AppIconShortcutsSettings"
+            component={SafeAppIconShortcutsSettings}
+            options={createStackScreenOptions(t('screens.appIconShortcutsSettings', { defaultValue: 'App Icon Shortcuts' }), { headerBackTitle: t('settings.app', { defaultValue: 'App Settings' }) })}
+          />
+          <Stack.Screen
                   name="WorkoutSettings"
                   component={SafeWorkoutSettings}
                   options={createStackScreenOptions(
@@ -3133,6 +3172,11 @@ function AppContent() {
                   )}
                 />
                 <Stack.Screen
+            name="RunWindowSettings"
+            component={SafeRunWindowSettings}
+            options={createStackScreenOptions(t('runWindowSettings.title', { defaultValue: 'Best time to run' }), { headerBackTitle: t('screens.workoutSettings', { defaultValue: 'Workout Settings' }) })}
+          />
+          <Stack.Screen
                   name="HeartRateZonesSettings"
                   component={SafeHeartRateZonesSettings}
                   options={createStackScreenOptions(
@@ -3588,6 +3632,10 @@ function AppContent() {
               onAddMood={handleAddMood}
               onAddMindfulness={handleAddMindfulness}
               onAddOralCare={handleAddOralCare}
+          onAddBowel={handleAddBowel}
+          onAddBloodPressure={handleAddBloodPressure}
+          onAddLabResult={handleAddLabResult}
+          onImportLabResult={handleImportLabResult}
               onCopyFromYesterday={handleCopyFromYesterday}
               onRecordActivity={handleRecordActivity}
               onAskSparky={handleAskSparky}
@@ -3603,6 +3651,9 @@ function AppContent() {
               isPending={copyFromYesterdayPending}
               onCopy={copyFromYesterday}
             />
+        {!showSetupModal && !showApiKeySwitchModal && !showReauthModal && (
+          <HealthImportConsent />
+        )}
             <ReauthModal
               visible={showReauthModal}
               expiredConfigId={expiredConfigId}
@@ -3647,6 +3698,7 @@ function AppContent() {
           <MedicationReminderReconciler />
           <MoodCheckinReminderReconciler />
           <OralCareReminderReconciler />
+        <BowelReminderReconciler />
           <BedtimeReminderReconciler />
           <RoutineReminderReconciler />
           <ImmunizationReminderReconciler />

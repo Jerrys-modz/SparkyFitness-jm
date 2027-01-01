@@ -265,6 +265,7 @@ async function getUserGoalsForRange(
   // Weekly calorie budget: calories logged per day, and the ledger of the
   // days already worked out (oldest first).
   let eatenByDate = new Map<string, number>();
+  let intakeByDate = new Map<string, number>();
   const budgetLedger: WeeklyBudgetLedgerDay[] = [];
   let budgetToday = '';
   if (adjust && userPreferences) {
@@ -302,16 +303,19 @@ async function getUserGoalsForRange(
         calories: string | number | null;
         food_entry_count?: number | string | null;
       }[];
+      const dayOf = (row: (typeof rows)[number]) =>
+        row.entry_date instanceof Date
+          ? localDateToDay(row.entry_date)
+          : String(row.entry_date).slice(0, 10);
       // A day with only supplements logged has no food: it stays neutral.
       eatenByDate = new Map(
         rows
           .filter((row) => Number(row.food_entry_count ?? 1) > 0)
-          .map((row) => [
-            row.entry_date instanceof Date
-              ? localDateToDay(row.entry_date)
-              : String(row.entry_date).slice(0, 10),
-            Number(row.calories) || 0,
-          ])
+          .map((row) => [dayOf(row), Number(row.calories) || 0])
+      );
+      // What was actually taken in, for what the week has used.
+      intakeByDate = new Map(
+        rows.map((row) => [dayOf(row), Number(row.calories) || 0])
       );
     }
     // The weekly budget counts a day's credited exercise as part of what the
@@ -699,6 +703,7 @@ async function getUserGoalsForRange(
         goalMode === 'weekly' &&
         goalModeCalculationMethod === 'manual' &&
         goalCalories > 0;
+      const targetBeforeMode = goalCalories;
       let targetResult: CalorieTargetResult | null = null;
       if (bmr > 0 || hasWeeklyManualBaseline) {
         const age = userProfile
@@ -863,7 +868,20 @@ async function getUserGoalsForRange(
           const presetKcal = Math.round(Number(presetGoals?.calories));
           const cycled = planned ? null : cycledWeek?.[weekday]?.target;
           let laterKcal = cycled ?? Math.round(uncycledTarget);
-          if (presetKcal > 0) laterKcal = presetKcal;
+          // The preset's calories count only when they are the baseline (a
+          // manual target or none computed); then the goal mode, the safety
+          // floor and breastfeeding treat that day as they treat this one.
+          if (
+            presetKcal > 0 &&
+            (targetResult === null || goalModeCalculationMethod === 'manual')
+          ) {
+            const modeDelta = targetResult
+              ? targetResult.finalTarget - targetBeforeMode
+              : 0;
+            laterKcal =
+              Math.max(presetKcal + modeDelta, floor ?? 0) +
+              lactation.addedKcal;
+          }
           laterTargets.push(laterKcal);
         }
         budget = weeklyBudgetDayTarget({
@@ -945,6 +963,7 @@ async function getUserGoalsForRange(
           budgeted,
           allowance: refuelKcal + plannedAllowance,
           eaten: eaten === undefined ? null : eaten,
+          intake: intakeByDate.get(dateStr) ?? null,
           shift: appliedShift,
           shiftWeekStart: budget?.weekStart,
         });

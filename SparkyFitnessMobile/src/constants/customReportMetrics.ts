@@ -28,6 +28,7 @@ const GROUP_ORDER: readonly MetricGroup[] = [
   'training',
   'bloodPressure',
   'body',
+  'bowel',
 ];
 
 const EXTRA_METRIC_LABELS: Record<

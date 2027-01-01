@@ -270,6 +270,9 @@ export async function getDailySummary({
       Number(rawGoalData?.[nutrient] ?? 0)
   );
 
+  const weeklyBudget =
+    adjustedGoalData?.weekly_calorie_budget as WeeklyCalorieBudgetDay;
+
   const computedAdjustedGoals: {
     calories: number;
     protein: number;
@@ -329,11 +332,15 @@ export async function getDailySummary({
           calorieCycling: adjustedGoalData.calorie_cycling as CalorieCyclingDay,
         }
       : {}),
-    // The weekly calorie budget on this day, when switched on for it.
-    ...(adjustedGoalData?.weekly_calorie_budget
+    // The weekly calorie budget on this day, when switched on for it. Its
+    // target is the day's goal in the balance, which Device Projection may
+    // have moved, so the card and the Diary show the same number.
+    ...(weeklyBudget
       ? {
-          weeklyCalorieBudget:
-            adjustedGoalData.weekly_calorie_budget as WeeklyCalorieBudgetDay,
+          weeklyCalorieBudget: {
+            ...weeklyBudget,
+            target: calorieBalance.goal,
+          },
         }
       : {}),
     // Extra calories while breastfeeding (#1929); no birth date in it.

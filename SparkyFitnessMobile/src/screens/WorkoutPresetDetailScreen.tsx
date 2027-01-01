@@ -219,6 +219,7 @@ const WorkoutPresetDetailScreen: React.FC<WorkoutPresetDetailScreenProps> = ({
       exerciseConfigs: buildPresetLiveExerciseConfigs(adjusted),
       sourcePresetId: preset.id,
       sessionChanges: applied,
+      presetDescription: preset.description ?? null,
       workoutFormat: preset.workout_format ?? 'standard',
       timeCapSeconds: preset.time_cap_seconds ?? null,
     });

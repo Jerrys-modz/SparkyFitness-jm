@@ -8,6 +8,18 @@
  * person to check their event's rules, and the preset made can be edited.
  */
 
+/**
+ * The description a race template's workout is made with. It marks a workout
+ * as made for racing: only those open on the split clock by default.
+ */
+export const HYBRID_RACE_PRESET_DESCRIPTION = 'Hybrid race';
+
+export function isHybridRacePreset(
+  description: string | null | undefined
+): boolean {
+  return description === HYBRID_RACE_PRESET_DESCRIPTION;
+}
+
 export const HYBRID_RACE_DIVISIONS = [
   'women_open',
   'men_open',

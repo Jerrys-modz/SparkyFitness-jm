@@ -15,8 +15,8 @@ proxy_set_header X-Forwarded-Ssl on;
 
 This sample can be found under [sample](https://github.com/CodeWithCJ/SparkyFitness/wiki/Sample-Setup)
 
-If you want to rely on docker networking instead, choose the scheme ```http```, enter the container name ```sparkyfitness-frontend```
-and port ```80```.Note: In order for docker networking to work, the Nginx Proxy Manager network has to be connected to the ```sparkyfitness-frontend``` container. You can find the name of your networks using ```docker network ls```, find the container name using ```docker container ls``` and connect them using ```docker network connect network container```.
+If you want to rely on docker networking instead, choose the scheme `http`, enter the container name `sparkyfitness-frontend`
+and port `80`.Note: In order for docker networking to work, the Nginx Proxy Manager network has to be connected to the `sparkyfitness-frontend` container. You can find the name of your networks using `docker network ls`, find the container name using `docker container ls` and connect them using `docker network connect network container`.
 
 ## Keeping calendar links out of your logs
 
@@ -44,11 +44,11 @@ To accept only devices that hold a certificate you issued, see [Client Certifica
 
 [Live Location](/features/exercises/live-location) links must open for people without an account or a VPN. If the rest of SparkyFitness should stay private, publish only what that page needs:
 
-| Path | Why |
-| --- | --- |
-| `/live` | The page |
-| `/assets/` | Its scripts and styles |
-| `/locales/` | Its texts |
+| Path                         | Why                            |
+| ---------------------------- | ------------------------------ |
+| `/live`                      | The page                       |
+| `/assets/`                   | Its scripts and styles         |
+| `/locales/`                  | Its texts                      |
 | `/api/v2/live-share-public/` | Reads the position of one link |
 
 For example, in a public nginx server block:
@@ -66,6 +66,23 @@ Add the headers from the top of this page: the limit on wrong guesses counts per
 Links use `SPARKY_FITNESS_FRONTEND_URL`, so set that to the public address. The secret part of a link comes after `#`, which browsers do not send, so it does not appear in your proxy's logs.
 
 With Cloudflare Access, add a **Bypass** policy for these four paths. With client certificates, do not require one for them.
+
+## Web application firewalls
+
+Some firewalls refuse a request that holds too many values. CrowdSec AppSec does this from version 1.8.3, with a limit of 1,000, and a synced workout with a GPS route can hold tens of thousands. The sync then fails with a `403`, and the CrowdSec log shows `too_many_args`.
+
+Update both the server and the mobile app first. Current versions send long routes and heart rate in a compact form, which keeps normal syncs under the limit.
+
+A few unusually large items can still go over it, because they cannot be split: one day with very many workouts, or one night of sleep with hundreds of stage changes. If a sync still fails after updating, or you cannot update yet, allow large requests on the two upload addresses only. Add this to your CrowdSec AppSec configuration file and restart CrowdSec:
+
+```yaml
+pre_eval:
+  - filter: req.URL.Path in ["/api/health-data", "/api/generic-health/samples"]
+    apply:
+      - AllowProtocolError(ProtocolErrorTooManyArgs)
+```
+
+CrowdSec does not inspect the values past its limit in those requests. All other addresses keep the normal limit.
 
 ## Running behind Cloudflare Tunnel + Cloudflare Access
 

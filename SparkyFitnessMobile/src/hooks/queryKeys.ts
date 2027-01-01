@@ -588,6 +588,8 @@ export const runEstimatesQueryKey = (today: string) =>
 /** Coordinates are rounded to two decimals, as the server sends them on. */
 export const weatherConditionsQueryKey = (lat: number, lon: number) =>
   ['weatherConditions', lat.toFixed(2), lon.toFixed(2)] as const;
+export const runWindowForecastQueryKey = (area: string) =>
+  ['runWindowForecast', area] as const;
 export const fitnessFatigueRootQueryKey = ['fitnessFatigue'] as const;
 export const fitnessFatigueQueryKey = (today: string) =>
   [...fitnessFatigueRootQueryKey, today] as const;
@@ -666,6 +668,14 @@ export const customMoodsQueryKey = ['customMoods'] as const;
 
 export const symptomEntriesQueryKey = (fromDate: string, toDate: string) =>
   ['symptomEntries', fromDate, toDate] as const;
+export const bowelTrackingQueryKeyRoot = ['bowelTracking'] as const;
+export const bowelDayQueryKey = (date: string) =>
+  [...bowelTrackingQueryKeyRoot, 'day', date] as const;
+export const bowelHistoryQueryKey = (startDate: string, endDate: string) =>
+  [...bowelTrackingQueryKeyRoot, 'history', startDate, endDate] as const;
+export const bowelContextQueryKey = (ids: string[]) =>
+  [...bowelTrackingQueryKeyRoot, 'context', ...ids] as const;
+
 export const symptomEntriesRootQueryKey = ['symptomEntries'] as const;
 // Overlapping lists get their own key: the same range without the flag holds
 // fewer entries (the history screen's 30 days can match a calendar month).
@@ -855,3 +865,16 @@ export const hybridRaceLastAttemptQueryKey = (
   ] as const;
 
 export const achievementsQueryKeyRoot = ['achievements'] as const;
+
+export const hybridRaceLastAttemptQueryKeyRoot = [
+  'hybridRaceLastAttempt',
+] as const;
+export const hybridRaceLastAttemptQueryKey = (
+  partNames: readonly string[],
+  beforeSessionId: string | undefined
+) =>
+  [
+    ...hybridRaceLastAttemptQueryKeyRoot,
+    partNames,
+    beforeSessionId ?? null,
+  ] as const;

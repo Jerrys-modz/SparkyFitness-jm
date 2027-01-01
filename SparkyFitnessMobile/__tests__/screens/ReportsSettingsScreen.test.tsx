@@ -87,6 +87,7 @@ describe('ReportsSettingsScreen', () => {
       'heartRate',
       'oralCare',
       'healthAge',
+      'bowel',
       'compare',
       'custom',
     ]);
@@ -116,6 +117,7 @@ describe('ReportsSettingsScreen', () => {
         'heartRate',
         'oralCare',
         'healthAge',
+        'bowel',
         'custom',
       ],
     });
@@ -161,7 +163,7 @@ describe('ReportsSettingsScreen', () => {
     test('keeps its place when the reports around it move', () => {
       renderScreen();
 
-      // Oral care, which is off, keeps its slot while Compare moves past Health age.
+      // Oral care, which is off, keeps its slot while Compare moves past Bowel.
       fireEvent(
         screen.getByTestId('reports-report-drag-handle-compare'),
         'accessibilityAction',
@@ -169,11 +171,12 @@ describe('ReportsSettingsScreen', () => {
       );
 
       const order = useAppPreferencesStore.getState().reportOrder;
-      expect(order.slice(-5)).toEqual([
+      expect(order.slice(-6)).toEqual([
         'heartRate',
         'oralCare',
-        'compare',
         'healthAge',
+        'compare',
+        'bowel',
         'custom',
       ]);
     });
@@ -190,6 +193,7 @@ describe('ReportsSettingsScreen', () => {
           'exercise',
           'heartRate',
           'healthAge',
+          'bowel',
           'custom',
         ],
       });
@@ -208,9 +212,10 @@ describe('ReportsSettingsScreen', () => {
 
       mockFeaturesOff = new Set();
       renderScreen();
-      expect(orderedRowKeys().slice(-4)).toEqual([
+      expect(orderedRowKeys().slice(-5)).toEqual([
         'oralCare',
         'healthAge',
+        'bowel',
         'compare',
         'custom',
       ]);

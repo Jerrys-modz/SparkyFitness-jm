@@ -44,6 +44,11 @@ export interface WeeklyBudgetLedgerDay {
   /** Calories logged that day, or null when nothing was logged. */
   eaten: number | null;
   /**
+   * Calories actually taken in that day, supplements included, when eaten
+   * leaves a supplement-only day out. Only used for what the week has used.
+   */
+  intake?: number | null;
+  /**
    * What the budget moved that day by. A day still open between today and the
    * day being worked out is taken as eaten to its moved target, so looking
    * ahead does not hand out the same calories twice.
@@ -193,6 +198,7 @@ export function weeklyBudgetDayTarget(
   let unloggedDays = 0;
   let openShift = 0;
   let openAllowance = 0;
+  let openEaten = 0;
   const seen = new Set<string>();
   for (const day of input.ledger) {
     if (seen.has(day.date)) continue;
@@ -211,6 +217,12 @@ export function weeklyBudgetDayTarget(
     if (!completed) {
       openShift += heldShift;
       openAllowance += Math.round(day.allowance) || 0;
+      // Eaten on a day before the one shown that is still open (today, when a
+      // later day is shown).
+      const intake = day.intake ?? day.eaten;
+      if (intake !== null && Number.isFinite(intake) && intake > 0) {
+        openEaten += intake;
+      }
       continue;
     }
     if (
@@ -224,6 +236,9 @@ export function weeklyBudgetDayTarget(
       unloggedDays += 1;
       openShift += heldShift;
       openAllowance += Math.round(day.allowance) || 0;
+      // Taken as eaten to its moved target, so the week's remainder stays
+      // whole.
+      openEaten += (Math.round(day.allowance) || 0) + heldShift;
       continue;
     }
     countedDays += 1;
@@ -232,6 +247,7 @@ export function weeklyBudgetDayTarget(
   }
   allowanceSoFar = Math.round(allowanceSoFar);
   eatenSoFar = Math.round(eatenSoFar);
+  openEaten = Math.round(openEaten);
   const carryover = allowanceSoFar - eatenSoFar;
   const toShare = carryover - openShift;
 
@@ -274,6 +290,7 @@ export function weeklyBudgetDayTarget(
     eatenSoFar,
     countedDays,
     unloggedDays,
+    openEaten,
     weekBudget: allowanceSoFar + openAllowance + plannedLeft,
     followsCycling: laterTargets.some((later) => later !== baseTarget),
   };

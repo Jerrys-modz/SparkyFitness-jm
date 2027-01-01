@@ -145,6 +145,9 @@ export function choiceFeatureLabel(
       return t('oralCare.title', 'Oral care');
     case 'healthAge':
       return t('healthAge.title', 'Health age');
+    case 'bowelTracking':
+      // No module tab: named like its Check-In tab.
+      return t('checkIn.tabs.bowel', 'Bowel');
     case 'fasting':
       // Its Check-In tab is shared with mood, so it is named like its report.
       return t('reports.fasting.insightsTab', 'Fasting');

@@ -378,7 +378,15 @@
         "dashboardReset": "default restore clear pages",
         "featureAchievements": "xp points levels badges quests streak leaderboard awards",
         "injuries": "pain recovery hurt strain",
-        "weeklyBudget": "carry over carryover largest daily change cap percent"
+        "weeklyBudget": "carry over carryover largest daily change cap percent",
+        "appIconShortcuts": "launcher long press home screen pin quick actions",
+        "appIconShortcutsMenu": "launcher long press home screen pin reorder",
+        "runWindow": "weather forecast running hour",
+        "runWindowEarliest": "morning start hour",
+        "runWindowLatest": "evening end hour",
+        "runWindowAvoidDark": "daylight night sunrise sunset",
+        "runWindowArea": "home town place weather",
+        "bowelReminder": "bowel toilet constipation stool"
       }
     },
     "rows": {
@@ -410,7 +418,8 @@
       "heartRateZones": "Heart Rate Zones",
       "heartRateZonesSubtitle": "Max and resting heart rate, zone method",
       "garmin": "Garmin",
-      "widgets": "Widgets"
+      "widgets": "Widgets",
+      "appIconShortcuts": "App Icon Shortcuts"
     },
     "theme": {
       "title": "Theme",
@@ -573,7 +582,8 @@
       "macroAlerts": "Macro alerts",
       "bodySignals": "Body signals",
       "routines": "Routine reminders",
-      "bedtime": "Bedtime reminders"
+      "bedtime": "Bedtime reminders",
+      "bowel": "Check-in"
     },
     "moodCheckin": {
       "title": "How are you feeling?",
@@ -688,6 +698,10 @@
       "title": "Wind down",
       "suggestionBody": "Suggested bedtime tonight: {{time}}.",
       "targetBody": "The bedtime in your settings is {{time}}."
+    },
+    "bowel": {
+      "title": "Time for a check-in",
+      "body": "Open the app to add it."
     }
   },
   "activeWorkout": {
@@ -920,7 +934,9 @@
         "increaseWeight": "Increase weight for set {{setNumber}}",
         "decreaseWeight": "Decrease weight for set {{setNumber}}",
         "increaseReps": "Increase reps for set {{setNumber}}",
-        "decreaseReps": "Decrease reps for set {{setNumber}}"
+        "decreaseReps": "Decrease reps for set {{setNumber}}",
+        "removeLast": "Remove the last set",
+        "repsShort": "Reps"
       },
       "chips": {
         "label": "Exercise {{number}} of {{total}}, {{name}}, {{status}}",
@@ -953,8 +969,6 @@
         "set": "Set",
         "prev": "Prev",
         "reps": "Reps",
-        "doNow": "Do it now",
-        "doNowLabel": "Do {{name}} now",
         "doNowHeld": "Finish or cancel the hold first"
       },
       "superset": {
@@ -970,7 +984,8 @@
         "addRound": "Add round",
         "matchRounds_one": "Match sets to {{count}} round",
         "matchRounds_other": "Match sets to {{count}} rounds",
-        "done": "Superset done"
+        "done": "Superset done",
+        "removeRound": "Remove last round"
       },
       "hero": {
         "label": "Set {{setNumber}} of {{total}}",
@@ -1118,10 +1133,26 @@
         "holdKeep": "Keep going",
         "holdLog": "Log at zero",
         "previousValues": "Previous values",
-        "previousValuesSubtitle": "Shown once per row in the table.",
+        "previousValuesSubtitle": "Last time's values in each row, and your recent sessions under the sets.",
         "celebrateRecords": "Celebrate records",
         "celebrateRecordsSubtitle": "Shows the full-screen New PR card when a logged set beats your best. Records are still saved and shown on the workout summary when this is off.",
-        "footnote": "One exercise per screen. The strip on top moves between exercises."
+        "footnote": "One exercise per screen. The strip on top moves between exercises.",
+        "setInput": "Enter weight and reps with",
+        "setInputSubtitle": "What opens when you tap the weight or reps of the current set. The wheels move in the same steps as the + and − buttons.",
+        "setInputKeyboard": "Keyboard",
+        "setInputWheels": "Wheels"
+      },
+      "recent": {
+        "title": "Recent sessions",
+        "titleFor": "Recent: {{name}}",
+        "topWeight": "Top weight",
+        "topReps": "Most reps",
+        "topDuration": "Longest time",
+        "topDistance": "Farthest distance",
+        "trendLabel": "{{metric}}, oldest to newest: {{values}}"
+      },
+      "wheels": {
+        "type": "Type instead"
       }
     }
   },
@@ -1189,7 +1220,13 @@
     "describeMealHint": "Type or speak",
     "describeShort": "Describe",
     "socialHint": "Share",
-    "social": "Social"
+    "social": "Social",
+    "bloodPressure": "Blood Pressure",
+    "bloodPressureHint": "Reading",
+    "labResults": "Lab Results",
+    "addManually": "Add manually",
+    "bowel": "Bowel movement",
+    "bowelHint": "Type and details"
   },
   "timeOff": {
     "line": {
@@ -1475,7 +1512,8 @@
     "bodyCompositionScan": "Scan result sheet",
     "trimActivity": "Trim activity",
     "races": "Races",
-    "raceDetail": "Race"
+    "raceDetail": "Race",
+    "appIconShortcutsSettings": "App Icon Shortcuts"
   },
   "activityShare": {
     "title": "Share Activity",
@@ -1588,8 +1626,8 @@
   "healthSync": {
     "appleHealth": "Apple Health",
     "healthConnect": "Health Connect",
-    "appleSummary": "Reads selected data from Apple Health and syncs it to your self-hosted server.",
-    "connectSummary": "Reads selected data from Health Connect and syncs it to your self-hosted server.",
+    "appleSummary": "Choose which Apple Health data to import on this phone. When you switch accounts or server addresses, confirm where to send it.",
+    "connectSummary": "Choose which Health Connect data to import on this phone. When you switch accounts or server addresses, confirm where to send it.",
     "appleDetail": "SparkyFitness reads the health data you select below using Apple Health (HealthKit). If sync is enabled, data is synchronized only between your device and your self-hosted SparkyFitness server (manual or background).\n\nManage or remove access in Settings → Health → Data Access & Devices → SparkyFitnessMobile",
     "connectDetail": "SparkyFitness reads the health data you select below using Health Connect. If sync is enabled, data is synchronized only between your device and your self-hosted SparkyFitness server (manual or background).",
     "title": "Health Data to Sync",
@@ -1779,7 +1817,9 @@
     "chooseProfile": "Choose dashboard",
     "myDashboard": "My dashboard",
     "showMyDashboard": "Show my dashboard",
-    "showFamilyDashboard": "Show family dashboard"
+    "showFamilyDashboard": "Show family dashboard",
+    "energyStatLabel": "{{label}}, {{value}} {{unit}}",
+    "energyBalanceLabel": "{{balance}} {{unit}} remaining, goal {{goal}} {{unit}}"
   },
   "syncScreen": {
     "healthConnectSettings": "Health Connect settings",
@@ -1825,7 +1865,6 @@
       "message": "Exports are now set up separately for each account. To resume, turn on the items you want to export below. Records written before the upgrade stay in your health app."
     },
     "writebackSaveError": "Could not save the writeback setting. Please try again.",
-    "retryWritebackAccount": "Unable to verify the account for writeback. Tap to retry.",
     "removal": {
       "removed": "Removed",
       "deleted": "Removed tracked records for this account from {{store}}.",
@@ -1865,6 +1904,23 @@
       "quickDescription": "Sends all your health data. Workouts already synced keep the map and heart rate they have.",
       "all": "All Sync",
       "allDescription": "The same, and also re-reads the map and heart rate for workouts already synced. Slower."
+    },
+    "importSaveError": "Could not save your sync choices. Please try again.",
+    "retrySyncAccount": "Unable to load sync settings for this account. Tap to retry.",
+    "importConsent": {
+      "off": "Health imports are off",
+      "hint": "You can turn them back on in Sync settings.",
+      "title": "Send health data to this account?",
+      "message": "This phone will share the following data with this account.",
+      "workouts": "Workouts can include heart rate, GPS routes and other details when permitted.",
+      "detail": "Your metric choices stay on this phone even if you turn imports off. You can change them in Sync settings.",
+      "error": "Could not confirm your settings. Check the account and selections and try again.",
+      "allow": "Allow imports",
+      "decline": "Turn off imports",
+      "paused": "Adjust your selections below, then confirm which account can receive them. Export settings are unchanged.",
+      "exportOnly": "Only enabled exports will run",
+      "unavailable": "Could not verify the account. Try again when connected.",
+      "review": "Review and enable imports"
     }
   },
   "syncFrequency": {
@@ -2225,7 +2281,9 @@
     "routines": "Routines",
     "routinesSubtitle": "Show today's routines to tick off, with their streaks",
     "shareLoggingStreakSubtitle": "Create a picture or text with your food logging streak",
-    "achievementsSubtitle": "Show your level, today's XP and weekly quests"
+    "achievementsSubtitle": "Show your level, today's XP and weekly quests",
+    "bowel": "Bowel movements",
+    "bowelSubtitle": "Show the day's movements and the last seven days"
   },
   "diarySettings": {
     "updateFailed": "Failed to update setting.",
@@ -2359,7 +2417,13 @@
     "bedtimeSourceTarget": "My setting",
     "bedtimeSourceSuggestionHint": "No reminder until 7 recent nights have bed and wake times.",
     "bedtimeInSettings": "Bedtime in your settings",
-    "bedtimeSaveFailed": "Couldn't save your bedtime."
+    "bedtimeSaveFailed": "Couldn't save your bedtime.",
+    "bowel": "Bowel movements",
+    "bowelReminder": "Check-in reminder",
+    "bowelReminderSubtitle": "A discreet nudge after days with nothing logged",
+    "bowelReminderDays": "Remind after",
+    "bowelReminderDaysValue_one": "{{count}} day",
+    "bowelReminderDaysValue_other": "{{count}} days"
   },
   "workoutSettings": {
     "variationSuggestions": "Variation suggestions",
@@ -2408,7 +2472,9 @@
     "exerciseSearchLanguageSubtitle": "Search online exercise databases that support languages, and name the exercises you add from them, in this language. Free Exercise DB keeps its catalog names.",
     "exerciseSearchLanguageApp": "Same as app",
     "liveEvents": "Live workout webhooks",
-    "liveEventsHint": "Send workout, set and rest timer events to your server for subscribed webhooks. Requires a connection."
+    "liveEventsHint": "Send workout, set and rest timer events to your server for subscribed webhooks. Requires a connection.",
+    "runWindow": "Best time to run",
+    "runWindowSubtitle": "When you can run, the dark, and your area. Needs a weather provider."
   },
   "restPeriod": {
     "title": "Rest period",
@@ -3583,7 +3649,12 @@
     "readErrors_one": "{{count}} metric could not be read. It will retry next sync.",
     "readErrors_other": "{{count}} metrics could not be read. They will retry next sync.",
     "uploadErrors_one": "{{count}} record was rejected by the server. See logs.",
-    "uploadErrors_other": "{{count}} records were rejected by the server. See logs."
+    "uploadErrors_other": "{{count}} records were rejected by the server. See logs.",
+    "inactive": "Health sync is off",
+    "enable": "Enable imports or exports in Sync settings to sync health data.",
+    "verifyAccount": "Couldn’t verify the active account. Check your connection and try again.",
+    "cancelled": "Sync stopped because the account or sync settings changed. Start sync again.",
+    "readSettings": "Couldn’t load your sync settings. Please try again."
   },
   "fastingCard": {
     "title": "Fasting",
@@ -4088,6 +4159,10 @@
     "achievements": {
       "description": "XP, levels and badges for what you already log, weekly quests and an optional leaderboard. Scoring goes on while it is off, so you lose nothing.",
       "stillJoined": "You joined the leaderboard. Others stop seeing you once Achievements is also off on the website, or when you leave."
+    },
+    "bowelTracking": {
+      "title": "Bowel movements",
+      "description": "Log bowel movements with the Bristol scale and see them over time. While it is off, its reminder stops and comes back when you turn it on."
     }
   },
   "measurements": {
@@ -5193,19 +5268,24 @@
       "serverChanged": "The active server changed during the import. Switch back to that server to resume, or start over to import into this one.",
       "uploadFailed": "Uploading to your server failed{{details}}. Check your connection and resume to retry.",
       "windowFailed": "Reading health data failed{{details}}. Resume to retry from where it stopped.",
-      "alreadyRunningResume": "Another sync is running right now. Wait a moment for it to finish, then resume."
+      "alreadyRunningResume": "Another sync is running right now. Wait a moment for it to finish, then resume.",
+      "consentChanged": "Import paused because your sync settings changed. Review your choices before resuming.",
+      "verifyAccount": "Couldn’t verify the active account. Check your connection and account, then try again. Your progress is saved.",
+      "clearFailed": "Couldn’t clear your saved import progress. Tap Start Over to try again.",
+      "noOverlap": "None of the metrics from this import are enabled. Turn one back on in Health Sync to resume, or choose Start Over to use your current selection."
     },
     "idle": {
       "noHistory": "No historical data was found in {{source}} for your enabled metrics.",
       "noMetrics": "No metrics are enabled. Turn on the metrics you want under Health Sync first.",
-      "noServer": "No active server is configured.",
       "serverChanged": "The active server changed during the import, so it stopped. Start again to import into the current server.",
       "alreadyRunning": "Another sync is running right now. Wait a moment for it to finish, then start the import.",
       "title": "Import your health history",
       "description": "Import all of your past {{source}} data into SparkyFitness with a one-time backfill of every enabled metric, from your earliest recorded data up to today.",
       "source": "Source",
       "dataTypes": "Data types enabled",
-      "timing": "Takes a few minutes. You can pause any time and pick up where you left off."
+      "timing": "Takes a few minutes. You can pause any time and pick up where you left off.",
+      "verifyAccount": "Couldn’t verify the active account. Check your connection and try again.",
+      "consentChanged": "Sync settings changed. Review your choices and start the import again."
     },
     "time": {
       "underMinute": "Under a minute",
@@ -5241,8 +5321,8 @@
       "finishingPause": "Finishing up, then pausing."
     },
     "interrupted": {
-      "selectionChanged": "Your metric selection has changed since this import started. Resume continues with the original selection and Start Over uses the current one.",
-      "savedDays": "Days already imported are saved. Starting over discards them and re-imports from day 1."
+      "savedDays": "Days already imported are saved. Starting over discards them and re-imports from day 1.",
+      "resumeEnabledMetricsOnly": "Your metric selection has changed since this import started. Resume skips metrics you turned off. Choose Start Over to include newly enabled metrics."
     },
     "done": {
       "complete": "Import complete",
@@ -9082,7 +9162,29 @@
     "logWaterInBackground": "Log water without opening the app",
     "fasting": "Fasting",
     "waterLogged": "Water logged",
-    "waterFailed": "Could not log water"
+    "waterFailed": "Could not log water",
+    "foodPhoto": "Food photo",
+    "describeMeal": "Describe meal",
+    "dailyCheckIn": "Daily check-in",
+    "logMood": "Log mood",
+    "journal": "Journal",
+    "brushTimer": "Brush timer",
+    "oralCare": "Oral care",
+    "askSparky": "Ask Sparky",
+    "startWorkout": "Start workout",
+    "logWorkout": "Log workout",
+    "recordActivity": "Record activity",
+    "logActivity": "Log activity",
+    "measurements": "Measurements",
+    "medications": "Medications",
+    "bloodPressure": "Blood pressure",
+    "symptoms": "Symptoms",
+    "progressPhotos": "Progress photos",
+    "wellness": "Wellness",
+    "logCycle": "Log cycle",
+    "logPregnancy": "Log pregnancy",
+    "mindfulness": "Mindfulness",
+    "wellnessFailed": "Could not load wellness settings"
   },
   "watchComplications": {
     "deleteTitle": "Delete complication",
@@ -9232,7 +9334,8 @@
       "trend": "Weight trend",
       "workout": "Workout",
       "fasting": "Fasting",
-      "steps": "Steps"
+      "steps": "Steps",
+      "bowel": "Bowel"
     },
     "complications": {
       "sources": {
@@ -9973,7 +10076,22 @@
     "routineEveryDay": "Every day",
     "routineSpecificDays": "Specific days",
     "routineEveryNDays": "Every {{days}} days",
-    "routineReminders": "Reminder times: {{times}}"
+    "routineReminders": "Reminder times: {{times}}",
+    "hidden": "Hidden",
+    "showAgain": "Show again",
+    "removeTitle": "Hide or delete {{name}}?",
+    "removeMessage": "Hide this category to keep its history and remove it from new check-ins. You can show it again later. Deleting it also removes its history.",
+    "hide": "Hide (keep history)",
+    "deleteWithHistory": "Delete including history",
+    "permanentTitle": "Delete permanently?",
+    "permanentMessage": "This permanently deletes {{name}} and all measurements logged under it. This cannot be undone.",
+    "deletePermanently": "Delete permanently",
+    "showNamed": "Show {{name}} again",
+    "hiddenSuccess": "Category hidden",
+    "restoreSuccess": "Category restored",
+    "changeFailed": "Failed to update category",
+    "hideServerUpdateTitle": "Server update required",
+    "hideServerUpdateMessage": "Update your server before hiding categories so logged history is kept."
   },
   "customCategoryEdit": {
     "createTitle": "Add category",
@@ -11369,7 +11487,9 @@
     "custom": "Custom charts",
     "customSubtitle": "Charts you built on the web",
     "healthAge": "Health age",
-    "healthAgeSubtitle": "Your habits and readings against typical people"
+    "healthAgeSubtitle": "Your habits and readings against typical people",
+    "bowel": "Bowel movements",
+    "bowelSubtitle": "How often, what consistency and when"
   },
   "nutritionReport": {
     "title": "Nutrition",
@@ -11609,7 +11729,9 @@
       "sleepEnergy": "Energy today",
       "sleepChronotype": "Chronotype",
       "sleepBaseline": "Baseline sleep need",
-      "appetite": "Hunger & fullness"
+      "appetite": "Hunger & fullness",
+      "bowelChart": "Movements per day chart",
+      "bowelConsistency": "Consistency"
     },
     "hydrationSections": "Hydration report",
     "measurementsSections": "Measurements report",
@@ -11619,7 +11741,8 @@
     "substancesSections": "Caffeine and alcohol report",
     "exerciseSections": "Exercise report",
     "heartRateSections": "Heart rate report",
-    "oralCareSections": "Oral care report"
+    "oralCareSections": "Oral care report",
+    "bowelSections": "Bowel report"
   },
   "hydrationReport": {
     "title": "Hydration",
@@ -13269,7 +13392,8 @@
       "food": "Food",
       "training": "Training",
       "bloodPressure": "Blood pressure",
-      "body": "Body"
+      "body": "Body",
+      "bowel": "Bowel"
     },
     "metrics": {
       "mood": "Mood",
@@ -13296,7 +13420,9 @@
       "trainingLoad": "Training load",
       "weightTrend": "Weight trend",
       "steps": "Steps",
-      "vo2Max": "VO2 max"
+      "vo2Max": "VO2 max",
+      "bowelMovements": "Bowel movements",
+      "bristolAverage": "Average Bristol type"
     },
     "phrase": {
       "lastNights": "last night's {{metric}}",
@@ -13431,7 +13557,9 @@
       "weight": "weight",
       "sleep": "sleep",
       "workouts": "workouts",
-      "meditation": "meditation"
+      "meditation": "meditation",
+      "bowel": "bowel movements",
+      "bristol": "Bristol types"
     },
     "start": {
       "suggestions": "Try one of these",
@@ -14569,7 +14697,8 @@
       "medication": "Medication dose",
       "injection": "Injection",
       "symptom": "Symptom log",
-      "movementGuide": "Movement guide"
+      "movementGuide": "Movement guide",
+      "bowel": "Bowel movement"
     },
     "libraryNote": "Workouts, exercises, foods, meals, training programs and the training calendar saved on this phone are available offline. Programs and plans can be changed once you are connected. Everything else in the Library needs a connection.",
     "foodHeading": "Food and water kept offline",
@@ -16353,10 +16482,10 @@
     "title": "Weekly budget",
     "used": "Used of {{total}}",
     "remaining": "Remaining",
-    "reasonNoDays": "No finished days counted yet this week, so today keeps its own target.",
-    "reasonOnTrack": "You are on track for the week, so today keeps its own target.",
-    "reasonUnder": "{{amount}} {{unit}} under so far, spread over {{daysLeft}}: {{shift}} {{unit}} today.",
-    "reasonOver": "{{amount}} {{unit}} over so far, spread over {{daysLeft}}: {{shift}} {{unit}} today.",
+    "reasonNoDays": "No finished days counted yet this week, so this day keeps its own target.",
+    "reasonOnTrack": "You are on track for the week, so this day keeps its own target.",
+    "reasonUnder": "{{amount}} {{unit}} under so far, spread over {{daysLeft}}: {{shift}} {{unit}} on this day.",
+    "reasonOver": "{{amount}} {{unit}} over so far, spread over {{daysLeft}}: {{shift}} {{unit}} on this day.",
     "limitedByCap": "Limited to ±{{percent}}% of your daily target.",
     "limitedByFloor": "A safety floor limited how the change was shared.",
     "dayTarget": "Target for this day",
@@ -18253,5 +18382,246 @@
       "automatic": "Automatic",
       "hint": "The plate calculator loads this for the exercise. Automatic picks a bar from the equipment."
     }
+  },
+  "appIconShortcuts": {
+    "categories": {
+      "nutrition": "Nutrition",
+      "training": "Training",
+      "health": "Health",
+      "wellbeing": "Wellbeing"
+    },
+    "previewTitle": "Preview",
+    "previewDescription": "Shown when you press and hold the SparkyFitness app icon.",
+    "previewEmpty": "No app icon shortcuts selected.",
+    "activeTitle": "Menu shortcuts ({{selected}} of {{max}})",
+    "activeDescription": "Drag a row by its handle to reorder. Toggle a shortcut off to remove it.",
+    "activeEmpty": "Turn on up to {{max}} shortcuts below to add them to the app icon menu.",
+    "availableTitle": "Available shortcuts",
+    "availableDescription": "Turn on a shortcut to add it to the app icon menu.",
+    "availableWithPin": "Turn on a shortcut to add it to the app icon menu, or tap Pin to place it directly on your home screen.",
+    "availableFull": "Menu is full ({{max}} of {{max}}). Turn a shortcut off above to add another.",
+    "availableFullWithPin": "Menu is full ({{max}} of {{max}}). Turn one off above to swap, or tap Pin to add any shortcut directly to your home screen.",
+    "hiddenWhileFeatureOff": "Off in Features — hidden from menu",
+    "runsInBackground": "Logs in background",
+    "backgroundShort": "Background",
+    "pin": "Pin",
+    "pinToHome": "Pin to home",
+    "pinA11y": "Pin {{name}} to home screen",
+    "pinNeedsServer": "Connect to a server first",
+    "pinFailed": "Could not pin shortcut",
+    "addA11y": "Add {{name}} to app icon menu",
+    "reorder": "Reorder {{name}}",
+    "reorderHint": "Changes where this shortcut sits in the app icon menu",
+    "reset": "Reset to default",
+    "searchMenuTitle": "Menu shortcuts"
+  },
+  "runWindow": {
+    "rain": {
+      "dry": "dry",
+      "possible": "chance of rain",
+      "likely": "rain likely",
+      "possibleCold": "chance of rain or snow",
+      "likelyCold": "rain or snow likely"
+    },
+    "trouble": {
+      "hotAllDay": "Hot all day.",
+      "hot": "Hot.",
+      "wetAllDay": "Rain likely all day.",
+      "wet": "Rain likely.",
+      "wetColdAllDay": "Rain or snow likely all day.",
+      "wetCold": "Rain or snow likely.",
+      "windyAllDay": "Windy all day.",
+      "windy": "Windy.",
+      "coldAllDay": "Cold all day.",
+      "cold": "Cold."
+    },
+    "anyTimeTomorrow": "Any time tomorrow morning is fine.",
+    "anyTimeToday": "Any time today is fine.",
+    "best": "Best at {{start}} to {{end}}: {{details}}.",
+    "leastBad": "{{trouble}} {{start}} is the least bad.",
+    "treadmill": "Too hot for pace targets: a treadmill is an option.",
+    "paceEases": "Pace targets will ease.",
+    "tomorrow": "Tomorrow: {{line}}",
+    "dark": "dark",
+    "notSafety": "A convenience, not a safety forecast. Check official warnings."
+  },
+  "runWindowSettings": {
+    "title": "Best time to run",
+    "earliest": "Earliest I can run",
+    "latest": "Done running by",
+    "description": "On a run day, the Diary and the Record screen say when the weather is best. It needs a weather provider, added on the web under Settings.",
+    "avoidDark": "Avoid the dark",
+    "avoidDarkSubtitle": "Offers daylight hours when there are any.",
+    "area": "My area",
+    "areaSubtitle": "Used when the phone has no last known place. A town, postcode or \"latitude, longitude\". Coordinates stay on this phone; a town or postcode is looked up by the map service on the phone. Only the rounded place goes to your weather provider.",
+    "areaNotFound": "That place was not found. Try a town or coordinates.",
+    "areaNeedsPermission": "Looking up a town needs location access. Allow location for this app, or type coordinates.",
+    "saveArea": "Save area"
+  },
+  "bowel": {
+    "title": "Bowel movements",
+    "log": "Log",
+    "stats": {
+      "notLogged": "Not logged",
+      "noMovement": "No movement",
+      "daysAgo_one": "{{formattedCount}} day ago",
+      "daysAgo_other": "{{formattedCount}} days ago",
+      "none": "None yet",
+      "thisDay": "This day",
+      "last": "Last one"
+    },
+    "card": {
+      "count_one": "{{formattedCount}} movement",
+      "count_other": "{{formattedCount}} movements"
+    },
+    "context": {
+      "water": "{{litres}} L water",
+      "fibre": "{{grams}} g fibre",
+      "dayOf": "That day",
+      "dayBefore": "Day before",
+      "nothing": "Nothing logged",
+      "sleep": "Sleep before: {{hours}} h {{minutes}} m",
+      "medications": "Medication in the 24 h before:",
+      "title": "Around this time",
+      "loading": "Loading…",
+      "error": "Could not load this. Tap to retry."
+    },
+    "warning": "Blood, or black or red stool, is worth telling a doctor about. Get urgent help if the bleeding is heavy or does not stop.",
+    "weekA11y_one": "{{formattedCount}} movement in the last 7 days",
+    "weekA11y_other": "{{formattedCount}} movements in the last 7 days",
+    "bristol": {
+      "1": "Hard lumps",
+      "2": "Lumpy",
+      "3": "Cracked",
+      "4": "Smooth and soft",
+      "5": "Soft blobs",
+      "6": "Mushy",
+      "7": "Watery"
+    },
+    "typeUnknown": "Type not noted",
+    "typeNumbered": "Type {{type}}: {{name}}",
+    "amounts": {
+      "small": "Small",
+      "medium": "Medium",
+      "large": "Large"
+    },
+    "colours": {
+      "brown": "Brown",
+      "yellow": "Yellow",
+      "green": "Green",
+      "black": "Black",
+      "red": "Red",
+      "pale": "Pale"
+    },
+    "straining": {
+      "mild": "Mild straining",
+      "none": "No straining",
+      "severe": "Severe straining"
+    },
+    "urgency": {
+      "none": "No urgency",
+      "mild": "Mild urgency",
+      "moderate": "Moderate urgency",
+      "severe": "Severe urgency"
+    },
+    "entry": {
+      "pain": "Pain {{pain}}/10",
+      "duration": "Took {{time}}"
+    },
+    "fields": {
+      "straining": "Straining",
+      "incomplete": "Incomplete",
+      "blood": "Blood",
+      "mucus": "Mucus",
+      "type": "Type",
+      "time": "Time",
+      "amount": "Amount",
+      "colour": "Colour",
+      "urgency": "Urgency",
+      "pain": "Pain (0-10)",
+      "notes": "Notes",
+      "duration": "Time spent (m:ss)"
+    },
+    "errors": {
+      "save": "Could not save the entry.",
+      "delete": "Could not delete the entry."
+    },
+    "toast": {
+      "saved": "Movement saved",
+      "tapUndo": "Tap to undo"
+    },
+    "deleteTitle": "Delete this entry?",
+    "loading": "Loading...",
+    "loadError": "Failed to load this day.",
+    "quickLog": "Quick log",
+    "notSure": "Save without a type",
+    "logDetails": "Log with details",
+    "undoNoMovement": "Remove the no movement mark",
+    "noMovementDay": "No movement this day",
+    "entries": "Entries",
+    "emptyMarked": "Marked as no movement",
+    "empty": "Nothing logged for this day",
+    "seeReport": "See report",
+    "dialog": {
+      "editTitle": "Edit entry",
+      "createTitle": "Log a bowel movement"
+    },
+    "consistency": {
+      "hard": "Hard (1-2)",
+      "typical": "Typical (3-4)",
+      "loose": "Loose (5-7)"
+    },
+    "durationTooLong": "At most 4 hours.",
+    "bristolDescription": {
+      "1": "Separate hard lumps",
+      "2": "Lumpy and sausage-like",
+      "3": "Sausage shape with cracks",
+      "4": "Smooth soft sausage or snake",
+      "5": "Soft blobs with clear-cut edges",
+      "6": "Mushy with ragged edges",
+      "7": "Liquid with no solid pieces"
+    },
+    "bristolMeaning": {
+      "1": "Severe constipation",
+      "2": "Mild constipation",
+      "3": "Normal",
+      "4": "Normal",
+      "5": "Lacking fiber",
+      "6": "Mild diarrhea",
+      "7": "Severe diarrhea"
+    },
+    "calendar": {
+      "empty": "Nothing logged this month.",
+      "loggedDays": "Days logged",
+      "movements": "Movements",
+      "perDay": "Per logged day",
+      "noMovementDays": "No-movement days",
+      "usualTime": "Usual time",
+      "previous": "Previous month",
+      "next": "Next month",
+      "error": "Could not load this month.",
+      "noType": "No type",
+      "legend": "The picture is the most unusual type of the day. Each dot is one movement."
+    },
+    "tabs": {
+      "log": "Log",
+      "history": "History"
+    }
+  },
+  "bowelReport": {
+    "title": "Bowel movements",
+    "tooltip_one": "{{formattedCount}} movement · {{date}}",
+    "tooltip_other": "{{formattedCount}} movements · {{date}}",
+    "tooltipUnlogged": "Nothing logged · {{date}}",
+    "loadError": "Failed to load the bowel report.",
+    "empty": "Nothing logged in this period",
+    "ofTotal_one": "{{formattedCount}} of {{formattedTotal}}",
+    "ofTotal_other": "{{formattedCount}} of {{formattedTotal}}",
+    "perDay": "Per logged day",
+    "daysSince": "Days since last",
+    "usualTime": "Usual time",
+    "chart": "Movements per day",
+    "consistency": "Consistency",
+    "noMovementDays": "Days marked no movement"
   }
 }

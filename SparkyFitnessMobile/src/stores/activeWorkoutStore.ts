@@ -26,6 +26,7 @@ import {
   calculateDropSetWeightsKg,
   calculateWarmupSets,
   defaultsToTransitions,
+  isHybridRacePreset,
   isHybridRaceShape,
   shiftSplit,
   type WarmupOptions,
@@ -60,6 +61,7 @@ import {
   ungroupSessionExercise,
   SIDE_SWITCH_REST_SEC,
   isSideSwitchAfter,
+  MAX_REST_SEC,
 } from '../utils/workoutSession';
 import type {
   LiveExerciseConfig,
@@ -1052,6 +1054,13 @@ export interface ActiveWorkoutState {
    */
   setExerciseRest: (entryId: string, seconds: number) => void;
   /**
+   * Set the rest after a set, and after the sets still to do later in the
+   * exercise that share its current rest and kind (warm-up or working), so a
+   * change carries on while a rest planned differently is kept. A superset
+   * writes whole rounds, for every member.
+   */
+  setUpcomingRest: (setId: string, seconds: number) => void;
+  /**
    * Rebase `startedAt` so the wall-clock span from start to the last completed
    * set equals `minutes` — the end-of-workout "adjust duration" path for a
    * workout left open across a long break. Duration stamping (and the calories
@@ -1814,6 +1823,66 @@ export function restSecAfterLoggingSet(
   return next == null ? null : restSecBeforeNextSet(session, setId, next.setId);
 }
 
+/** The exercises that take their rest together: a superset's members, or just it. */
+function roundMembers(
+  session: PresetSessionResponse,
+  exercise: ExerciseEntryResponse
+): ExerciseEntryResponse[] {
+  const run = getSupersetRuns(session.exercises).find((r) =>
+    r.entryIds.includes(exercise.id)
+  );
+  return run == null
+    ? [exercise]
+    : session.exercises.filter((e) => run.entryIds.includes(e.id));
+}
+
+/** A round's planned rest: the first member that has a set in it speaks for all. */
+function roundRestSec(members: ExerciseEntryResponse[], index: number): number {
+  const set = members.find((m) => m.sets[index] != null)?.sets[index];
+  return set?.rest_time ?? getDefaultRestSec();
+}
+
+/**
+ * The rest to show on a set still to do, or null when none can follow it (the
+ * last set, a drop set or the other side next, a format that times itself).
+ * Inside a superset it is the rest after the round.
+ */
+export function upcomingRestForSet(
+  state: Pick<
+    ActiveWorkoutState,
+    'session' | 'steps' | 'completedSetIds' | 'workoutFormat'
+  >,
+  setId: string
+): { seconds: number; perRound: boolean } | null {
+  const { session, steps, completedSetIds, workoutFormat } = state;
+  if (session == null || workoutFormat !== 'standard') return null;
+  const at = locateSet(session, setId);
+  if (at == null || completedSetIds[setId] != null) return null;
+  const members = roundMembers(session, at.exercise);
+  const perRound = members.length > 1;
+  // Log the rest of the round too, so the rest is judged at its end.
+  const round = members.flatMap((m) => {
+    const set = m.sets[at.setIndex];
+    return set != null ? [String(set.id)] : [];
+  });
+  const lastOfRound = round[round.length - 1];
+  const done = { ...completedSetIds };
+  for (const id of round) done[id] = 0;
+  const owed = restSecAfterLoggingSet(session, steps, done, lastOfRound);
+  if (owed == null) return null;
+  // What logging the round starts, so the preview, an edit and the countdown
+  // agree even when a deleted set left a member with another rest.
+  const seconds = owed > 0 ? owed : roundRestSec(members, at.setIndex);
+  // Zero is shown, and adjustable, only when it was chosen: a drop set next
+  // takes no rest whatever the set before says.
+  const next = nextStepAfter(steps, done, lastOfRound);
+  const nextAt = next != null ? locateSet(session, next.setId) : null;
+  const nextSet = nextAt?.exercise.sets[nextAt.setIndex];
+  const dropNext = isDropSetType(nextSet?.set_type);
+  if (owed === 0 && (seconds > 0 || dropNext)) return null;
+  return { seconds, perRound };
+}
+
 /**
  * Seed the completion map from server-persisted `completed_at` timestamps so
  * a workout started from a session with prior progress resumes where it left
@@ -2315,10 +2384,12 @@ export const useActiveWorkoutStore = create<ActiveWorkoutState>()(
           intervalRepsCompleted: 0,
           intervalStatus: 'rx',
           intervalScalingNotes: '',
-          // A hybrid race starts on the split clock; other For Time workouts
-          // turn it on from the HUD.
+          // A workout made as a hybrid race starts on the split clock; other
+          // For Time workouts turn it on from the HUD.
           splitClockEnabled:
-            workoutFormat === 'for_time' && isHybridRaceShape(partKinds),
+            workoutFormat === 'for_time' &&
+            isHybridRacePreset(session.description) &&
+            isHybridRaceShape(partKinds),
           splitTransitions: defaultsToTransitions(partKinds),
           splitTargetSeconds: null,
           splitGpsRuns: false,
@@ -2742,6 +2813,19 @@ export const useActiveWorkoutStore = create<ActiveWorkoutState>()(
         if (targetIndex < 0) return;
         // Already logged — the done row owns its own un-complete control.
         if (state.completedSetIds[setId] != null) return;
+        // On the split clock only the part under way can end from the phone,
+        // as on the web: a later part has no start yet, and its time would run
+        // into the next. A completion with its own time comes from a watch,
+        // which has already marked the set done, so it is kept.
+        const underWay = state.steps.findIndex(
+          (s) => state.completedSetIds[s.setId] == null
+        );
+        if (
+          isSplitClockOn(state) &&
+          completedAtMs == null &&
+          underWay !== targetIndex
+        )
+          return;
 
         cancelCurrentRestNotification(state.rest);
 
@@ -2989,6 +3073,15 @@ export const useActiveWorkoutStore = create<ActiveWorkoutState>()(
       uncompleteSet: (setId) => {
         const state = get();
         if (state.completedSetIds[setId] == null) return;
+        // On the split clock only the latest part can be reopened: a middle
+        // one would leave the parts after it starting from a time that is gone.
+        if (isSplitClockOn(state)) {
+          const index = state.steps.findIndex((s) => s.setId === setId);
+          const laterDone = state.steps
+            .slice(index + 1)
+            .some((s) => state.completedSetIds[s.setId] != null);
+          if (laterDone) return;
+        }
         const next = { ...state.completedSetIds };
         delete next[setId];
         // Unchecking a set retracts its PR stamp too — a set that isn't
@@ -3033,6 +3126,20 @@ export const useActiveWorkoutStore = create<ActiveWorkoutState>()(
           }
         }
         if (!changed) return;
+        // On the split clock a middle part cannot be cleared while a later one
+        // is done, as with uncompleteSet.
+        if (isSplitClockOn(state)) {
+          const firstCleared = state.steps.findIndex(
+            (s) =>
+              state.completedSetIds[s.setId] != null && next[s.setId] == null
+          );
+          const laterDone =
+            firstCleared >= 0 &&
+            state.steps
+              .slice(firstCleared + 1)
+              .some((s) => next[s.setId] != null);
+          if (laterDone) return;
+        }
 
         // Same cursor invariant as uncompleteSet: land on the earliest
         // uncompleted step, clearing a now-stale rest if the cursor moved.
@@ -3061,6 +3168,7 @@ export const useActiveWorkoutStore = create<ActiveWorkoutState>()(
         set({
           completedSetIds: {},
           prSetIds: {},
+          setStartedAt: isSplitClockOn(state) ? {} : state.setStartedAt,
           // Rewind the cursor to the first step and drop any running rest.
           activeSetId: state.steps[0]?.setId ?? null,
           rest: READY_REST,
@@ -3677,6 +3785,45 @@ export const useActiveWorkoutStore = create<ActiveWorkoutState>()(
               ? {
                   ...e,
                   sets: e.sets.map((s) => ({ ...s, rest_time: seconds })),
+                }
+              : e
+          ),
+        };
+        set(buildSessionEditState(state, next));
+      },
+
+      setUpcomingRest: (setId, seconds) => {
+        const state = get();
+        const session = state.session;
+        const from = session != null ? locateSet(session, setId) : null;
+        if (session == null || from == null) return;
+        const restSec = Math.max(0, Math.min(MAX_REST_SEC, seconds));
+        const members = roundMembers(session, from.exercise);
+        const anchor = from.exercise.sets[from.setIndex];
+        const currentRest = roundRestSec(members, from.setIndex);
+        const warmup = isWarmupSetType(anchor.set_type);
+        const applies = (index: number) =>
+          index === from.setIndex ||
+          (index > from.setIndex &&
+            roundRestSec(members, index) === currentRest &&
+            members.every((m) => {
+              const set = m.sets[index];
+              return (
+                set == null ||
+                (isWarmupSetType(set.set_type) === warmup &&
+                  state.completedSetIds[String(set.id)] == null)
+              );
+            }));
+        const memberIds = new Set(members.map((m) => m.id));
+        const next: PresetSessionResponse = {
+          ...session,
+          exercises: session.exercises.map((e) =>
+            memberIds.has(e.id)
+              ? {
+                  ...e,
+                  sets: e.sets.map((s, index) =>
+                    applies(index) ? { ...s, rest_time: restSec } : s
+                  ),
                 }
               : e
           ),

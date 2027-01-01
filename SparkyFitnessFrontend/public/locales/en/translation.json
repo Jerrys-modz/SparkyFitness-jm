@@ -402,18 +402,15 @@
     "power": "Power"
   },
   "dailyHealthMetrics": {
-    "title": "Daily Wearable Health Summary",
+    "title": "Wearable summary",
     "bodyBattery": "Body Battery",
-    "peak": "peak",
-    "low": "low: {{val}}",
+    "peak": "Peak",
     "avgStress": "Avg Stress",
     "max": "Max: {{val}}",
     "restingHr": "Resting HR",
-    "recovery": "Recovery: {{val}}",
-    "vo2Max": "VO2 Max",
-    "fitnessAge": "Fit Age: {{val}}",
+    "vo2Max": "VO₂ Max",
+    "fitnessAge": "Fitness age: {{val}}",
     "readiness": "Readiness",
-    "recHours": "Rec: {{val}}",
     "trainingLoad": "Training Load",
     "acute": "acute",
     "ratio": "Ratio: {{val}}",
@@ -421,7 +418,6 @@
     "empty": "No wearable data synced for this day.",
     "skinTemp": "Skin Temperature",
     "weekly": "weekly",
-    "low2": "(low: {{val}})",
     "runningFitness": "Running fitness",
     "race5k": "5K",
     "race10k": "10K",
@@ -430,7 +426,23 @@
     "enduranceScore": "Endurance",
     "hillScore": "Hill",
     "lactateThreshold": "Lactate threshold",
-    "bpmUnit": "bpm"
+    "bpmUnit": "bpm",
+    "charged": "Charged",
+    "drained": "Drained",
+    "racePredictions": "Race predictions",
+    "runningDetails": "Running details",
+    "recoveryTime": "Recovery: {{val}} h",
+    "recoveryTimeTitle": "Recovery time",
+    "heartRateRecovery": "1 min recovery: {{val}}",
+    "heartRateRecoveryTitle": "1-min HR recovery",
+    "chronicLabel": "chronic",
+    "ratioLabel": "ratio",
+    "lowLabel": "Low",
+    "maxStress": "Max Stress",
+    "fitnessAgeTitle": "Fitness age",
+    "weeklyDetail": "Weekly: {{val}}",
+    "hoursUnit": "h",
+    "yearsUnit": "years"
   },
   "foodCsvImport": {
     "title": "Import Food Data",
@@ -4249,6 +4261,9 @@
       "achievements": {
         "description": "XP, levels and badges for what you already log, weekly quests and an optional leaderboard. Scoring goes on while it is off, so you lose nothing.",
         "stillJoined": "You joined the leaderboard. Others stop seeing you once Achievements is also off in the mobile app, or when you leave."
+      },
+      "bowelTracking": {
+        "description": "Log bowel movements with the Bristol scale and see how often and what kind."
       }
     },
     "weeklyCalorieBudget": {
@@ -5632,7 +5647,6 @@
     "mealsLoadError": "Failed to load meal entries.",
     "updateError": "Failed to update entry.",
     "updateSuccess": "Entry updated.",
-    "wearableHealthSummary": "Daily Wearable Health Summary",
     "entryPhoto": "Photos for this entry",
     "entryPhotoAlt": "Diary entry photo",
     "addEntryPhoto": "Add photo",
@@ -5778,15 +5792,15 @@
       "title": "Weekly budget",
       "used": "Used of {{total}}",
       "remaining": "Remaining",
-      "todayTarget": "Today's target",
-      "reasonNoDays": "No finished days counted yet this week, so today keeps its own target.",
-      "reasonOnTrack": "You are on track for the week, so today keeps its own target.",
-      "reasonUnder": "{{amount}} {{unit}} under so far, spread over {{daysLeft}}: {{shift}} {{unit}} today.",
-      "reasonOver": "{{amount}} {{unit}} over so far, spread over {{daysLeft}}: {{shift}} {{unit}} today.",
+      "todayTarget": "Target for this day",
+      "reasonNoDays": "No finished days counted yet this week, so this day keeps its own target.",
+      "reasonOnTrack": "You are on track for the week, so this day keeps its own target.",
+      "reasonUnder": "{{amount}} {{unit}} under so far, spread over {{daysLeft}}: {{shift}} {{unit}} on this day.",
+      "reasonOver": "{{amount}} {{unit}} over so far, spread over {{daysLeft}}: {{shift}} {{unit}} on this day.",
       "limitedByCap": "Limited to ±{{percent}}% of your daily target.",
       "limitedByFloor": "A safety floor limited how the change was shared.",
       "unloggedDays": "{{count}} day(s) with nothing logged count as on target.",
-      "estimateNote": "The week total is an estimate: the days left use today’s base target ({{base}} {{unit}}).",
+      "estimateNote": "The week total is an estimate: the days left use this day’s base target ({{base}} {{unit}}).",
       "daysLeftOne": "1 day left",
       "daysLeftMany": "{{count}} days left",
       "cyclingShare": "High days take a bigger share and low days a smaller one.",
@@ -6160,7 +6174,8 @@
       "sleep": "Sleep",
       "symptoms": "Symptoms",
       "oralCare": "Oral care",
-      "bloodPressure": "Blood pressure"
+      "bloodPressure": "Blood pressure",
+      "bowel": "Bowel"
     },
     "noRecentActivity": "No recent activity found.",
     "healthDataImportCSV": {
@@ -7721,7 +7736,8 @@
       "trimmed": "Trimmed",
       "undo": "Undo",
       "failed": "Could not change the activity."
-    }
+    },
+    "bowelTab": "Bowel"
   },
   "sleepHealth": {
     "hrvStatus": "HRV Status",
@@ -8344,7 +8360,16 @@
       "reminderTimeLabel": "Reminder time {{number}}",
       "removeReminder": "Remove reminder time",
       "reminderHint": "Reminders are sent by the mobile app."
-    }
+    },
+    "hidden": "Hidden",
+    "showAgain": "Show again",
+    "removeTitle": "Hide or delete {{name}}?",
+    "removeMessage": "Hide this category to keep its history and remove it from new check-ins. You can show it again later. Deleting it also removes its history.",
+    "hide": "Hide (keep history)",
+    "deleteWithHistory": "Delete including history",
+    "permanentTitle": "Delete permanently?",
+    "permanentMessage": "This permanently deletes {{name}} and all measurements logged under it. This cannot be undone.",
+    "deletePermanently": "Delete permanently"
   },
   "customFoodForm": {
     "portions": "Named portions",
@@ -8922,7 +8947,8 @@
       "social": "Share meals and workouts with people on this server",
       "healthAge": "How your habits compare for your age",
       "injuries": "Injuries and how they feel",
-      "achievements": "XP, levels and badges for what you log"
+      "achievements": "XP, levels and badges for what you log",
+      "bowelTracking": "Bowel movements"
     }
   },
   "cycle": {
@@ -10241,7 +10267,7 @@
     "last90Days": "Last 90 Days",
     "corosWarning": "Note: Daily FIT file downloads are subject to COROS rate limits (up to 50/day; remaining activities are deferred to subsequent syncs). Activity workouts are synced; daily health/sleep metrics are not yet imported.",
     "capturePrivacyNote": "Warning: Raw diagnostic capture files contain your personal activity, GPS track, and health data. Review and redact any sensitive information before sharing.",
-    "polarWarning": "Note: Polar only allows syncing data recorded after you connected your account to SparkyFitness.",
+    "polarWarning": "Note: Polar gives up to 365 days of daily activity and heart rate, but only workouts uploaded after you connected your account to SparkyFitness.",
     "startDate": "Start Date",
     "syncNow": "Start Sync",
     "timeoutWarning": "For large date ranges, the browser may time out, but the server will continue syncing in the background.",
@@ -10686,7 +10712,6 @@
       "recent": "Highlight the last {{days}} days",
       "hideHome": "Hide my home",
       "hideHomeNote": "Taking a screenshot? Hide my home leaves out 200 m around where each activity starts and ends. An activity that started somewhere else and passes your home still shows it.",
-      "total": "{{activities}} activities, {{distance}}",
       "pending_one": "Still adding {{count}} older activity.",
       "pending_other": "Still adding {{count}} older activities.",
       "clickHint": "Click a line to see the activities there.",
@@ -10702,7 +10727,9 @@
         "fitness_equipment": "Gym Cardio",
         "strength": "Strength",
         "other": "Other"
-      }
+      },
+      "total_one": "{{activities}} activity, {{distance}}",
+      "total_other": "{{activities}} activities, {{distance}}"
     },
     "finder": {
       "title": "Activity Interrogation & Distance Search",
@@ -13372,7 +13399,8 @@
       "food": "Food",
       "training": "Training",
       "body": "Body",
-      "bloodPressure": "Blood pressure"
+      "bloodPressure": "Blood pressure",
+      "bowel": "Bowel"
     },
     "metrics": {
       "mood": "Mood",
@@ -13399,7 +13427,9 @@
       "trainingLoad": "Training load",
       "weightTrend": "Weight trend",
       "steps": "Steps",
-      "vo2Max": "VO2 max"
+      "vo2Max": "VO2 max",
+      "bowelMovements": "Bowel movements",
+      "bristolAverage": "Average Bristol type"
     },
     "metricNouns": {
       "meditated": "meditating"
@@ -13586,7 +13616,9 @@
       "weight": "weight",
       "sleep": "sleep",
       "workouts": "workouts",
-      "meditation": "meditation"
+      "meditation": "meditation",
+      "bowel": "bowel movements",
+      "bristol": "Bristol types"
     },
     "answer": {
       "throughYesterday": "Through yesterday",
@@ -14843,12 +14875,7 @@
       "percent": "%",
       "hours": "h",
       "minutes": "min",
-      "days": "days",
-      "ratio": "",
-      "direction": "",
-      "count": "",
-      "flag": "",
-      "phase": ""
+      "days": "days"
     },
     "directions": {
       "toward": "toward your goal",
@@ -16787,7 +16814,8 @@
     "sections": {
       "bloodPressure": "Blood pressure",
       "medications": "Medications",
-      "associations": "Before and after each change"
+      "associations": "Before and after each change",
+      "bowel": "Bowel movements"
     },
     "latestWeek": "Latest 7 days",
     "wholeRange": "All days",
@@ -16821,7 +16849,13 @@
     "noReadings": "No blood pressure readings in these days.",
     "footer": "Self-reported data from SparkyFitness. Not a diagnosis.",
     "chartCaption": "Each day's average, mmHg.",
-    "chartMarks": "A numbered line is a medication change, listed below by its number."
+    "chartMarks": "A numbered line is a medication change, listed below by its number.",
+    "noBowel": "Nothing logged in these days.",
+    "bowelMovements": "Movements",
+    "bowelDays": "Days logged",
+    "bowelNone": "Days marked with none",
+    "bowelFlagged": "Blood, or black or red, logged on:",
+    "bowelNote": "Bristol types: 1-2 hard, 3-4 typical, 5-7 loose. Days with nothing logged are unknown, not zero."
   },
   "diarySelection": {
     "select": "Select",
@@ -17560,5 +17594,216 @@
     "loading": "Loading…",
     "notWorking": "This link does not work. It may have ended, or it may be incomplete.",
     "finished": "Finished"
+  },
+  "mealShare": {
+    "menu": "Share a copy…",
+    "title": "Share a copy of {{name}}",
+    "description": "Anyone signed in to this server who has the link can add their own copy of this meal, so send it only to people you want to have it. The copy includes its notes, photos, recipe steps and source link, with copies of the foods you made. They can change their copy freely; yours stays as it is. Later changes to your meal are not included.",
+    "active": "A link works until {{when}}.",
+    "none": "No link is active.",
+    "notShown": "This link was made before links could be shown again. Make a new link to get one you can copy.",
+    "replaces": "Making a new link stops this one, so anyone who has not used it yet needs the new link.",
+    "loadingStatus": "Checking for a live link…",
+    "statusFailed": "Could not check whether this meal has a live link.",
+    "retry": "Try again",
+    "link": "Share link",
+    "copyLink": "Copy link",
+    "copied": "Link copied",
+    "copyFailed": "Could not copy",
+    "stop": "Stop the link",
+    "stopped": "The link no longer works.",
+    "newLink": "Make a new link",
+    "create": "Make a link ({{days}} days)",
+    "errors": {
+      "invalid": "This link is not valid any more. Ask for a new one.",
+      "rateLimited": "Too many tries. Wait a few minutes and try again.",
+      "tooLarge": "This meal uses too many foods or meals to share.",
+      "notFound": "This meal was not found.",
+      "incomplete": "This meal uses a food or meal that can no longer be read, so it cannot be shared. Replace or remove that ingredient first.",
+      "notYours": "This meal uses meals or foods from another account that are not public, so it cannot be shared.",
+      "foodUnavailable": "A public food or meal this meal uses is no longer available, so the copy cannot be added. Ask for a new link.",
+      "changed": "A newer link was made for this meal, so this one was not stopped. Check the link shown now.",
+      "generic": "Something went wrong. Try again."
+    },
+    "open": {
+      "button": "Add a shared meal",
+      "title": "Add a shared meal",
+      "description": "You get your own copy, including the foods it uses, so you can change amounts, ingredients and nutrition without affecting the original.",
+      "linkLabel": "Link or code",
+      "placeholder": "Paste the link you were sent",
+      "loading": "Opening the meal…",
+      "servings": "Makes {{count}} servings",
+      "mealItem": "meal",
+      "energy": "{{value}} {{unit}}",
+      "copies": "Adds {{foods}} foods and {{meals}} meals used as ingredients to your library.",
+      "add": "Add to my meals",
+      "added": "{{name}} added to your meals",
+      "alreadyAdded": "You already have {{name}} from this link"
+    }
+  },
+  "bowel": {
+    "warning": "Blood, or black or red stool, is worth telling a doctor about. Get urgent help if the bleeding is heavy or does not stop.",
+    "typeNumbered": "Type {{type}}: {{name}}",
+    "bristol": {
+      "1": "Hard lumps",
+      "2": "Lumpy",
+      "3": "Cracked",
+      "4": "Smooth and soft",
+      "5": "Soft blobs",
+      "6": "Mushy",
+      "7": "Watery"
+    },
+    "amounts": {
+      "small": "Small",
+      "medium": "Medium",
+      "large": "Large"
+    },
+    "colours": {
+      "brown": "Brown",
+      "yellow": "Yellow",
+      "green": "Green",
+      "black": "Black",
+      "red": "Red",
+      "pale": "Pale"
+    },
+    "straining": {
+      "mild": "Mild straining",
+      "none": "No straining",
+      "severe": "Severe straining"
+    },
+    "urgency": {
+      "none": "No urgency",
+      "mild": "Mild urgency",
+      "moderate": "Moderate urgency",
+      "severe": "Severe urgency"
+    },
+    "consistency": {
+      "hard": "Hard (1-2)",
+      "typical": "Typical (3-4)",
+      "loose": "Loose (5-7)"
+    },
+    "errors": {
+      "save": "Could not save the entry.",
+      "delete": "Could not delete the entry.",
+      "import": "Could not copy the entries."
+    },
+    "context": {
+      "water": "{{litres}} L water",
+      "fibre": "{{grams}} g fibre",
+      "dayOf": "That day",
+      "dayBefore": "Day before",
+      "nothing": "Nothing logged",
+      "sleep": "Sleep before: {{hours}} h {{minutes}} m",
+      "medications": "Medication in the 24 h before: ",
+      "title": "Around this time"
+    },
+    "toast": {
+      "saved": "Movement saved",
+      "savedType": "Type {{type}} saved",
+      "undo": "Undo"
+    },
+    "entry": {
+      "pain": "Pain {{pain}}/10",
+      "duration": "Took {{time}}"
+    },
+    "fields": {
+      "straining": "Straining",
+      "incomplete": "Incomplete",
+      "blood": "Blood",
+      "mucus": "Mucus",
+      "type": "Type",
+      "time": "Time",
+      "amount": "Amount",
+      "colour": "Colour",
+      "urgency": "Urgency",
+      "pain": "Pain (0-10)",
+      "notes": "Notes",
+      "duration": "Time spent (m:ss)"
+    },
+    "stats": {
+      "notLogged": "Not logged",
+      "none": "None yet",
+      "daysAgo": "{{count}} days ago",
+      "today": "Today",
+      "thisDay": "This day",
+      "noMovement": "No movement",
+      "last": "Last one",
+      "week": "Last 7 days",
+      "daysAgo_one": "{{count}} day ago"
+    },
+    "title": "Bowel movements",
+    "description": "Tap a type to save it now. Every detail is optional.",
+    "noMovementToday": "No movement today",
+    "noMovementDay": "No movement this day",
+    "log": "Log",
+    "notSure": "Save without a type",
+    "import": {
+      "offer": "{{count}} symptom entries have a Bristol type. Copy them here? The originals stay.",
+      "action": "Copy entries",
+      "offer_one": "{{count}} symptom entry has a Bristol type. Copy it here? The original stays."
+    },
+    "entries": "Entries",
+    "loading": "Loading...",
+    "loadError": "Failed to load this day.",
+    "emptyMarked": "Marked as no movement",
+    "empty": "Nothing logged for this day",
+    "typeUnknown": "Type not noted",
+    "edit": "Edit",
+    "delete": "Delete",
+    "dialog": {
+      "editTitle": "Edit entry",
+      "createTitle": "Log a bowel movement"
+    },
+    "deleteTitle": "Delete this entry?",
+    "deleteBody": "This cannot be undone.",
+    "report": {
+      "loadError": "Failed to load the bowel report.",
+      "noData": "-",
+      "perDay": "Per day",
+      "perDayHint": "{{movements}} over {{count}} logged days",
+      "ofTotal": "{{count}} of {{total}}",
+      "daysSince": "Days since last",
+      "longestRun": "Most days in a row marked none: {{count}}",
+      "usualTime": "Usual time",
+      "needMore": "Needs a few more entries",
+      "clamped": "Showing the last 366 days of the range.",
+      "chart": "Movements per day",
+      "export": "Export CSV",
+      "movements": "Movements",
+      "chartNote": "Days with nothing logged are left blank, not counted as zero.",
+      "consistency": "Consistency"
+    },
+    "bristolDescription": {
+      "1": "Separate hard lumps",
+      "2": "Lumpy and sausage-like",
+      "3": "Sausage shape with cracks",
+      "4": "Smooth soft sausage or snake",
+      "5": "Soft blobs with clear-cut edges",
+      "6": "Mushy with ragged edges",
+      "7": "Liquid with no solid pieces"
+    },
+    "bristolMeaning": {
+      "1": "Severe constipation",
+      "2": "Mild constipation",
+      "3": "Normal",
+      "4": "Normal",
+      "5": "Lacking fiber",
+      "6": "Mild diarrhea",
+      "7": "Severe diarrhea"
+    },
+    "calendar": {
+      "empty": "Nothing logged this month.",
+      "loggedDays": "Days logged",
+      "movements": "Movements",
+      "perDay": "Per logged day",
+      "noMovementDays": "No-movement days",
+      "usualTime": "Usual time",
+      "previous": "Previous month",
+      "next": "Next month",
+      "error": "Could not load this month.",
+      "noType": "No type",
+      "legend": "The picture is the most unusual type of the day. Dots show a day with more than one movement.",
+      "title": "Bowel calendar"
+    }
   }
 }

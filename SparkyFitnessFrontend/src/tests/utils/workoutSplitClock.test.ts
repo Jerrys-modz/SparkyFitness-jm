@@ -1,3 +1,4 @@
+import { HYBRID_RACE_PRESET_DESCRIPTION } from '@workspace/shared';
 import {
   buildPresetSessionCreateRequestFromDraft,
   createWorkoutPlaybackDraftFromPreset,
@@ -22,6 +23,7 @@ const exercise = (name: string, category: string) => ({
 const preset = {
   id: 1,
   name: 'Race',
+  description: HYBRID_RACE_PRESET_DESCRIPTION,
   user_id: 'u',
   workout_format: 'for_time',
   exercises: [
@@ -47,6 +49,14 @@ describe('web split clock', () => {
     const draft = createWorkoutPlaybackDraftFromPreset(preset, '2026-12-28');
     expect(draft.split_clock).toBe(true);
     expect(draft.split_transitions).toBe(false);
+  });
+
+  it('stays off for a race-shaped workout that was not made as a race', () => {
+    const draft = createWorkoutPlaybackDraftFromPreset(
+      { ...preset, description: undefined },
+      '2026-12-28'
+    );
+    expect(draft.split_clock).toBe(false);
   });
 
   it('records one split per tap and sends them with the kind', () => {
@@ -77,6 +87,17 @@ describe('web split clock', () => {
     expect(draftSplitSummary(draft)!.splits).toHaveLength(3);
     expect(tapSplit(draft, at(960)).exercises[3]!.sets[0]!.completed).toBe(
       true
+    );
+  });
+
+  it('starts a part again from the end of the one before it after two undos', () => {
+    let draft = undoSplit(undoSplit(race()));
+    draft = tapSplit(draft, at(800));
+    draft = tapSplit(draft, at(900));
+    const summary = draftSplitSummary(draft)!;
+    expect(summary.splits.map((s) => s.seconds)).toEqual([300, 120, 380, 100]);
+    expect(draft.exercises[3]!.sets[0]!.started_at).toBe(
+      new Date(at(800)).toISOString()
     );
   });
 

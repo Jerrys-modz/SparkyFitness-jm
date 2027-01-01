@@ -1431,6 +1431,22 @@ $$;
 
 
 --
+-- Name: meal_share_link_by_hash(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.meal_share_link_by_hash(p_code_hash text) RETURNS TABLE(meal_id uuid, user_id uuid, snapshot jsonb, expires_at timestamp with time zone)
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  SELECT l.meal_id, l.user_id, l.snapshot, l.expires_at
+    FROM public.meal_share_links l
+   WHERE l.code_hash = p_code_hash
+     AND l.expires_at > NOW()
+     FOR SHARE;
+$$;
+
+
+--
 -- Name: normalize_openfoodfacts_gtin(text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -1748,6 +1764,35 @@ $$;
 
 
 --
+-- Name: queue_xp_days_for_race(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.queue_xp_days_for_race() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  race public.races;
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    race := OLD;
+  ELSE
+    race := NEW;
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.global_settings WHERE enable_achievements)
+     -- Deleting an account deletes its races; nothing is left to score.
+     AND EXISTS (SELECT 1 FROM public."user" u WHERE u.id = race.user_id)
+     AND (race.official_seconds IS NOT NULL
+          OR (TG_OP = 'UPDATE' AND OLD.official_seconds IS NOT NULL)) THEN
+    INSERT INTO public.xp_score_queue (user_id, day)
+    VALUES (race.user_id, race.race_date);
+  END IF;
+  RETURN NULL;
+END;
+$$;
+
+
+--
 -- Name: queue_xp_days_for_routine(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -1852,6 +1897,7 @@ BEGIN
        AND NEW.breastfeeding_mode = 'off'
        AND NEW.calorie_burn_dedup_mode = 'off'
        AND NEW.workout_refuel_percentage = 0
+       AND NOT NEW.weekly_calorie_budget_enabled
        AND NOT EXISTS (
          SELECT 1 FROM public.user_calorie_rule_history WHERE user_id = NEW.user_id
        ) THEN
@@ -1866,6 +1912,7 @@ BEGIN
     prior_preferences.breastfeeding_mode := 'off';
     prior_preferences.calorie_burn_dedup_mode := 'off';
     prior_preferences.workout_refuel_percentage := 0;
+    prior_preferences.weekly_calorie_budget_enabled := FALSE;
   ELSE
     prior_preferences := OLD;
     EXECUTE format(
@@ -2826,6 +2873,57 @@ CREATE TABLE public.bikes (
 
 
 --
+-- Name: bowel_movements; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.bowel_movements (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    user_id uuid NOT NULL,
+    entry_date date NOT NULL,
+    occurred_at timestamp with time zone DEFAULT now() NOT NULL,
+    bristol_type smallint,
+    amount character varying(10),
+    colour character varying(10),
+    urgency smallint,
+    pain smallint,
+    straining smallint DEFAULT 0 NOT NULL,
+    incomplete boolean DEFAULT false NOT NULL,
+    blood boolean DEFAULT false NOT NULL,
+    mucus boolean DEFAULT false NOT NULL,
+    duration_seconds integer,
+    notes text,
+    client_id uuid,
+    source_symptom_entry_id uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    created_by_user_id uuid,
+    updated_by_user_id uuid,
+    CONSTRAINT bowel_movements_amount_check CHECK (((amount)::text = ANY ((ARRAY['small'::character varying, 'medium'::character varying, 'large'::character varying])::text[]))),
+    CONSTRAINT bowel_movements_bristol_type_check CHECK (((bristol_type >= 1) AND (bristol_type <= 7))),
+    CONSTRAINT bowel_movements_colour_check CHECK (((colour)::text = ANY ((ARRAY['brown'::character varying, 'yellow'::character varying, 'green'::character varying, 'black'::character varying, 'red'::character varying, 'pale'::character varying])::text[]))),
+    CONSTRAINT bowel_movements_duration_seconds_check CHECK (((duration_seconds >= 1) AND (duration_seconds <= 14400))),
+    CONSTRAINT bowel_movements_pain_check CHECK (((pain >= 0) AND (pain <= 10))),
+    CONSTRAINT bowel_movements_straining_check CHECK (((straining >= 0) AND (straining <= 2))),
+    CONSTRAINT bowel_movements_urgency_check CHECK (((urgency >= 0) AND (urgency <= 3)))
+);
+
+
+--
+-- Name: bowel_no_movement_days; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.bowel_no_movement_days (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    user_id uuid NOT NULL,
+    entry_date date NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    created_by_user_id uuid,
+    updated_by_user_id uuid
+);
+
+
+--
 -- Name: breathing_patterns; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -3062,6 +3160,7 @@ CREATE TABLE public.check_in_measurements (
     body_water_percentage numeric(5,2),
     bmr numeric(6,1),
     resting_heart_rate smallint,
+    body_water_mass_kg numeric,
     CONSTRAINT check_in_measurements_bmr_check CHECK (((bmr IS NULL) OR ((bmr >= (600)::numeric) AND (bmr <= (6000)::numeric)))),
     CONSTRAINT check_in_measurements_resting_heart_rate_check CHECK (((resting_heart_rate IS NULL) OR ((resting_heart_rate >= 25) AND (resting_heart_rate <= 250))))
 );
@@ -3072,6 +3171,13 @@ CREATE TABLE public.check_in_measurements (
 --
 
 COMMENT ON COLUMN public.check_in_measurements.bmr IS 'Basal Metabolic Rate (BMR) in kcal, measured from smart weight scale or synced from health provider. Applies only to its own entry_date; days without a reading fall back to the user''s BMR formula.';
+
+
+--
+-- Name: COLUMN check_in_measurements.body_water_mass_kg; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.check_in_measurements.body_water_mass_kg IS 'Water mass in kg, as received or calculated once from the paired or same-day weight. NULL when unknown. Independent of later weight edits.';
 
 
 --
@@ -3209,6 +3315,7 @@ CREATE TABLE public.custom_categories (
     schedule_interval_days integer,
     schedule_start_date date,
     reminder_times text[],
+    is_archived boolean DEFAULT false NOT NULL,
     CONSTRAINT custom_categories_frequency_check CHECK ((frequency = ANY (ARRAY['All'::text, 'Daily'::text, 'Hourly'::text]))),
     CONSTRAINT custom_categories_notes_length_check CHECK (((notes IS NULL) OR (char_length(notes) <= 500))),
     CONSTRAINT custom_categories_routine_boolean_check CHECK (((NOT is_routine) OR (data_type = 'boolean'::text))),
@@ -3505,6 +3612,22 @@ COMMENT ON TABLE public.daily_sleep_need IS 'Daily sleep need cache with WHOOP-s
 
 
 --
+-- Name: daily_walking_loads; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.daily_walking_loads (
+    user_id uuid NOT NULL,
+    kind text NOT NULL,
+    entry_date date NOT NULL,
+    walking_load double precision NOT NULL,
+    inputs_key text NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT daily_walking_loads_kind_check CHECK ((kind = ANY (ARRAY['training'::text, 'strain'::text]))),
+    CONSTRAINT daily_walking_loads_load_check CHECK ((walking_load >= (0)::double precision))
+);
+
+
+--
 -- Name: day_classification_cache; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -3720,6 +3843,29 @@ CREATE TABLE public.exercise_entry_distance_series (
 
 
 --
+-- Name: exercise_entry_edits; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.exercise_entry_edits (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    user_id uuid NOT NULL,
+    exercise_entry_id uuid,
+    source text,
+    source_id text,
+    kind text NOT NULL,
+    keep_from timestamp with time zone NOT NULL,
+    keep_to timestamp with time zone NOT NULL,
+    original jsonb NOT NULL,
+    applied jsonb NOT NULL,
+    created_by_user_id uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT exercise_entry_edits_kind_check CHECK ((kind = 'trim'::text)),
+    CONSTRAINT exercise_entry_edits_window CHECK ((keep_to > keep_from))
+);
+
+
+--
 -- Name: exercise_entry_gps_points; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -3792,6 +3938,22 @@ CREATE TABLE public.exercise_entry_laps (
     avg_moving_speed_mps numeric(6,2),
     lap_type text,
     CONSTRAINT chk_exercise_entry_laps_lap_type CHECK ((lap_type = ANY (ARRAY['warmup'::text, 'active'::text, 'recovery'::text, 'rest'::text, 'cooldown'::text])))
+);
+
+
+--
+-- Name: exercise_entry_map_lines; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.exercise_entry_map_lines (
+    exercise_entry_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    sport character varying(30) NOT NULL,
+    lines text[] NOT NULL,
+    distance_meters double precision NOT NULL,
+    track_revision text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
 
 
@@ -4743,6 +4905,19 @@ COMMENT ON COLUMN public.foods.nutri_score_category IS 'Which Nutri-Score algori
 
 
 --
+-- Name: garmin_exercise_links; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.garmin_exercise_links (
+    user_id uuid NOT NULL,
+    garmin_category character varying(100) NOT NULL,
+    garmin_exercise character varying(150) DEFAULT ''::character varying NOT NULL,
+    exercise_id uuid NOT NULL,
+    sent_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
 -- Name: garmin_water_pushes; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -5276,7 +5451,13 @@ CREATE TABLE public.lab_reports (
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     created_by_user_id uuid,
     updated_by_user_id uuid,
-    client_request_id uuid
+    client_request_id uuid,
+    origin text DEFAULT 'imported'::text NOT NULL,
+    collected_time time without time zone,
+    revision integer DEFAULT 1 NOT NULL,
+    CONSTRAINT lab_reports_origin_check CHECK ((origin = ANY (ARRAY['imported'::text, 'manual'::text, 'csv'::text]))),
+    CONSTRAINT lab_reports_revision_check CHECK ((revision > 0)),
+    CONSTRAINT lab_reports_time_check CHECK (((collected_time IS NULL) OR ((collected_time < '24:00:00'::time without time zone) AND (EXTRACT(second FROM collected_time) = (0)::numeric))))
 );
 
 
@@ -5284,14 +5465,28 @@ CREATE TABLE public.lab_reports (
 -- Name: TABLE lab_reports; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON TABLE public.lab_reports IS 'One imported lab report (a PDF or photo read into results). The report itself is not stored, only which results came from it.';
+COMMENT ON TABLE public.lab_reports IS 'One group of lab results. The original document is not stored.';
 
 
 --
 -- Name: COLUMN lab_reports.client_request_id; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.lab_reports.client_request_id IS 'Key the client sent with the import, so a retried save returns this report instead of saving it again. NULL for imports without one.';
+COMMENT ON COLUMN public.lab_reports.client_request_id IS 'Per-user key for retrying a report save. Older imports may omit it.';
+
+
+--
+-- Name: COLUMN lab_reports.origin; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.lab_reports.origin IS 'Import deletion covers imported and csv reports. Manual reports are kept.';
+
+
+--
+-- Name: COLUMN lab_reports.collected_time; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.lab_reports.collected_time IS 'Local collection time to the minute as printed, NULL if unknown.';
 
 
 --
@@ -5317,8 +5512,10 @@ CREATE TABLE public.lab_results (
     created_by_user_id uuid,
     updated_by_user_id uuid,
     report_id uuid,
+    report_position integer,
     fasting boolean,
     CONSTRAINT lab_results_one_marker_check CHECK (((marker_key IS NOT NULL) <> (custom_marker_id IS NOT NULL))),
+    CONSTRAINT lab_results_position_check CHECK (((report_position IS NULL) OR ((report_id IS NOT NULL) AND (report_position >= 0)))),
     CONSTRAINT lab_results_ref_range_check CHECK (((ref_range_low IS NULL) OR (ref_range_high IS NULL) OR (ref_range_low <= ref_range_high))),
     CONSTRAINT lab_results_source_check CHECK ((source = ANY (ARRAY['manual'::text, 'report'::text, 'fhir'::text]))),
     CONSTRAINT lab_results_value_check CHECK (((value_numeric IS NOT NULL) OR (value_text IS NOT NULL)))
@@ -5350,7 +5547,14 @@ COMMENT ON COLUMN public.lab_results.source IS 'How the result got here: manual,
 -- Name: COLUMN lab_results.report_id; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.lab_results.report_id IS 'The imported report this result came from. NULL for results entered by hand. Deleting the report deletes the result.';
+COMMENT ON COLUMN public.lab_results.report_id IS 'The report this result belongs to. NULL for standalone results. Deleting a report deletes its results.';
+
+
+--
+-- Name: COLUMN lab_results.report_position; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.lab_results.report_position IS 'Zero-based row within a report, NULL for older or standalone results.';
 
 
 --
@@ -5504,6 +5708,36 @@ CREATE TABLE public.meal_plans (
     logged_food_entry_id uuid,
     logged_food_entry_meal_id uuid,
     CONSTRAINT chk_meal_or_food CHECK ((((meal_id IS NOT NULL) AND (food_id IS NULL) AND (variant_id IS NULL) AND (note IS NULL) AND ((quantity IS NULL) = (unit IS NULL))) OR ((meal_id IS NULL) AND (food_id IS NOT NULL) AND (variant_id IS NOT NULL) AND (quantity IS NOT NULL) AND (unit IS NOT NULL) AND (note IS NULL)) OR ((meal_id IS NULL) AND (food_id IS NULL) AND (variant_id IS NULL) AND (quantity IS NULL) AND (unit IS NULL) AND (note IS NOT NULL) AND (char_length(btrim((note)::text)) > 0))))
+);
+
+
+--
+-- Name: meal_share_links; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.meal_share_links (
+    meal_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    code_hash character varying(64) NOT NULL,
+    encrypted_code text,
+    code_iv text,
+    code_tag text,
+    snapshot jsonb NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT chk_meal_share_links_snapshot_object CHECK ((jsonb_typeof(snapshot) = 'object'::text))
+);
+
+
+--
+-- Name: meal_share_redemptions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.meal_share_redemptions (
+    user_id uuid NOT NULL,
+    code_hash character varying(64) NOT NULL,
+    meal_id uuid NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
 );
 
 
@@ -6560,6 +6794,36 @@ COMMENT ON COLUMN public.profiles.social_jetlag_hours IS 'Calculated Social Jetl
 
 
 --
+-- Name: races; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.races (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    user_id uuid NOT NULL,
+    name character varying(100),
+    race_date date NOT NULL,
+    distance_km numeric(7,3),
+    surface character varying(10) DEFAULT 'road'::character varying NOT NULL,
+    goal_seconds integer,
+    official_seconds integer,
+    place integer,
+    field_size integer,
+    category character varying(50),
+    notes character varying(2000),
+    exercise_entry_id uuid,
+    result_prompted_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT races_distance_km_check CHECK (((distance_km IS NULL) OR ((distance_km > (0)::numeric) AND (distance_km <= (1000)::numeric)))),
+    CONSTRAINT races_field_size_check CHECK (((field_size IS NULL) OR (field_size > 0))),
+    CONSTRAINT races_goal_seconds_check CHECK (((goal_seconds IS NULL) OR (goal_seconds > 0))),
+    CONSTRAINT races_official_seconds_check CHECK (((official_seconds IS NULL) OR (official_seconds > 0))),
+    CONSTRAINT races_place_check CHECK (((place IS NULL) OR (place > 0))),
+    CONSTRAINT races_surface_check CHECK (((surface)::text = ANY ((ARRAY['road'::character varying, 'trail'::character varying, 'track'::character varying])::text[])))
+);
+
+
+--
 -- Name: rate_limit; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -6659,13 +6923,9 @@ CREATE TABLE public.run_goals (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     user_id uuid NOT NULL,
     weekly_distance_km numeric(6,1),
-    race_name character varying(100),
-    race_date date,
-    race_distance_km numeric(6,2),
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT chk_run_goals_race_has_date CHECK (((race_date IS NOT NULL) OR ((race_name IS NULL) AND (race_distance_km IS NULL)))),
-    CONSTRAINT run_goals_race_distance_km_check CHECK (((race_distance_km IS NULL) OR ((race_distance_km > (0)::numeric) AND (race_distance_km <= (1000)::numeric)))),
+    race_id uuid,
     CONSTRAINT run_goals_weekly_distance_km_check CHECK (((weekly_distance_km IS NULL) OR ((weekly_distance_km > (0)::numeric) AND (weekly_distance_km <= (1000)::numeric))))
 );
 
@@ -7102,6 +7362,8 @@ CREATE TABLE public.sparky_chat_history (
     message text,
     response text,
     parts jsonb,
+    chat_id uuid,
+    CONSTRAINT sparky_chat_history_coach_chat_check CHECK (((chat_id IS NULL) OR ((metadata ->> 'coach_id'::text) IS NULL))),
     CONSTRAINT sparky_chat_history_message_type_check CHECK ((message_type = ANY (ARRAY['user'::text, 'assistant'::text])))
 );
 
@@ -7111,6 +7373,21 @@ CREATE TABLE public.sparky_chat_history (
 --
 
 COMMENT ON COLUMN public.sparky_chat_history.parts IS 'Stores multimodal message parts (text, image, etc.) as an array of objects. Compatible with Vercel AI SDK CoreMessage parts.';
+
+
+--
+-- Name: sparky_chats; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.sparky_chats (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    user_id uuid NOT NULL,
+    account_user_id uuid NOT NULL,
+    title character varying(100),
+    is_original boolean DEFAULT false NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
 
 
 --
@@ -7389,6 +7666,9 @@ CREATE TABLE public.user_calorie_rule_history (
     breastfeeding_kcal_override smallint,
     calorie_burn_dedup_mode text DEFAULT 'off'::text NOT NULL,
     workout_refuel_percentage smallint DEFAULT 0 NOT NULL,
+    weekly_calorie_budget_enabled boolean DEFAULT false CONSTRAINT user_calorie_rule_history_weekly_calorie_budget_enable_not_null NOT NULL,
+    weekly_calorie_budget_max_shift_percent smallint DEFAULT 20 CONSTRAINT user_calorie_rule_history_weekly_calorie_budget_max_sh_not_null NOT NULL,
+    first_day_of_week smallint,
     CONSTRAINT user_calorie_rule_history_breastfeeding_birth_date_check CHECK (((breastfeeding_baby_birth_date IS NULL) OR (breastfeeding_baby_birth_date >= '2000-01-01'::date))),
     CONSTRAINT user_calorie_rule_history_breastfeeding_kcal_override_check CHECK (((breastfeeding_kcal_override IS NULL) OR ((breastfeeding_kcal_override >= 0) AND (breastfeeding_kcal_override <= 1500)))),
     CONSTRAINT user_calorie_rule_history_breastfeeding_mode_check CHECK ((breastfeeding_mode = ANY (ARRAY['off'::text, 'exclusive'::text, 'partial'::text]))),
@@ -7912,10 +8192,13 @@ CREATE TABLE public.user_preferences (
     cycling_ftp_watts integer,
     workout_refuel_percentage smallint DEFAULT 0 NOT NULL,
     use_garmin_step_goal boolean DEFAULT false NOT NULL,
+    weekly_calorie_budget_enabled boolean DEFAULT false NOT NULL,
+    weekly_calorie_budget_max_shift_percent smallint DEFAULT 20 CONSTRAINT user_preferences_weekly_calorie_budget_max_shift_perce_not_null NOT NULL,
     CONSTRAINT check_energy_unit CHECK (((energy_unit)::text = ANY ((ARRAY['kcal'::character varying, 'kJ'::character varying])::text[]))),
     CONSTRAINT chk_user_preferences_glucose_unit CHECK ((default_glucose_unit = ANY (ARRAY['mmol/L'::text, 'mg/dL'::text]))),
     CONSTRAINT chk_user_preferences_oral_care_daily_target CHECK (((oral_care_daily_target >= 1) AND (oral_care_daily_target <= 6))),
     CONSTRAINT chk_user_preferences_oral_care_target_seconds CHECK (((oral_care_target_seconds >= 30) AND (oral_care_target_seconds <= 600))),
+    CONSTRAINT chk_weekly_calorie_budget_max_shift_percent CHECK (((weekly_calorie_budget_max_shift_percent >= 5) AND (weekly_calorie_budget_max_shift_percent <= 50))),
     CONSTRAINT logging_level_check CHECK ((logging_level = ANY (ARRAY['DEBUG'::text, 'INFO'::text, 'WARN'::text, 'ERROR'::text, 'SILENT'::text]))),
     CONSTRAINT user_preferences_bac_display_unit_check CHECK ((bac_display_unit = ANY (ARRAY['permille'::text, 'percent'::text]))),
     CONSTRAINT user_preferences_bac_distribution_formula_check CHECK ((bac_distribution_formula = ANY (ARRAY['widmark'::text, 'watson'::text, 'seidl'::text, 'forrest'::text]))),
@@ -9487,6 +9770,22 @@ ALTER TABLE ONLY public.bikes
 
 
 --
+-- Name: bowel_movements bowel_movements_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.bowel_movements
+    ADD CONSTRAINT bowel_movements_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: bowel_no_movement_days bowel_no_movement_days_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.bowel_no_movement_days
+    ADD CONSTRAINT bowel_no_movement_days_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: breathing_patterns breathing_patterns_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -9767,6 +10066,14 @@ ALTER TABLE ONLY public.daily_sleep_need
 
 
 --
+-- Name: daily_walking_loads daily_walking_loads_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.daily_walking_loads
+    ADD CONSTRAINT daily_walking_loads_pkey PRIMARY KEY (user_id, kind, entry_date);
+
+
+--
 -- Name: day_classification_cache day_classification_cache_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -9815,6 +10122,14 @@ ALTER TABLE ONLY public.exercise_entry_distance_series
 
 
 --
+-- Name: exercise_entry_edits exercise_entry_edits_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.exercise_entry_edits
+    ADD CONSTRAINT exercise_entry_edits_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: exercise_entry_gps_points exercise_entry_gps_points_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -9836,6 +10151,14 @@ ALTER TABLE ONLY public.exercise_entry_hr_zones
 
 ALTER TABLE ONLY public.exercise_entry_laps
     ADD CONSTRAINT exercise_entry_laps_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: exercise_entry_map_lines exercise_entry_map_lines_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.exercise_entry_map_lines
+    ADD CONSTRAINT exercise_entry_map_lines_pkey PRIMARY KEY (exercise_entry_id);
 
 
 --
@@ -10068,6 +10391,14 @@ ALTER TABLE ONLY public.food_variants
 
 ALTER TABLE ONLY public.foods
     ADD CONSTRAINT foods_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: garmin_exercise_links garmin_exercise_links_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.garmin_exercise_links
+    ADD CONSTRAINT garmin_exercise_links_pkey PRIMARY KEY (user_id, garmin_category, garmin_exercise);
 
 
 --
@@ -10316,6 +10647,22 @@ ALTER TABLE ONLY public.meal_plan_templates
 
 ALTER TABLE ONLY public.meal_plans
     ADD CONSTRAINT meal_plans_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: meal_share_links meal_share_links_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.meal_share_links
+    ADD CONSTRAINT meal_share_links_pkey PRIMARY KEY (meal_id);
+
+
+--
+-- Name: meal_share_redemptions meal_share_redemptions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.meal_share_redemptions
+    ADD CONSTRAINT meal_share_redemptions_pkey PRIMARY KEY (user_id, code_hash);
 
 
 --
@@ -10687,6 +11034,14 @@ ALTER TABLE ONLY public.pregnancy_photos
 
 
 --
+-- Name: races races_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.races
+    ADD CONSTRAINT races_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: rate_limit rate_limit_key_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -10911,6 +11266,22 @@ ALTER TABLE ONLY public.social_saves
 
 
 --
+-- Name: sparky_chats sparky_chats_id_user_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.sparky_chats
+    ADD CONSTRAINT sparky_chats_id_user_key UNIQUE (id, user_id);
+
+
+--
+-- Name: sparky_chats sparky_chats_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.sparky_chats
+    ADD CONSTRAINT sparky_chats_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: sso_provider sso_provider_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -11068,6 +11439,14 @@ ALTER TABLE ONLY public.user_custom_symptoms
 
 ALTER TABLE ONLY public.user_symptom_options
     ADD CONSTRAINT unique_user_symptom_option UNIQUE (user_id, kind, name);
+
+
+--
+-- Name: bowel_no_movement_days uq_bowel_no_movement_days_user_date; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.bowel_no_movement_days
+    ADD CONSTRAINT uq_bowel_no_movement_days_user_date UNIQUE (user_id, entry_date);
 
 
 --
@@ -11867,6 +12246,27 @@ CREATE INDEX idx_bikes_user_status ON public.bikes USING btree (user_id, status)
 
 
 --
+-- Name: idx_bowel_movements_user_client_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX idx_bowel_movements_user_client_id ON public.bowel_movements USING btree (user_id, client_id) WHERE (client_id IS NOT NULL);
+
+
+--
+-- Name: idx_bowel_movements_user_date; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_bowel_movements_user_date ON public.bowel_movements USING btree (user_id, entry_date);
+
+
+--
+-- Name: idx_bowel_movements_user_source_symptom; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX idx_bowel_movements_user_source_symptom ON public.bowel_movements USING btree (user_id, source_symptom_entry_id) WHERE (source_symptom_entry_id IS NOT NULL);
+
+
+--
 -- Name: idx_breathing_patterns_user_name; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -12133,6 +12533,13 @@ CREATE INDEX idx_exercise_entry_distance_series_user_date ON public.exercise_ent
 
 
 --
+-- Name: idx_exercise_entry_edits_user_source; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_exercise_entry_edits_user_source ON public.exercise_entry_edits USING btree (user_id, source, source_id);
+
+
+--
 -- Name: idx_exercise_entry_gps_points_user_date; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -12151,6 +12558,13 @@ CREATE INDEX idx_exercise_entry_hr_zones_user_date ON public.exercise_entry_hr_z
 --
 
 CREATE INDEX idx_exercise_entry_laps_user_date ON public.exercise_entry_laps USING btree (user_id, entry_date DESC);
+
+
+--
+-- Name: idx_exercise_entry_map_lines_user_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_exercise_entry_map_lines_user_id ON public.exercise_entry_map_lines USING btree (user_id);
 
 
 --
@@ -12382,6 +12796,13 @@ CREATE INDEX idx_foods_shared_public_name ON public.foods USING btree (shared_wi
 --
 
 CREATE UNIQUE INDEX idx_foods_user_client_id ON public.foods USING btree (user_id, client_id) WHERE (client_id IS NOT NULL);
+
+
+--
+-- Name: idx_garmin_exercise_links_exercise; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_garmin_exercise_links_exercise ON public.garmin_exercise_links USING btree (exercise_id);
 
 
 --
@@ -12634,6 +13055,41 @@ CREATE INDEX idx_meal_plans_logged_food_entry_meal_id ON public.meal_plans USING
 --
 
 CREATE INDEX idx_meal_plans_user_plan_date ON public.meal_plans USING btree (user_id, plan_date);
+
+
+--
+-- Name: idx_meal_share_links_code_hash; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX idx_meal_share_links_code_hash ON public.meal_share_links USING btree (code_hash);
+
+
+--
+-- Name: idx_meal_share_links_expires; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_meal_share_links_expires ON public.meal_share_links USING btree (expires_at);
+
+
+--
+-- Name: idx_meal_share_links_user; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_meal_share_links_user ON public.meal_share_links USING btree (user_id);
+
+
+--
+-- Name: idx_meal_share_redemptions_created; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_meal_share_redemptions_created ON public.meal_share_redemptions USING btree (created_at);
+
+
+--
+-- Name: idx_meal_share_redemptions_meal; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_meal_share_redemptions_meal ON public.meal_share_redemptions USING btree (meal_id);
 
 
 --
@@ -12959,6 +13415,13 @@ CREATE INDEX idx_pregnancy_photos_user_id ON public.pregnancy_photos USING btree
 
 
 --
+-- Name: idx_races_user_date; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_races_user_date ON public.races USING btree (user_id, race_date DESC);
+
+
+--
 -- Name: idx_rate_limit_last_request; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -13190,6 +13653,13 @@ CREATE INDEX idx_social_reports_status ON public.social_reports USING btree (sta
 
 
 --
+-- Name: idx_sparky_chat_history_chat; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_sparky_chat_history_chat ON public.sparky_chat_history USING btree (chat_id, created_at) WHERE (chat_id IS NOT NULL);
+
+
+--
 -- Name: idx_sparky_chat_history_created_at; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -13208,6 +13678,13 @@ CREATE INDEX idx_sparky_chat_history_session ON public.sparky_chat_history USING
 --
 
 CREATE INDEX idx_sparky_chat_history_user_id ON public.sparky_chat_history USING btree (user_id);
+
+
+--
+-- Name: idx_sparky_chats_list; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_sparky_chats_list ON public.sparky_chats USING btree (user_id, account_user_id);
 
 
 --
@@ -13547,6 +14024,13 @@ CREATE UNIQUE INDEX uq_coach_nudges_entry ON public.coach_nudges USING btree (us
 
 
 --
+-- Name: uq_exercise_entry_edits_entry; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_exercise_entry_edits_entry ON public.exercise_entry_edits USING btree (exercise_entry_id, kind) WHERE (exercise_entry_id IS NOT NULL);
+
+
+--
 -- Name: uq_external_data_providers_global_ausnut; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -13649,6 +14133,13 @@ CREATE UNIQUE INDEX uq_social_posts_client ON public.social_posts USING btree (u
 --
 
 CREATE UNIQUE INDEX uq_social_profiles_handle ON public.social_profiles USING btree (handle);
+
+
+--
+-- Name: uq_sparky_chats_original; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_sparky_chats_original ON public.sparky_chats USING btree (user_id, account_user_id) WHERE is_original;
 
 
 --
@@ -14059,6 +14550,13 @@ CREATE TRIGGER queue_xp_days_insert AFTER INSERT ON public.sleep_entries REFEREN
 --
 
 CREATE TRIGGER queue_xp_days_insert AFTER INSERT ON public.water_intake_entries REFERENCING NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION public.queue_xp_days('@.water_ml', 'TRUE');
+
+
+--
+-- Name: races queue_xp_days_race; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER queue_xp_days_race AFTER INSERT OR DELETE OR UPDATE ON public.races FOR EACH ROW EXECUTE FUNCTION public.queue_xp_days_for_race();
 
 
 --
@@ -14787,6 +15285,54 @@ ALTER TABLE ONLY public.bikes
 
 
 --
+-- Name: bowel_movements bowel_movements_created_by_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.bowel_movements
+    ADD CONSTRAINT bowel_movements_created_by_user_id_fkey FOREIGN KEY (created_by_user_id) REFERENCES public."user"(id) ON DELETE SET NULL;
+
+
+--
+-- Name: bowel_movements bowel_movements_updated_by_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.bowel_movements
+    ADD CONSTRAINT bowel_movements_updated_by_user_id_fkey FOREIGN KEY (updated_by_user_id) REFERENCES public."user"(id) ON DELETE SET NULL;
+
+
+--
+-- Name: bowel_movements bowel_movements_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.bowel_movements
+    ADD CONSTRAINT bowel_movements_user_id_fkey FOREIGN KEY (user_id) REFERENCES public."user"(id) ON DELETE CASCADE;
+
+
+--
+-- Name: bowel_no_movement_days bowel_no_movement_days_created_by_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.bowel_no_movement_days
+    ADD CONSTRAINT bowel_no_movement_days_created_by_user_id_fkey FOREIGN KEY (created_by_user_id) REFERENCES public."user"(id) ON DELETE SET NULL;
+
+
+--
+-- Name: bowel_no_movement_days bowel_no_movement_days_updated_by_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.bowel_no_movement_days
+    ADD CONSTRAINT bowel_no_movement_days_updated_by_user_id_fkey FOREIGN KEY (updated_by_user_id) REFERENCES public."user"(id) ON DELETE SET NULL;
+
+
+--
+-- Name: bowel_no_movement_days bowel_no_movement_days_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.bowel_no_movement_days
+    ADD CONSTRAINT bowel_no_movement_days_user_id_fkey FOREIGN KEY (user_id) REFERENCES public."user"(id) ON DELETE CASCADE;
+
+
+--
 -- Name: breathing_patterns breathing_patterns_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -15107,6 +15653,14 @@ ALTER TABLE ONLY public.daily_sleep_need
 
 
 --
+-- Name: daily_walking_loads daily_walking_loads_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.daily_walking_loads
+    ADD CONSTRAINT daily_walking_loads_user_id_fkey FOREIGN KEY (user_id) REFERENCES public."user"(id) ON DELETE CASCADE;
+
+
+--
 -- Name: day_classification_cache day_classification_cache_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -15219,6 +15773,30 @@ ALTER TABLE ONLY public.exercise_entry_distance_series
 
 
 --
+-- Name: exercise_entry_edits exercise_entry_edits_created_by_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.exercise_entry_edits
+    ADD CONSTRAINT exercise_entry_edits_created_by_user_id_fkey FOREIGN KEY (created_by_user_id) REFERENCES public."user"(id) ON DELETE SET NULL;
+
+
+--
+-- Name: exercise_entry_edits exercise_entry_edits_exercise_entry_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.exercise_entry_edits
+    ADD CONSTRAINT exercise_entry_edits_exercise_entry_id_fkey FOREIGN KEY (exercise_entry_id) REFERENCES public.exercise_entries(id) ON DELETE SET NULL;
+
+
+--
+-- Name: exercise_entry_edits exercise_entry_edits_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.exercise_entry_edits
+    ADD CONSTRAINT exercise_entry_edits_user_id_fkey FOREIGN KEY (user_id) REFERENCES public."user"(id) ON DELETE CASCADE;
+
+
+--
 -- Name: exercise_entry_gps_points exercise_entry_gps_points_exercise_entry_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -15264,6 +15842,22 @@ ALTER TABLE ONLY public.exercise_entry_laps
 
 ALTER TABLE ONLY public.exercise_entry_laps
     ADD CONSTRAINT exercise_entry_laps_user_id_fkey FOREIGN KEY (user_id) REFERENCES public."user"(id) ON DELETE CASCADE;
+
+
+--
+-- Name: exercise_entry_map_lines exercise_entry_map_lines_exercise_entry_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.exercise_entry_map_lines
+    ADD CONSTRAINT exercise_entry_map_lines_exercise_entry_id_fkey FOREIGN KEY (exercise_entry_id) REFERENCES public.exercise_entry_gps_points(exercise_entry_id) ON DELETE CASCADE;
+
+
+--
+-- Name: exercise_entry_map_lines exercise_entry_map_lines_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.exercise_entry_map_lines
+    ADD CONSTRAINT exercise_entry_map_lines_user_id_fkey FOREIGN KEY (user_id) REFERENCES public."user"(id) ON DELETE CASCADE;
 
 
 --
@@ -15664,6 +16258,22 @@ ALTER TABLE ONLY public.food_source_sync_jobs
 
 ALTER TABLE ONLY public.foods
     ADD CONSTRAINT foods_user_id_fkey FOREIGN KEY (user_id) REFERENCES public."user"(id) ON DELETE CASCADE;
+
+
+--
+-- Name: garmin_exercise_links garmin_exercise_links_exercise_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.garmin_exercise_links
+    ADD CONSTRAINT garmin_exercise_links_exercise_id_fkey FOREIGN KEY (exercise_id) REFERENCES public.exercises(id) ON DELETE CASCADE;
+
+
+--
+-- Name: garmin_exercise_links garmin_exercise_links_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.garmin_exercise_links
+    ADD CONSTRAINT garmin_exercise_links_user_id_fkey FOREIGN KEY (user_id) REFERENCES public."user"(id) ON DELETE CASCADE;
 
 
 --
@@ -16136,6 +16746,38 @@ ALTER TABLE ONLY public.meal_plans
 
 ALTER TABLE ONLY public.meal_plans
     ADD CONSTRAINT meal_plans_variant_id_fkey FOREIGN KEY (variant_id) REFERENCES public.food_variants(id) ON DELETE CASCADE;
+
+
+--
+-- Name: meal_share_links meal_share_links_meal_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.meal_share_links
+    ADD CONSTRAINT meal_share_links_meal_id_fkey FOREIGN KEY (meal_id) REFERENCES public.meals(id) ON DELETE CASCADE;
+
+
+--
+-- Name: meal_share_links meal_share_links_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.meal_share_links
+    ADD CONSTRAINT meal_share_links_user_id_fkey FOREIGN KEY (user_id) REFERENCES public."user"(id) ON DELETE CASCADE;
+
+
+--
+-- Name: meal_share_redemptions meal_share_redemptions_meal_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.meal_share_redemptions
+    ADD CONSTRAINT meal_share_redemptions_meal_id_fkey FOREIGN KEY (meal_id) REFERENCES public.meals(id) ON DELETE CASCADE;
+
+
+--
+-- Name: meal_share_redemptions meal_share_redemptions_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.meal_share_redemptions
+    ADD CONSTRAINT meal_share_redemptions_user_id_fkey FOREIGN KEY (user_id) REFERENCES public."user"(id) ON DELETE CASCADE;
 
 
 --
@@ -16659,6 +17301,22 @@ ALTER TABLE ONLY public.profiles
 
 
 --
+-- Name: races races_exercise_entry_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.races
+    ADD CONSTRAINT races_exercise_entry_id_fkey FOREIGN KEY (exercise_entry_id) REFERENCES public.exercise_entries(id) ON DELETE SET NULL;
+
+
+--
+-- Name: races races_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.races
+    ADD CONSTRAINT races_user_id_fkey FOREIGN KEY (user_id) REFERENCES public."user"(id) ON DELETE CASCADE;
+
+
+--
 -- Name: recipe_food_mappings recipe_food_mappings_food_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -16736,6 +17394,14 @@ ALTER TABLE ONLY public.routes
 
 ALTER TABLE ONLY public.routes
     ADD CONSTRAINT routes_user_id_fkey FOREIGN KEY (user_id) REFERENCES public."user"(id) ON DELETE CASCADE;
+
+
+--
+-- Name: run_goals run_goals_race_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.run_goals
+    ADD CONSTRAINT run_goals_race_id_fkey FOREIGN KEY (race_id) REFERENCES public.races(id) ON DELETE SET NULL;
 
 
 --
@@ -17099,11 +17765,35 @@ ALTER TABLE ONLY public.social_saves
 
 
 --
+-- Name: sparky_chat_history sparky_chat_history_chat_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.sparky_chat_history
+    ADD CONSTRAINT sparky_chat_history_chat_fkey FOREIGN KEY (chat_id, user_id) REFERENCES public.sparky_chats(id, user_id) ON DELETE CASCADE;
+
+
+--
 -- Name: sparky_chat_history sparky_chat_history_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.sparky_chat_history
     ADD CONSTRAINT sparky_chat_history_user_id_fkey FOREIGN KEY (user_id) REFERENCES public."user"(id) ON DELETE CASCADE;
+
+
+--
+-- Name: sparky_chats sparky_chats_account_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.sparky_chats
+    ADD CONSTRAINT sparky_chats_account_user_id_fkey FOREIGN KEY (account_user_id) REFERENCES public."user"(id) ON DELETE CASCADE;
+
+
+--
+-- Name: sparky_chats sparky_chats_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.sparky_chats
+    ADD CONSTRAINT sparky_chats_user_id_fkey FOREIGN KEY (user_id) REFERENCES public."user"(id) ON DELETE CASCADE;
 
 
 --
@@ -17922,6 +18612,18 @@ ALTER TABLE public.bike_components ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.bikes ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: bowel_movements; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.bowel_movements ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: bowel_no_movement_days; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.bowel_no_movement_days ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: breathing_patterns; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -18082,6 +18784,12 @@ ALTER TABLE public.daily_health_metrics ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.daily_sleep_need ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: daily_walking_loads; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.daily_walking_loads ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: day_classification_cache; Type: ROW SECURITY; Schema: public; Owner: -
@@ -18269,6 +18977,12 @@ ALTER TABLE public.exercise_entry_activity_details ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.exercise_entry_distance_series ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: exercise_entry_edits; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.exercise_entry_edits ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: exercise_entry_gps_points; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -18285,6 +18999,12 @@ ALTER TABLE public.exercise_entry_hr_zones ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.exercise_entry_laps ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: exercise_entry_map_lines; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.exercise_entry_map_lines ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: exercise_entry_sets; Type: ROW SECURITY; Schema: public; Owner: -
@@ -18399,6 +19119,12 @@ ALTER TABLE public.food_variants ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.foods ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: garmin_exercise_links; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.garmin_exercise_links ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: garmin_water_pushes; Type: ROW SECURITY; Schema: public; Owner: -
@@ -18638,6 +19364,18 @@ ALTER TABLE public.meal_plan_templates ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.meal_plans ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: meal_share_links; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.meal_share_links ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: meal_share_redemptions; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.meal_share_redemptions ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: meal_types; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -18703,6 +19441,20 @@ CREATE POLICY modify_policy ON public.bike_components USING (public.has_diary_ac
 --
 
 CREATE POLICY modify_policy ON public.bikes USING (public.has_diary_access(user_id)) WITH CHECK (public.has_diary_access(user_id));
+
+
+--
+-- Name: bowel_movements modify_policy; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY modify_policy ON public.bowel_movements USING (public.has_symptom_access(user_id)) WITH CHECK (public.has_symptom_access(user_id));
+
+
+--
+-- Name: bowel_no_movement_days modify_policy; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY modify_policy ON public.bowel_no_movement_days USING (public.has_symptom_access(user_id)) WITH CHECK (public.has_symptom_access(user_id));
 
 
 --
@@ -18802,6 +19554,13 @@ CREATE POLICY modify_policy ON public.exercise_entry_activity_details USING ((((
 --
 
 CREATE POLICY modify_policy ON public.exercise_entry_distance_series USING (public.has_diary_access(user_id)) WITH CHECK (public.has_diary_access(user_id));
+
+
+--
+-- Name: exercise_entry_edits modify_policy; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY modify_policy ON public.exercise_entry_edits USING (public.has_diary_access(user_id)) WITH CHECK (public.has_diary_access(user_id));
 
 
 --
@@ -19509,6 +20268,20 @@ CREATE POLICY owner_policy ON public.cycles USING ((user_id = public.authenticat
 
 
 --
+-- Name: daily_walking_loads owner_policy; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY owner_policy ON public.daily_walking_loads USING ((user_id = public.authenticated_user_id())) WITH CHECK ((user_id = public.authenticated_user_id()));
+
+
+--
+-- Name: exercise_entry_map_lines owner_policy; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY owner_policy ON public.exercise_entry_map_lines USING ((user_id = public.authenticated_user_id())) WITH CHECK ((user_id = public.authenticated_user_id()));
+
+
+--
 -- Name: exercise_equipment_links owner_policy; Type: POLICY; Schema: public; Owner: -
 --
 
@@ -19562,6 +20335,13 @@ CREATE POLICY owner_policy ON public.food_source_sync_job_items USING ((user_id 
 --
 
 CREATE POLICY owner_policy ON public.food_source_sync_jobs USING ((user_id = public.authenticated_user_id())) WITH CHECK ((user_id = public.authenticated_user_id()));
+
+
+--
+-- Name: garmin_exercise_links owner_policy; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY owner_policy ON public.garmin_exercise_links USING ((user_id = public.authenticated_user_id())) WITH CHECK ((user_id = public.authenticated_user_id()));
 
 
 --
@@ -19654,6 +20434,20 @@ CREATE POLICY owner_policy ON public.meal_plan_template_assignments USING (((EXI
 
 
 --
+-- Name: meal_share_links owner_policy; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY owner_policy ON public.meal_share_links USING ((user_id = public.authenticated_user_id())) WITH CHECK ((user_id = public.authenticated_user_id()));
+
+
+--
+-- Name: meal_share_redemptions owner_policy; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY owner_policy ON public.meal_share_redemptions USING ((user_id = public.authenticated_user_id())) WITH CHECK ((user_id = public.authenticated_user_id()));
+
+
+--
 -- Name: openfoodfacts_sync_queue owner_policy; Type: POLICY; Schema: public; Owner: -
 --
 
@@ -19707,6 +20501,13 @@ CREATE POLICY owner_policy ON public.pregnancy_kick_sessions USING ((user_id = p
 --
 
 CREATE POLICY owner_policy ON public.pregnancy_photos USING ((user_id = public.authenticated_user_id())) WITH CHECK ((user_id = public.authenticated_user_id()));
+
+
+--
+-- Name: races owner_policy; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY owner_policy ON public.races USING ((user_id = public.authenticated_user_id())) WITH CHECK ((user_id = public.authenticated_user_id()));
 
 
 --
@@ -19770,6 +20571,13 @@ CREATE POLICY owner_policy ON public.social_saves USING ((user_id = public.authe
 --
 
 CREATE POLICY owner_policy ON public.sparky_chat_history USING ((user_id = public.authenticated_user_id())) WITH CHECK ((user_id = public.authenticated_user_id()));
+
+
+--
+-- Name: sparky_chats owner_policy; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY owner_policy ON public.sparky_chats USING ((user_id = public.authenticated_user_id())) WITH CHECK ((user_id = public.authenticated_user_id()));
 
 
 --
@@ -19919,6 +20727,12 @@ ALTER TABLE public.pregnancy_photos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: races; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.races ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: rate_limit; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -20016,6 +20830,20 @@ CREATE POLICY select_policy ON public.bike_components FOR SELECT USING (public.h
 --
 
 CREATE POLICY select_policy ON public.bikes FOR SELECT USING (public.has_diary_read_access(user_id));
+
+
+--
+-- Name: bowel_movements select_policy; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY select_policy ON public.bowel_movements FOR SELECT USING (public.has_symptom_read_access(user_id));
+
+
+--
+-- Name: bowel_no_movement_days select_policy; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY select_policy ON public.bowel_no_movement_days FOR SELECT USING (public.has_symptom_read_access(user_id));
 
 
 --
@@ -20167,6 +20995,13 @@ CREATE POLICY select_policy ON public.exercise_entry_activity_details FOR SELECT
 --
 
 CREATE POLICY select_policy ON public.exercise_entry_distance_series FOR SELECT USING (public.has_diary_read_access(user_id));
+
+
+--
+-- Name: exercise_entry_edits select_policy; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY select_policy ON public.exercise_entry_edits FOR SELECT USING (public.has_diary_read_access(user_id));
 
 
 --
@@ -20909,6 +21744,12 @@ ALTER TABLE public.social_saves ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.sparky_chat_history ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: sparky_chats; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.sparky_chats ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: symptom_entries; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -21649,6 +22490,13 @@ GRANT ALL ON FUNCTION public.mark_xp_rescore_on_disable() TO sparky_app;
 
 
 --
+-- Name: FUNCTION meal_share_link_by_hash(p_code_hash text); Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON FUNCTION public.meal_share_link_by_hash(p_code_hash text) TO sparky_app;
+
+
+--
 -- Name: FUNCTION normalize_openfoodfacts_gtin(raw_code text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -21709,6 +22557,13 @@ GRANT ALL ON FUNCTION public.queue_openfoodfacts_variant_updates() TO sparky_app
 --
 
 GRANT ALL ON FUNCTION public.queue_xp_days() TO sparky_app;
+
+
+--
+-- Name: FUNCTION queue_xp_days_for_race(); Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON FUNCTION public.queue_xp_days_for_race() TO sparky_app;
 
 
 --
@@ -22076,6 +22931,20 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.bikes TO sparky_app;
 
 
 --
+-- Name: TABLE bowel_movements; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.bowel_movements TO sparky_app;
+
+
+--
+-- Name: TABLE bowel_no_movement_days; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.bowel_no_movement_days TO sparky_app;
+
+
+--
 -- Name: TABLE breathing_patterns; Type: ACL; Schema: public; Owner: -
 --
 
@@ -22272,6 +23141,13 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.daily_sleep_need TO sparky_app
 
 
 --
+-- Name: TABLE daily_walking_loads; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.daily_walking_loads TO sparky_app;
+
+
+--
 -- Name: TABLE day_classification_cache; Type: ACL; Schema: public; Owner: -
 --
 
@@ -22300,6 +23176,13 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.exercise_entry_distance_series
 
 
 --
+-- Name: TABLE exercise_entry_edits; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.exercise_entry_edits TO sparky_app;
+
+
+--
 -- Name: TABLE exercise_entry_gps_points; Type: ACL; Schema: public; Owner: -
 --
 
@@ -22318,6 +23201,13 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.exercise_entry_hr_zones TO spa
 --
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.exercise_entry_laps TO sparky_app;
+
+
+--
+-- Name: TABLE exercise_entry_map_lines; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.exercise_entry_map_lines TO sparky_app;
 
 
 --
@@ -22465,6 +23355,13 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.food_variants TO sparky_app;
 --
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.foods TO sparky_app;
+
+
+--
+-- Name: TABLE garmin_exercise_links; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.garmin_exercise_links TO sparky_app;
 
 
 --
@@ -22654,6 +23551,20 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.meal_plan_templates TO sparky_
 --
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.meal_plans TO sparky_app;
+
+
+--
+-- Name: TABLE meal_share_links; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.meal_share_links TO sparky_app;
+
+
+--
+-- Name: TABLE meal_share_redemptions; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.meal_share_redemptions TO sparky_app;
 
 
 --
@@ -22930,6 +23841,13 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.profiles TO sparky_app;
 
 
 --
+-- Name: TABLE races; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.races TO sparky_app;
+
+
+--
 -- Name: TABLE rate_limit; Type: ACL; Schema: public; Owner: -
 --
 
@@ -23102,6 +24020,13 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.social_saves TO sparky_app;
 --
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.sparky_chat_history TO sparky_app;
+
+
+--
+-- Name: TABLE sparky_chats; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.sparky_chats TO sparky_app;
 
 
 --

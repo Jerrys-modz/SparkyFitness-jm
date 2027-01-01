@@ -1,3 +1,5 @@
+import { subscribeAccountChanged } from '../offline/events';
+import { writebackAccount } from '../services/shared/writebackAccount';
 import React, { useCallback, useState } from 'react';
 import { useCoachesAvailable } from '../hooks/useCoaches';
 import { useTranslation } from 'react-i18next';
@@ -99,16 +101,25 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const isSearching = searchQuery.trim().length > 0;
   const [isSharing, setIsSharing] = useState<boolean>(false);
-  const [lastSyncedTime, setLastSyncedTime] = useState<string | null>(null);
+  const [lastSyncedTime, setLastSyncedTime] = useState<string | null>();
 
   useFocusEffect(
     useCallback(() => {
-      let cancelled = false;
-      loadLastSyncedTime().then((time) => {
-        if (!cancelled) setLastSyncedTime(time);
-      });
+      let generation = 0;
+      const reload = () => {
+        const token = ++generation;
+        setLastSyncedTime(undefined);
+        void writebackAccount().then(async (owner) => {
+          if (!owner || token !== generation) return;
+          const time = await loadLastSyncedTime(owner.importKey(''));
+          if (owner.current() && token === generation) setLastSyncedTime(time);
+        });
+      };
+      const unsubscribe = subscribeAccountChanged(reload);
+      reload();
       return () => {
-        cancelled = true;
+        generation++;
+        unsubscribe();
       };
     }, [])
   );
@@ -123,7 +134,9 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation }) => {
           userPreferences?.time_format
         ),
       })
-    : t('date.neverSynced', { defaultValue: 'Never synced' });
+    : lastSyncedTime === undefined
+      ? '—'
+      : t('date.neverSynced', { defaultValue: 'Never synced' });
 
   const [
     success,

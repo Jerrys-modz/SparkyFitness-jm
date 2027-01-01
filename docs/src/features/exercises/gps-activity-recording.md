@@ -279,9 +279,26 @@ It is off until a weather provider is available to you. In **Settings → Develo
 
 Once you have a provider, the server looks the weather up after the route is saved. It sends the time the activity started and its start place, rounded to two decimals (about 1 km), to that server. Nothing is sent from your phone, and the server needs outbound internet access. Activities from the last 7 days are looked up on the forecast service, older ones on the archive. Saving the activity never waits on the lookup, and if there is no provider, the address is not allowed, or the lookup fails, the activity has no weather. As for other providers, a non-admin cannot point it at a private or internal address unless the operator allows it. Indoor sessions have no route, so they get none.
 
+### Best time to run
+
+On a day your [training program](#training-programs) has a run, the app says when the weather is best: for example **Best at 6:00 PM to 7:00 PM: 61°F, dry**. It shows in the Diary under the program card and on the Record screen before an outdoor run. Tap it for the hours. After 6 PM, the Diary shows tomorrow morning when tomorrow has a run. It needs a weather provider (above); without one, or without a place, nothing shows.
+
+Heat counts most (temperature and dew point, the same chart that eases pace targets), then rain, wind and cold. Hours with thunderstorms, freezing rain, heavy snow or gales are never offered. It is a convenience, not a safety forecast: check official warnings.
+
+Set it up in **Settings → Workout Settings → Best time to run**:
+
+| Control            | What it does                                                                                                        |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| Earliest I can run | No hour before this is offered (default 5 AM).                                                                      |
+| Done running by    | A run is over by this time (default 9 PM).                                                                          |
+| Avoid the dark     | Offers daylight hours when there are any. Off by default.                                                           |
+| My area, Save area | A town, postcode or "latitude, longitude", used when the phone has no last known place. Save it empty to remove it. |
+
+The phone uses its last known place only if you already gave the app location access; it never asks for background location. The place is rounded to about 1 km and sent through your server to your weather provider. A town or postcode you type is looked up by your phone's own geocoder (Apple or Google). The answer is kept for an hour. The times are per phone. The web app has no run screen, so it does not show this.
+
 ## VO2 max trend
 
-If your Apple Watch or Health Connect source records **VO2 max**, turn on VO2 max sync and a **VO2 max** graph joins the Dashboard's Health Trends (7, 30 or 90 days, one reading per day). Garmin and other providers that store VO2 max with your daily metrics show up too. It is a good way to see whether your training is working. The graph only appears once a reading has synced; hide it or move it in Dashboard Settings → Health Trends.
+If your Apple Watch or Health Connect source records **VO2 max**, turn on VO2 max sync and a **VO2 max** graph joins the Dashboard's Health Trends (7, 30 or 90 days, one reading per day). Garmin and other providers that store VO2 max with your daily metrics show up too. It is a good way to see whether your training is working. If you have no readings, the graph can show a run-based estimate. See [VO2 max](/features/vo2-max#where-to-see-it) for how to find or hide the graph.
 
 If you have no readings, SparkyFitness can estimate VO2 max from your runs instead (pace, heart rate and climb, from at least two runs in the last six weeks). It is a model, not a measurement. To keep one run out of it, such as a race, a trail run or a run with a bad heart rate reading, open the run and turn off **Use in VO₂ max estimate**. The run still counts as a run everywhere else.
 
@@ -384,7 +401,7 @@ Forgot to stop before driving home? Trim the start or end off any activity that 
 | **Trimmed**     | Marks an activity you have trimmed.                                                                                                              |
 | **Undo**        | Puts the recording back as it was, at any time.                                                                                                  |
 
-A trim is kept when the same activity syncs again. Calories and training load are reduced in proportion to the time removed, so they are estimates. Values a device works out from the whole recording (training effect, VO2 max, recovery heart rate, normalized power) are blank while trimmed. The copy in Garmin, Strava, Apple Health or Health Connect is not changed. An activity with only totals cannot be trimmed.
+Each handle also has **-10s** and **+10s** buttons on the phone for fine adjustment, and **Cancel** in the web dialog closes it without cutting anything. A trim is kept when the same activity syncs again. Calories and training load are reduced in proportion to the time removed, so they are estimates. Values a device works out from the whole recording (training effect, VO2 max, recovery heart rate, normalized power) are blank while trimmed. The copy in Garmin, Strava, Apple Health or Health Connect is not changed. An activity with only totals cannot be trimmed.
 
 ## Following a watch run on the phone
 

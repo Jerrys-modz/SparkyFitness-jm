@@ -23,6 +23,7 @@ import { useServerConnection } from '../hooks/useServerConnection';
 import {
   EXERCISE_SECTIONS,
   HEART_RATE_SECTIONS,
+  BOWEL_SECTIONS,
   ORAL_CARE_SECTIONS,
   HYDRATION_SECTIONS,
   MEASUREMENTS_SECTIONS,
@@ -281,6 +282,16 @@ const SECTION_LABELS: Record<
     t('reportsSettings.sections.heartRateZones', {
       defaultValue: 'Intensity zones',
     }),
+  'bowel.overview': (t) =>
+    t('reportsSettings.sections.overview', { defaultValue: 'Key figures' }),
+  'bowel.chart': (t) =>
+    t('reportsSettings.sections.bowelChart', {
+      defaultValue: 'Movements per day chart',
+    }),
+  'bowel.consistency': (t) =>
+    t('reportsSettings.sections.bowelConsistency', {
+      defaultValue: 'Consistency',
+    }),
   'oralCare.overview': (t) =>
     t('reportsSettings.sections.overview', { defaultValue: 'Key figures' }),
   'oralCare.insights': (t) =>
@@ -390,6 +401,7 @@ const ReportsSettingsScreen: React.FC<ReportsSettingsScreenProps> = ({
   );
   const someReportsOff = reportItems.length < orderedReports.length;
   const oralCareOn = isFeatureOn('oralCare');
+  const bowelOn = isFeatureOn('bowelTracking');
   // Standard nutrients, then the account's custom ones, in the saved order.
   const nutrientItems = useMemo(() => {
     const customNames = customNutrients.map((def) => def.name);
@@ -624,6 +636,15 @@ const ReportsSettingsScreen: React.FC<ReportsSettingsScreenProps> = ({
           HEART_RATE_SECTIONS,
           sectionLabel
         )}
+        {bowelOn &&
+          renderSections(
+            t('reportsSettings.bowelSections', {
+              defaultValue: 'Bowel report',
+            }),
+            'reports-section',
+            BOWEL_SECTIONS,
+            sectionLabel
+          )}
         {oralCareOn &&
           renderSections(
             t('reportsSettings.oralCareSections', {
