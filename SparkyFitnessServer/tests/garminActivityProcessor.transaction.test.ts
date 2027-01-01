@@ -75,7 +75,6 @@ import {
   completeRunProgramFromGarmin,
   rateRunProgramFromGarmin,
 } from '../services/garmin/garminRunProgramCompletion.js';
-import { _bulkInsertExerciseEntryLapsWithClient } from '../models/workoutTelemetryRepository.js';
 import exerciseEntryRepository from '../models/exerciseEntry.js';
 import exercisePresetEntryRepository from '../models/exercisePresetEntryRepository.js';
 import activityDetailsRepository from '../models/activityDetailsRepository.js';
