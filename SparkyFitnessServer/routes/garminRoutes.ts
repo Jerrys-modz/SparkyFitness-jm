@@ -1,5 +1,6 @@
 import { resolveMockDataOptions } from '../utils/mockDataOptions.js';
 import express from 'express';
+import { z } from 'zod';
 import { authenticate } from '../middleware/authMiddleware.js';
 import checkPermissionMiddleware from '../middleware/checkPermissionMiddleware.js';
 import requireSelfActor from '../middleware/requireSelfMiddleware.js';
