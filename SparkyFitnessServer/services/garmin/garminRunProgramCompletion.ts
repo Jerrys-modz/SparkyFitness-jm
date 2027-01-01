@@ -92,6 +92,22 @@ export async function completeRunProgramFromGarmin(
   return completed;
 }
 
+/**
+ * The write waits briefly for the training lock (a better week being applied).
+ * A resync does not come back to a run it has already read, so a lock that
+ * timed out (55P03) is tried again a few times before giving up.
+ */
+async function completeWhenFree<T>(write: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await write();
+    } catch (error) {
+      const code = (error as { code?: string } | null)?.code;
+      if (code !== '55P03' || attempt >= 3) throw error;
+    }
+  }
+}
+
 /** A synced activity with a rating, given on the watch or in SparkyFitness. */
 export interface RatedGarminActivity {
   entryId: string;
@@ -131,7 +147,8 @@ export async function rateRunProgramFromGarmin(
         index,
         effort,
         undefined,
-        program.program_id
+        program.program_id,
+        completion.at
       );
       if (saved) rated++;
     }
@@ -142,20 +159,4 @@ export async function rateRunProgramFromGarmin(
     );
   }
   return rated;
-}
-
-/**
- * The write waits briefly for the training lock (a better week being applied).
- * A resync does not come back to a run it has already read, so a lock that
- * timed out (55P03) is tried again a few times before giving up.
- */
-async function completeWhenFree<T>(write: () => Promise<T>): Promise<T> {
-  for (let attempt = 1; ; attempt += 1) {
-    try {
-      return await write();
-    } catch (error) {
-      const code = (error as { code?: string } | null)?.code;
-      if (code !== '55P03' || attempt >= 3) throw error;
-    }
-  }
 }
