@@ -40,6 +40,8 @@ xcodebuild -version; xcrun simctl list devices available   # iOS
 
 ## 3. Android emulator (adb)
 
+In a cloud session or container without KVM, use the `cloud-emulator` skill instead of this section.
+
 Needs the Android SDK (`adb`, `emulator` on PATH) and a virtual device. If missing, ask the user to install Android Studio and create a device.
 
 - **Start:** `emulator -avd <name>` (background), or the user starts it from Android Studio's Device Manager. Find its serial with `adb devices` (an emulator is `emulator-<port>`; the port is not always 5554) and pass `-s <serial>` to every adb command, or `export ANDROID_SERIAL=<serial>`; with a phone or a second emulator also connected, adb refuses commands without it. Wait for `adb -s <serial> shell getprop sys.boot_completed` to print `1`.
