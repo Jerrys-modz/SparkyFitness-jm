@@ -18,6 +18,7 @@ export const racesSchema = z.object({
   exercise_entry_id: z.string().nullable(),
   pacing_strategy: z.string().nullable(),
   pacing_route_id: z.string().nullable(),
+  garmin_course_id: z.union([z.string(), z.number()]).nullable(),
   result_prompted_at: z.coerce.date().nullable(),
   created_at: z.coerce.date(),
   updated_at: z.coerce.date(),

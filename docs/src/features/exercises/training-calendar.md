@@ -17,6 +17,15 @@ The training calendar puts your [training program](/features/exercises/training-
 | **Show hidden tips**             | Brings hidden tips back. Shown when the calendar has one                  |
 | **Suggest a better week**        | Looks for lifting days that clash less. Shown when the calendar has a tip |
 
+## Garmin Coach
+
+If you follow a Garmin Coach plan, its workouts for the next two weeks show here with the label **Garmin Coach**, next to your own plans. Its runs count as runs in the tips below and are never moved by **Suggest a better week**.
+
+- It needs a [Garmin Connect (unofficial)](/features/settings/external-providers) sign-in. Garmin's Personal API key cannot read Coach plans.
+- The plan is read when you sync Garmin yourself, and at most every six hours by the scheduled sync, because Coach changes it as you train. Past workouts stay on the calendar.
+- A Coach workout counts as done when your Diary has the same sport on that day.
+- Hard runs are recognised by their name, such as Threshold or Tempo. When Garmin does not say how long a workout is, no length is shown and it cannot count as your long run.
+
 ## Days that clash
 
 | Tip                            | When it shows                                                                               |
@@ -50,4 +59,4 @@ These are suggestions based on common coaching practice, not rules. Nothing in y
 - For a plan with fixed weekdays, past weeks on the calendar show the new days too.
 - You can also ask Sparky in the chat to find a better training week, and to undo it.
 
-A plan whose sessions rotate needs [training days](/features/exercises/workout-programs#training-days) to show more than its next session. Someone you share reports with sees your workout plans here, but not your training program, and cannot ask for a better week.
+A plan whose sessions rotate needs [training days](/features/exercises/workout-programs#training-days) to show more than its next session. Someone you share reports with sees your workout plans here, but not your training program or Garmin Coach workouts, and cannot ask for a better week.

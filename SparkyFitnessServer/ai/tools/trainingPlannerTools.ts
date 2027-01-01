@@ -122,7 +122,7 @@ function describeCalendar(calendar: TrainingCalendarResponse): string {
                     ? item.programId
                     : 'own run program'
                 }, workout ${item.workoutNumber}`
-              : (item.label ?? 'workout');
+              : `${item.label ?? 'workout'}${item.source === 'garminCoach' ? ' (Garmin Coach)' : ''}`;
           return `- ${item.sport}: ${name}${minutes(item.plannedMinutes)} (${item.status})`;
         }),
       // A completion matched to a workout planned for another day is shown on

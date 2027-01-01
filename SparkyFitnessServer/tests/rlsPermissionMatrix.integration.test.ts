@@ -220,6 +220,7 @@ describe.runIf(RUN)('RLS permission matrix', () => {
     garmin_weight_pushes: 'owner',
     garmin_water_pushes: 'owner',
     garmin_exercise_links: 'owner',
+    garmin_coach_workouts: 'owner',
     intervals_nutrition_pushes: 'owner',
     health_appointments: 'owner',
     openfoodfacts_sync_queue: 'owner',

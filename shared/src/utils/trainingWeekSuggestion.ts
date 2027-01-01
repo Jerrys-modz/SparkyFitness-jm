@@ -12,6 +12,7 @@ import type {
 } from '../schemas/api/TrainingPlanner.api.zod.ts';
 import { addDays, compareDays, dayOfWeek } from './timezone.ts';
 import {
+  isRunSlot,
   sequentialPlanSlots,
   weeklyPlanSlots,
   type PlanAssignmentInput,
@@ -379,8 +380,8 @@ export function suggestTrainingWeek(
     Array.from({ length: 7 }, (_, i) => {
       const day = (firstDayOfWeek + i) % 7;
       const here = ahead.filter((slot) => dayOfWeek(slot.day) === day);
-      const runs = here.filter((slot) => slot.source === 'runProgram');
-      const others = here.filter((slot) => slot.source === 'workoutPlan');
+      const runs = here.filter(isRunSlot);
+      const others = here.filter((slot) => !isRunSlot(slot));
       return {
         dayOfWeek: day,
         sessions: [
@@ -472,9 +473,7 @@ export function suggestTrainingWeek(
   const fewer =
     bestFewer && byClashes(bestFewer, move ?? current) < 0 ? bestFewer : null;
   if (!move && !fewer) {
-    const runs = new Set(
-      input.slots.filter((s) => s.source === 'runProgram').map((s) => s.id)
-    );
+    const runs = new Set(input.slots.filter(isRunSlot).map((s) => s.id));
     return {
       ...base,
       state: 'noBetter',

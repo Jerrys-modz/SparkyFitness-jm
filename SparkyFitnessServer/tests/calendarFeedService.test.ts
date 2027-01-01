@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   saveFeedSecret: vi.fn(),
   getAssignmentExercises: vi.fn(),
   resolveZonesForUser: vi.fn(),
+  getCoachWorkouts: vi.fn(async (): Promise<unknown[]> => []),
 }));
 
 vi.mock('../models/reportRepository.js', () => ({
@@ -43,6 +44,9 @@ vi.mock('../services/heartRateZoneService.js', () => ({
 }));
 vi.mock('../models/trainingBreakRepository.js', () => ({
   listTrainingBreaks: vi.fn(async () => []),
+}));
+vi.mock('../models/garminCoachRepository.js', () => ({
+  getCoachWorkouts: mocks.getCoachWorkouts,
 }));
 vi.mock('../services/walkingLoadService.js', () => ({
   getDailyWalkingLoads: vi.fn(),
@@ -451,4 +455,28 @@ it.each([
   ['http://8.8.8.8/', false],
 ])('%s is private: %s', (address, expected) => {
   expect(isPrivateServerAddress(address)).toBe(expected);
+});
+
+describe('Garmin Coach workouts', () => {
+  it('gives each one its own event', async () => {
+    mocks.getCoachWorkouts.mockResolvedValueOnce(
+      ['Easy run', 'Tempo run'].map((name, index) => ({
+        workout_uuid: `coach-${index}`,
+        workout_date: addDays(TODAY, index + 1),
+        name,
+        sport: 'running',
+        planned_minutes: 40,
+        is_hard: false,
+      }))
+    );
+    mocks.getRunProgram.mockResolvedValue(null);
+    mocks.getPlanTemplatesForCalendar.mockResolvedValue([]);
+    const first = await events();
+    expect(first.map((event) => event.summary)).toEqual([
+      expect.stringContaining('Easy run'),
+      expect.stringContaining('Tempo run'),
+    ]);
+    expect(new Set(first.map((event) => event.uid)).size).toBe(2);
+    expect(first.some((event) => event.uid.includes('@20'))).toBe(false);
+  });
 });

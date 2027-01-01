@@ -21,6 +21,7 @@ A list of your races, coming and past, with your official results and a best for
 | **Course** | One of your saved routes of about the race's length. The plan then slows uphill and speeds up downhill. **Flat** ignores hills |
 | **Record with the pacer** (mobile) | Opens the recorder with the [race pacer](/features/exercises/gps-activity-recording#race-pacer) on |
 | **Splits and weather** (web) | Shows the linked run. On mobile, press the run to open it in your Diary |
+| **Garmin course** (web) | **Choose course** links a race to one of the courses on your Garmin account, and shows the climbs, hazards, unpaved stretches and busy roads Garmin knows along it. **Change** or **Remove** it any time |
 | **Use for training paces** (mobile) | Uses this result for your training paces, after you confirm |
 | **Edit** / **Delete** | Changes or removes the race. Deleting keeps the run in your Diary |
 
@@ -33,6 +34,8 @@ A list of your races, coming and past, with your official results and a best for
 **Hills** change the plan by about half of what they cost in energy, so a climb is not a crawl and a descent is not a sprint. It is a guide, not a rule. A course without heights gives a flat plan, and the race says so.
 
 **Easy weeks** after a result are one for up to 10K, two up to the half marathon and three beyond. It is common practice, not a rule.
+
+**Garmin course** needs a [Garmin Connect (unofficial)](/features/settings/external-providers) sign-in and is read from Garmin each time. For a running course Garmin gives only hazards, so the rest says "not given by Garmin".
 
 Finished races also earn [badges](/features/achievements), but no XP.
 

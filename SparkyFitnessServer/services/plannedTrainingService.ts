@@ -4,6 +4,8 @@ import reportRepository, {
 import workoutPlanTemplateRepository from '../models/workoutPlanTemplateRepository.js';
 import preferenceRepository from '../models/preferenceRepository.js';
 import { getRunProgram } from '../models/runProgramRepository.js';
+import { getCoachWorkouts } from '../models/garminCoachRepository.js';
+import { coachSlots } from './garminCoachService.js';
 import heartRateZoneService from './heartRateZoneService.js';
 import {
   getRecordedTimeOffDays,
@@ -168,8 +170,8 @@ export async function loadFirstDayOfWeek(userId: string): Promise<number> {
 }
 
 /**
- * What is planned around a range of local days (run program and scheduled
- * workout plans) and the diary entries matched to it: the one loader behind
+ * What is planned around a range of local days (run program, scheduled workout
+ * plans and Garmin Coach) and the diary entries matched to it: the one loader behind
  * the training calendar and the better-week suggestion.
  */
 export async function loadPlannedTraining(
@@ -200,7 +202,7 @@ export async function loadPlannedTraining(
   const todayOutside =
     compareDays(today, entryStart) < 0 || compareDays(today, entryEnd) > 0;
 
-  const [windowRows, todayRows, templates, program, zones, pauses] =
+  const [windowRows, todayRows, templates, program, zones, pauses, coachRows] =
     await Promise.all([
       reportRepository.getCalendarEntries(targetUserId, entryStart, entryEnd),
       todayOutside
@@ -220,6 +222,13 @@ export async function loadPlannedTraining(
       authenticatedUserId === targetUserId
         ? getTimeOffDays(targetUserId, today)
         : getRecordedTimeOffDays(targetUserId, today),
+      getCoachWorkouts(
+        targetUserId,
+        authenticatedUserId,
+        planStart,
+        planEnd,
+        today
+      ),
     ]);
   const loggedAssignments = await reportRepository.getPlanAssignmentsLoggedOn(
     targetUserId,
@@ -306,6 +315,7 @@ export async function loadPlannedTraining(
   const slotsBetween = (from: string, to: string): PlanSlot[] => [
     ...(programInput ? programSlots(programInput, today, from, to) : []),
     ...weeklyPlanSlots(plans, from, to),
+    ...coachSlots(coachRows),
     ...sequentialSlots(
       plans,
       entries,

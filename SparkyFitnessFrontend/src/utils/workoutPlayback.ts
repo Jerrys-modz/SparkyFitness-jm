@@ -1067,8 +1067,6 @@ export interface DraftTargetOptions {
   link?: ExerciseEquipmentLinkRef | null;
   /** Lighter lifting on the way back from time off, while it lasts. */
   returnEase?: LiveAssumeSources['returnEase'];
-  /** The bar or machine remembered for this exercise, which sets the bar. */
-  link?: ExerciseEquipmentLinkRef | null;
 }
 
 /** One exercise's targets, with and without adaptive coaching. */

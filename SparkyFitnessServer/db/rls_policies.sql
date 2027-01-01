@@ -52,6 +52,7 @@ BEGIN
     'food_variants',
     'foods',
     'garmin_exercise_links',
+    'garmin_coach_workouts',
     'garmin_water_pushes',
     'garmin_weight_pushes',
     'goal_presets',
@@ -1205,6 +1206,8 @@ SELECT create_owner_policy('garmin_weight_pushes');
 SELECT create_owner_policy('garmin_water_pushes');
 -- Exercises sent to Garmin under each Garmin code: owner-only, never shared.
 SELECT create_owner_policy('garmin_exercise_links');
+-- Workouts Garmin Coach scheduled: owner-only, never shared.
+SELECT create_owner_policy('garmin_coach_workouts');
 
 -- User-defined mood tags. Mood is check-in data (mood_entries uses the check-in
 -- policy), and custom check-in definitions like custom_categories are shared with

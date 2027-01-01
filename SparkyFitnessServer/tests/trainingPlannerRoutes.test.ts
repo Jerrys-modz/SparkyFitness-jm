@@ -26,9 +26,6 @@ vi.mock('../models/workoutPlanTemplateRepository.js', () => ({
     getActiveWorkoutPlanForDate: mocks.getActiveWorkoutPlanForDate,
   },
 }));
-vi.mock('../models/trainingBreakRepository.js', () => ({
-  listTrainingBreaks: async () => [],
-}));
 vi.mock('../models/preferenceRepository.js', () => ({
   default: {
     getUserPreferences: vi.fn(async () => ({ first_day_of_week: 1 })),
@@ -39,6 +36,9 @@ vi.mock('../models/runProgramRepository.js', () => ({
 }));
 vi.mock('../models/trainingBreakRepository.js', () => ({
   listTrainingBreaks: vi.fn(async () => []),
+}));
+vi.mock('../models/garminCoachRepository.js', () => ({
+  getCoachWorkouts: vi.fn(async () => []),
 }));
 vi.mock('../services/walkingLoadService.js', () => ({
   getDailyWalkingLoads: vi.fn(async () => []),

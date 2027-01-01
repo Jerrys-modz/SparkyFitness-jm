@@ -7,6 +7,7 @@ import { loadUserTimezone } from '../utils/timezoneLoader.js';
 import { todayInZone, addDays } from '@workspace/shared';
 import measurementService from './measurementService.js';
 import exerciseCalorieLinkService from './exerciseCalorieLinkService.js';
+import { syncCoachWorkouts } from './garminCoachService.js';
 import type { GarminSyncResult } from './garminSyncResult.js';
 
 import {
@@ -330,6 +331,14 @@ async function syncGarminData(
       processedEntries: totalProcessedNutrition,
       ...(nutritionErrors.length > 0 ? { partialErrors: nutritionErrors } : {}),
     };
+  }
+
+  // Garmin has already refused this account for now, or the sync replays a saved
+  // file: neither may ask Garmin for more.
+  if (!activitiesRateLimited && dataSource !== 'local') {
+    await syncCoachWorkouts(userId, today, {
+      scheduled: syncType === 'scheduled',
+    });
   }
 
   log('info', `[garminService] Full Garmin sync completed for user ${userId}.`);

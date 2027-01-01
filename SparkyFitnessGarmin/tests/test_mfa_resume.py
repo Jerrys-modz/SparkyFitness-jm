@@ -8,6 +8,7 @@ from unittest import mock
 from fastapi import HTTPException
 from garminconnect import (
     GarminConnectAuthenticationError,
+    GarminConnectConnectionError,
     GarminConnectTooManyRequestsError,
 )
 
@@ -97,6 +98,13 @@ class MfaLoginTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as caught:
             resume({"client_state": PENDING, "mfa_code": "123456", "user_id": "u1"})
         self.assertEqual(caught.exception.status_code, 429)
+
+    def test_a_garmin_outage_is_a_503_not_a_wrong_code(self):
+        FakeGarmin.resume_error = GarminConnectConnectionError("try again later")
+        with self.assertRaises(HTTPException) as caught:
+            resume({"client_state": PENDING, "mfa_code": "123456", "user_id": "u1"})
+        self.assertEqual(caught.exception.status_code, 503)
+        self.assertIn("try again later", caught.exception.detail)
 
     def test_a_missing_state_is_a_400(self):
         with self.assertRaises(HTTPException) as caught:

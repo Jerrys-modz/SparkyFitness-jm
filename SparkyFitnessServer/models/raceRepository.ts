@@ -23,6 +23,7 @@ export const RACE_WRITE_COLUMNS = [
   'exercise_entry_id',
   'pacing_strategy',
   'pacing_route_id',
+  'garmin_course_id',
 ] as const;
 
 export type RaceValues = Partial<
@@ -36,7 +37,7 @@ export interface StoredRace extends Race {
 const SELECT_RACES = `SELECT r.id, r.name,
   to_char(r.race_date, 'YYYY-MM-DD') AS race_day, r.distance_km, r.surface,
   r.goal_seconds, r.official_seconds, r.place, r.field_size, r.category,
-  r.notes, r.exercise_entry_id, r.result_prompted_at,
+  r.notes, r.exercise_entry_id, r.garmin_course_id, r.result_prompted_at,
   r.pacing_strategy, r.pacing_route_id,
   to_char(e.entry_date, 'YYYY-MM-DD') AS run_day, e.exercise_name,
   e.distance AS run_distance, e.duration_minutes, e.source AS run_source,
@@ -67,6 +68,7 @@ function mapRow(row: Record<string, unknown>): StoredRace {
     category: (row.category as string | null) ?? null,
     notes: (row.notes as string | null) ?? null,
     exercise_entry_id: entryId,
+    garmin_course_id: optionalNumber(row.garmin_course_id),
     run:
       entryId && row.run_day
         ? {

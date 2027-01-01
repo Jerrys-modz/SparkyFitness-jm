@@ -10020,7 +10020,11 @@
       "cancelled": "The Dexcom authorization was cancelled.",
       "dexcomOAuthError": "Dexcom OAuth Error",
       "missingAuthorizationCodeInCallback": "Missing authorization code in callback."
-    }
+    },
+    "garminOneRepMaxError": "Could not send your one-rep maxes to Garmin.",
+    "garminOneRepMaxHint": "Sends your best estimate of the last 90 days for each lift Garmin keeps a one-rep max for. A higher value on Garmin stays.",
+    "garminOneRepMaxResult": "{{sent}} sent, {{kept}} left as they are, {{missing}} not on Garmin",
+    "garminOneRepMaxSend": "Send one-rep maxes"
   },
   "mealCreation": {
     "convertToMeal": "Create Meal from Diary",
@@ -12980,7 +12984,8 @@
       "noTrainingDays": "Choose the training days of {{plan}} first, so there are days to move.",
       "changed": "Your training has changed since. Look for a better week again.",
       "failed": "That did not work. Please try again."
-    }
+    },
+    "garminCoach": "Garmin Coach"
   },
   "trainingPrograms": {
     "season": {
@@ -17602,6 +17607,23 @@
       "mismatch": "This course is not the length of the race, so the plan is for a flat race.",
       "strategy": "Strategy",
       "inApp": "Record the race in the mobile app to see how far ahead or behind you are."
+    },
+    "course": {
+      "title": "Garmin course",
+      "choose": "Choose course",
+      "change": "Change",
+      "remove": "Remove",
+      "loading": "Reading from Garmin…",
+      "none": "No courses on your Garmin account. Make one in Garmin Connect, or send a route from the app.",
+      "listError": "Could not read your courses from Garmin.",
+      "readError": "Could not read this course from Garmin.",
+      "climbs": "Climbs",
+      "hazards": "Hazards",
+      "unpaved": "Unpaved stretches",
+      "busy": "Busy roads",
+      "at": "at {{distance}}",
+      "unknown": "not given by Garmin",
+      "noneReported": "none reported"
     }
   },
   "liveShare": {
@@ -17834,5 +17856,16 @@
       "legend": "The picture is the most unusual type of the day. Dots show a day with more than one movement.",
       "title": "Bowel calendar"
     }
+  },
+  "multiDay": {
+    "title": "Multi-day activities",
+    "unnamed": "Trip",
+    "activities_one": "{{count}} activity",
+    "activities_other": "{{count}} activities",
+    "km": "{{distance}} km",
+    "miles": "{{distance}} mi",
+    "metersUp": "{{height}} m up",
+    "feetUp": "{{height}} ft up",
+    "source": "Your 10 newest from Garmin Connect."
   }
 }

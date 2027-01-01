@@ -73,6 +73,8 @@ function identityOf(work: PlannedWork, item: PlannedItem): string {
   if (item.source === 'runProgram') {
     return `run:${work.program?.id}:${item.programId}:${item.workoutNumber}`;
   }
+  // Not a saved plan: Garmin's own id for the workout stands in for one.
+  if (item.source === 'garminCoach') return item.id;
   const ids = assignmentIdsOf(work, item).map(Number);
   const first = Math.min(...ids);
   const plan = planOf(work, item);
