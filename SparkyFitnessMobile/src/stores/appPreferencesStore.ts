@@ -279,6 +279,7 @@ export const PREFERENCE_DEFAULTS = {
   yearInReviewAutoShown: {} as Record<string, number>,
   chatConversationId: null as string | null,
   chatConversationServiceId: null as string | null,
+  chatThreadConversationIds: {} as Record<string, string>,
   reportNutrientOrder: [] as string[],
   nutritionMinimumPercent: 0,
   shownReportNutrients: [...DEFAULT_REPORT_NUTRIENTS] as string[],
@@ -490,6 +491,9 @@ export type AppPreferencesData = {
   /** The AI provider the conversation ID was started with; a new provider starts a new conversation. */
   chatConversationServiceId: string | null;
   startChatConversation: (serviceConfigId: string | null) => void;
+  /** Used in place of the conversation ID by threads that were cleared since: a coach's ID or `original`. */
+  chatThreadConversationIds: Record<string, string>;
+  restartChatThread: (thread: string) => void;
   /** Order of the nutrients the Nutrition report can average; unknown ones follow in catalog order. */
   reportNutrientOrder: string[];
   /** Minimum logged share of the calorie goal for historical averages. Zero disables the estimate. */
@@ -1127,7 +1131,15 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
         set({
           chatConversationId: newUuid(),
           chatConversationServiceId: serviceConfigId,
+          chatThreadConversationIds: {},
         }),
+      restartChatThread: (thread) =>
+        set((state) => ({
+          chatThreadConversationIds: {
+            ...state.chatThreadConversationIds,
+            [thread]: newUuid(),
+          },
+        })),
       setNutritionMinimumPercent: (value) =>
         set({ nutritionMinimumPercent: value }),
       setReportNutrientOrder: (order) => set({ reportNutrientOrder: order }),
@@ -1360,6 +1372,7 @@ export const useAppPreferencesStore = create<AppPreferencesState>()(
         yearInReviewAutoShown: state.yearInReviewAutoShown,
         chatConversationId: state.chatConversationId,
         chatConversationServiceId: state.chatConversationServiceId,
+        chatThreadConversationIds: state.chatThreadConversationIds,
         reportNutrientOrder: state.reportNutrientOrder,
         nutritionMinimumPercent: state.nutritionMinimumPercent,
         shownReportNutrients: state.shownReportNutrients,

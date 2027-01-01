@@ -1,4 +1,5 @@
 import {
+  getRecordedTimeOffDays,
   getTimeOffDays,
   getTimeOffStateOrNone,
 } from './trainingBreakService.js';
@@ -1014,7 +1015,12 @@ async function getTrainingConsistency(
     );
     // Synced calorie summaries are logged as exercise entries but are not
     // workouts, the same exclusion the exercise dashboard makes.
-    const pauses = await getTimeOffDays(targetUserId, today);
+    // Anyone but the owner sees the dates as typed, not the extension of an
+    // unanswered sick break, which would show the reason.
+    const pauses =
+      authenticatedUserId === targetUserId
+        ? await getTimeOffDays(targetUserId, today)
+        : await getRecordedTimeOffDays(targetUserId, today);
     return buildTrainingConsistency(
       filterEntriesByModality(
         entries.filter(
@@ -1347,7 +1353,12 @@ async function getStrengthVolume(
     const volume = buildMuscleVolume(entries, today, firstDayOfWeek);
     // Time off and the way back already ease the training, and sessions done
     // light on purpose are not a sign of tiredness.
-    const timeOff = await getTimeOffStateOrNone(targetUserId);
+    // Only the owner's own view reflects time off, so the result cannot tell
+    // another viewer what kind of break it is.
+    const timeOff =
+      authenticatedUserId === targetUserId
+        ? await getTimeOffStateOrNone(targetUserId)
+        : { quiet: false, lightDays: [] };
     const deloadEntries = timeOff.quiet
       ? []
       : entries.filter(

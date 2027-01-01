@@ -6,6 +6,10 @@ import preferenceRepository from '../models/preferenceRepository.js';
 import { getRunProgram } from '../models/runProgramRepository.js';
 import heartRateZoneService from './heartRateZoneService.js';
 import {
+  getRecordedTimeOffDays,
+  getTimeOffDays,
+} from './trainingBreakService.js';
+import {
   addDays,
   classifyActivitySport,
   compareDays,
@@ -14,6 +18,7 @@ import {
   plannedLegSets,
   calendarEntryLinks,
   groupPresetEntries,
+  isPausedDay,
   loadSportGroup,
   MATCH_WINDOW_DAYS,
   MAX_CALENDAR_PLANS,
@@ -26,6 +31,7 @@ import {
   sequentialPlanSlots,
   weeklyPlanSlots,
   type CalendarEntry,
+  type DayPause,
   type GroupableEntry,
   type LoadSportGroup,
   type PlanAssignmentInput,
@@ -33,11 +39,7 @@ import {
   type PlanTemplateInput,
   type ProgramPlanInput,
   type RunProgramResponse,
-  isPausedDay,
-  nextOpenDay,
-  type DayPause,
 } from '@workspace/shared';
-import { getTimeOffDays } from './trainingBreakService.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -138,7 +140,7 @@ export interface PlannedTrainingRange {
 export function toProgramInput(
   program: RunProgramResponse,
   completions: ProgramPlanInput['completions'],
-  pauses: readonly DayPause[] = []
+  pauses: DayPause[] = []
 ): ProgramPlanInput {
   return {
     programId: program.program_id,
@@ -213,8 +215,11 @@ export async function loadPlannedTraining(
       withZones
         ? heartRateZoneService.resolveZonesForUser(targetUserId)
         : undefined,
-      // Dates only: each route has checked that this person may see them.
-      getTimeOffDays(targetUserId, today),
+      // Dates only. For anyone but the owner the dates as typed, since the
+      // extension of an unanswered sick break would show the reason.
+      authenticatedUserId === targetUserId
+        ? getTimeOffDays(targetUserId, today)
+        : getRecordedTimeOffDays(targetUserId, today),
     ]);
   const loggedAssignments = await reportRepository.getPlanAssignmentsLoggedOn(
     targetUserId,
@@ -308,25 +313,32 @@ export async function loadPlannedTraining(
       from,
       to,
       nextByPlan,
-      pauses,
       loggedToday,
-      new Set(loggedAssignments)
+      new Set(loggedAssignments),
+      pauses
     ),
   ];
 
-  const slots = slotsBetween(planStart, planEnd);
-  const matched = matchPlan(slots, entries, today, zones?.floors, pauses);
-  const kept = new Set(matched.planned.map((item) => item.id));
+  const matched = matchPlan(
+    slotsBetween(planStart, planEnd),
+    entries,
+    today,
+    zones?.floors,
+    pauses
+  );
+  const plannedIds = new Set(matched.planned.map((item) => item.id));
   return {
     program,
     matched,
-    floors: zones?.floors,
-    /** Everything planned from `planStart` to `planEnd`, bar days off. */
-    slots: slots.filter(
-      (slot) => kept.has(slot.id) || !isPausedDay(slot.day, pauses)
-    ),
-    /** Time off, as dates. */
     pauses,
+    floors: zones?.floors,
+    /**
+     * Everything planned from `planStart` to `planEnd`, without the sessions
+     * time off removed (unless one was matched to training).
+     */
+    slots: slotsBetween(planStart, planEnd).filter(
+      (slot) => plannedIds.has(slot.id) || !isPausedDay(slot.day, pauses)
+    ),
     planEnd,
     plans,
     nextByPlan,
@@ -342,7 +354,8 @@ export async function loadPlannedTraining(
  * A sequential plan runs its sessions in order. Sessions already logged show on
  * the day they were done. With training days set, the coming ones fall on those
  * days; without them only the next one (per the plan's own progression) shows,
- * today. Neither puts another session on a day one was already logged.
+ * today. Neither puts another session on a day one was already logged. Days
+ * off are skipped without using up a session.
  */
 function sequentialSlots(
   plans: readonly PlanTemplateInput[],
@@ -351,9 +364,9 @@ function sequentialSlots(
   start: string,
   end: string,
   nextByPlan: ReadonlyMap<string, readonly (number | string)[]>,
-  pauses: readonly DayPause[],
   loggedToday: Set<string> = new Set(),
-  loggedAssignments: ReadonlySet<number> = new Set()
+  loggedAssignments: ReadonlySet<number> = new Set(),
+  pauses: readonly DayPause[] = []
 ): PlanSlot[] {
   const todayInRange =
     compareDays(today, start) >= 0 && compareDays(today, end) <= 0;
@@ -389,10 +402,15 @@ function sequentialSlots(
     const next = plan.assignments.filter((a) => nextIds.has(String(a.id)));
     const doneToday = loggedToday.has(String(plan.id));
     if (plan.trainingDays && plan.trainingDays.length > 0) {
-      // The rotation waits for the first day back from time off.
-      const from = nextOpenDay(doneToday ? addDays(today, 1) : today, pauses);
-      if (from === null) continue;
-      for (const slot of sequentialPlanSlots(plan, next, from, start, end)) {
+      const from = doneToday ? addDays(today, 1) : today;
+      for (const slot of sequentialPlanSlots(
+        plan,
+        next,
+        from,
+        start,
+        end,
+        pauses
+      )) {
         slots.set(slot.id, slot);
       }
       continue;

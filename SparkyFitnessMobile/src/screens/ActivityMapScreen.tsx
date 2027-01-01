@@ -10,7 +10,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
-import { useUniwind } from 'uniwind';
+import { useCSSVariable, useUniwind } from 'uniwind';
 import {
   addDays,
   busiestMapArea,
@@ -23,6 +23,7 @@ import {
 } from '@workspace/shared';
 import BottomSheetPicker from '../components/BottomSheetPicker';
 import Icon from '../components/Icon';
+import StatusView from '../components/StatusView';
 import MapSurface from '../components/maps/MapSurface';
 import type { MapSurfaceHandle } from '../components/maps/mapSurfaceTypes';
 import Button from '../components/ui/Button';
@@ -76,14 +77,15 @@ const ActivityMapScreen: React.FC<Props> = ({ navigation }) => {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const { theme } = useUniwind();
+  const [chevronColor] = useCSSVariable(['--color-text-muted']) as [string];
   const isDark = theme === 'dark' || theme === 'amoled';
   const { preferences } = usePreferences();
   const unit = preferences?.default_distance_unit === 'miles' ? 'miles' : 'km';
   const today = useToday();
   const { data, isLoading, serverTooOld, refetch } = useActivityMap();
 
-  const [sport, setSport] = useState<string>(ALL);
-  const [year, setYear] = useState<string>(ALL);
+  const [pickedSport, setSport] = useState<string>(ALL);
+  const [pickedYear, setYear] = useState<string>(ALL);
   const [showRecent, setShowRecent] = useState(false);
   const [hideHome, setHideHome] = useState(false);
   const [place, setPlace] = useState<{ at: MapPoint; meters: number } | null>(
@@ -104,6 +106,17 @@ const ActivityMapScreen: React.FC<Props> = ({ navigation }) => {
       })),
     [data]
   );
+  const sports = useMemo(
+    () => [...new Set(all.map((activity) => activity.sport))].sort(),
+    [all]
+  );
+  const years = useMemo(
+    () => [...new Set(all.map((activity) => activity.entry_date.slice(0, 4)))],
+    [all]
+  );
+  // A choice a refresh has taken away falls back to All.
+  const sport = (sports as string[]).includes(pickedSport) ? pickedSport : ALL;
+  const year = years.includes(pickedYear) ? pickedYear : ALL;
   const matching = useMemo(
     () =>
       all.filter(
@@ -117,6 +130,9 @@ const ActivityMapScreen: React.FC<Props> = ({ navigation }) => {
     () => busiestMapArea(matching.map((activity) => activity.route)),
     [matching]
   );
+  // Past 180 when the area crosses the date line, so bring it back.
+  const middleLon = area ? (area.minLon + area.maxLon) / 2 : 0;
+  const centerLon = middleLon - 360 * Math.round(middleLon / 360);
   const recentFrom = showRecent ? addDays(today, -(RECENT_DAYS - 1)) : null;
   const { streets, isBuilding } = useActivityMapStreets(matching, {
     recentFrom,
@@ -202,13 +218,12 @@ const ActivityMapScreen: React.FC<Props> = ({ navigation }) => {
     return (
       <View className="flex-1 bg-background">
         {header}
-        <View className="flex-1 bg-background items-center justify-center">
-          <ActivityIndicator
-            accessibilityLabel={t('activityMap.loading', {
-              defaultValue: 'Loading your map',
-            })}
-          />
-        </View>
+        <StatusView
+          loading
+          title={t('activityMap.loading', {
+            defaultValue: 'Loading your map',
+          })}
+        />
       </View>
     );
   }
@@ -230,9 +245,10 @@ const ActivityMapScreen: React.FC<Props> = ({ navigation }) => {
     data.pendingCount > 0
       ? t('activityMap.pending', {
           count: data.pendingCount,
-          defaultValue: 'Still adding {{count}} older activities.',
-          defaultValue_one: 'Still adding {{count}} older activity.',
-          defaultValue_other: 'Still adding {{count}} older activities.',
+          formatted: formatLocalizedNumber(data.pendingCount),
+          defaultValue: 'Still adding {{formatted}} older activities.',
+          defaultValue_one: 'Still adding {{formatted}} older activity.',
+          defaultValue_other: 'Still adding {{formatted}} older activities.',
         })
       : null;
   if (all.length === 0) {
@@ -250,10 +266,6 @@ const ActivityMapScreen: React.FC<Props> = ({ navigation }) => {
     setPlace(null);
   };
   const totalKm = matching.reduce((sum, a) => sum + a.distance_km, 0);
-  const sports = [...new Set(all.map((activity) => activity.sport))].sort();
-  const years = [
-    ...new Set(all.map((activity) => activity.entry_date.slice(0, 4))),
-  ];
 
   const showPlace = (at: MapPoint) => {
     const delta =
@@ -381,7 +393,8 @@ const ActivityMapScreen: React.FC<Props> = ({ navigation }) => {
               initialViewport={{
                 center: {
                   lat: (area.minLat + area.maxLat) / 2,
-                  lon: (area.minLon + area.maxLon) / 2,
+                  // Past 180 when the area crosses the date line.
+                  lon: centerLon,
                 },
                 latitudeDelta: Math.max(
                   (area.maxLat - area.minLat) * 1.1,
@@ -415,9 +428,10 @@ const ActivityMapScreen: React.FC<Props> = ({ navigation }) => {
                     })
                   : t('activityMap.here', {
                       count: here.length,
-                      defaultValue: '{{count}} activities here',
-                      defaultValue_one: '{{count}} activity here',
-                      defaultValue_other: '{{count}} activities here',
+                      formatted: formatLocalizedNumber(here.length),
+                      defaultValue: '{{formatted}} activities here',
+                      defaultValue_one: '{{formatted}} activity here',
+                      defaultValue_other: '{{formatted}} activities here',
                     })}
               </Text>
               <Button variant="ghost" onPress={() => setPlace(null)}>
@@ -451,7 +465,7 @@ const ActivityMapScreen: React.FC<Props> = ({ navigation }) => {
                       )}`}
                     </Text>
                   </View>
-                  <Icon name="chevron-forward" size={20} color="#999" />
+                  <Icon name="chevron-forward" size={20} color={chevronColor} />
                 </Pressable>
               )}
             />

@@ -4,6 +4,7 @@ import type { RecipeImportPickerTarget } from '../services/recipeImportSelection
 import type { BarcodeLookupContext } from '../utils/barcodeFoods';
 import type { PickerImage } from '../utils/pickerImages';
 import type { RunSummaryParams } from '../utils/runSummary';
+import type { TrendRange } from '../utils/trendRange';
 import type { NavigatorScreenParams } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type {
@@ -233,7 +234,7 @@ export type RootStackParamList = {
   /** `marker` is a `LabMarker` id: `builtin:<key>` or `custom:<uuid>`. */
   LabResultDetail: { marker: string; name?: string };
   LabResultAdd: { marker?: string };
-  BloodPressure: undefined;
+  BloodPressure: { initialDays?: 7 | 30 | 90 } | undefined;
   BloodPressureAdd: {
     /** A reading to edit. */
     reading?: {
@@ -272,7 +273,8 @@ export type RootStackParamList = {
   MealPlanForm: { template?: MealPlanTemplate; initialMeal?: Meal } | undefined;
   // #2115, Phase 12: mobile-only water-container CRUD.
   WaterContainers: undefined;
-  WaterContainerEdit: { containerId?: number } | undefined;
+  WaterContainerEdit:
+    { containerId?: number; defaultQuickAdd?: boolean } | undefined;
   /** The drinks logged on `date` (YYYY-MM-DD). */
   WaterLog: { date: string };
   // NFC tags (#941): the list, the setup form and the screen a tag link opens.
@@ -432,17 +434,17 @@ export type RootStackParamList = {
     | undefined;
   RunSummary: RunSummaryParams;
   Reports: undefined;
-  HydrationReport: undefined;
+  HydrationReport: { range?: TrendRange } | undefined;
   OralCareReport: undefined;
   HealthAgeReport: undefined;
   BowelReport: undefined;
   SubstancesReport: undefined;
-  MeasurementsReport: undefined;
+  MeasurementsReport: { range?: TrendRange } | undefined;
   ReportsSettings: SettingsTargetParams;
-  NutritionReport: undefined;
-  SleepAnalytics: undefined;
-  MoodReport: undefined;
-  HeartRateReport: undefined;
+  NutritionReport: { range?: TrendRange } | undefined;
+  SleepAnalytics: { range?: TrendRange } | undefined;
+  MoodReport: { range?: TrendRange } | undefined;
+  HeartRateReport: { range?: TrendRange } | undefined;
   CompareReport: undefined;
   CustomReports: undefined;
   YearInReview: undefined;

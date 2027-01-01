@@ -1063,6 +1063,8 @@ export interface DraftTargetOptions {
   workoutFormat: WorkoutFormat;
   /** The plate inventory, for a barbell exercise's empty bar. */
   inventory: Pick<PlateInventoryConfig, 'unit' | 'bars'> | null;
+  /** The bar or machine remembered for this exercise, which sets the bar. */
+  link?: ExerciseEquipmentLinkRef | null;
   /** Lighter lifting on the way back from time off, while it lasts. */
   returnEase?: LiveAssumeSources['returnEase'];
   /** The bar or machine remembered for this exercise, which sets the bar. */

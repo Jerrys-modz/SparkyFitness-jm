@@ -29,7 +29,10 @@ import {
   UnknownRunProgramError,
   upsertRunProgram,
 } from '../../models/runProgramRepository.js';
-import { getRunProgramWithTimeOff } from '../../services/trainingBreakService.js';
+import {
+  getRunProgramWithTimeOff,
+  withTimeOff,
+} from '../../services/trainingBreakService.js';
 import { ERRORS, formatZodError } from './errors.js';
 import { confirmFirst, formatConfirmation } from './formatting.js';
 import { manageOwnRunPrograms } from './ownRunPrograms.js';
@@ -71,6 +74,18 @@ function describeWorkout(
   return `${where}, run ${workout.day + 1}: ${total}, ${work} min of running`;
 }
 
+/** The saved program with its time off; the save stands if that read fails. */
+async function withTimeOffOrAsIs(
+  userId: string,
+  program: RunProgramResponse
+): Promise<RunProgramResponse> {
+  try {
+    return await withTimeOff(userId, program);
+  } catch {
+    return program;
+  }
+}
+
 function summarise(program: RunProgramResponse): string {
   const total = program.workouts.length;
   const done = Math.min(program.next_index, total);
@@ -93,6 +108,12 @@ function summarise(program: RunProgramResponse): string {
       lines.push(`${i + 1}. ${describeWorkout(workout, activity)}`)
     );
   }
+  if (program.time_off_quiet) {
+    lines.push(
+      '',
+      'The person is on time off from training or on their way back from it. Do not suggest making the plan harder or easier.'
+    );
+  }
   const efforts = program.effort_log.slice(-5);
   if (efforts.length > 0) {
     lines.push('', 'How recent workouts felt (1 easy to 10 all out):');
@@ -101,15 +122,10 @@ function summarise(program: RunProgramResponse): string {
         `- workout ${entry.index + 1}: ${entry.rating}/10 (${entry.at.slice(0, 10)})`
       );
     }
-    const suggestion = suggestFromEffort(
-      program.effort_log,
-      program.next_index
-    );
-    if (program.time_off_quiet) {
-      lines.push(
-        'The person is on time off from training or on their way back from it. Do not suggest making the plan harder or easier.'
-      );
-    } else if (suggestion === 'ease') {
+    const suggestion = program.time_off_quiet
+      ? null
+      : suggestFromEffort(program.effort_log, program.next_index);
+    if (suggestion === 'ease') {
       lines.push(
         'The last two workouts felt hard. Consider suggesting an easier next workout or repeating one, and ask before changing anything.'
       );
@@ -248,6 +264,8 @@ function realignInputFor(
 
 /** A line telling the assistant the plan no longer fits the goal day, if so. */
 function realignHint(program: RunProgramResponse, tz: string): string {
+  // No unprompted offers to change the plan during time off.
+  if (program.time_off_quiet) return '';
   const outcome = realignProgram(realignInputFor(program, tz));
   if (outcome.state === 'plan' || outcome.state === 'unrealistic') {
     return '\n\nThe plan no longer lines up with the goal day. Offer to realign it (action realign_run_program) and ask before changing anything.';
@@ -354,7 +372,7 @@ Every change needs confirmed=true after the user has agreed.`,
               held?.program_id === programId
                 ? 'The user was already on this program, so it was switched on and their place kept. To go back to the beginning, move to week 1.'
                 : 'Run program started.';
-            return `${formatConfirmation(note)}\n\n${summarise(program)}`;
+            return `${formatConfirmation(note)}\n\n${summarise(await withTimeOffOrAsIs(userId, program))}`;
           }
 
           const existing = await getRunProgramWithTimeOff(
@@ -374,7 +392,7 @@ Every change needs confirmed=true after the user has agreed.`,
               { program_id: existing.program_id, enabled: args.enabled },
               userId
             );
-            return `${formatConfirmation(`Run program switched ${args.enabled ? 'on' : 'off'}.`)}\n\n${summarise(program)}`;
+            return `${formatConfirmation(`Run program switched ${args.enabled ? 'on' : 'off'}.`)}\n\n${summarise(await withTimeOffOrAsIs(userId, program))}`;
           }
 
           if (args.action === 'set_run_program_schedule') {
@@ -416,7 +434,7 @@ Every change needs confirmed=true after the user has agreed.`,
               },
               userId
             );
-            return `${formatConfirmation('Run program schedule updated.')}\n\n${summarise(program)}`;
+            return `${formatConfirmation('Run program schedule updated.')}\n\n${summarise(await withTimeOffOrAsIs(userId, program))}`;
           }
 
           if (args.action === 'realign_run_program') {
@@ -455,13 +473,25 @@ Every change needs confirmed=true after the user has agreed.`,
             const program = await adjustRunProgram(
               userId,
               'assistant',
-              (state) => applyRealign(realignInputFor(state.program, tz, args)),
+              (state) =>
+                applyRealign(
+                  realignInputFor(
+                    {
+                      ...state.program,
+                      pauses: existing.pauses,
+                      time_off_quiet: existing.time_off_quiet,
+                      time_off_handled_on: existing.time_off_handled_on,
+                    },
+                    tz,
+                    args
+                  )
+                ),
               userId
             );
             if (!program) return NO_PROGRAM;
             const last =
               program.adjustment_log[program.adjustment_log.length - 1];
-            return `${formatConfirmation(last?.summary ?? 'Run program realigned.')}\n\n${summarise(program)}`;
+            return `${formatConfirmation(last?.summary ?? 'Run program realigned.')}\n\n${summarise(await withTimeOffOrAsIs(userId, program))}`;
           }
 
           let change;
@@ -518,7 +548,7 @@ Every change needs confirmed=true after the user has agreed.`,
           if (!program) return NO_PROGRAM;
           const last =
             program.adjustment_log[program.adjustment_log.length - 1];
-          return `${formatConfirmation(last?.summary ?? 'Run program updated.')}\n\n${summarise(program)}`;
+          return `${formatConfirmation(last?.summary ?? 'Run program updated.')}\n\n${summarise(await withTimeOffOrAsIs(userId, program))}`;
         } catch (error) {
           if (
             error instanceof ProgramAdjustError ||

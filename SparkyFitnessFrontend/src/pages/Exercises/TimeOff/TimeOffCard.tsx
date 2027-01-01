@@ -224,9 +224,35 @@ const TimeOffCard = ({ variant, offerStart = true }: TimeOffCardProps) => {
           .slice(-5)
           .reverse()
       : [];
-  // Another stretch can only be added once the current one is settled.
-  const showStart = !text && offerStart;
-  if (!text && !showStart && past.length === 0 && !dialog) return null;
+  // Time off that has not started yet, other than the one the line above is
+  // about: it stays changeable while another break is active.
+  const upcoming =
+    variant === 'page'
+      ? breaks.filter(
+          (item) => item.id !== current?.id && item.start_date > today
+        )
+      : [];
+  const plannedLine = (item: (typeof breaks)[number]): string =>
+    item.end_date
+      ? t('timeOff.line.planned', 'Time off planned: {{from}} to {{until}}', {
+          from: day(item.start_date),
+          until: day(item.end_date),
+        })
+      : t('timeOff.line.plannedFrom', 'Time off planned from {{from}}', {
+          from: day(item.start_date),
+        });
+  // Another stretch can be added once the current one is settled, and on the
+  // way back, for someone who falls ill again. The dates are checked for overlap.
+  const showStart = offerStart && (!text || status.phase === 'returning');
+  if (
+    !text &&
+    !showStart &&
+    upcoming.length === 0 &&
+    past.length === 0 &&
+    !dialog
+  ) {
+    return null;
+  }
 
   return (
     <div className="mb-3 space-y-2" data-testid="time-off">
@@ -280,6 +306,36 @@ const TimeOffCard = ({ variant, offerStart = true }: TimeOffCardProps) => {
           <Palmtree className="mr-1.5 h-3.5 w-3.5" />
           {t('timeOff.actions.take', 'Take time off')}
         </Button>
+      ) : null}
+      {upcoming.length > 0 ? (
+        <ul className="divide-y rounded-lg border text-sm">
+          {upcoming.map((item) => (
+            <li
+              key={item.id}
+              className="flex items-center justify-between gap-2 px-3.5 py-1.5"
+            >
+              <span>{plannedLine(item)}</span>
+              <span className="flex items-center gap-1">
+                <Button
+                  {...small}
+                  disabled={busy}
+                  onClick={() => setDialog({ current: item })}
+                >
+                  {t('timeOff.actions.change', 'Change')}
+                </Button>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  disabled={busy}
+                  aria-label={t('timeOff.actions.cancel', 'Cancel time off')}
+                  onClick={() => change.mutate({ type: 'delete', id: item.id })}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </span>
+            </li>
+          ))}
+        </ul>
       ) : null}
       {past.length > 0 ? (
         <ul className="divide-y rounded-lg border text-sm">

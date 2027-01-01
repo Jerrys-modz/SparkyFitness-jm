@@ -73,6 +73,11 @@ const programProgress = (
     ? { id: program.program_id, next: program.next_index }
     : null;
 
+type TrainingRow = Parameters<typeof isPlannedEntryRow>[0] & {
+  exercise_name?: string;
+  exercise_source?: string | null;
+};
+
 /** Local days with a workout someone really did. */
 async function trainingDays(
   userId: string,
@@ -85,10 +90,16 @@ async function trainingDays(
     start,
     today
   );
+  // Synced calorie summaries are no workout, and a plan nobody started is no
+  // training.
   const lifted = filterEntriesByModality(
     entries.filter(
-      (entry: Parameters<typeof isPlannedEntryRow>[0]) =>
-        !isPlannedEntryRow(entry)
+      (row: TrainingRow) =>
+        row.exercise_name !== 'Active Calories' &&
+        !isPlannedEntryRow({
+          ...row,
+          source: row.exercise_source ?? row.source ?? null,
+        })
     ),
     modality
   );
@@ -176,6 +187,20 @@ export async function getTimeOffDays(
   today: string
 ): Promise<DayPause[]> {
   return pausesFromBreaks(await loadBreaks(ownerId, today), today);
+}
+
+/**
+ * The recorded dates only, as typed. For people the owner shares with: the
+ * current-day extension of an unanswered sick break would show the reason.
+ */
+export async function getRecordedTimeOffDays(
+  ownerId: string,
+  today: string
+): Promise<DayPause[]> {
+  return (await loadBreaks(ownerId, today)).map((item) => ({
+    start: item.start_date,
+    end: item.end_date,
+  }));
 }
 
 export interface LightDays {

@@ -7,6 +7,7 @@ import {
   type MapPoint,
 } from '@workspace/shared';
 import { fetchActivityMap } from '../services/api/activityMapApi';
+import { subscribeAccountChanged } from '../offline/events';
 import { ApiError } from '../services/api/errors';
 import { activityMapQueryKey } from './queryKeys';
 import { useRefetchOnFocus } from './useRefetchOnFocus';
@@ -21,11 +22,15 @@ const NO_STREETS: ActivityMapStreet[] = [];
 export function useActivityMap() {
   const query = useQuery({
     queryKey: activityMapQueryKey,
-    queryFn: fetchActivityMap,
+    queryFn: ({ signal }) => fetchActivityMap(signal),
     refetchInterval: ({ state }) =>
       (state.data?.pendingCount ?? 0) > 0 ? PENDING_REFETCH_MS : false,
   });
-  useRefetchOnFocus(query.refetch, true);
+  const { refetch } = query;
+  // A map left open would keep the previous account's routes after a new
+  // sign-in, so look again when the account changes.
+  useEffect(() => subscribeAccountChanged(() => void refetch()), [refetch]);
+  useRefetchOnFocus(refetch, true);
   return {
     ...query,
     serverTooOld:

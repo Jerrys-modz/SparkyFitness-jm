@@ -358,11 +358,11 @@ const WorkoutPlaybackPage = ({ ownerId }: { ownerId: string | null }) => {
             weightUnit,
             workoutFormat,
             inventory: plateInventory,
+            returnEase,
             link:
               exercise.exercise_id != null
                 ? linkByExercise.get(exercise.exercise_id)
                 : null,
-            returnEase,
           }
         );
         const adaptive = targets.adaptive;

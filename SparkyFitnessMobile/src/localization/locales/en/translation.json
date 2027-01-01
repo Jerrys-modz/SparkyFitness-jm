@@ -3210,7 +3210,14 @@
       "stop": "Stop"
     }
   },
+  "numericKeypad": {
+    "hide": "Hide keyboard",
+    "backspace": "Backspace",
+    "increase": "Increase value",
+    "decrease": "Decrease value"
+  },
   "workout": {
+    "keypadSign": "Change sign",
     "addDropSets": "Add {{sets}} drop sets (-{{percent}}%)",
     "addOtherSide": "Add other side",
     "sideBoth": "Both sides",
@@ -4169,6 +4176,7 @@
   "measurements": {
     "fields": {
       "weight": "Weight",
+      "bloodPressure": "Blood pressure",
       "bodyFatPercentage": "Body fat %",
       "height": "Height",
       "neck": "Neck",
@@ -4252,6 +4260,8 @@
     },
     "title": "Measurements",
     "edit": "Edit measurements",
+    "editReading": "Edit measurements, {{label}}, {{value}}",
+    "openBloodPressureReading": "Open blood pressure, {{value}}",
     "bodyScan": {
       "dayFailed": "Could not check what that day already has.",
       "waitingUpload": "Changes for this day are still waiting to upload. Save again once they have.",
@@ -6760,6 +6770,10 @@
     "title": "Sparky",
     "error": "Chat error",
     "errorRetry": "Something went wrong. Tap retry to try again.",
+    "messageLost": "Sparky did not get your last message. Please send it again.",
+    "messageUnsure": "Could not check whether Sparky got your last message. Look in its chat before you send it again.",
+    "stillAnswering": "Sparky is still working on this answer…",
+    "stopAnswer": "Stop",
     "retry": "Retry",
     "placeholder": "Message Sparky…",
     "emptyPrompt": "Ask Sparky anything about your nutrition, exercise, or goals.",
@@ -6767,6 +6781,32 @@
     "clearMessage": "This permanently deletes your Sparky chat history. This cannot be undone.",
     "clearFailed": "Could not clear chat",
     "clearAccessibility": "Clear chat",
+    "list": {
+      "label": "Your chats",
+      "open": "{{name}}. Show your chats",
+      "new": "New",
+      "newChat": "New chat",
+      "untitled": "Untitled chat",
+      "empty": "No chats yet. Send a message to start one.",
+      "options": "Options for {{name}}",
+      "rename": "Rename",
+      "delete": "Delete",
+      "renameTitle": "Rename chat",
+      "name": "Chat name",
+      "loadFailed": "Could not load your chats.",
+      "renameFailed": "Could not rename this chat.",
+      "deleteFailed": "Could not delete this chat."
+    },
+    "deleteChat": {
+      "button": "Delete chat",
+      "title": "Delete this chat?",
+      "body": "This permanently deletes “{{name}}” and its messages. This cannot be undone."
+    },
+    "clearCoach": {
+      "title": "Clear this chat?",
+      "body": "This permanently deletes your messages with {{name}}. The coach and its settings stay. This cannot be undone.",
+      "unnamed": "this coach"
+    },
     "noServer": "No active server config. Set one up in Settings first.",
     "noProvider": "No active AI provider. Configure one in the web app first.",
     "copied": "Copied",
@@ -6864,7 +6904,7 @@
     "outsideSource": {
       "line": "Used {{servers}}. Something look wrong?",
       "delete": "Delete this message",
-      "clear": "Clear chat",
+      "clear": "Delete this conversation",
       "failed": "Could not delete this message. Please try again.",
       "deleteTitle": "Delete this reply?",
       "deleteBody": "This removes the reply from your chat. It does not undo anything Sparky already changed.",
@@ -7426,6 +7466,7 @@
     "pickOrType": "Pick or type a unit"
   },
   "charts": {
+    "seeMore": "See More",
     "weight": {
       "title": "Weight",
       "loadFailed": "Failed to load weight data",
@@ -8495,10 +8536,13 @@
     "moveDown": "Move {{name}} down",
     "reorderFailed": "Failed to reorder containers",
     "presets": "Quick-add presets",
+    "quickAddBadge": "Quick-add",
+    "addCustomPreset": "Custom",
     "addPresetFailed": "Failed to add drink preset"
   },
   "waterContainerEdit": {
     "createTitle": "Add container",
+    "createQuickAddTitle": "Add quick-add drink",
     "editTitle": "Edit container",
     "loading": "Loading container...",
     "name": "Name",
@@ -8512,6 +8556,8 @@
     },
     "servingsPerContainer": "Servings per container",
     "primary": "Primary container",
+    "quickAdd": "Quick-add drink preset",
+    "quickAddHint": "Shows as a one-tap drink button on the Dashboard. Quick-add presets cannot be the primary water container.",
     "hydrationFactor": "Hydration factor",
     "hydrationFactorHint": "Scales the water credit only: 1 for water, about 0.9 for coffee or tea, 0 for a drink that should count as no water at all. Calories, caffeine and alcohol always count in full.",
     "linkedMealType": "Meal type",
@@ -8532,6 +8578,7 @@
     "tabWater": "Water",
     "tabDrink": "Drink (linked food or meal)",
     "quantity": "Quantity",
+    "quantityScalingHint": "Scales the linked food's calories, caffeine, and water proportionally.",
     "hydrationFactorExample": "At {{factor}}, one press adds {{credited}} {{unit}} to your water ring out of the drink’s {{total}} {{unit}}. Calories, caffeine and alcohol always count in full.",
     "hydrationFactorApplies": "Applies to drinks logged from now on -- past entries keep the factor they were logged with.",
     "linkedItem": "Linked food or meal",
@@ -9864,7 +9911,7 @@
       "setsTitle": "Sets per muscle",
       "noSets": "No sets logged this week or last.",
       "loadFailed": "Could not load your training consistency.",
-      "weeksWithOff": "{{weeks}}, {{off}} off"
+      "weeksOff": "{{off}} off"
     },
     "watch": {
       "title": "From your watch",
@@ -10997,6 +11044,7 @@
       "switchTitle": "Switch to {{name}}?",
       "switchMessage": "You will start the new program at week 1. Your place in the current one is not kept.",
       "switchConfirm": "Switch",
+      "startDayOff": "Your next workout waits until your time off ends.",
       "startDayPast": "Started {{date}}. Your next workout is scheduled from today.",
       "customWorkoutLabel": "{{name}} · {{workout}}",
       "goalUseRaceDay": "Use race day ({{date}})",
@@ -12968,8 +13016,8 @@
     "loadFailed": "Could not load your map.",
     "serverTooOld": "Update your SparkyFitness server to use My map.",
     "empty": "No GPS activities yet. Record a run, walk or ride and it shows up here.",
-    "pending_one": "Still adding {{count}} older activity.",
-    "pending_other": "Still adding {{count}} older activities.",
+    "pending_one": "Still adding {{formatted}} older activity.",
+    "pending_other": "Still adding {{formatted}} older activities.",
     "sport": "Sport",
     "allSports": "All sports",
     "year": "Year",
@@ -12981,8 +13029,8 @@
     "hideHome": "Hide my home",
     "hideHomeNote": "Taking a screenshot? Hide my home leaves out 200 m around where each activity starts and ends. An activity that started somewhere else and passes your home still shows it.",
     "hint": "Tap a line to see the activities there. Only you can see this map.",
-    "here_one": "{{count}} activity here",
-    "here_other": "{{count}} activities here",
+    "here_one": "{{formatted}} activity here",
+    "here_other": "{{formatted}} activities here",
     "nothingHere": "No activities there. Tap closer to a line.",
     "openFailed": "Could not open that activity",
     "openFailedHint": "It may have been deleted from your diary.",
@@ -13953,8 +14001,8 @@
     "add": "Add lab result",
     "changeMarker": "Change",
     "chartEmpty": "No results yet",
-    "chartOtherUnits_one": "{{count}} result in another unit is not plotted.",
-    "chartOtherUnits_other": "{{count}} results in other units are not plotted.",
+    "chartOtherUnits_one": "{{count}} result with a missing or different unit is not plotted.",
+    "chartOtherUnits_other": "{{count}} results with missing or different units are not plotted.",
     "createCustom": "Add \"{{name}}\" as a new marker",
     "date": "Date of test",
     "dateFuture": "The test date cannot be in the future.",

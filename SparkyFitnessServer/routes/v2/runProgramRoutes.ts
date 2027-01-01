@@ -28,10 +28,10 @@ import {
   createCustomRunProgram,
   CustomRunProgramLimitError,
   deleteCustomRunProgram,
+  getRunProgram,
   InvalidRunProgramScheduleError,
   listCustomRunPrograms,
   rateRunProgramWorkout,
-  getRunProgram,
   UnknownRunProgramError,
   updateCustomRunProgram,
   upsertRunProgram,
@@ -203,13 +203,11 @@ router.post('/complete', async (req, res, next) => {
         entryId: parsed.data.entry_id,
       }
     );
-    const program = await getRunProgramWithTimeOff(
-      req.userId,
-      req.authenticatedUserId
+    const program = visibleTo(
+      await getRunProgramWithTimeOff(req.userId, req.authenticatedUserId),
+      req.query
     );
-    res.json({
-      program: visibleTo(await withTimeOff(req.userId, program), req.query),
-    });
+    res.json({ program });
   } catch (error) {
     next(error);
   }
@@ -242,11 +240,13 @@ router.post('/effort', async (req, res, next) => {
       req.authenticatedUserId,
       parsed.data.program_id
     );
+    // The app rates without rides=1 and keeps this answer, so a ride program
+    // is returned as it is.
     const program = await getRunProgramWithTimeOff(
       req.userId,
       req.authenticatedUserId
     );
-    res.json({ program: await withTimeOff(req.userId, program) });
+    res.json({ program });
   } catch (error) {
     next(error);
   }
@@ -350,21 +350,31 @@ router.post('/realign', async (req, res, next) => {
         program: null,
       });
     }
-    // Read before the change: it runs inside the program's own transaction.
-    const held = await getRunProgramWithTimeOff(
-      req.userId,
-      req.authenticatedUserId
-    );
-    const timeOff = {
-      pauses: held?.pauses,
-      time_off_quiet: held?.time_off_quiet,
-      time_off_handled_on: held?.time_off_handled_on,
-    };
+    // Time off is read once the program is locked, so a break saved while
+    // this request ran is in the plan; the token then no longer matches the
+    // preview and the save is refused.
+    let timeOff: Pick<
+      RunProgramResponse,
+      'pauses' | 'time_off_quiet' | 'time_off_handled_on'
+    > = {};
     const saved = await adjustRunProgram(
       req.userId,
       'user',
-      (state) =>
-        applyRealign(inputFor({ ...state.program, ...timeOff }), body.token),
+      async (state) => {
+        const held = await getRunProgramWithTimeOff(
+          req.userId,
+          req.authenticatedUserId
+        );
+        timeOff = {
+          pauses: held?.pauses,
+          time_off_quiet: held?.time_off_quiet,
+          time_off_handled_on: held?.time_off_handled_on,
+        };
+        return applyRealign(
+          inputFor({ ...state.program, ...timeOff }),
+          body.token
+        );
+      },
       req.authenticatedUserId
     );
     if (!saved) {

@@ -118,11 +118,16 @@ function withoutShortcuts(
   links: ReadonlyMap<number, ReadonlySet<number>>,
   places: readonly Place[]
 ): [number, number][] {
-  const length = (a: Place, b: Place) =>
-    Math.hypot(
+  // The short way round the date line, scaled at the middle latitude, so the
+  // answer is the same whichever end is asked first.
+  const length = (a: Place, b: Place) => {
+    const across = Math.abs(a.lon - b.lon);
+    const dLon = across > 180 ? 360 - across : across;
+    return Math.hypot(
       a.lat - b.lat,
-      (a.lon - b.lon) * Math.cos((a.lat * Math.PI) / 180)
+      dLon * Math.cos((((a.lat + b.lat) / 2) * Math.PI) / 180)
     );
+  };
   const kept: [number, number][] = [];
   for (const [a, ends] of links) {
     for (const b of ends) {
@@ -233,11 +238,13 @@ export function activityMapStreetBuilder(): ActivityMapStreetBuilder {
           1,
           Math.ceil(haversineMeters(from, to) / STEP_METERS)
         );
+        // Across the date line the short way round is the one sampled.
+        const lonSpan = ((((to.lon - from.lon + 180) % 360) + 360) % 360) - 180;
         for (let step = 1; step <= steps; step++) {
           const share = step / steps;
           visit(
             from.lat + (to.lat - from.lat) * share,
-            from.lon + (to.lon - from.lon) * share
+            ((((from.lon + lonSpan * share + 180) % 360) + 360) % 360) - 180
           );
         }
       }

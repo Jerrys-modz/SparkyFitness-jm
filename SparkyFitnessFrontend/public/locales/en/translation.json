@@ -270,14 +270,21 @@
       "sparkyAICoach": "Sparky AI Coach",
       "yourPersonalAINutritionAnd": "Your personal AI nutrition and fitness coach.",
       "selectProvider": "Select provider",
-      "clearChatHistory": "Clear chat history",
       "expandChat": "Expand chat",
       "minimizeChat": "Minimize chat",
-      "closeChat": "Close chat"
+      "closeChat": "Close chat",
+      "deleteChat": "Delete chat",
+      "clearCoachChat": "Clear chat"
     },
     "sparkyChatInterface": {
       "chatError": "Chat Error",
-      "failedToProcessMessagePlease": "Failed to process message. Please check your AI service settings."
+      "failedToProcessMessagePlease": "Failed to process message. Please check your AI service settings.",
+      "checkingArrival": "Something went wrong. Checking whether Sparky got your message…",
+      "attachmentUnreadable": "Could not read an attached file. Remove it, or attach it again.",
+      "messageLost": "Sparky did not get your last message. Please send it again.",
+      "messageUnsure": "Could not check whether Sparky got your last message. Look in its chat before you send it again.",
+      "stillAnswering": "Sparky is still working on this answer…",
+      "stopAnswer": "Stop"
     },
     "approval": {
       "title": "Allow this step?",
@@ -328,7 +335,7 @@
     "outsideSource": {
       "line": "Used <bold>{{servers}}</bold>. Something look wrong?",
       "delete": "Delete this message",
-      "clear": "Clear chat",
+      "clear": "Delete this conversation",
       "failed": "Could not delete this message. Please try again.",
       "deleteTitle": "Delete this reply?",
       "deleteBody": "This removes the reply from your chat. It does not undo anything Sparky already changed.",
@@ -354,11 +361,35 @@
       "unavailable": "{{server}} did not answer. Try again later.",
       "turnedOff": "{{server}} is turned off for you in AI settings."
     },
-    "clearConfirm": {
-      "title": "Clear chat?",
-      "body": "This permanently deletes your Sparky chat history. This cannot be undone.",
+    "clearCoach": {
+      "title": "Clear this chat?",
+      "body": "This permanently deletes your messages with {{name}}. The coach and its settings stay. This cannot be undone.",
       "cancel": "Cancel",
-      "clear": "Clear"
+      "clear": "Clear",
+      "failed": "Could not clear this chat."
+    },
+    "deleteChat": {
+      "title": "Delete this chat?",
+      "body": "This permanently deletes “{{name}}” and its messages. This cannot be undone.",
+      "cancel": "Cancel",
+      "delete": "Delete"
+    },
+    "list": {
+      "label": "Your chats",
+      "new": "New",
+      "newChat": "New chat",
+      "untitled": "Untitled chat",
+      "empty": "No chats yet. Send a message to start one.",
+      "options": "Options for {{name}}",
+      "rename": "Rename",
+      "delete": "Delete",
+      "renameTitle": "Rename chat",
+      "name": "Chat name",
+      "cancel": "Cancel",
+      "save": "Save",
+      "loadFailed": "Could not load your chats.",
+      "renameFailed": "Could not rename this chat.",
+      "deleteFailed": "Could not delete this chat."
     }
   },
   "runnerRoutines": {
@@ -10462,7 +10493,9 @@
     "mealUnavailable": "Meal unavailable",
     "linkedMealServingMeal": "Linked meal: {{meal}} ({{serving}}) • {{mealType}}",
     "linkedMealServing": "Linked meal: {{meal}} ({{serving}})",
-    "mealNeedsVolume": "Enter the glass volume for a meal drink."
+    "mealNeedsVolume": "Enter the glass volume for a meal drink.",
+    "quickAddToggle": "Show in Quick-Add Drinks",
+    "quickAddHint": "Shows as a one-tap drink button on the Dashboard and Diary. Quick-add presets cannot be the primary water container."
   },
   "homeFasting": {
     "startNew": "Start a New Fast",
@@ -10985,7 +11018,8 @@
     "spirit_single": "Spirit (Single 40%)",
     "quickAdd": "Quick-Add Drinks",
     "caffeineBadge": "{{amount}} mg caffeine",
-    "alcoholBadge": "{{abv}}% ABV"
+    "alcoholBadge": "{{abv}}% ABV",
+    "addCustom": "Add Custom Preset"
   },
   "interval": {
     "countdown": "Get Ready",
@@ -13136,7 +13170,8 @@
       "stepCooldown": "Cool down",
       "stepEasy": "Easy",
       "stepTempo": "Tempo",
-      "stepHard": "Hard"
+      "stepHard": "Hard",
+      "startDayOff": "Your next workout waits until your time off ends."
     },
     "custom": {
       "intro": "Plans you wrote or built in the mobile app. Start one to follow it like any program.",
@@ -13923,8 +13958,8 @@
     "add": "Add lab result",
     "changeMarker": "Change",
     "chartEmpty": "No results yet",
-    "chartOtherUnits_one": "{{count}} result in another unit is not plotted.",
-    "chartOtherUnits_other": "{{count}} results in other units are not plotted.",
+    "chartOtherUnits_one": "{{count}} result with a missing or different unit is not plotted.",
+    "chartOtherUnits_other": "{{count}} results with missing or different units are not plotted.",
     "createCustom": "Add \"{{name}}\" as a new marker",
     "date": "Date of test",
     "dateFuture": "The test date cannot be in the future.",
@@ -14076,7 +14111,7 @@
       },
       "chooseFile": "Choose a PDF or photo",
       "introWeb": "Choose a lab report PDF, or a photo or screenshot of one. Your AI provider reads it and you review the results before anything is saved. The report itself is not stored.",
-      "editHintWeb": "Check the values against your report. Each result is saved with the unit and reference range shown here: the ones the report printed, or the marker's default when the report printed none.",
+      "editHintWeb": "Check each value, unit and reference range against your report. Select a measurement to correct it. Results without a unit stay in history. They appear on the chart only when a custom marker and all its results have no unit.",
       "tooLarge": "That file is too large to read (limit 14 MB).",
       "nothingFound": "No results were found in that report.",
       "readFailed": "Could not open that file.",
@@ -14165,7 +14200,10 @@
       "pick": "Choose a marker",
       "confirm": "Move",
       "failed": "Could not move the result."
-    }
+    },
+    "unknownUnit": "Unit missing",
+    "unitChanged": "Previous unit: {{previous}}. Check the new unit ({{unit}}). Sparky will keep the value as entered.",
+    "unitMissing": "Previous unit: {{previous}}. Without a unit, this result will only appear in history."
   },
   "oralCare": {
     "title": "Oral care",
