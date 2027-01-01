@@ -42,6 +42,10 @@ function toRecoveryEntry(row: MuscleRecoveryRow): RecoveryEntry {
     sets: row.sets,
     sessionHasCompletedSets:
       row.session?.sets.some((set) => Boolean(set.completed_at)) ?? false,
+    sessionIsLive:
+      Boolean(row.session) &&
+      !row.session?.finished_at &&
+      Boolean(row.session?.sets.some((set) => Boolean(set.started_at))),
   };
 }
 

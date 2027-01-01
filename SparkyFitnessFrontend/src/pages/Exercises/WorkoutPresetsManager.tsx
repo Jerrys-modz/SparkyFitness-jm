@@ -439,17 +439,20 @@ const WorkoutPresetsManager = () => {
                   <Play className="mr-2 h-4 w-4" />
                   {t('workoutPresetsManager.startWorkout', 'Start Workout')}
                 </DropdownMenuItem>
-                {adjustmentsOn && preset.exercises.length > 0 && (
-                  <DropdownMenuItem
-                    onClick={() => setAdjusting({ preset, accepted: [] })}
-                  >
-                    <SlidersHorizontal className="mr-2 h-4 w-4" />
-                    {t(
-                      'workoutPresetsManager.adjustForToday',
-                      'Adjust for today'
-                    )}
-                  </DropdownMenuItem>
-                )}
+                {adjustmentsOn &&
+                  coachingSettings?.session_adjustments !== undefined &&
+                  (preset.workout_format ?? 'standard') === 'standard' &&
+                  preset.exercises.length > 0 && (
+                    <DropdownMenuItem
+                      onClick={() => setAdjusting({ preset, accepted: [] })}
+                    >
+                      <SlidersHorizontal className="mr-2 h-4 w-4" />
+                      {t(
+                        'workoutPresetsManager.adjustForToday',
+                        'Adjust for today'
+                      )}
+                    </DropdownMenuItem>
+                  )}
                 <DropdownMenuItem
                   onClick={() => handleLogPresetToDiary(preset)}
                 >
@@ -516,6 +519,7 @@ const WorkoutPresetsManager = () => {
     ],
     [
       adjustmentsOn,
+      coachingSettings?.session_adjustments,
       t,
       exportProgram,
       isExporting,

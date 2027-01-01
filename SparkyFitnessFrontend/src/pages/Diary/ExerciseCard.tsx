@@ -124,10 +124,14 @@ const ExerciseCard = ({
     getEnergyUnitString,
     timezone,
   } = usePreferences();
-  // Accepted suggestions by plan assignment.
+  // Accepted suggestions by day and plan assignment: the same assignment shows
+  // on the next day until it is logged, and its changes are for today only.
   const [acceptedChanges, setAcceptedChanges] = useState<
     Record<string, SessionAdjustmentChange[]>
   >({});
+  const changeKey = (id: unknown) => `${selectedDate}:${String(id)}`;
+  const acceptedFor = (id: unknown): SessionAdjustmentChange[] =>
+    acceptedChanges[changeKey(id)] ?? [];
   debug(
     loggingLevel,
     'ExerciseCard component rendered for date:',
@@ -222,9 +226,7 @@ const ExerciseCard = ({
           // Suggestions only exist for a session of one preset.
           const adjusted = adjustPreset(
             preset,
-            sessionAssignments.length === 1
-              ? (acceptedChanges[String(a.id)] ?? [])
-              : []
+            sessionAssignments.length === 1 ? acceptedFor(a.id) : []
           );
           combinedExercises.push(
             ...adjusted.exercises.map((ex) => ({
@@ -1025,11 +1027,11 @@ const ExerciseCard = ({
                   target={{
                     workout_plan_assignment_id: Number(currentAssignment.id),
                   }}
-                  accepted={acceptedChanges[String(currentAssignment.id)] ?? []}
+                  accepted={acceptedFor(currentAssignment.id)}
                   onAcceptedChange={(changes) =>
                     setAcceptedChanges((prev) => ({
                       ...prev,
-                      [String(currentAssignment.id)]: changes,
+                      [changeKey(currentAssignment.id)]: changes,
                     }))
                   }
                 />

@@ -28,6 +28,7 @@ import {
   isValidTimeZone,
   localDateTimeToUtc,
 } from './timezone.ts';
+import { isLiftingEntry } from './trainingConsistency.ts';
 import { sessionLoad } from './trainingLoad.ts';
 
 /**
@@ -105,6 +106,8 @@ export interface RecoveryEntry extends MuscleEntry {
   sets?: RecoverySet[] | null;
   /** A set of the same logged workout was checked off, so unchecked sets were not done. */
   sessionHasCompletedSets?: boolean;
+  /** The same logged workout is unfinished and has a started set, so unchecked sets are not done yet. */
+  sessionIsLive?: boolean;
 }
 
 export interface MuscleRecoveryOptions {
@@ -191,6 +194,7 @@ function hardSetsDone(entry: RecoveryEntry): RecoverySet[] {
   const sets = entry.sets ?? [];
   const checkedOnly =
     entry.sessionHasCompletedSets === true ||
+    entry.sessionIsLive === true ||
     sets.some((set) => set.completed_at != null);
   return sets.filter(
     (set) => isHardSet(set) && (!checkedOnly || set.completed_at != null)
@@ -288,7 +292,10 @@ export function computeMuscleRecovery(
 
   const weighed = entries.map((entry): WeighedEntry => {
     const run = isRun(entry);
-    const hardSets = run ? [] : hardSetsDone(entry);
+    const hardSets =
+      run || !isLiftingEntry({ ...entry, exercise_category: entry.category })
+        ? []
+        : hardSetsDone(entry);
     return {
       entry,
       run,

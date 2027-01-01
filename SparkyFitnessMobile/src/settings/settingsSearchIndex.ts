@@ -78,6 +78,8 @@ export interface SettingsAvailability {
   /** Cycle setup is finished; its details show only then. */
   cycleReady: boolean;
   onDeviceScan: boolean;
+  /** The server has the "Suggest changes to today's workout" switch. */
+  sessionAdjustments: boolean;
 }
 
 export function buildSettingsSearchIndex(
@@ -1842,7 +1844,7 @@ export function buildSettingsSearchIndex(
       route: 'WorkoutSettings',
       settingId: 'adaptiveCoaching',
     },
-    {
+    a.sessionAdjustments && {
       id: 'sessionAdjustments',
       title: t('workoutSettings.sessionAdjustments', {
         defaultValue: "Suggest changes to today's workout",

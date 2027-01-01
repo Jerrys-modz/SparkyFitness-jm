@@ -24,7 +24,7 @@ import { estimateMinutesForSets, setsForMinutes } from './workoutTrainer.ts';
  * skip or shorten an exercise whose main muscle is still tired, and do fewer
  * sets of the accessories or skip them when time is short. Heavy leg work close
  * to a long or hard planned run gets fewer sets, to keep the legs fresh. On a day the
- * Recovery score is low, what is left gets fewer sets too. Rules only, and only suggestions: nothing here is saved, and
+ * seven-night recovery trend is low, what is left gets fewer sets too. Rules only, and only suggestions: nothing here is saved, and
  * the saved workout never changes. A change names the exercise by its position
  * in the saved workout, so any of them can be undone on its own.
  */
@@ -72,7 +72,7 @@ export interface SessionAdjustmentInput<T> {
   minutes?: number | null;
   /** The planned run a heavy leg day would get in the way of. Owner only. */
   runAhead?: RunAhead | null;
-  /** Today's Recovery score is low. Only ever set for the owner. */
+  /** The seven-night recovery trend is low. Only ever set for the owner. */
   lowReadiness?: boolean;
 }
 
@@ -260,7 +260,8 @@ export function planSessionAdjustment<T>({
     ) {
       const planned = goalSetCount(exercise.sets);
       shorten(position, shareOfSets(planned, 1 / 2), base);
-    } else if (remaining > minimum) {
+    } else if (position >= ADJUSTMENT_MAIN_LIFTS && remaining > minimum) {
+      // A main lift that cannot be shortened stays as it is.
       remaining -= 1;
       setCounts[position] = 0;
       changes.set(position, { ...base, kind: 'skip', replacement: null });
@@ -467,6 +468,8 @@ export function applySessionAdjustment<T extends GroupedExercise>(
 /** What a started workout remembers of its accepted changes. */
 export interface AppliedSessionChange {
   position: number;
+  /** The saved exercise at that place when it was accepted. */
+  exerciseId?: string;
   /** The exercise done instead; null when it was skipped or shortened. */
   replacementExerciseId: string | null;
   /** Done, with fewer sets than the saved workout has. */
@@ -494,6 +497,7 @@ export function adjustSession<T extends GroupedExercise>(
     exercises: applySessionAdjustment(exercises, changes),
     applied: changes.map((change) => ({
       position: change.position,
+      exerciseId: change.exercise_id,
       replacementExerciseId: change.replacement?.exercise_id ?? null,
       ...(change.kind === 'fewer_sets' ? { fewerSets: true as const } : {}),
     })),
@@ -506,12 +510,34 @@ function withSavedSets<T extends GroupedExercise>(performed: T, saved: T): T {
     workingSets({ sets: saved.sets ?? [] }) -
     workingSets({ sets: performed.sets ?? [] });
   if (missing <= 0) return performed;
-  const rest = (saved.sets ?? [])
-    .filter((set) => !isWarmupSetType(set.set_type))
-    .slice(-missing);
+  // Walk the saved sets in order: one the person did stays, one we left out
+  // goes back where it was, and what they added comes last.
+  const done = [...(performed.sets ?? [])];
+  const savedSets = saved.sets ?? [];
+  const merged: typeof done = [];
+  let used = 0;
+  let restored = 0;
+  for (const set of savedSets) {
+    const next = done[used];
+    if (next && next.set_type === set.set_type) {
+      merged.push(next);
+      used += 1;
+    } else if (!isWarmupSetType(set.set_type) && restored < missing) {
+      merged.push(set);
+      restored += 1;
+    }
+  }
+  // Those places hold only while the person's sets still follow the saved
+  // ones. After a set put in front (a warm-up) or changed (a failure set) they
+  // do not, so the sets we left out go last, in their own order.
+  const aligned = used + restored === savedSets.length;
+  const left = savedSets.filter((set) => !isWarmupSetType(set.set_type));
+  const sets = aligned
+    ? [...merged, ...done.slice(used)]
+    : [...done, ...left.slice(-missing)];
   return {
     ...performed,
-    sets: [...(performed.sets ?? []), ...rest].map((set, index) =>
+    sets: sets.map((set, index) =>
       'set_number' in set ? { ...set, set_number: index + 1 } : set
     ),
   };
@@ -647,9 +673,7 @@ export function withRecoveryCorrections<
       const label = isCanonicalMuscle(row.muscle)
         ? corrections[row.muscle]
         : undefined;
-      return label === undefined || label === row.label
-        ? row
-        : { ...row, label, cause: null };
+      return label === undefined ? row : { ...row, label, cause: null };
     }),
   };
 }

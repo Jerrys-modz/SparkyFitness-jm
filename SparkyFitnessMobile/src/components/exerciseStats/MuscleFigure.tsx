@@ -19,8 +19,6 @@ export const MUSCLE_HEAT_COLORS = [
   '#e11d48',
 ] as const;
 
-const NO_SETS: Record<string, number> = {};
-
 interface DrawnPath {
   d: string;
   outline: boolean;
@@ -45,6 +43,8 @@ export function muscleKeysForSide(figure: BodyFigure, side: FigureSide) {
   );
 }
 
+const NO_SETS: Record<string, number> = {};
+
 interface MuscleFigureProps {
   figure: BodyFigure;
   side?: FigureSide;
@@ -59,7 +59,7 @@ interface MuscleFigureProps {
 
 /**
  * Front and back body figure, male or female, tinted by working sets on
- * primary muscles, or by `colorByMuscle` when it is given.
+ * primary muscles.
  * Each region is its own <Path> so a tap knows which muscle it hit.
  */
 const MuscleFigure: React.FC<MuscleFigureProps> = ({

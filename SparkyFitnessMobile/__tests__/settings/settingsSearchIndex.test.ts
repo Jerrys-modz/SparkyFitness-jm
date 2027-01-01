@@ -27,6 +27,7 @@ const everything: SettingsAvailability = {
   discreet: false,
   cycleReady: true,
   onDeviceScan: true,
+  sessionAdjustments: true,
 };
 
 const screensDir = path.join(__dirname, '../../src/screens');

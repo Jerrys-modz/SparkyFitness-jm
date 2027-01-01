@@ -496,13 +496,65 @@ describe('applying and undoing changes', () => {
       expect(exercises[0]?.planned_set_count).toBe(4);
       expect(exercises[1]).toEqual(full[1]);
       expect(remembered).toEqual([
-        { position: 0, replacementExerciseId: null, fewerSets: true },
+        {
+          position: 0,
+          exerciseId: 'a',
+          replacementExerciseId: null,
+          fewerSets: true,
+        },
       ]);
     });
 
     it('come back before a preset update is offered', () => {
       const undone = undoSessionAdjustment(exercises, full, remembered);
       expect(undone.map((e) => e.sets)).toEqual(full.map((e) => e.sets));
+    });
+
+    it('come back at their own places when a warm-up sits among them', () => {
+      const saved = [
+        withSets('a', ['normal', 'normal', 'normal', 'warmup', 'normal']),
+      ];
+      const { exercises: cut, applied } = adjustSession(saved, [
+        {
+          position: 0,
+          exercise_id: 'a',
+          kind: 'fewer_sets',
+          replacement: null,
+          sets: 2,
+        },
+      ]);
+      const undone = undoSessionAdjustment(cut, saved, applied);
+      expect(types(undone[0])).toEqual(types(saved[0]));
+    });
+
+    it('keep the sets the person did in their own order', () => {
+      const saved = [withSets('a', ['normal', 'normal', 'normal', 'normal'])];
+      const { applied } = adjustSession(saved, [
+        {
+          position: 0,
+          exercise_id: 'a',
+          kind: 'fewer_sets',
+          replacement: null,
+          sets: 2,
+        },
+      ]);
+      const undo = (sets: string[]) => {
+        const performed = [withSets('a', sets)];
+        return types(undoSessionAdjustment(performed, saved, applied)[0]);
+      };
+      expect(undo(['warmup', 'normal', 'normal'])).toEqual([
+        'warmup',
+        'normal',
+        'normal',
+        'normal',
+        'normal',
+      ]);
+      expect(undo(['failure', 'normal'])).toEqual([
+        'failure',
+        'normal',
+        'normal',
+        'normal',
+      ]);
     });
 
     it('stay out of it when the person did the sets after all, or more', () => {
@@ -545,7 +597,7 @@ describe('applying and undoing changes', () => {
       'd',
       'e',
     ]);
-    expect(result.applied).toEqual([applied(2)]);
+    expect(result.applied).toEqual([{ ...applied(2), exerciseId: 'c' }]);
   });
 });
 
@@ -562,6 +614,13 @@ describe("today's corrections", () => {
     ).muscles.find((m) => m.muscle === 'calves');
     expect(today).toMatchObject({ label: 'fresh', cause: null });
     expect(correctionsForDay(stored, '2026-12-28')).toEqual({});
+  });
+
+  it('clear the cause even when the label is the estimate', () => {
+    const same = withRecoveryCorrections(recovery({ calves: 'tired' }), {
+      calves: 'tired',
+    }).muscles.find((m) => m.muscle === 'calves');
+    expect(same).toMatchObject({ label: 'tired', cause: null });
   });
 
   it('drops anything it does not know', () => {
