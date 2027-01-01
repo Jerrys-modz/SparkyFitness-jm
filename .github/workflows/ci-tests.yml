@@ -170,7 +170,6 @@ jobs:
               - 'SparkyFitnessServer/models/seasonPlanRepository.ts'
               - 'SparkyFitnessServer/models/runProgramRepository.ts'
               - 'SparkyFitnessServer/services/seasonPlanService.ts'
-              - 'SparkyFitnessServer/tests/garminRunTreadmillPace.integration.test.ts'
               - 'SparkyFitnessServer/services/zone2TrendService.ts'
               - 'SparkyFitnessServer/tests/zone2Trend.integration.test.ts'
               - 'shared/src/utils/exerciseCalorieLink.ts'

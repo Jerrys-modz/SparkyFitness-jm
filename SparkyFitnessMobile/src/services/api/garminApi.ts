@@ -1,7 +1,4 @@
-import {
-  GARMIN_PERSONAL_PROVIDER_TYPE,
-  type RunTreadmillPace,
-} from '@workspace/shared';
+import { GARMIN_PERSONAL_PROVIDER_TYPE } from '@workspace/shared';
 
 import { apiFetch } from './apiClient';
 
@@ -83,28 +80,6 @@ export const fetchGarminLinked = async (): Promise<boolean> => {
     status.providerType !== GARMIN_PERSONAL_PROVIDER_TYPE
   );
 };
-
-/** The belt pace one treadmill run was worked out with. */
-export const fetchRunTreadmillPace = (
-  entryId: string
-): Promise<RunTreadmillPace> =>
-  apiFetch<RunTreadmillPace>({
-    endpoint: `/api/integrations/garmin/treadmill-pace/runs/${encodeURIComponent(entryId)}`,
-    serviceName: SERVICE,
-    operation: 'fetch the belt pace of a run',
-  });
-
-export const saveRunTreadmillPace = (
-  entryId: string,
-  secPerKm: number | null
-): Promise<RunTreadmillPace> =>
-  apiFetch<RunTreadmillPace>({
-    endpoint: `/api/integrations/garmin/treadmill-pace/runs/${encodeURIComponent(entryId)}`,
-    serviceName: SERVICE,
-    operation: 'save the belt pace of a run',
-    method: 'PUT',
-    body: { secPerKm },
-  });
 
 /** Sends the run program's next workout to Garmin Connect, scheduled on `date`. */
 export const pushRunWorkoutToGarmin = (

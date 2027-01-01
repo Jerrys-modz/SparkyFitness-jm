@@ -461,8 +461,6 @@ export * from './utils/sessionAdjustment.ts';
 export * from './utils/deloadSuggestion.ts';
 export * from './utils/trainingReview.ts';
 export * from './utils/lapTypes.ts';
-export * from './utils/treadmillPace.ts';
-export * from './schemas/api/RunTreadmillPace.api.zod.ts';
 export * from './utils/runZone2Share.ts';
 export * from './utils/runReview.ts';
 export * from './utils/calorieTargetReview.ts';

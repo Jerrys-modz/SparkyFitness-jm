@@ -830,8 +830,6 @@ export const mealPlannerQueryKey = (start: string, end: string) =>
   [...mealPlannerQueryKeyRoot, start, end] as const;
 
 export const garminLinkedQueryKey = ['garminLinked'] as const;
-export const runTreadmillPaceQueryKey = (entryId: string) =>
-  ['runTreadmillPace', entryId] as const;
 export const garminConnectedQueryKey = ['garminConnected'] as const;
 
 /** Hunger, fullness and cravings scores over a report range. */
