@@ -124,4 +124,17 @@ export const additionLabels = {
     t('dashboardAdditions.strain', { defaultValue: 'Strain' }),
   sleep: (t: TFunction) =>
     t('dashboardAdditions.sleep', { defaultValue: 'Sleep' }),
+  latest: (t: TFunction) =>
+    t('dashboardAdditions.latest', { defaultValue: 'Latest reading' }),
+  average: (t: TFunction) =>
+    t('dashboardAdditions.average', { defaultValue: 'Average' }),
 };
+
+/** The line under a list that is longer than its card. */
+export const moreLines = (t: TFunction, count: number) =>
+  t('dashboardAdditions.moreLines', {
+    count,
+    defaultValue: '{{count}} more',
+    defaultValue_one: '{{count}} more',
+    defaultValue_other: '{{count}} more',
+  });

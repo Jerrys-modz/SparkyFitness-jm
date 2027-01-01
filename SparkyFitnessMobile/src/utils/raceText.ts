@@ -39,7 +39,7 @@ export const raceDistanceText = (
     : `${formatLocalizedNumber(Math.round(distanceFromKm(km, unit) * 100) / 100)} ${raceUnitLabel(t, unit)}`;
 };
 
-export const raceName = (t: TFunction, race: Race): string =>
+export const raceName = (t: TFunction, race: Pick<Race, 'name'>): string =>
   race.name ?? t('races.unnamed', { defaultValue: 'Race' });
 
 export const racePaceLabel = (

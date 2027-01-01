@@ -125,6 +125,7 @@ describe('Dashboard page editing', () => {
     mockNativeHeader = true;
     editor();
     expect(findHeaderItem(mockNavigation, 'Done')?.disabled).toBe(true);
+    fireEvent.press(screen.getByRole('button', { name: /^Blank page/ }));
     fireEvent.changeText(screen.getByLabelText('Page name'), '  Training  ');
     fireEvent.press(screen.getByRole('button', { name: 'Done' }));
     expect(findHeaderItem(mockNavigation, 'Done')?.disabled).toBe(true);
@@ -148,6 +149,27 @@ describe('Dashboard page editing', () => {
       )
     ).toBe(true);
     expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts a page from a template without the cards of features that are off', async () => {
+    mockNativeHeader = true;
+    mockFastingEnabled = false;
+    editor();
+    fireEvent.press(screen.getByTestId('dashboard-template-habits'));
+    expect(screen.UNSAFE_queryByType(Modal)).toBeNull();
+    expect(prefs().dashboardLayout.pages).toHaveLength(1);
+    await act(async () => {
+      pressAction(screen, mockNavigation, 'Done');
+    });
+    const page = prefs().dashboardLayout.pages[1];
+    expect(page.name).toBe('Habits and mind');
+    expect(page.cards.map(({ cardKey }) => cardKey)).toEqual([
+      'routines',
+      'mood',
+      'mindfulness',
+      'oralCare',
+      'achievements',
+    ]);
   });
 
   it('dismisses card settings and enables Done when feature choices hide the card', async () => {

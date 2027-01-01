@@ -13,6 +13,12 @@ import dailyScores, {
   isDailyScoresOverviewSize,
 } from '../components/dashboard/cards/dailyScores';
 import bodyBatteryStress from '../components/dashboard/cards/bodyBatteryStress';
+import raceCountdown from '../components/dashboard/cards/raceCountdown';
+import runningGoal from '../components/dashboard/cards/runningGoal';
+import bloodPressure from '../components/dashboard/cards/bloodPressure';
+import plannedMeals from '../components/dashboard/cards/plannedMeals';
+import shoppingList from '../components/dashboard/cards/shoppingList';
+import bedtime from '../components/dashboard/cards/bedtime';
 import sampleChart from '../components/dashboard/cards/sampleChart';
 import type {
   DashboardCardMetadata,
@@ -332,6 +338,12 @@ const catalog = [
   muscleMap,
   trainingReadiness,
   liveWorkoutHeartRate,
+  raceCountdown,
+  runningGoal,
+  bloodPressure,
+  plannedMeals,
+  shoppingList,
+  bedtime,
   { ...sampleChart, developmentOnly: true },
 ] as const satisfies readonly CatalogEntry[];
 
