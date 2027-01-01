@@ -1,6 +1,6 @@
 # AGENTS.md
 
-_Last updated: 2026-12-31_
+_Last updated: 2027-01-01_
 
 This is the repo-root monorepo guide for SparkyFitness. Use it to choose the right package, understand shared repo-level rules, and find the next guide to read.
 
