@@ -558,16 +558,6 @@ const LibraryScreen: React.FC<LibraryScreenProps> = ({
             onPress: () => navigation.navigate('TrainingCalendar'),
           },
           {
-            key: 'maxDay',
-            title: t('screens.library.maxDay', {
-              defaultValue: 'Max day and meet day',
-            }),
-            subtitle: t('screens.library.maxDaySubtitle', {
-              defaultValue: 'Warm-ups, three attempts and what to load next',
-            }),
-            onPress: () => navigation.navigate('MaxDay'),
-          },
-          {
             key: 'routes',
             title: t('screens.library.routes', { defaultValue: 'Routes' }),
             subtitle: t('screens.library.routesSubtitle', {

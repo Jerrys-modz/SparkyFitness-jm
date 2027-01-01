@@ -239,7 +239,6 @@ import {
   SafeCalendarLinkSettings,
   SafeWarmupSettings,
   SafeNutrientLevelThresholds,
-  SafeMaxDay,
   SafeTreadmillSettings,
   SafeRunWindowSettings,
   SafeHeartRateZonesSettings,
@@ -3186,14 +3185,6 @@ function AppContent() {
                         defaultValue: 'App Settings',
                       }),
                     }
-                  )}
-                />
-                <Stack.Screen
-                  name="MaxDay"
-                  component={SafeMaxDay}
-                  options={createStackScreenOptions(
-                    t('maxDay.title', { defaultValue: 'Max day' }),
-                    { headerBackButtonDisplayMode: 'minimal' }
                   )}
                 />
                 <Stack.Screen

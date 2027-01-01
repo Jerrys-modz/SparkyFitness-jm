@@ -2390,7 +2390,6 @@ async function createGroupedWorkoutSession(
             gym_id: sessionData.gym_id ?? null,
             source,
             finished_at: sessionData.finished_at ?? null,
-            is_max_day: sessionData.is_max_day === true,
           },
           actingUserId
         );
@@ -2430,7 +2429,6 @@ async function createGroupedWorkoutSession(
             gym_id: sessionData.gym_id ?? null,
             source,
             finished_at: sessionData.finished_at ?? null,
-            is_max_day: sessionData.is_max_day === true,
           },
           actingUserId
         );

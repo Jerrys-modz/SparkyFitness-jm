@@ -17236,27 +17236,6 @@
     "addPreset": "Add preset",
     "bpm": "{{bpm}} bpm"
   },
-  "maxDay": {
-    "planAMax": "Plan a max",
-    "styleNote": "Attempt percentages are common coaching practice, not tested research.",
-    "expectedMax": "Expected max",
-    "unit": "Unit",
-    "style": "Style",
-    "safe": "Safe",
-    "normal": "Normal",
-    "push": "Push",
-    "warmup": "Warm-up",
-    "attemptNumber": "Attempt {{number}}",
-    "safetyMessage": "Heavy singles need a spotter or safety bars.",
-    "print": "Print",
-    "enterMax": "No sets of 1 to 5 reps in the last six weeks. Enter a number.",
-    "testedMax": "Tested max: {{weight}} {{unit}} on {{date}}",
-    "from": "From {{weight}} {{unit}} × {{reps}} on {{date}}"
-  },
-  "units": {
-    "kg": "kg",
-    "lbs": "lbs"
-  },
   "achievements": {
     "news": {
       "level": "You reached level {{level}}",

@@ -148,8 +148,6 @@ _Last updated: 2027-01-01_
 
 - Outside tool opt-in contracts: `src/schemas/api/McpServer.api.zod.ts` defines the safe per-person server list and whole-list save request; `UserPreferences.zod.ts` mirrors `chat_mcp_server_ids`.
 
-- `src/utils/attemptPlan.ts` - max day and meet day: attempt styles, warm-ups, the next weight after Good / Hard / Missed and the expected max (1 to 5 reps, last six weeks), in the day's own unit. Tested in `SparkyFitnessServer/tests/attemptPlan.test.ts`.
-
 ## Naming Convention
 
 Calorie-link eligibility is shared by server, web and mobile: `isCalorieLinkWorkoutSource` allows app-logged and Hevy workouts. `isAppLoggedWorkoutSource` still identifies only app-logged workouts; do not use it to split a link's workout and health-recording sides.
