@@ -155,10 +155,39 @@ export interface GarminSyncWrites {
 
 const GARMIN_SOURCE = 'garmin';
 
+/** Escapes LIKE wildcards so an id is matched literally. */
+const escapeLike = (value: string) => value.replace(/[\\%_]/g, '\\$&');
+
 /** A rating already on the entry, such as one given in the app, stays. */
 const KEEP_STORED_EFFORT = {
   preserveExistingTelemetryColumns: ['workout_effort'],
 } as const;
+
+/**
+ * The rating an activity's stored rows carry, whichever shape they have. Garmin
+ * lets a person change an activity's type, which turns one entry
+ * (`<activityId>`) into a strength session's entries (`<activityId>_<n>`) or
+ * back. The new rows start blank and the old ones go with the cleanup, so the
+ * rating is taken over from them here, ahead of the one Garmin sends.
+ */
+async function storedEffortOfActivity(
+  client: PoolClient,
+  userId: string,
+  activityId: string | null
+): Promise<{ workout_effort?: number }> {
+  if (!activityId) return {};
+  const stored = await client.query<{ workout_effort: number }>(
+    `SELECT workout_effort FROM exercise_entries
+     WHERE user_id = $1 AND source = $2
+       AND (source_id = $3 OR source_id LIKE $4)
+       AND workout_effort IS NOT NULL
+     ORDER BY updated_at DESC, id
+     LIMIT 1`,
+    [userId, GARMIN_SOURCE, activityId, `${escapeLike(activityId)}\\_%`]
+  );
+  const effort = stored.rows[0]?.workout_effort;
+  return effort ? { workout_effort: Number(effort) } : {};
+}
 
 /**
  * Writes a sync's `full_activity_data` detail for an entry or a session,
@@ -546,9 +575,6 @@ export async function processActivitiesAndWorkouts(
  * the cleanup after the writes does not delete it. Returns false when there
  * is no such session and the activity is written as a simple one.
  */
-/** Escapes LIKE wildcards so an id is matched literally. */
-const escapeLike = (value: string) => value.replace(/[\\%_]/g, '\\$&');
-
 async function keepStoredWorkoutSession(
   client: PoolClient,
   userId: string,
@@ -680,6 +706,7 @@ export async function processGarminWorkoutSession(
         )
       ).id;
   writes?.sessionIds.push(sessionId);
+  const storedEffort = await storedEffortOfActivity(client, userId, activityId);
 
   await replaceGarminActivityDetail(
     client,
@@ -1046,6 +1073,7 @@ export async function processGarminWorkoutSession(
         ),
         // The same on every exercise, as for a rating given in the app.
         ...garminWorkoutEffort(sessionData),
+        ...storedEffort,
       };
       if (exerciseEntryData.source_id) {
         // Garmin strength entries are keyed by position (<activityId>_<index>).
@@ -1323,6 +1351,11 @@ export async function processGarminSimpleActivity(
       : null,
     ...telemetryFields,
     ...garminWorkoutEffort(activityData),
+    ...(await storedEffortOfActivity(
+      client,
+      userId,
+      activity.activityId?.toString() ?? null
+    )),
     sets: extractedSets,
   };
   const { entry: newEntry, operation } =

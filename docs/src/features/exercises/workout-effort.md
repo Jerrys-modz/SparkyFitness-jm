@@ -6,11 +6,11 @@ Workout effort is how hard a workout felt, from 1 (easy) to 10 (maximal). It is 
 
 ## Where the rating comes from
 
-| Where you rate | What happens |
-| :--- | :--- |
-| The **SparkyFitness Watch app**, on the summary screen after a strength workout or a walk or run recorded on the watch | Saved to the workout in the diary and, on watchOS 11 or later, to Apple Health as the workout's effort score |
-| **Apple Health**, for a workout recorded by another app or by the Apple Workout app (rated on the watch or in the Fitness app) | Read in on the next health sync and shown on the matching diary entry |
-| A **Garmin watch** that asks how the workout felt after you save it, or Garmin Connect | Read in when that day syncs from Garmin (the Garmin Connect login connection; not the Garmin Personal API connection). A rating already in SparkyFitness stays as it is |
+| Where you rate                                                                                                                 | What happens                                                                                                                                                            |
+| :----------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The **SparkyFitness Watch app**, on the summary screen after a strength workout or a walk or run recorded on the watch         | Saved to the workout in the diary and, on watchOS 11 or later, to Apple Health as the workout's effort score                                                            |
+| **Apple Health**, for a workout recorded by another app or by the Apple Workout app (rated on the watch or in the Fitness app) | Read in on the next health sync and shown on the matching diary entry                                                                                                   |
+| A **Garmin watch** that asks how the workout felt after you save it, or Garmin Connect                                         | Read in when that day syncs from Garmin (the Garmin Connect login connection; not the Garmin Personal API connection). A rating already in SparkyFitness stays as it is |
 
 The Watch app asks "How hard was that?" on the summary screen. On Wear OS it asks only after a strength workout in the new workout view.
 
@@ -41,6 +41,7 @@ When a run recorded on the watch completes a training-program workout, its ratin
 - Phone-only cardio, such as a GPS recording without a watch, has no Apple Health workout to attach a rating to, so it keeps its existing "How hard was that?" row on the run summary for program workouts and shows no effort otherwise.
 - Health Connect is not covered: it has no workout effort rating.
 - A Garmin rating you add after the workout synced is picked up the next time that day is synced.
+- If you change an activity's type in Garmin Connect, such as from a run to a strength workout, the rating stays with it on the next sync.
 
 ## If it does not work
 

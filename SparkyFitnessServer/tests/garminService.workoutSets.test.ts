@@ -67,7 +67,9 @@ const UID = 'user-1';
 // The session path writes diary rows through *WithClient repo variants on the
 // transaction client owned by processActivitiesAndWorkouts; every repo call
 // is mocked, so a bare stub is enough here.
-const stubClient = { query: vi.fn() } as unknown as import('pg').PoolClient;
+const stubClient = {
+  query: vi.fn().mockResolvedValue({ rows: [] }),
+} as unknown as import('pg').PoolClient;
 
 describe('processGarminWorkoutSession set durations', () => {
   beforeEach(() => {

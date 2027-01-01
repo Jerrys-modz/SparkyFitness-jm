@@ -60,7 +60,7 @@ from service import (
     GARMIN_DATA_SOURCE,
     IS_CN,
     SAVE_MOCK_DATA,
-    _load_from_local_file,
+    _load_capture,
     _save_to_local_file,
     clean_garmin_data,
     convert_activities_units,
@@ -152,6 +152,9 @@ COURSE_QUEUE_WAIT_SECONDS = 20
 # Well below the server's 120 s timeout so a queued MFA continuation fails with
 # HTTP 503 before the server stops waiting, avoiding burning a one-shot code.
 MFA_QUEUE_WAIT_SECONDS = 20
+# An activity is kept without one of its extra lookups (laps, weather, effort
+# rating...) rather than holding up the whole sync for it.
+ACTIVITY_LOOKUP_TIMEOUT_SECONDS = 20
 
 
 def _metric_counts(data) -> dict:
@@ -197,9 +200,14 @@ async def _run_garmin_call(
     fn,
     *args,
     queue_timeout: float | None = None,
+    run_timeout: float | None = None,
     **kwargs,
 ):
     """Run a blocking Garmin call in a worker thread while preserving the concurrency bound.
+
+    `run_timeout` counts from when the call starts, not from when it was queued.
+    On expiry the caller gets a `TimeoutError` at once, while the thread, which
+    cannot be stopped, keeps its permits until Garmin answers.
 
     Permits are acquired in fixed order (class -> global). If the awaiting
     coroutine is cancelled while queued, permits are never leaked. If it is
@@ -237,7 +245,8 @@ async def _run_garmin_call(
     worker_future.add_done_callback(_release_permits)
     track_active_workout_worker(worker_future)
     try:
-        return await asyncio.shield(worker_future)
+        async with asyncio.timeout(run_timeout):
+            return await asyncio.shield(worker_future)
     finally:
         # Release synchronously if the worker already finished so callers never
         # observe a 1-tick callback delay; if cancelled mid-flight, the done
@@ -661,7 +670,7 @@ async def get_health_and_wellness(request_data: HealthAndWellnessRequest):
     # syncGarminData splits a request into seven-day chunks, so a single
     # fixed filename would keep only the last chunk on capture and replay
     # that one chunk for every iteration. Key the bundle by its range.
-    filename = mock_filename("health_and_wellness_data", start_date, end_date)
+    filename = mock_filename("health_and_wellness_data", start_date, end_date, user_id)
 
     data_source = (request_data.data_source or GARMIN_DATA_SOURCE).lower()
     save_mock_data = (
@@ -671,7 +680,9 @@ async def get_health_and_wellness(request_data: HealthAndWellnessRequest):
     )
 
     if data_source == "local":
-        local_data = _load_from_local_file(filename)
+        local_data = _load_capture(
+            "health_and_wellness_data", start_date, end_date, user_id
+        )
         if local_data:
             logger.info(
                 f"Returning local health and wellness data for user {user_id} from {start_date} to {end_date}."
@@ -2204,7 +2215,7 @@ async def get_activities_and_workouts(request_data: ActivitiesAndWorkoutsRequest
     # syncGarminData splits a request into seven-day chunks, so a single
     # fixed filename would keep only the last chunk on capture and replay
     # that one chunk for every iteration. Key the bundle by its range.
-    filename = mock_filename("activities_and_workouts_data", start_date, end_date)
+    filename = mock_filename("activities_and_workouts_data", start_date, end_date, user_id)
 
     data_source = (request_data.data_source or GARMIN_DATA_SOURCE).lower()
     save_mock_data = (
@@ -2214,7 +2225,9 @@ async def get_activities_and_workouts(request_data: ActivitiesAndWorkoutsRequest
     )
 
     if data_source == "local":
-        local_data = _load_from_local_file(filename)
+        local_data = _load_capture(
+            "activities_and_workouts_data", start_date, end_date, user_id
+        )
         if local_data:
             logger.info(
                 f"Returning local activities and workouts data for user {user_id} from {start_date} to {end_date}."
@@ -2288,7 +2301,14 @@ async def get_activities_and_workouts(request_data: ActivitiesAndWorkoutsRequest
 
             async def _safe_sub_call(fn, *args):
                 try:
-                    return await safe_garmin_call(fn, *args)
+                    return await safe_garmin_call(
+                        fn, *args, run_timeout=ACTIVITY_LOOKUP_TIMEOUT_SECONDS
+                    )
+                except TimeoutError:
+                    logger.warning(
+                        f"Skipped {fn.__name__} for activity ID {act_id}: no answer within {ACTIVITY_LOOKUP_TIMEOUT_SECONDS} seconds"
+                    )
+                    return None
                 except Exception as sub_err:
                     logger.warning(
                         f"Could not retrieve {fn.__name__} for activity ID {act_id}: {sub_err}"
@@ -2468,7 +2488,7 @@ async def get_nutrition_diary(request_data: NutritionDiaryRequest):
     # syncGarminData splits a request into seven-day chunks, so a single
     # fixed filename would keep only the last chunk on capture and replay
     # that one chunk for every iteration. Key the bundle by its range.
-    filename = mock_filename("nutrition_diary_data", start_date, end_date)
+    filename = mock_filename("nutrition_diary_data", start_date, end_date, user_id)
 
     data_source = (request_data.data_source or GARMIN_DATA_SOURCE).lower()
     save_mock_data = (
@@ -2478,7 +2498,9 @@ async def get_nutrition_diary(request_data: NutritionDiaryRequest):
     )
 
     if data_source == "local":
-        local_data = _load_from_local_file(filename)
+        local_data = _load_capture(
+            "nutrition_diary_data", start_date, end_date, user_id
+        )
         if local_data:
             logger.info(
                 f"Returning local nutrition diary data for user {user_id} from {start_date} to {end_date}."

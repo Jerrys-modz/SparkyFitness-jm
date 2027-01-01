@@ -1,4 +1,4 @@
-import { vi, beforeEach, describe, it, expect } from 'vitest';
+import { vi, afterEach, beforeEach, describe, it, expect } from 'vitest';
 import { reapplyActivityEdits } from '../services/activityEditService.js';
 
 // processActivitiesAndWorkouts owns one transaction around every written
@@ -135,6 +135,7 @@ describe('processActivitiesAndWorkouts transaction boundary', () => {
       'BEGIN',
       expect.stringContaining('FROM exercise_preset_entries'),
       expect.stringContaining('source_id IS NULL'),
+      expect.stringContaining('SELECT workout_effort'),
       'COMMIT',
     ]);
     expect(
@@ -210,6 +211,73 @@ describe('processActivitiesAndWorkouts transaction boundary', () => {
     for (const effort of [undefined, null, 0, 11, 6.5]) {
       expect(await createdWith(effort)).not.toHaveProperty('workout_effort');
     }
+  });
+
+  describe('a rating when Garmin changes the type of an activity', () => {
+    const strengthActivity = {
+      activity: {
+        ...simpleActivity.activity,
+        activityType: { typeKey: 'strength_training' },
+        workout_effort: 4,
+      },
+      exercise_sets: {
+        exerciseSets: [
+          { setType: 'ACTIVE', exercises: [{ name: 'SQUAT' }], duration: 30 },
+          { setType: 'ACTIVE', exercises: [{ name: 'LUNGE' }], duration: 30 },
+        ],
+      },
+    };
+    const writtenRatings = () =>
+      vi
+        .mocked(exerciseEntryRepository._createExerciseEntryWithClient)
+        .mock.calls.map(
+          (call) => (call[2] as { workout_effort?: number }).workout_effort
+        );
+    const storedRating = (workout_effort: number | null) =>
+      clientQuery.mockImplementation(async (sql: string) =>
+        sql.includes('SELECT workout_effort') && workout_effort
+          ? { rows: [{ workout_effort }] }
+          : sql.includes('INTO exercise_preset_entries')
+            ? { rows: [{ id: 'session-1' }] }
+            : { rows: [] }
+      );
+    const sync = (activity: unknown) =>
+      processActivitiesAndWorkouts(
+        UID,
+        { activities: [activity] },
+        '2026-08-01',
+        '2026-08-02',
+        'UTC'
+      );
+
+    afterEach(() => {
+      clientQuery.mockReset();
+      clientQuery.mockResolvedValue({ rows: [] });
+    });
+
+    it('moves from the single entry to every exercise of the session', async () => {
+      storedRating(9);
+      await sync(strengthActivity);
+      expect(writtenRatings()).toEqual([9, 9]);
+      const lookup = clientQuery.mock.calls.find(([sql]) =>
+        String(sql).includes('SELECT workout_effort')
+      );
+      expect(lookup?.[1]).toEqual([UID, 'garmin', '42', '42\\_%']);
+    });
+
+    it('moves from the session back to the single entry', async () => {
+      storedRating(9);
+      await sync({
+        activity: { ...simpleActivity.activity, workout_effort: 4 },
+      });
+      expect(writtenRatings()).toEqual([9]);
+    });
+
+    it("uses Garmin's own rating when nothing is stored", async () => {
+      storedRating(null);
+      await sync(strengthActivity);
+      expect(writtenRatings()).toEqual([4, 4]);
+    });
   });
 
   it('keeps a legacy session that only its entries identify, on a summary-only re-sync', async () => {
@@ -463,6 +531,7 @@ describe('processActivitiesAndWorkouts transaction boundary', () => {
       'BEGIN',
       expect.stringContaining('FROM exercise_preset_entries'),
       expect.stringContaining('source_id IS NULL'),
+      expect.stringContaining('SELECT workout_effort'),
       'COMMIT',
     ]);
     expect(clientRelease).toHaveBeenCalledTimes(1);
