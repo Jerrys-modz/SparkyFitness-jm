@@ -12,6 +12,7 @@ import { log } from '../config/logging.js';
 import garminService from '../services/garminService.js';
 import garminWeightPush from '../integrations/garminconnect/garminWeightPush.js';
 import garminWaterPush from '../integrations/garminconnect/garminWaterPush.js';
+import { pushOneRepMaxes } from '../services/garminOneRepMaxService.js';
 import {
   pushNextRunWorkoutToGarmin,
   pushRunProgramWeekToGarmin,
@@ -23,6 +24,8 @@ import {
   GARMIN_PERSONAL_PROVIDER_TYPE,
   GARMIN_PROVIDER_TYPES,
   isDayString,
+  type GarminCoursesResponse,
+  type GarminMultiDayActivitiesResponse,
 } from '@workspace/shared';
 import {
   getGarminSyncPhaseErrors,
@@ -1307,6 +1310,145 @@ router.post(
         return;
       }
       res.status(200).json(await started.running);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+/**
+ * @swagger
+ * /integrations/garmin/one-rep-max-push:
+ *   post:
+ *     summary: Send estimated one-rep maxes to Garmin Connect
+ *     description: >
+ *       Owner only. Sends the best estimate of the last 90 days for each lift
+ *       Garmin keeps a one-rep max for. A higher value on Garmin stays.
+ *     tags: [Integrations]
+ *     security:
+ *       - cookieAuth: []
+ *     responses:
+ *       200:
+ *         description: "{ sent, kept, not_on_garmin }, each a list of exercise names"
+ *       409:
+ *         description: A Garmin sync or send is already running
+ *       502:
+ *         description: Garmin could not be reached or refused a value
+ */
+router.post(
+  '/one-rep-max-push',
+  authenticate,
+  requireSelfActor,
+  async (req, res, next) => {
+    try {
+      const started = await startProviderSync(
+        { userId: req.userId, providerType: 'garmin' },
+        () => pushOneRepMaxes(req.userId)
+      );
+      if (!started) {
+        res.status(409).json(SYNC_ALREADY_RUNNING_RESPONSE);
+        return;
+      }
+      res.status(200).json(await started.running);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+/**
+ * @swagger
+ * /integrations/garmin/courses:
+ *   get:
+ *     summary: The courses on the linked Garmin account
+ *     description: Owner only. Read live, never stored.
+ *     tags: [Integrations]
+ *     security:
+ *       - cookieAuth: []
+ *     responses:
+ *       200:
+ *         description: "{ courses }"
+ */
+router.get(
+  '/courses',
+  authenticate,
+  requireSelfActor,
+  async (req, res, next) => {
+    try {
+      const body: GarminCoursesResponse = {
+        courses: await garminConnectService.fetchCourses(req.userId),
+      };
+      res.status(200).json(body);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+/**
+ * @swagger
+ * /integrations/garmin/courses/{id}/features:
+ *   get:
+ *     summary: Climbs, hazards, unpaved and busy stretches along a Garmin course
+ *     description: >
+ *       Owner only. Read live, never stored. A kind is null when Garmin gave no
+ *       answer for it; a running course gets only hazards.
+ *     tags: [Integrations]
+ *     security:
+ *       - cookieAuth: []
+ *     responses:
+ *       200:
+ *         description: "{ climbs, hazards, unpaved, busy }"
+ *       400:
+ *         description: The id is not a course id
+ */
+router.get(
+  '/courses/:id/features',
+  authenticate,
+  requireSelfActor,
+  async (req, res, next) => {
+    try {
+      const id = z.coerce.number().int().positive().safeParse(req.params.id);
+      if (!id.success) {
+        res.status(400).json({ error: 'Invalid course id' });
+        return;
+      }
+      res
+        .status(200)
+        .json(
+          await garminConnectService.fetchCourseFeatures(req.userId, id.data)
+        );
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+/**
+ * @swagger
+ * /integrations/garmin/multi-day-activities:
+ *   get:
+ *     summary: The newest multi-day activities on the linked Garmin account
+ *     description: Owner only. Read live, never stored.
+ *     tags: [Integrations]
+ *     security:
+ *       - cookieAuth: []
+ *     responses:
+ *       200:
+ *         description: "{ activities }"
+ */
+router.get(
+  '/multi-day-activities',
+  authenticate,
+  requireSelfActor,
+  async (req, res, next) => {
+    try {
+      const body: GarminMultiDayActivitiesResponse = {
+        activities: await garminConnectService.fetchMultiDayActivities(
+          req.userId
+        ),
+      };
+      res.status(200).json(body);
     } catch (error) {
       next(error);
     }

@@ -170,3 +170,34 @@ class PushStrengthPlanRequest(BaseModel):
     user_id: str
     tokens: str
     workouts: list[StrengthPlanItem]
+
+
+class CoachWorkoutsRequest(BaseModel):
+    user_id: str
+    tokens: str | None = None
+    # Garmin Coach cannot be read with a Personal API key; such a connection
+    # gets an empty answer.
+    personal_api_token: str | None = None
+    start_date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    end_date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+
+
+class AccountReadRequest(BaseModel):
+    user_id: str
+    tokens: str
+
+
+class CourseFeaturesRequest(AccountReadRequest):
+    course_id: int = Field(gt=0)
+
+
+class OneRepMaxItem(BaseModel):
+    name: str = Field(max_length=200)
+    one_rep_max_kg: float = Field(gt=0, le=453.5)
+    # The set the estimate comes from.
+    weight_kg: float = Field(gt=0, le=453.5)
+    reps: int = Field(ge=1, le=12)
+
+
+class PushOneRepMaxesRequest(AccountReadRequest):
+    entries: list[OneRepMaxItem] = Field(max_length=200)

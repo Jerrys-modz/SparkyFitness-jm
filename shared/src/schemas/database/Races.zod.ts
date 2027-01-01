@@ -16,6 +16,7 @@ export const racesSchema = z.object({
   category: z.string().nullable(),
   notes: z.string().nullable(),
   exercise_entry_id: z.string().nullable(),
+  garmin_course_id: z.union([z.string(), z.number()]).nullable(),
   result_prompted_at: z.coerce.date().nullable(),
   created_at: z.coerce.date(),
   updated_at: z.coerce.date(),

@@ -38,6 +38,7 @@ import ReportsTables, {
 } from '@/pages/Reports/ReportsTables';
 import ExerciseReportsDashboard from '@/pages/Reports/ExerciseReportsDashboard';
 import SleepReport from '@/pages/Reports/SleepReport';
+import { MultiDayActivitiesCard } from '@/pages/Reports/MultiDayActivitiesCard';
 import { RacesCard } from '@/pages/Reports/Races/RacesCard';
 import BodyBatteryCard from '@/pages/Reports/BodyBatteryCard';
 import AppleHealthNightCard from '@/pages/Reports/AppleHealthNightCard';
@@ -641,6 +642,11 @@ const Reports = () => {
             {!isActingOnBehalf && (
               <ChartErrorBoundary>
                 <RacesCard />
+              </ChartErrorBoundary>
+            )}
+            {!isActingOnBehalf && (
+              <ChartErrorBoundary>
+                <MultiDayActivitiesCard />
               </ChartErrorBoundary>
             )}
             <ChartErrorBoundary>

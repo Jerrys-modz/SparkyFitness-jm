@@ -14,7 +14,7 @@ import {
   secondaryMusclesOf,
 } from './exerciseMuscleAggregates.ts';
 import type { IntervalPlan } from './runIntervals.ts';
-import type { PlanSlot } from './trainingCalendar.ts';
+import { isRunSlot, type PlanSlot } from './trainingCalendar.ts';
 import { addDays, compareDays, daysBetween } from './timezone.ts';
 import { weekStartOf } from './trainingConsistency.ts';
 
@@ -112,7 +112,7 @@ export function longRunIds(
 ): Set<string> {
   const weeks = new Map<string, PlanSlot[]>();
   for (const slot of slots) {
-    if (slot.source !== 'runProgram' || slot.sport !== 'running') continue;
+    if (!isRunSlot(slot) || slot.sport !== 'running') continue;
     const week = weekStartOf(slot.day, firstDayOfWeek);
     weeks.set(week, [...(weeks.get(week) ?? []), slot]);
   }
@@ -196,7 +196,7 @@ export function detectTrainingConflicts(
     // A long run at marathon pace is a hard run too, so legs two days before
     // it are still pointed out.
     if (slot.demanding) {
-      (slot.source === 'runProgram' ? day.hard : day.legs).push(slot);
+      (isRunSlot(slot) ? day.hard : day.legs).push(slot);
     }
   }
   const upcoming = (list: readonly PlanSlot[]) =>

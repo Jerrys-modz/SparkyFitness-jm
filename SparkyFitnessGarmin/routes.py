@@ -9,6 +9,7 @@ import json
 import logging
 import os
 import time
+from contextlib import contextmanager
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, HTTPException, Request
@@ -20,9 +21,22 @@ from garminconnect import (
 )
 
 # Import from your new files
+from account_reads import (
+    MAX_MULTI_DAY,
+    course_features,
+    courses,
+    multi_day_activity,
+    multi_day_uuid,
+)
+from coach import coach_workout, split_schedule
+from one_rep_max import plan_one_rep_maxes
 from weight_push import push_weigh_in
 from water_push import PartialWaterPush, push_water_change
 from schemas import (
+    AccountReadRequest,
+    CoachWorkoutsRequest,
+    CourseFeaturesRequest,
+    PushOneRepMaxesRequest,
     GarminLoginRequest,
     PersonalApiTokenRequest,
     GearRequest,
@@ -568,6 +582,150 @@ async def get_gear(request_data: GearRequest):
             status_code=502,
             detail=f"Garmin gear read failed: {type(error).__name__}: {error}",
         )
+
+
+@contextmanager
+def _garmin_errors():
+    """Answer Garmin's own failures with the statuses every data route uses."""
+    try:
+        yield
+    except GarminConnectAuthenticationError as error:
+        raise HTTPException(status_code=401, detail=f"Garmin authentication failed: {error}")
+    except GarminConnectTooManyRequestsError as error:
+        raise HTTPException(status_code=429, detail=f"Garmin rate limit: {error}")
+    except GarminConnectConnectionError as error:
+        raise HTTPException(status_code=502, detail=f"Garmin connection error: {error}")
+
+
+async def _signed_in(tokens: str) -> Garmin:
+    garmin = Garmin(is_cn=IS_CN)
+    await safe_garmin_call(garmin.login, tokens)
+    return garmin
+
+
+@router.post("/data/coach_workouts")
+async def get_coach_workouts(request_data: CoachWorkoutsRequest):
+    """The Garmin Coach workouts scheduled between two days, and the rest days."""
+    if request_data.personal_api_token:
+        return {"status": "success", "workouts": [], "rest_days": []}
+    if not request_data.tokens:
+        raise HTTPException(status_code=400, detail="Missing tokens.")
+    with _garmin_errors():
+        garmin = await _signed_in(request_data.tokens)
+        rows = await safe_garmin_call(
+            garmin.get_scheduled_adaptive_plan_workouts,
+            request_data.start_date,
+            request_data.end_date,
+        )
+        scheduled, rest_days = split_schedule(rows)
+        workouts = []
+        for row in scheduled:
+            try:
+                detail = await safe_garmin_call(
+                    garmin.get_adaptive_workout, row["workoutUuid"]
+                )
+            except GarminConnectTooManyRequestsError:
+                raise
+            except Exception as error:  # noqa: BLE001 - the day and name still count
+                logger.warning(f"No detail for a Garmin Coach workout: {type(error).__name__}")
+                detail = None
+            workouts.append(coach_workout(row, detail))
+        return {
+            "status": "success",
+            "workouts": workouts,
+            "rest_days": rest_days,
+            "new_tokens": _new_tokens(garmin),
+        }
+
+
+@router.post("/data/push_one_rep_maxes")
+async def push_one_rep_maxes(request_data: PushOneRepMaxesRequest):
+    """Save one-rep maxes as Garmin strength benchmarks, never lowering one.
+
+    The first one Garmin refuses stops the rest, and its error is returned
+    beside what was saved by then."""
+    with _garmin_errors():
+        garmin = await _signed_in(request_data.tokens)
+        benchmarks = await safe_garmin_call(garmin.get_strength_benchmarks)
+        to_send, results = plan_one_rep_maxes(
+            [entry.model_dump() for entry in request_data.entries], benchmarks
+        )
+        error_text = None
+        for item in to_send:
+            try:
+                await safe_garmin_call(
+                    garmin.set_strength_benchmark,
+                    item["key"],
+                    item["one_rep_max"],
+                    max_weight=item["max_weight"],
+                    reps=item["reps"],
+                    unit=item["unit"],
+                )
+            except Exception as error:  # noqa: BLE001 - reported to the server, not raised
+                logger.warning(f"Garmin refused a one-rep max: {type(error).__name__}")
+                error_text = f"Garmin refused the one-rep max for {item['name']}: {error}"
+                break
+            results.append({"name": item["name"], "status": "sent"})
+        return {
+            "status": "success",
+            "results": results,
+            "error": error_text,
+            "new_tokens": _new_tokens(garmin),
+        }
+
+
+@router.post("/data/courses")
+async def get_courses(request_data: AccountReadRequest):
+    """The courses on the person's Garmin account."""
+    with _garmin_errors():
+        garmin = await _signed_in(request_data.tokens)
+        rows = await safe_garmin_call(garmin.get_courses)
+        return {
+            "status": "success",
+            "courses": courses(rows),
+            "new_tokens": _new_tokens(garmin),
+        }
+
+
+@router.post("/data/course_features")
+async def get_course_features(request_data: CourseFeaturesRequest):
+    """Climbs, hazards, unpaved and busy stretches along one course."""
+    with _garmin_errors():
+        garmin = await _signed_in(request_data.tokens)
+        answer = await safe_garmin_call(
+            garmin.get_course_onroute_features, request_data.course_id
+        )
+        return {
+            "status": "success",
+            "features": course_features(answer),
+            "new_tokens": _new_tokens(garmin),
+        }
+
+
+@router.post("/data/multi_day_activities")
+async def get_multi_day_activities(request_data: AccountReadRequest):
+    """The newest multi-day activities (trips, stage races) with their totals."""
+    with _garmin_errors():
+        garmin = await _signed_in(request_data.tokens)
+        rows = await safe_garmin_call(garmin.get_multi_day_activities, 0, MAX_MULTI_DAY)
+        trips = []
+        for row in rows or []:
+            uuid = multi_day_uuid(row)
+            if not uuid:
+                continue
+            try:
+                totals = await safe_garmin_call(garmin.get_multi_day_activity_totals, uuid)
+            except GarminConnectTooManyRequestsError:
+                raise
+            except Exception as error:  # noqa: BLE001 - the trip is shown without totals
+                logger.warning(f"No totals for a multi-day activity: {type(error).__name__}")
+                totals = None
+            trips.append(multi_day_activity(row, totals))
+        return {
+            "status": "success",
+            "activities": trips,
+            "new_tokens": _new_tokens(garmin),
+        }
 
 
 MAX_WEIGH_INS = 14

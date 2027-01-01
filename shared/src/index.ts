@@ -416,6 +416,8 @@ export * from './schemas/database/ExerciseEntryMapLines.zod.ts';
 export * from './schemas/database/InjuryCheckins.zod.ts';
 export * from './schemas/database/GarminWaterPushes.zod.ts';
 export * from './schemas/database/GarminExerciseLinks.zod.ts';
+export * from './schemas/database/GarminCoachWorkouts.zod.ts';
+export * from './schemas/api/GarminAccount.api.zod.ts';
 export * from './schemas/database/IntervalsNutritionPushes.zod.ts';
 export * from './schemas/database/BikeComponents.zod.ts';
 export * from './schemas/database/Bikes.zod.ts';

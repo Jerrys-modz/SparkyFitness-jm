@@ -17,7 +17,7 @@ SparkyFitness supports integration with the following health and fitness data pr
 - Google Health Connect (Android)
 - Fitbit
 - [Garmin](/features/settings/garmin) (Personal API key)
-- [Garmin Connect (unofficial)](/features/settings/garmin-weight-push) (email and password; also sends your weight and [water](/features/settings/garmin-water-push) to Garmin, on request)
+- [Garmin Connect (unofficial)](/features/settings/garmin-weight-push) (email and password; also sends your weight, [water](/features/settings/garmin-water-push) and [one-rep maxes](/features/settings/garmin-one-rep-max) to Garmin, on request)
 - Oura Ring
 - Withings
 - Polar Flow (partially tested)

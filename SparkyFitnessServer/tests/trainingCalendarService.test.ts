@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   getActiveWorkoutPlanForDate: vi.fn(),
   getUserPreferences: vi.fn(),
   getRunProgram: vi.fn(),
+  getCoachWorkouts: vi.fn(),
   resolveZonesForUser: vi.fn(),
   getDailyWalkingLoads: vi.fn(),
 }));
@@ -32,6 +33,12 @@ vi.mock('../models/preferenceRepository.js', () => ({
 }));
 vi.mock('../models/runProgramRepository.js', () => ({
   getRunProgram: mocks.getRunProgram,
+}));
+vi.mock('../models/garminCoachRepository.js', () => ({
+  getCoachWorkouts: mocks.getCoachWorkouts,
+}));
+vi.mock('../integrations/garminconnect/garminConnectService.js', () => ({
+  default: {},
 }));
 vi.mock('../services/heartRateZoneService.js', () => ({
   default: { resolveZonesForUser: mocks.resolveZonesForUser },
@@ -79,6 +86,7 @@ beforeEach(() => {
   mocks.getTrainingLoadSessions.mockResolvedValue([]);
   mocks.getDailyWalkingLoads.mockResolvedValue([]);
   mocks.getPlanTemplatesForCalendar.mockResolvedValue([]);
+  mocks.getCoachWorkouts.mockResolvedValue([]);
   mocks.getEntryDays.mockResolvedValue(new Map([[ENTRY_ID, '2026-10-12']]));
   mocks.getPlanAssignmentsLoggedOn.mockResolvedValue([]);
   mocks.getCalendarEntries.mockImplementation(
@@ -305,5 +313,36 @@ describe('clashes on the calendar', () => {
   it('reports no running clash to someone who cannot read the run program', async () => {
     mocks.getRunProgram.mockResolvedValue(null);
     expect(await conflictsIn('2026-10-12', '2026-10-18')).toEqual([]);
+  });
+
+  it('judges a Garmin Coach run like the run program', async () => {
+    mocks.getRunProgram.mockResolvedValue(null);
+    mocks.getCoachWorkouts.mockResolvedValue([
+      {
+        workout_uuid: 'w1',
+        workout_date: '2026-10-17',
+        name: 'Long Run',
+        sport: 'running',
+        planned_minutes: 90,
+        is_hard: false,
+      },
+    ]);
+    const calendar = await getTrainingCalendar(
+      'u',
+      'u',
+      '2026-10-12',
+      '2026-10-18'
+    );
+    expect(
+      calendar.planned.find((item) => item.source === 'garminCoach')
+    ).toMatchObject({
+      label: 'Long Run',
+      status: 'upcoming',
+      sport: 'running',
+    });
+    expect(calendar.conflicts?.[0]).toMatchObject({
+      kind: 'legsBeforeLongRun',
+      day: '2026-10-16',
+    });
   });
 });

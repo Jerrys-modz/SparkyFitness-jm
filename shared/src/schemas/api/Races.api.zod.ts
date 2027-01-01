@@ -34,6 +34,8 @@ export const raceSchema = z.object({
   category: z.string().nullable(),
   notes: z.string().nullable(),
   exercise_entry_id: z.string().nullable(),
+  /** The Garmin course of this race. Older servers leave it out. */
+  garmin_course_id: z.number().int().positive().nullable().optional(),
   run: raceRunSchema.nullable(),
   /** The one the running goals count down to. */
   is_countdown: z.boolean(),
@@ -69,6 +71,12 @@ const raceFields = {
   category: z.string().trim().min(1).max(50).nullable(),
   notes: z.string().trim().min(1).max(2000).nullable(),
   exercise_entry_id: z.uuid().nullable(),
+  garmin_course_id: z
+    .number()
+    .int()
+    .positive()
+    .max(Number.MAX_SAFE_INTEGER)
+    .nullable(),
 };
 
 export const createRaceBodySchema = z.object(raceFields).partial().extend({

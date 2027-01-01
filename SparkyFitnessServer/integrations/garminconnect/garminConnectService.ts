@@ -26,6 +26,10 @@ import {
   addDays,
   GARMIN_PERSONAL_PROVIDER_TYPE,
   GARMIN_PROVIDER_TYPES,
+  type GarminCourse,
+  type GarminCourseFeatures,
+  type GarminMultiDayActivity,
+  type LoadSportGroup,
 } from '@workspace/shared';
 import { expandPersonalApiActivities } from './garminPersonalActivityFiles.js';
 import {
@@ -1787,6 +1791,156 @@ async function pushWeighIns(
   }
 }
 
+/**
+ * One request made with the caller's own Garmin sign-in, for what a Personal
+ * API key cannot do. Refreshed tokens are kept; failing to keep them never
+ * turns an answer Garmin already gave into an error.
+ */
+async function postOwnGarmin<T extends { new_tokens?: GarminTokenPayload }>(
+  userId: string,
+  path: string,
+  body: Record<string, unknown>,
+  { action, write = false }: { action: string; write?: boolean }
+): Promise<T> {
+  try {
+    const tokens = await getOwnGarminTokens(userId);
+    const url = `${GARMIN_MICROSERVICE_URL}${path}`;
+    const payload = { user_id: userId, tokens, ...body };
+    // A write is never retried: the first attempt may still be running.
+    const response = write
+      ? await postWithRetry<T>(url, payload, 0)
+      : await postWithRetry<T>(url, payload);
+    if (response.data.new_tokens) {
+      try {
+        await saveRefreshedGarminTokens(
+          userId,
+          tokens,
+          response.data.new_tokens
+        );
+      } catch (saveError: unknown) {
+        log(
+          'error',
+          `Could not save refreshed Garmin tokens for user ${userId} (${path}):`,
+          saveError
+        );
+      }
+    }
+    return response.data;
+  } catch (error: unknown) {
+    const { detail, errorData } = formatGarminMicroserviceError(error);
+    log(
+      'error',
+      `Garmin request ${path} failed for user ${userId}:`,
+      errorData
+    );
+    throw garminIntegrationError(`Failed to ${action}: ${detail}`, error);
+  }
+}
+
+export interface CoachWorkout {
+  uuid: string;
+  date: string;
+  name: string;
+  sport: LoadSportGroup | null;
+  minutes: number | null;
+  hard: boolean;
+}
+
+/** Garmin Coach workouts and rest days between two days. */
+async function fetchCoachWorkouts(
+  userId: string,
+  startDate: string,
+  endDate: string
+): Promise<{ workouts: CoachWorkout[]; rest_days: string[] }> {
+  const result = await postGarminData<{
+    workouts?: CoachWorkout[];
+    rest_days?: string[];
+    new_tokens?: GarminTokenPayload;
+  }>(userId, '/data/coach_workouts', {
+    start_date: startDate,
+    end_date: endDate,
+  });
+  return {
+    workouts: result.workouts ?? [],
+    rest_days: result.rest_days ?? [],
+  };
+}
+
+export interface OneRepMaxToSend {
+  name: string;
+  one_rep_max_kg: number;
+  weight_kg: number;
+  reps: number;
+}
+
+/** Saves one-rep maxes on the person's Garmin account, never lowering one. */
+async function pushOneRepMaxes(
+  userId: string,
+  entries: OneRepMaxToSend[]
+): Promise<{ name: string; status: 'sent' | 'kept' | 'not_on_garmin' }[]> {
+  const result = await postOwnGarmin<{
+    results?: { name: string; status: 'sent' | 'kept' | 'not_on_garmin' }[];
+    error?: string | null;
+    new_tokens?: GarminTokenPayload;
+  }>(
+    userId,
+    '/data/push_one_rep_maxes',
+    { entries },
+    { action: 'send one-rep maxes to Garmin', write: true }
+  );
+  if (result.error) {
+    throw Object.assign(new Error(result.error), { statusCode: 502 });
+  }
+  return result.results ?? [];
+}
+
+/** The courses on the person's Garmin account. */
+async function fetchCourses(userId: string): Promise<GarminCourse[]> {
+  const result = await postOwnGarmin<{
+    courses?: GarminCourse[];
+    new_tokens?: GarminTokenPayload;
+  }>(userId, '/data/courses', {}, { action: 'read courses from Garmin' });
+  return result.courses ?? [];
+}
+
+/** Climbs, hazards, unpaved and busy stretches along one Garmin course. */
+async function fetchCourseFeatures(
+  userId: string,
+  courseId: number
+): Promise<GarminCourseFeatures> {
+  const result = await postOwnGarmin<{
+    features?: Partial<GarminCourseFeatures>;
+    new_tokens?: GarminTokenPayload;
+  }>(
+    userId,
+    '/data/course_features',
+    { course_id: courseId },
+    { action: 'read the course from Garmin' }
+  );
+  return {
+    climbs: result.features?.climbs ?? null,
+    hazards: result.features?.hazards ?? null,
+    unpaved: result.features?.unpaved ?? null,
+    busy: result.features?.busy ?? null,
+  };
+}
+
+/** The newest multi-day activities on the person's Garmin account. */
+async function fetchMultiDayActivities(
+  userId: string
+): Promise<GarminMultiDayActivity[]> {
+  const result = await postOwnGarmin<{
+    activities?: GarminMultiDayActivity[];
+    new_tokens?: GarminTokenPayload;
+  }>(
+    userId,
+    '/data/multi_day_activities',
+    {},
+    { action: 'read multi-day activities from Garmin' }
+  );
+  return result.activities ?? [];
+}
+
 export interface WaterChangeToSend {
   date: string;
   /** Millilitres to add to Garmin's total for the day; negative takes away. */
@@ -1874,6 +2028,11 @@ export {
   pushCourse,
   pushWeighIns,
   pushWaterChanges,
+  fetchCoachWorkouts,
+  pushOneRepMaxes,
+  fetchCourses,
+  fetchCourseFeatures,
+  fetchMultiDayActivities,
 };
 
 export default {
@@ -1900,4 +2059,9 @@ export default {
   pushCourse,
   pushWeighIns,
   pushWaterChanges,
+  fetchCoachWorkouts,
+  pushOneRepMaxes,
+  fetchCourses,
+  fetchCourseFeatures,
+  fetchMultiDayActivities,
 };

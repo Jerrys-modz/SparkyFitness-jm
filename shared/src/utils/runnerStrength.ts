@@ -1,4 +1,4 @@
-import type { PlanSlot } from './trainingCalendar.ts';
+import { isRunSlot, type PlanSlot } from './trainingCalendar.ts';
 import { longRunIds } from './trainingConflicts.ts';
 import { addDays, compareDays, dayOfWeek, daysBetween } from './timezone.ts';
 import { weekStartOf } from './trainingConsistency.ts';
@@ -52,7 +52,7 @@ export function runnerWeekOf(
   firstDayOfWeek: number
 ): RunnerWeek {
   const runs = slots.filter(
-    (slot) => slot.source === 'runProgram' && slot.sport === 'running'
+    (slot) => isRunSlot(slot) && slot.sport === 'running'
   );
   const ids = longRunIds(runs, firstDayOfWeek);
   const longRuns = runs.filter((run) => ids.has(run.id));

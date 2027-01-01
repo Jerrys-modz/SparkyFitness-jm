@@ -9769,6 +9769,10 @@
     "zeppbridgeDisconnectConfirm": "Are you sure you want to disconnect ZeppBridge? This will deactivate the integration until you re-enable it. Data already imported is kept.",
     "zeppbridgeThirdPartyNote": "Third-party integration: it needs <repo>ZeppBridge</repo>, an independent project not supported by SparkyFitness, running on your own machine.",
     "zeppbridgeDuplicateNote": "If the Zepp app also writes to Apple Health or Health Connect and you sync that here too, the same night or workout can appear twice. Use one of the two.",
+    "garminOneRepMaxError": "Could not send your one-rep maxes to Garmin.",
+    "garminOneRepMaxHint": "Sends your best estimate of the last 90 days for each lift Garmin keeps a one-rep max for. A higher value on Garmin stays.",
+    "garminOneRepMaxResult": "{{sent}} sent, {{kept}} left as they are, {{missing}} not on Garmin",
+    "garminOneRepMaxSend": "Send one-rep maxes",
     "garminWaterPushHint": "Every hour, water you log here for the last three days is sent. Water from Garmin or another app is never sent back.",
     "garminWaterPushLabel": "Send my water to Garmin Connect",
     "garminWaterPushNow": "Send water now",
@@ -12725,7 +12729,19 @@
       "preview_other": "{{weights}} {{unit}} · {{count}} weights"
     }
   },
+  "multiDay": {
+    "title": "Multi-day activities",
+    "unnamed": "Trip",
+    "activities_one": "{{count}} activity",
+    "activities_other": "{{count}} activities",
+    "km": "{{distance}} km",
+    "miles": "{{distance}} mi",
+    "metersUp": "{{height}} m up",
+    "feetUp": "{{height}} ft up",
+    "source": "Your 10 newest from Garmin Connect."
+  },
   "trainingCalendar": {
+    "garminCoach": "Garmin Coach",
     "title": "Training calendar",
     "back": "Exercises",
     "intro": "Your training program and workout plans on one calendar, next to what you did.",
@@ -17197,6 +17213,23 @@
   },
   "races": {
     "title": "Races",
+    "course": {
+      "title": "Garmin course",
+      "choose": "Choose course",
+      "change": "Change",
+      "remove": "Remove",
+      "loading": "Reading from Garmin…",
+      "none": "No courses on your Garmin account. Make one in Garmin Connect, or send a route from the app.",
+      "listError": "Could not read your courses from Garmin.",
+      "readError": "Could not read this course from Garmin.",
+      "climbs": "Climbs",
+      "hazards": "Hazards",
+      "unpaved": "Unpaved stretches",
+      "busy": "Busy roads",
+      "at": "at {{distance}}",
+      "unknown": "not given by Garmin",
+      "noneReported": "none reported"
+    },
     "add": "Add race",
     "addTitle": "Add a race",
     "editTitle": "Edit race",

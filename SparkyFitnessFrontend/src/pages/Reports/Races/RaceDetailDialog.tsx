@@ -21,6 +21,7 @@ import {
 import { useActiveUser } from '@/contexts/ActiveUserContext';
 import { useRaceMutations } from '@/hooks/Reports/useRaces';
 import { useProfileQuery } from '@/hooks/Settings/useProfile';
+import { RaceGarminCourse } from './RaceGarminCourse';
 import { useRaceFormat } from './useRaceFormat';
 
 // Loaded when asked for: it brings the map with it.
@@ -195,6 +196,8 @@ export const RaceDetailDialog = ({
         {race.notes && (
           <p className="whitespace-pre-wrap text-sm">{race.notes}</p>
         )}
+
+        <RaceGarminCourse race={race} />
 
         {race.run && (
           <div className="min-w-0 space-y-2">

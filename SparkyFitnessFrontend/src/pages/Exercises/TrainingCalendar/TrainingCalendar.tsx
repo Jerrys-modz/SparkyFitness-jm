@@ -236,6 +236,9 @@ const TrainingCalendar = () => {
                   <p className="text-sm font-medium">{plannedTitle(item)}</p>
                   <p className="text-xs text-muted-foreground">
                     {[
+                      item.source === 'garminCoach'
+                        ? t('trainingCalendar.garminCoach', 'Garmin Coach')
+                        : null,
                       sportGroupLabel(t, item.sport),
                       item.plannedMinutes
                         ? minutesText(item.plannedMinutes)
