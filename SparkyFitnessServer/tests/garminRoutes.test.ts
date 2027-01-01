@@ -6,6 +6,7 @@ import garminRoutes, {
   MFA_ATTEMPT_MAX,
   mfaAttemptLimiter,
 } from '../routes/garminRoutes.js';
+import { pushOneRepMaxes } from '../services/garminOneRepMaxService.js';
 import garminConnectService, {
   GarminLinkChangedError,
   type GarminLinkSession,
@@ -62,6 +63,7 @@ vi.mock('../integrations/garminconnect/garminConnectService.js', async () => {
       fetchGarminActivitiesAndWorkouts: vi.fn(),
       fetchGarminNutritionDiary: vi.fn(),
       checkGarminMicroserviceHealth: vi.fn(),
+      fetchCourseFeatures: vi.fn(),
     },
   };
 });
@@ -106,6 +108,9 @@ vi.mock('../integrations/garminconnect/garminWeightPush.js', () => ({
     setPushEnabled: vi.fn(),
     pushWeight: vi.fn(),
   },
+}));
+vi.mock('../services/garminOneRepMaxService.js', () => ({
+  pushOneRepMaxes: vi.fn(),
 }));
 vi.mock('../integrations/garminconnect/garminWaterPush.js', () => ({
   default: {
@@ -851,5 +856,35 @@ describe('Garmin water push routes', () => {
     const res = await request(app).post('/integrations/garmin/water-push/run');
     expect(res.statusCode).toBe(409);
     expect(garminWaterPush.pushWater).not.toHaveBeenCalled();
+  });
+});
+
+describe('Garmin account reads and one-rep maxes', () => {
+  it('sends one-rep maxes', async () => {
+    const answer = { sent: ['Squat'], kept: [], not_on_garmin: [] };
+    vi.mocked(pushOneRepMaxes).mockResolvedValue(answer);
+    const res = await request(app).post(
+      '/integrations/garmin/one-rep-max-push'
+    );
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual(answer);
+  });
+
+  it('reads the features of one course', async () => {
+    const features = { climbs: null, hazards: [], unpaved: null, busy: null };
+    const read = vi.mocked(garminConnectService.fetchCourseFeatures);
+    read.mockResolvedValue(features);
+    const res = await request(app).get(
+      '/integrations/garmin/courses/77/features'
+    );
+    expect(res.body).toEqual(features);
+    expect(read).toHaveBeenCalledWith(expect.anything(), 77);
+  });
+
+  it('refuses a course id that is not a number', async () => {
+    const res = await request(app).get(
+      '/integrations/garmin/courses/abc/features'
+    );
+    expect(res.statusCode).toBe(400);
   });
 });

@@ -34,6 +34,9 @@ vi.mock('../models/preferenceRepository.js', () => ({
 vi.mock('../models/runProgramRepository.js', () => ({
   getRunProgram: mocks.getRunProgram,
 }));
+vi.mock('../models/garminCoachRepository.js', () => ({
+  getCoachWorkouts: vi.fn(async () => []),
+}));
 vi.mock('../services/walkingLoadService.js', () => ({
   getDailyWalkingLoads: vi.fn(async () => []),
 }));

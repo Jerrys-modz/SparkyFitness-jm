@@ -46,7 +46,13 @@ export const plannedStatusSchema = z.enum([
 ]);
 export type PlannedStatus = z.infer<typeof plannedStatusSchema>;
 
-export const plannedSourceSchema = z.enum(['runProgram', 'workoutPlan']);
+/** `garminCoach` is a workout Garmin's adaptive plan scheduled. */
+export const plannedSourceSchema = z.enum([
+  'runProgram',
+  'workoutPlan',
+  'garminCoach',
+]);
+export type PlannedSource = z.infer<typeof plannedSourceSchema>;
 
 export const plannedItemSchema = z.object({
   id: z.string(),

@@ -13619,6 +13619,7 @@
     "failedToSaveLink": "Failed to save the bar or machine for this exercise."
   },
   "trainingCalendar": {
+    "garminCoach": "Garmin Coach",
     "tips": {
       "legsOnLongRun": {
         "title": "Heavy legs on a long run day",

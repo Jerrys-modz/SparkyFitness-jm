@@ -5,6 +5,7 @@ import {
   type LoadBySport,
   type LoadSportGroup,
   type PlannedItem,
+  type PlannedSource,
   type PlannedStatus,
   type SportLoad,
   type TrainingCalendarResponse,
@@ -228,7 +229,7 @@ export function groupPresetEntries(
 export interface PlanSlot {
   id: string;
   day: string;
-  source: 'runProgram' | 'workoutPlan';
+  source: PlannedSource;
   sport: LoadSportGroup;
   label: string | null;
   programId: string | null;
@@ -239,6 +240,14 @@ export interface PlanSlot {
   /** A hard run, or a session with many leg sets (see `trainingConflicts.ts`). */
   demanding?: boolean;
 }
+
+/**
+ * Whether a slot is a run someone else's plan fixed: the run program's, or a
+ * run Garmin Coach scheduled. Lifting days are moved around these.
+ */
+export const isRunSlot = (slot: Pick<PlanSlot, 'source' | 'sport'>): boolean =>
+  slot.source === 'runProgram' ||
+  (slot.source === 'garminCoach' && slot.sport === 'running');
 
 const hasHeartRate = (bpm: number | null) =>
   bpm != null && Number.isFinite(bpm) && bpm > 0;

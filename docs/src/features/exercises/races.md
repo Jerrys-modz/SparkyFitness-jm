@@ -17,6 +17,7 @@ A list of your races, coming and past, with your official results and a best for
 | A race row | Opens the result: pace, position, time against goal, age grade and easy weeks |
 | **Add result** / **Not now** | Asked once after race day, with your longest run near that distance already picked |
 | **Splits and weather** (web) | Shows the linked run. On mobile, press the run to open it in your Diary |
+| **Garmin course** (web) | **Choose course** links a race to one of the courses on your Garmin account, and shows the climbs, hazards, unpaved stretches and busy roads Garmin knows along it. **Change** or **Remove** it any time |
 | **Use for training paces** (mobile) | Uses this result for your training paces, after you confirm |
 | **Edit** / **Delete** | Changes or removes the race. Deleting keeps the run in your Diary |
 
@@ -25,6 +26,8 @@ A list of your races, coming and past, with your official results and a best for
 **Age grade** compares your time with the best for your age on race day, for road races from 5K to the marathon. It needs your date of birth and sex; if your profile has no sex, you choose which standards to use. The tables are the 2025 road tables of USATF Masters Long Distance Running.
 
 **Easy weeks** after a result are one for up to 10K, two up to the half marathon and three beyond. It is common practice, not a rule.
+
+**Garmin course** needs a [Garmin Connect (unofficial)](/features/settings/external-providers) sign-in and is read from Garmin each time. For a running course Garmin gives only hazards, so the rest says "not given by Garmin".
 
 Finished races also earn [badges](/features/achievements), but no XP.
 

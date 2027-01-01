@@ -344,6 +344,9 @@ const TrainingCalendarScreen: React.FC<Props> = ({ navigation, route }) => {
             <Text style={{ color: colors.status[item.status] }}>
               {plannedStatusLabel(t, item.status)}
             </Text>
+            {item.source === 'garminCoach'
+              ? ` · ${t('trainingCalendar.garminCoach', { defaultValue: 'Garmin Coach' })}`
+              : ''}
             {' · '}
             {sportLoadLabel(t, item.sport)}
             {item.plannedMinutes != null
