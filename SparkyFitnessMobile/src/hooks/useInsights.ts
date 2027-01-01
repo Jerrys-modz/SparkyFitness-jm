@@ -8,7 +8,10 @@ import { useMobileFeatures } from './useMobileFeatures';
 import { useRefetchOnFocus } from './useRefetchOnFocus';
 
 /** `data` stays undefined on an older server, so Compare reads as it did. */
-export function useInsights(): { data: InsightsResponse | undefined } {
+export function useInsights(): {
+  data: InsightsResponse | undefined;
+  isError: boolean;
+} {
   // Part of the key, so turning a feature off drops its findings at once.
   const { isEnabled } = useMobileFeatures();
   const query = useQuery({
@@ -20,5 +23,5 @@ export function useInsights(): { data: InsightsResponse | undefined } {
   useEffect(() => subscribeAccountChanged(() => void query.refetch()), [query]);
   // The app's default staleTime is Infinity, so follow new logs on focus.
   useRefetchOnFocus(() => void query.refetch(), true);
-  return { data: query.data };
+  return { data: query.data, isError: query.isError };
 }

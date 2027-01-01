@@ -43,6 +43,8 @@ export function useMealPlanner(
     entries: query.data?.entries ?? [],
     isLoading: query.isLoading,
     isError: query.isError,
+    /** The range before is still shown while this one loads. */
+    isPlaceholderData: query.isPlaceholderData,
     refetch: query.refetch,
   };
 }

@@ -339,6 +339,7 @@ export default defineConfig({
             { text: 'Profile Information', link: '/features/settings/profile-information' },
             { text: 'Preferences', link: '/features/settings/preferences' },
             { text: 'Features and Tabs', link: '/features/settings/features-and-tabs' },
+            { text: 'Dashboard Pages', link: '/features/settings/dashboard-pages' },
             { text: 'Family Access', link: '/features/settings/family-access' },
             { text: 'Account Security', link: '/features/settings/login-management' },
             { text: 'Data Management', link: '/features/settings/data-management' },

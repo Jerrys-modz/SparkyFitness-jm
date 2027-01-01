@@ -224,6 +224,12 @@ it.each([
   ['trainingCalendar', 'Day details'],
   ['trainingReadiness', '84'],
   ['weeklyTraining', 'Minutes'],
+  ['raceCountdown', '24 days to go'],
+  ['runningGoal', '18.4'],
+  ['bloodPressure', '117/76'],
+  ['plannedMeals', 'Overnight oats'],
+  ['shoppingList', 'Spinach'],
+  ['bedtime', 'Sleep need'],
 ] as const)(
   'shows sample data for %s without query or navigation providers',
   async (key, value) => {
