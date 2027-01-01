@@ -57,4 +57,11 @@ describe('Dashboard templates', () => {
     expect(cards.map(({ cardKey }) => cardKey)).not.toContain('bloodPressure');
     expect(cards[0]).toMatchObject({ cardKey: 'medications', row: 0 });
   });
+
+  it('offers a page about one feature only while that feature is on', () => {
+    const fasting = DASHBOARD_TEMPLATES.find(({ id }) => id === 'fastingPage')!;
+    expect(
+      dashboardTemplateCards(fasting, (feature) => feature !== 'fasting', [])
+    ).toEqual([]);
+  });
 });

@@ -14,13 +14,21 @@ The mobile app's Dashboard can have several pages, each with its own cards. Star
 | Today at a glance | Calories, bedtime, activity, sleep, the next workout and water |
 | Strength training | The next workout, weekly sessions, readiness, muscles worked and protein |
 | Running | Race countdown, weekly distance, training weeks, readiness and the calendar |
+| Hybrid training | Race countdown, weekly distance, the next workout, muscles worked and the calendar |
+| Building muscle | Protein, bedtime, muscles worked, muscle mass, weekly training and nutrients |
+| Watch data | Daily scores, activity, sleep, heart rate, Body Battery and trends |
 | Nutrition | Calories, nutrients, planned meals, the shopping list, water and caffeine |
+| Losing weight | Calories, protein, weight, activity, trends and progress photos |
+| Meal prep | Planned meals, the shopping list and nutrients |
+| Fasting | Your fast, water, caffeine and calories |
 | Weight and body | Body composition, calories, trends and progress photos |
 | Sleep and recovery | Daily scores, last night, tonight's bedtime, readiness, Body Battery and caffeine |
 | Health | Blood pressure, medications, symptoms, mood, lab results and trends |
 | Habits and mind | Routines, mood, mindfulness, brushing, fasting and achievements |
+| Medications and symptoms | Medications, symptoms, mood, bowel movements and water |
+| Motivation | Achievements, challenges, activity, your logging streak and Ask Sparky |
 
-A template leaves out the cards of features you turned off. Your page is a copy, so changing it never changes the template.
+A template leaves out the cards of features you turned off. **Fasting** and **Medications and symptoms** are listed only while that feature is on. Your page is a copy, so changing it never changes the template.
 
 ## Cards you can add to any page
 

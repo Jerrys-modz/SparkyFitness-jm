@@ -35,6 +35,24 @@ export default function DashboardTemplatePicker({
     template,
     cards: dashboardTemplateCards(template, isEnabled, otherPages),
   })).filter(({ cards }) => cards.length > 0);
+  const categories = [
+    [
+      'general',
+      t('dashboardPages.categoryGeneral', { defaultValue: 'General' }),
+    ],
+    [
+      'activity',
+      t('dashboardPages.categoryActivity', { defaultValue: 'Activity' }),
+    ],
+    [
+      'nutrition',
+      t('dashboardPages.categoryNutrition', { defaultValue: 'Nutrition' }),
+    ],
+    [
+      'wellness',
+      t('dashboardPages.categoryWellness', { defaultValue: 'Wellness' }),
+    ],
+  ];
   return (
     <DashboardSheet
       title={t('dashboardTemplates.title', { defaultValue: 'New page' })}
@@ -60,43 +78,56 @@ export default function DashboardTemplatePicker({
           </Text>
         </View>
       </Pressable>
-      <Text
-        accessibilityRole="header"
-        className="font-semibold text-text-primary"
-      >
-        {t('dashboardTemplates.heading', { defaultValue: 'Templates' })}
-      </Text>
       <Text className="text-sm text-text-secondary">
         {t('dashboardTemplates.hint', {
-          defaultValue: 'You can change, move or remove any card afterwards.',
+          defaultValue:
+            'Or start from a template. You can change, move or remove any card afterwards.',
         })}
       </Text>
-      {templates.map(({ template, cards }) => (
-        <Pressable
-          key={template.id}
-          testID={`dashboard-template-${template.id}`}
-          accessibilityRole="button"
-          onPress={() => onSelect(template, cards)}
-          className="flex-row items-center gap-3 rounded-xl bg-raised p-3"
-        >
-          <View className="h-10 w-10 items-center justify-center rounded-xl bg-accent-primary/15">
-            <DashboardIcon icon={template.icon} color={accent} />
+      {categories.map(([category, label]) => {
+        const items = templates.filter(
+          ({ template }) => template.category === category
+        );
+        if (!items.length) return null;
+        return (
+          <View key={category} className="gap-2">
+            <Text
+              accessibilityRole="header"
+              className="font-semibold text-text-primary"
+            >
+              {label}
+            </Text>
+            {items.map(({ template, cards }) => (
+              <Pressable
+                key={template.id}
+                testID={`dashboard-template-${template.id}`}
+                accessibilityRole="button"
+                onPress={() => onSelect(template, cards)}
+                className="flex-row items-center gap-3 rounded-xl bg-raised p-3"
+              >
+                <View className="h-10 w-10 items-center justify-center rounded-xl bg-accent-primary/15">
+                  <DashboardIcon icon={template.icon} color={accent} />
+                </View>
+                <View className="flex-1 gap-1">
+                  <Text className="font-semibold text-text-primary">
+                    {template.title(t)}
+                  </Text>
+                  <Text className="text-sm text-text-secondary">
+                    {template.description(t)}
+                  </Text>
+                  <Text className="text-xs text-text-secondary">
+                    {cards
+                      .map(({ cardKey }) =>
+                        dashboardCardDefinition(cardKey).title(t)
+                      )
+                      .join(' · ')}
+                  </Text>
+                </View>
+              </Pressable>
+            ))}
           </View>
-          <View className="flex-1 gap-1">
-            <Text className="font-semibold text-text-primary">
-              {template.title(t)}
-            </Text>
-            <Text className="text-sm text-text-secondary">
-              {template.description(t)}
-            </Text>
-            <Text className="text-xs text-text-secondary">
-              {cards
-                .map(({ cardKey }) => dashboardCardDefinition(cardKey).title(t))
-                .join(' · ')}
-            </Text>
-          </View>
-        </Pressable>
-      ))}
+        );
+      })}
     </DashboardSheet>
   );
 }
