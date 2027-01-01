@@ -43,7 +43,17 @@ stop_bg() {
   : >"$WORK/$1.pid"
 }
 
+# The React Native Gradle plugin asks for Java 17. Gradle cannot download it
+# here (its toolchain service is refused), so it has to be installed.
+ensure_jdk17() {
+  compgen -G '/usr/lib/jvm/*17*/bin/javac' >/dev/null && return 0
+  local pkg=openjdk-17-jdk-headless
+  { apt-get install -y $pkg || { apt-get update && apt-get install -y $pkg; }; } >"$WORK/jdk.log" 2>&1 ||
+    die "could not install $pkg, see $WORK/jdk.log"
+}
+
 cmd_sdk() {
+  ensure_jdk17
   if [ ! -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
     local zip tmp
     zip=$(curl -fsS https://dl.google.com/android/repository/repository2-3.xml |

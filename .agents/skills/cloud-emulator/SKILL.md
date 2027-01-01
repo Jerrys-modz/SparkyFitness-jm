@@ -12,7 +12,7 @@ Everything goes through `scripts/cloud-emulator.sh` in this folder. It works aro
 ## 1. Before you start
 
 - **It is slow.** Plan for about 40 minutes the first time on 4 cores and 16 GB: build 15 to 20, boot about 7, install about 7, sign-in about 5. For web screenshots use `playwright-testing`, which takes a minute or two.
-- **Ask first** unless the user has already asked for the emulator: it downloads several GB into the container (SDK, NDK, system image).
+- **Ask first** unless the user has already asked for the emulator: it downloads several GB into the container (SDK, NDK, system image), and `sdk` installs Java 17 with `apt-get` if it is missing.
 - **Containers only.** It runs as root, creates a Postgres cluster and uses fixed ports (3010, 5455, 8443). Never run it on a developer's computer.
 - **Demo data only.** The account is `demo@example.com` in a throwaway database. Never sign in to a real server.
 - **Not a real device.** It shows what a screen looks like and that a flow works. It says nothing about speed, Health Connect, sensors, notifications or iOS.
@@ -66,6 +66,7 @@ $E api GET /measurements/check-in/2026-01-31    # check what was saved, as the d
 | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `status` shows a killed process, or the build or emulator vanished | Out of memory. The build and the emulator must not run together; stop web dev servers too. Then run the step again.                                                                                               |
 | Build stops with `429` or `Could not get resource`                 | Maven Central limits shared cloud addresses. The script uses Google's mirror and retries; if it still fails, wait and run `build` again.                                                                          |
+| Build stops with `Cannot find a Java installation`                 | Java 17 is missing. Run `sdk` again: it installs it.                                                                                                                                                              |
 | `Software CPU emulation is not supported`                          | The emulator was started by hand without `ANDROID_I_WANT_MY_TCG=yes`. Use `boot`.                                                                                                                                 |
 | "System UI isn't responding"                                       | Normal at this speed. `wait` and `tap` dismiss it for you; with coordinates, `tap "Wait"` first.                                                                                                                  |
 | "Could not reach server" at sign-in                                | The app allows 10 seconds and the first connection can take longer. `tap "Next"` again. If `$SPARKY_EMU_DIR/proxy.log` shows no request, run `server` again.                                                      |
