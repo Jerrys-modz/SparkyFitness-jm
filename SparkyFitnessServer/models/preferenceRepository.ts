@@ -282,8 +282,6 @@ async function updateUserPreferences(
         'cycling_ftp_watts' in preferenceData,
         preferenceData.workout_refuel_percentage,
         preferenceData.use_garmin_step_goal,
-        preferenceData.weekly_calorie_budget_enabled,
-        preferenceData.weekly_calorie_budget_max_shift_percent,
       ]
     );
     return result.rows[0];
@@ -429,8 +427,6 @@ async function upsertUserPreferences(
        cycling_ftp_watts,
        workout_refuel_percentage,
        use_garmin_step_goal,
-        weekly_calorie_budget_enabled,
-        weekly_calorie_budget_max_shift_percent,
        created_at, updated_at
      ) VALUES (
        $1, COALESCE($2, 'yyyy-MM-dd'), COALESCE($44, 'HH:mm'), COALESCE($3, 'lbs'), COALESCE($4, 'in'), COALESCE($5, 'km'),
@@ -703,8 +699,6 @@ async function upsertUserPreferences(
         'cycling_ftp_watts' in preferenceData,
         preferenceData.workout_refuel_percentage,
         preferenceData.use_garmin_step_goal,
-        preferenceData.weekly_calorie_budget_enabled,
-        preferenceData.weekly_calorie_budget_max_shift_percent,
       ]
     );
     return result.rows[0];
