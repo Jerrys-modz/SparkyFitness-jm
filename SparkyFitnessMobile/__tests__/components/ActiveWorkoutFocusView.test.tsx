@@ -2420,12 +2420,14 @@ describe('ActiveWorkoutFocusView at a gym', () => {
     expect(onSeeAlternatives).toHaveBeenCalledWith('a');
   });
 
-  it('marks a previewed exercise', () => {
+  it('marks another exercise opened from its chip', () => {
     atHome();
-    render(viewElement('a', { activeSetId: 'a-0' }));
+    const onSeeAlternatives = jest.fn();
+    render(viewElement('a', { activeSetId: 'a-0', onSeeAlternatives }));
     fireEvent.press(screen.getByTestId('focus-chip-c'));
-    const preview = screen.getByTestId('focus-exercise-preview');
-    expect(within(preview).getByText(/^Not at /)).toBeTruthy();
+    expect(screen.getByText(/^Not at /)).toBeTruthy();
+    fireEvent.press(screen.getByText('Swap for today'));
+    expect(onSeeAlternatives).toHaveBeenCalledWith('c');
   });
 
   it('marks every member of a superset', () => {

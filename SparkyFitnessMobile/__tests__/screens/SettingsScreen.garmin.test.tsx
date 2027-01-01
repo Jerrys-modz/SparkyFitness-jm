@@ -31,7 +31,8 @@ jest.mock('../../modules/watch-connectivity', () => ({
 
 jest.mock('@react-navigation/native', () => {
   const actual = jest.requireActual('@react-navigation/native');
-  return { ...actual, useFocusEffect: (callback: () => void) => callback() };
+  const { useEffect } = jest.requireActual('react');
+  return { ...actual, useFocusEffect: useEffect };
 });
 
 jest.mock('../../src/hooks/useMobileFeatures', () => ({
@@ -67,6 +68,9 @@ jest.mock('../../src/services/nativeTabBarPreference', () => ({
   useNativeIOSTabsActive: () => false,
 }));
 
+jest.mock('../../src/services/shared/writebackAccount', () => ({
+  writebackAccount: jest.fn().mockResolvedValue(null),
+}));
 jest.mock('../../src/services/storage', () => ({
   loadLastSyncedTime: jest.fn().mockResolvedValue(null),
 }));
