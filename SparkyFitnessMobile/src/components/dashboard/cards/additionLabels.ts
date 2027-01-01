@@ -62,6 +62,8 @@ export const additionLabels = {
   all: (t: TFunction) => t('dashboardAdditions.all', { defaultValue: 'All' }),
   strength: (t: TFunction) =>
     t('dashboardAdditions.strength', { defaultValue: 'Strength' }),
+  cardio: (t: TFunction) =>
+    t('dashboardAdditions.cardio', { defaultValue: 'Cardio' }),
   running: (t: TFunction) =>
     t('dashboardAdditions.running', { defaultValue: 'Running' }),
   sessions: (t: TFunction) =>

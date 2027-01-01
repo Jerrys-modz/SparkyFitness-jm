@@ -51,6 +51,8 @@ export const DASHBOARD_TEMPLATES: readonly DashboardTemplate[] = [
       }),
     icon: symbol('star'),
     cards: [
+      { key: 'quickActions', size: full(1) },
+
       {
         key: 'goalProgress',
         size: half(1),
@@ -93,6 +95,11 @@ export const DASHBOARD_TEMPLATES: readonly DashboardTemplate[] = [
         settings: { showTitle: true, metric: 'protein' },
       },
       { key: 'trainingLoad' },
+      {
+        key: 'personalRecords',
+        size: full(2),
+        settings: { showTitle: true, sport: 'strength' },
+      },
     ],
   },
   {
@@ -105,6 +112,8 @@ export const DASHBOARD_TEMPLATES: readonly DashboardTemplate[] = [
       }),
     icon: { type: 'emoji', value: '🏃' },
     cards: [
+      { key: 'seasonPlan', size: full(1) },
+
       { key: 'raceCountdown', size: half(1) },
       { key: 'runningGoal', size: half(1) },
       {
@@ -120,6 +129,8 @@ export const DASHBOARD_TEMPLATES: readonly DashboardTemplate[] = [
       { key: 'trainingReadiness', size: half(2) },
       { key: 'trainingCalendar', size: full(4) },
       { key: 'trainingLoad' },
+      { key: 'fitnessFatigue', size: half(2) },
+      { key: 'shoeMileage', size: half(2) },
     ],
   },
   {
@@ -175,6 +186,7 @@ export const DASHBOARD_TEMPLATES: readonly DashboardTemplate[] = [
       { key: 'trainingReadiness', size: half(2) },
       { key: 'bodyBatteryStress' },
       { key: 'caffeine' },
+      { key: 'whatAffectsMe', size: full(2) },
     ],
   },
   {
@@ -193,6 +205,7 @@ export const DASHBOARD_TEMPLATES: readonly DashboardTemplate[] = [
       { key: 'mood' },
       { key: 'labResults' },
       { key: 'healthTrends' },
+      { key: 'whatAffectsMe', size: full(2) },
     ],
   },
   {
@@ -225,6 +238,8 @@ export const DASHBOARD_TEMPLATES: readonly DashboardTemplate[] = [
       }),
     icon: { type: 'emoji', value: '⚡' },
     cards: [
+      { key: 'seasonPlan', size: full(1) },
+
       { key: 'raceCountdown', size: half(1) },
       { key: 'runningGoal', size: half(1) },
       { key: 'nextWorkout', size: full(2) },
@@ -232,6 +247,12 @@ export const DASHBOARD_TEMPLATES: readonly DashboardTemplate[] = [
       { key: 'trainingReadiness', size: half(2) },
       { key: 'muscleMap', size: full(3) },
       { key: 'trainingCalendar', size: full(4) },
+      { key: 'fitnessFatigue', size: half(2) },
+      {
+        key: 'personalRecords',
+        size: half(2),
+        settings: { showTitle: true, sport: 'all' },
+      },
     ],
   },
   {
@@ -268,6 +289,11 @@ export const DASHBOARD_TEMPLATES: readonly DashboardTemplate[] = [
       },
       { key: 'weeklyTraining', size: half(2) },
       { key: 'macros' },
+      {
+        key: 'personalRecords',
+        size: full(2),
+        settings: { showTitle: true, sport: 'strength' },
+      },
     ],
   },
   {
@@ -406,6 +432,11 @@ export const DASHBOARD_TEMPLATES: readonly DashboardTemplate[] = [
       { key: 'activityHeart', size: full(2) },
       { key: 'shareLoggingStreak' },
       { key: 'askSparky' },
+      {
+        key: 'personalRecords',
+        size: full(2),
+        settings: { showTitle: true, sport: 'all' },
+      },
     ],
   },
 ];

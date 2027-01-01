@@ -19,6 +19,15 @@ import bloodPressure from '../components/dashboard/cards/bloodPressure';
 import plannedMeals from '../components/dashboard/cards/plannedMeals';
 import shoppingList from '../components/dashboard/cards/shoppingList';
 import bedtime from '../components/dashboard/cards/bedtime';
+import personalRecords from '../components/dashboard/cards/personalRecords';
+import seasonPlan from '../components/dashboard/cards/seasonPlan';
+import shoeMileage from '../components/dashboard/cards/shoeMileage';
+import whatAffectsMe from '../components/dashboard/cards/whatAffectsMe';
+import quickActions from '../components/dashboard/cards/quickActions';
+import fitnessFatigue from '../components/dashboard/cards/fitnessFatigue';
+import weeklyBudget from '../components/dashboard/cards/weeklyBudget';
+import customReport from '../components/dashboard/cards/customReport';
+import injuryCheckin from '../components/dashboard/cards/injuryCheckin';
 import sampleChart from '../components/dashboard/cards/sampleChart';
 import type {
   DashboardCardMetadata,
@@ -344,6 +353,15 @@ const catalog = [
   plannedMeals,
   shoppingList,
   bedtime,
+  personalRecords,
+  seasonPlan,
+  shoeMileage,
+  whatAffectsMe,
+  quickActions,
+  fitnessFatigue,
+  weeklyBudget,
+  customReport,
+  injuryCheckin,
   { ...sampleChart, developmentOnly: true },
 ] as const satisfies readonly CatalogEntry[];
 
