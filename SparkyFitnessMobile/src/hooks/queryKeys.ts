@@ -865,3 +865,6 @@ export const hybridRaceLastAttemptQueryKey = (
   ] as const;
 
 export const achievementsQueryKeyRoot = ['achievements'] as const;
+
+/** Every GPS activity of the person, for My map. */
+export const activityMapQueryKey = ['activityMap'] as const;
