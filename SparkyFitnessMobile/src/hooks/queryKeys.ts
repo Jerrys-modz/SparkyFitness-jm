@@ -625,8 +625,9 @@ export const mobilitySessionsRootQueryKey = ['mobilitySessions'] as const;
 export const mobilitySessionsQueryKey = (startDate: string, endDate: string) =>
   [...mobilitySessionsRootQueryKey, startDate, endDate] as const;
 
+export const personalRecordsRootQueryKey = ['personalRecords'] as const;
 export const personalRecordsQueryKey = (unitSystem: 'metric' | 'imperial') =>
-  ['personalRecords', unitSystem] as const;
+  [...personalRecordsRootQueryKey, unitSystem] as const;
 
 export const cardioSessionDetailQueryKey = (
   part: 'entry' | 'gps' | 'hrZones' | 'distanceSeries' | 'laps',

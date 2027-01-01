@@ -16,21 +16,21 @@ Your targets for the day, the weight you are heading for, and the sets of target
 
 You see the new target on the Diary at once: the calorie card, the macro bars and the goal progress on every nutrient.
 
-| Field | What it does |
-| --- | --- |
-| Calories | The day's energy target. It starts from your profile and your goal in [Calculation Settings](/features/settings/calculation-settings) |
-| Macros | Protein, carbs and fat. Each takes its own unit |
-| Other nutrients | Any nutrient, fixed or custom. Which ones appear is set in [Nutrient Display](/features/settings/nutrient-display-settings) |
-| Daily Steps Goal | A step target for the day. The Diary fills towards it |
+| Field                        | What it does                                                                                                                                                                                                             |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Calories                     | The day's energy target. It starts from your profile and your goal in [Calculation Settings](/features/settings/calculation-settings)                                                                                    |
+| Macros                       | Protein, carbs and fat. Each takes its own unit                                                                                                                                                                          |
+| Other nutrients              | Any nutrient, fixed or custom. Which ones appear is set in [Nutrient Display](/features/settings/nutrient-display-settings)                                                                                              |
+| Daily Steps Goal             | A step target for the day. The Diary fills towards it                                                                                                                                                                    |
 | Use Garmin's daily step goal | Shown while Garmin is connected. Each day uses the step goal Garmin set for it, so an auto goal that changes every day is followed. Days without one, such as today before the first sync, use your **Daily Steps Goal** |
-| Save Goals | Saves the values for today and for the days after it |
+| Save Goals                   | Saves the values for today and for the days after it                                                                                                                                                                     |
 
 ### The three macro units
 
-| Unit | What it means |
-| --- | --- |
-| g | A fixed number of grams a day |
-| % | A share of the calorie goal. Three percentages must add up to 100 |
+| Unit | What it means                                                       |
+| ---- | ------------------------------------------------------------------- |
+| g    | A fixed number of grams a day                                       |
+| %    | A share of the calorie goal. Three percentages must add up to 100   |
 | g/kg | Grams per kilogram of body weight. Set the **Reference Weight** too |
 
 With g/kg, a **Reference Weight** field appears. It starts from your latest weigh-in, and **Use latest weigh-in** brings it up to date. Turn on **Auto-update g/kg macro goals after weigh-ins** in [Calculation Settings](/features/settings/calculation-settings) and the targets follow every new weigh-in.
@@ -46,10 +46,10 @@ A preset is a full set of targets with a name, kept for later. Use one for a tra
 
 Each preset then has its own row: its name, the calories and the three macros, and two buttons.
 
-| Button | What it does |
-| --- | --- |
-| Edit | Opens the preset with its values filled, so you can change one number |
-| Delete | Removes the preset. It asks you to confirm first |
+| Button | What it does                                                          |
+| ------ | --------------------------------------------------------------------- |
+| Edit   | Opens the preset with its values filled, so you can change one number |
+| Delete | Removes the preset. It asks you to confirm first                      |
 
 With no preset saved, the block reads **No goal presets defined yet. Create one to get started!**
 
@@ -164,11 +164,11 @@ The body fat goal does not change your calorie target; the weekly weight-change 
 
 **Settings → Nutrient Goal Direction** decides what progress means for each nutrient:
 
-| Direction | Shown as |
-| --- | --- |
-| Minimum | More is better. The bar fills towards the goal |
-| Maximum | A ceiling. Green under it, red with the amount over it |
-| Target range | A band. Green inside, amber or red outside |
+| Direction    | Shown as                                               |
+| ------------ | ------------------------------------------------------ |
+| Minimum      | More is better. The bar fills towards the goal         |
+| Maximum      | A ceiling. Green under it, red with the amount over it |
+| Target range | A band. Green inside, amber or red outside             |
 
 ## If it does not work
 

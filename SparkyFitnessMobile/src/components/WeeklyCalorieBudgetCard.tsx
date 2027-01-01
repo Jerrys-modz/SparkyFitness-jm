@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Text, View } from 'react-native';
 import type { WeeklyCalorieBudgetDay } from '@workspace/shared';
 import { useEnergyUnit } from '../hooks/useEnergyUnit';
+import { weeklyBudgetUsed } from '../utils/weeklyBudgetUsed';
 import { energyUnitLabel, formatEnergyNumber } from '../utils/energyUnit';
 
 interface WeeklyCalorieBudgetCardProps {
@@ -23,8 +24,7 @@ export default function WeeklyCalorieBudgetCard({
   const unit = energyUnitLabel(energyUnit, t);
   const show = (kcal: number) => formatEnergyNumber(kcal, energyUnit);
 
-  const used =
-    budget.eatenSoFar + (budget.openEaten ?? 0) + Math.max(0, eatenToday);
+  const used = weeklyBudgetUsed(budget, eatenToday);
   const remaining = budget.weekBudget - used;
 
   const daysLeft = t('weeklyBudget.daysLeft', {

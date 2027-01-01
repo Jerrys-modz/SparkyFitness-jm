@@ -38,6 +38,7 @@ export function useRunGoals() {
   return {
     data: query.data ?? null,
     loaded: query.isSuccess,
+    isError: query.isError,
     isSaving: mutation.isPending,
     save,
     distanceUnit:

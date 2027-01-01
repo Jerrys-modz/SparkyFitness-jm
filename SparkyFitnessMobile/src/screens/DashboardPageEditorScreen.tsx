@@ -18,6 +18,7 @@ import DashboardCanvas from '../components/dashboard/DashboardCanvas';
 import DashboardCardPicker from '../components/dashboard/DashboardCardPicker';
 import DashboardCardSettings from '../components/dashboard/DashboardCardSettings';
 import DashboardIdentitySheet from '../components/dashboard/DashboardIdentitySheet';
+import DashboardTemplatePicker from '../components/dashboard/DashboardTemplatePicker';
 import { DashboardIcon } from '../components/dashboard/DashboardPageBar';
 import { DASHBOARD_TWO_COLUMN_MIN_WIDTH } from '../components/ReadableWidthLayout';
 import FeaturesOffNotice from '../components/FeaturesOffNotice';
@@ -80,8 +81,8 @@ export default function DashboardPageEditorScreen({
   const [movedPages, setMovedPages] = useState<DashboardPage[]>([]);
   const [selected, setSelected] = useState<string>();
   const [sheet, setSheet] = useState<
-    'identity' | 'picker' | 'settings' | undefined
-  >(pageId ? undefined : 'identity');
+    'template' | 'identity' | 'picker' | 'settings' | undefined
+  >(pageId ? undefined : 'template');
   const [leaving, setLeaving] = useState(false);
   const [saving, setSaving] = useState(false);
   const writing = useRef(false);
@@ -301,6 +302,17 @@ export default function DashboardPageEditorScreen({
             })}
           </Text>
         )}
+        {!pageId && !page.cards.length && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setSheet('template')}
+            className="min-h-11 justify-center self-start"
+          >
+            <Text className="font-semibold text-text-link">
+              {t('dashboardTemplates.use', { defaultValue: 'Use a template' })}
+            </Text>
+          </Pressable>
+        )}
       </View>
       <View className="flex-1" pointerEvents={saving ? 'none' : 'auto'}>
         <DashboardCanvas
@@ -334,6 +346,24 @@ export default function DashboardPageEditorScreen({
           {t('dashboardPages.addCard', { defaultValue: 'Add card' })}
         </Button>
       </View>
+      {sheet === 'template' && (
+        <DashboardTemplatePicker
+          otherPages={destinations}
+          onClose={close}
+          onBlank={() => setSheet('identity')}
+          onSelect={(template, cards) => {
+            setPage({
+              ...page,
+              // A name or icon chosen before coming back here is kept.
+              ...(page.name.trim()
+                ? {}
+                : { name: template.title(t), icon: template.icon }),
+              cards,
+            });
+            close();
+          }}
+        />
+      )}
       {sheet === 'identity' && (
         <DashboardIdentitySheet
           initialName={pageId ? title : page.name}
