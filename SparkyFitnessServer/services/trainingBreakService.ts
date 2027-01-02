@@ -38,6 +38,7 @@ import {
   setTrainingBreakReturnProgram,
   type TrainingBreakFields,
 } from '../models/trainingBreakRepository.js';
+import { completeWaitingProgramRuns } from './garmin/garminRunProgramCompletion.js';
 import { loadUserTimezone } from '../utils/timezoneLoader.js';
 
 /**
@@ -169,11 +170,15 @@ export async function withTimeOff<T extends RunProgramResponse | null>(
   };
 }
 
-/** The person's own program, with their time off. */
+/**
+ * The person's own program, with their time off. Runs a Garmin sync could not
+ * check against it are checked first.
+ */
 export async function getRunProgramWithTimeOff(
   userId: string,
   authenticatedUserId?: string
 ): Promise<RunProgramResponse | null> {
+  await completeWaitingProgramRuns(userId);
   return withTimeOff(userId, await getRunProgram(userId, authenticatedUserId));
 }
 

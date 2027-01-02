@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../config/logging.js', () => ({ log: vi.fn() }));
 vi.mock('../models/runProgramRepository.js', () => ({
@@ -6,7 +6,21 @@ vi.mock('../models/runProgramRepository.js', () => ({
   completeRunProgramWorkout: vi.fn(),
   rateRunProgramWorkout: vi.fn(),
 }));
+vi.mock('../models/garminWaitingRunRepository.js', () => ({
+  addWaitingRuns: vi.fn(),
+  listWaitingRuns: vi.fn(),
+  removeWaitingRuns: vi.fn(),
+}));
+vi.mock('../utils/timezoneLoader.js', () => ({ loadUserTimezone: vi.fn() }));
+vi.mock('../db/poolManager.js', () => ({ signedInUserIdOr: vi.fn() }));
 
+import { signedInUserIdOr } from '../db/poolManager.js';
+import {
+  addWaitingRuns,
+  listWaitingRuns,
+  removeWaitingRuns,
+  type WaitingGarminRun,
+} from '../models/garminWaitingRunRepository.js';
 import {
   completeRunProgramWorkout,
   getRunProgram,
@@ -14,10 +28,12 @@ import {
 } from '../models/runProgramRepository.js';
 import {
   completeRunProgramFromGarmin,
+  completeWaitingProgramRuns,
   rateRunProgramFromGarmin,
   type NewGarminActivity,
 } from '../services/garmin/garminRunProgramCompletion.js';
 import { isActivityOfWorkout } from '../services/garmin/garminWorkoutName.js';
+import { loadUserTimezone } from '../utils/timezoneLoader.js';
 
 const TODAY = '2027-01-08';
 
@@ -42,7 +58,6 @@ const program = (next_index: number, over: Record<string, unknown> = {}) =>
     name: null,
     enabled: true,
     next_index,
-    updated_at: '2027-01-04T10:00:00.000Z',
     workouts: [workout(0), workout(1), workout(9)],
     ...over,
   }) as unknown as Program;
@@ -59,12 +74,32 @@ const activity = (
   ...over,
 });
 
+/** The runs kept in the table. */
+let waiting: WaitingGarminRun[] = [];
+
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.useFakeTimers({ now: new Date(`${TODAY}T12:00:00Z`), toFake: ['Date'] });
+  waiting = [];
+  vi.mocked(signedInUserIdOr).mockImplementation((userId) => userId);
+  vi.mocked(loadUserTimezone).mockResolvedValue('UTC');
+  vi.mocked(addWaitingRuns).mockImplementation(async (_u, runs) => {
+    waiting.push(...runs.map((run) => ({ ...run, effort: null })));
+  });
+  vi.mocked(listWaitingRuns).mockImplementation(async () =>
+    [...waiting].sort((a, b) => a.startedAt.localeCompare(b.startedAt))
+  );
+  vi.mocked(removeWaitingRuns).mockImplementation(async (_u, ids) => {
+    waiting = waiting.filter((run) => !ids.includes(run.entryId));
+  });
   vi.mocked(getRunProgram).mockResolvedValue(program(0));
   vi.mocked(completeRunProgramWorkout).mockImplementation(async (_u, index) =>
     program(index + 1)
   );
+});
+
+afterAll(() => {
+  vi.useRealTimers();
 });
 
 describe('isActivityOfWorkout', () => {
@@ -101,10 +136,11 @@ describe('completeRunProgramFromGarmin', () => {
         programId: 'zone2Base',
         day: '2027-01-04',
         entryId: 'entry-Springfield - Sparky zone2Base W1D1',
-        revision: '2027-01-04T10:00:00.000Z',
         requireEntry: true,
+        stillDue: expect.any(Function),
       }
     );
+    expect(waiting).toEqual([]);
   });
 
   it('completes several runs of one sync in the order they were run', async () => {
@@ -181,6 +217,66 @@ describe('completeRunProgramFromGarmin', () => {
         TODAY
       )
     ).resolves.toBe(0);
+  });
+
+  it('leaves the write to judge the program as it is then', async () => {
+    await completeRunProgramFromGarmin(
+      'user-1',
+      [activity('Sparky zone2Base W1D1')],
+      TODAY
+    );
+    const stillDue = vi.mocked(completeRunProgramWorkout).mock.calls[0]?.[3]
+      ?.stillDue;
+    expect(stillDue?.(program(0))).toBe(true);
+    expect(stillDue?.(program(0, { enabled: false }))).toBe(false);
+    expect(stillDue?.(program(0, { name: 'Renamed' }))).toBe(false);
+    expect(stillDue?.(program(0, { workouts: [workout(1)] }))).toBe(false);
+  });
+});
+
+describe('completeWaitingProgramRuns', () => {
+  const sync = () =>
+    completeRunProgramFromGarmin(
+      'user-1',
+      [activity('Sparky zone2Base W1D1')],
+      TODAY
+    );
+
+  it("keeps a run someone else synced until the owner's turn", async () => {
+    vi.mocked(signedInUserIdOr).mockReturnValue('helper');
+    expect(await sync()).toBe(0);
+    expect(getRunProgram).not.toHaveBeenCalled();
+    expect(waiting).toHaveLength(1);
+
+    vi.mocked(signedInUserIdOr).mockReturnValue('user-1');
+    expect(await completeWaitingProgramRuns('user-1')).toBe(1);
+    expect(waiting).toEqual([]);
+  });
+
+  it('keeps a run whose write failed or met a change, and tries it again', async () => {
+    vi.mocked(completeRunProgramWorkout).mockRejectedValueOnce(
+      new Error('boom')
+    );
+    expect(await sync()).toBe(0);
+    expect(waiting).toHaveLength(1);
+    vi.mocked(completeRunProgramWorkout).mockResolvedValueOnce(null);
+    expect(await completeWaitingProgramRuns('user-1')).toBe(0);
+    expect(waiting).toHaveLength(1);
+    expect(await completeWaitingProgramRuns('user-1')).toBe(1);
+    expect(waiting).toEqual([]);
+  });
+
+  it('forgets a run that is not the due one or waited too long', async () => {
+    waiting = [
+      { ...activity('Sparky zone2Base W1D2'), effort: null },
+      {
+        ...activity('Sparky zone2Base W1D1', { day: '2026-12-31' }),
+        effort: null,
+      },
+    ];
+    expect(await completeWaitingProgramRuns('user-1')).toBe(0);
+    expect(completeRunProgramWorkout).not.toHaveBeenCalled();
+    expect(waiting).toEqual([]);
   });
 });
 
