@@ -529,18 +529,41 @@ def clean_garmin_data(data):
 
 
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_USER_ID_RE = re.compile(r"[A-Za-z0-9-]{1,64}")
 
 
-def mock_filename(prefix: str, start_date: str, end_date: str) -> str:
-    """Name a capture bundle after the chunk range it covers.
+def mock_filename(
+    prefix: str, start_date: str, end_date: str, user_id: str | None = None
+) -> str:
+    """Name a capture bundle after the account and the chunk range it covers.
 
-    The dates arrive from the request body as plain strings, and the result is
-    joined onto MOCK_DATA_DIR, so anything that is not an ISO calendar day is
-    dropped rather than allowed to walk out of that directory.
+    The values arrive from the request body as plain strings, and the result is
+    joined onto MOCK_DATA_DIR, so a date that is not an ISO calendar day, or an
+    id with anything but letters, digits and dashes, is dropped rather than
+    allowed to walk out of that directory.
     """
+    owner = f"_{user_id}" if user_id and _USER_ID_RE.fullmatch(user_id) else ""
     if _DATE_RE.match(start_date) and _DATE_RE.match(end_date):
-        return f"{prefix}_{start_date}_{end_date}.json"
-    return f"{prefix}.json"
+        return f"{prefix}{owner}_{start_date}_{end_date}.json"
+    return f"{prefix}{owner}.json"
+
+
+def _load_capture(
+    prefix: str, start_date: str, end_date: str, user_id: str
+) -> dict | None:
+    """The capture of this range made by this account, and never another's.
+
+    Captures from before the name carried the account are still read, but only
+    when the bundle itself says it belongs to this one.
+    """
+    for filename in (
+        mock_filename(prefix, start_date, end_date, user_id),
+        mock_filename(prefix, start_date, end_date),
+    ):
+        data = _load_from_local_file(filename)
+        if data and data.get("user_id") == user_id:
+            return data
+    return None
 
 
 def _save_to_local_file(filename: str, data: dict):
