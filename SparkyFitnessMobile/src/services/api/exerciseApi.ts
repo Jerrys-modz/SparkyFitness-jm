@@ -345,6 +345,8 @@ export interface CreateExercisePayload {
   modality?: ExerciseModality;
   /** Health activity type key (#1750); omitted is Automatic. Older servers drop it. */
   health_activity_type?: string;
+  /** A movement type; omitted goes by the name. */
+  movement_type?: string;
   /** Silently dropped by servers from before volume counting. */
   load_convention?: ExerciseLoadConvention;
   /** Own distance unit (#4307); omitted follows the account's. Older servers drop it. */
@@ -376,6 +378,8 @@ export interface UpdateExercisePayload {
   bodyweight_percentage?: number;
   /** A key sets the override, 'automatic' clears it, omitted preserves it. */
   health_activity_type?: string;
+  /** A movement type sets it, '' clears it, omitted preserves it. */
+  movement_type?: string;
   /** Sent only when the user changes it; changing it also updates the exercise's logged entries. */
   load_convention?: ExerciseLoadConvention;
   /** A unit sets it, null clears it, omitted preserves it. */
@@ -454,6 +458,8 @@ export const transformExerciseRow = (
     typeof row.health_activity_type === 'string'
       ? row.health_activity_type
       : null,
+  movement_type:
+    typeof row.movement_type === 'string' ? row.movement_type : null,
   // Older servers omit it, which reads as `total`.
   ...(isExerciseLoadConvention(row.load_convention)
     ? { load_convention: row.load_convention }

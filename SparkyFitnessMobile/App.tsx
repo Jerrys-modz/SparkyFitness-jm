@@ -313,6 +313,7 @@ import {
   SafeAreaView,
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
+import { removeLeftoverSetVideos } from './src/services/repRecordingHolder';
 import Toast from 'react-native-toast-message';
 import { FullWindowOverlay } from 'react-native-screens';
 import type { RootStackParamList } from './src/types/navigation';
@@ -3817,6 +3818,10 @@ function UniwindInsetsBridge() {
 }
 
 function App() {
+  useEffect(() => {
+    removeLeftoverSetVideos();
+  }, []);
+
   return (
     <QueryClientProvider client={queryClient}>
       <KeyboardProvider>

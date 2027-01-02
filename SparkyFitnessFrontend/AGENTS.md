@@ -244,6 +244,8 @@ When searching, ignore `node_modules/`, `dist/`, and every locale except `public
 - Front-of-pack nutrient levels (US/UK) with your own cut-offs: `components/FoodHealthBadges.tsx` re-rates the server's `nutrient_levels` with `applyNutrientLevelThresholds` from `PreferencesContext.nutrientLevelThresholds` (saved with the other preferences as `nutrient_level_thresholds`; only changed values) and the chips say "(your thresholds)"; the editor is `pages/Settings/NutrientLevelThresholdsEditor.tsx` in Settings > Preferences, shown while the region is `usa` or `uk`.
 - Chart issue: Recharts usage in the domain page plus `src/components/ExerciseCharts/` or `ZoomableChart.tsx`.
 
+- **Live form feedback:** `pages/Exercises/MovementGuide/MovementGuideDialog.tsx` runs in-browser video replay gated by the safety notice, Add reps / Replace / Delete confirmation, multi-angle splitting, and `camera` guide saving; `pages/Diary/ExercisePresetEntryDisplay.tsx` renders `form_check` cards and clears them with `{ version: 1, exercises: [] }`.
+
 ## Priority Rule
 
 - For work inside `SparkyFitnessFrontend/`, this file wins over repo-root guidance on package-specific details.

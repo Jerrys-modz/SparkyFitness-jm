@@ -169,6 +169,10 @@ Calorie-link eligibility is shared by server, web and mobile: `isCalorieLinkWork
 - CI (`.github/workflows/ci-tests.yml`) runs `Shared Validate` and re-runs the frontend, mobile, and server jobs on any `shared/**` change.
 - Test any shared change from the consumer packages (`pnpm run validate` in SparkyFitnessServer, SparkyFitnessFrontend, and SparkyFitnessMobile after modifying shared).
 
+## Live Form Feedback
+
+- `src/repCounting/`: pure rep counting (`repCounter.ts`, `guide.ts`, `guideSummary.ts`, `form/measures.ts`) and form engine (`form/formEngine.ts`, `form/cues.ts`, `form/phases.ts`, `form/reference.ts`, `form/mirror.ts`, `form/summary.ts`, `formTips.ts`); contracts in `src/schemas/api/ExerciseMovementGuide.api.zod.ts` and `src/schemas/api/FormCheck.api.zod.ts` (`formCheckDetailDataSchema`).
+
 ## Working Rules
 
 - Keep this package export-focused and schema-focused; logic that scales should live in consuming packages.
