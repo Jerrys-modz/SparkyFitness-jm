@@ -492,6 +492,13 @@ export class CustomRunProgramLimitError extends Error {}
 /** The program was saved by someone else after the caller read it. */
 export class CustomRunProgramStaleError extends Error {}
 
+/**
+ * Every column, with the save time as text: a JS Date keeps only milliseconds,
+ * so two saves in the same one would look alike.
+ */
+const CUSTOM_COLUMNS = `*,
+  to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS saved_at`;
+
 function mapCustomRow(row: Record<string, unknown>): CustomRunProgramResponse {
   const workouts = workoutsSchema.safeParse(row.workouts);
   return {
@@ -500,7 +507,7 @@ function mapCustomRow(row: Record<string, unknown>): CustomRunProgramResponse {
     activity: row.activity === 'walk' ? 'walk' : 'run',
     workouts: workouts.success ? workouts.data : [],
     created_at: new Date(row.created_at as string).toISOString(),
-    updated_at: new Date(row.updated_at as string).toISOString(),
+    updated_at: String(row.saved_at),
   };
 }
 
@@ -512,7 +519,7 @@ export async function listCustomRunPrograms(
   const client = await getClient(userId, authenticatedUserId);
   try {
     const result = await client.query(
-      'SELECT * FROM custom_run_programs WHERE user_id = $1 ORDER BY updated_at DESC',
+      `SELECT ${CUSTOM_COLUMNS} FROM custom_run_programs WHERE user_id = $1 ORDER BY updated_at DESC`,
       [userId]
     );
     return result.rows.map(mapCustomRow);
@@ -541,7 +548,7 @@ export async function createCustomRunProgramWith(
   }
   const result = await client.query(
     `INSERT INTO custom_run_programs (user_id, name, activity, workouts)
-     VALUES ($1, $2, $3, $4::jsonb) RETURNING *`,
+     VALUES ($1, $2, $3, $4::jsonb) RETURNING ${CUSTOM_COLUMNS}`,
     [
       userId,
       input.name,
@@ -597,9 +604,8 @@ export async function updateCustomRunProgram(
       `UPDATE custom_run_programs
          SET name = $3, activity = $4, workouts = $5::jsonb, updated_at = NOW()
        WHERE id = $1 AND user_id = $2
-         AND ($6::timestamptz IS NULL
-           OR date_trunc('milliseconds', updated_at) = $6::timestamptz)
-       RETURNING *`,
+         AND ($6::timestamptz IS NULL OR updated_at = $6::timestamptz)
+       RETURNING ${CUSTOM_COLUMNS}`,
       [
         id,
         userId,
