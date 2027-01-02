@@ -26,6 +26,7 @@ import {
   addDays,
   GARMIN_PERSONAL_PROVIDER_TYPE,
   GARMIN_PROVIDER_TYPES,
+  type GarminSendStopReason,
 } from '@workspace/shared';
 import { expandPersonalApiActivities } from './garminPersonalActivityFiles.js';
 import {
@@ -336,6 +337,34 @@ export class GarminLinkChangedError extends Error {
     );
     this.name = 'GarminLinkChangedError';
     this.reason = reason;
+  }
+}
+
+export function garminSendStopReason(error: unknown): GarminSendStopReason {
+  if (error instanceof GarminLinkChangedError) return error.reason;
+  if (error instanceof GarminPartialSendError) return error.reason;
+  const status = axios.isAxiosError(error)
+    ? error.response?.status
+    : statusCodeOf(error);
+  if (status === 401) return 'sign_in_needed';
+  return status === 429 ? 'rate_limited' : 'garmin_error';
+}
+
+/** A batch that stopped after some of its workouts were on Garmin. */
+export class GarminPartialSendError<
+  Row = unknown,
+  Item = unknown,
+> extends Error {
+  constructor(
+    readonly reason: GarminSendStopReason,
+    /** What is on Garmin, one row per workout, in the order sent. */
+    readonly sent: Row[],
+    /** What is not, with only the days still to do. */
+    readonly remaining: Item[],
+    cause?: unknown
+  ) {
+    super('Garmin stopped part way through the send.', { cause });
+    this.name = 'GarminPartialSendError';
   }
 }
 
@@ -1432,7 +1461,7 @@ async function fetchGarminGear(userId: string): Promise<unknown[]> {
  */
 /**
  * Uploads one running workout to Garmin Connect and schedules it on `date`.
- * Returns Garmin's workout id.
+ * `keptExisting` says a workout of that name Sparky did not send was left alone.
  */
 async function pushRunWorkout(
   userId: string,
@@ -1443,17 +1472,25 @@ async function pushRunWorkout(
     /** Treadmill run: heart-rate targets only, no pace bands. */
     indoor?: boolean;
     steps: object[];
-  }
-): Promise<number | string> {
+  },
+  sentAt?: number
+): Promise<{
+  workoutId: number | string;
+  keptExisting?: boolean;
+  superseded?: boolean;
+}> {
   try {
     const tokens = await getDecryptedGarminTokens(userId);
     const response = await postWithRetry<{
       workout_id?: number | string;
+      kept_existing?: boolean;
+      superseded?: boolean;
       new_tokens?: GarminTokenPayload;
     }>(`${GARMIN_MICROSERVICE_URL}/workouts/push_run`, {
       user_id: userId,
       tokens,
       ...workout,
+      ...(sentAt !== undefined ? { sent_at: sentAt } : {}),
     });
     if (response.data.new_tokens) {
       await saveRefreshedGarminTokens(userId, tokens, response.data.new_tokens);
@@ -1461,7 +1498,11 @@ async function pushRunWorkout(
     if (response.data.workout_id === undefined) {
       throw new Error('Garmin did not return a workout id.');
     }
-    return response.data.workout_id;
+    return {
+      workoutId: response.data.workout_id,
+      keptExisting: response.data.kept_existing === true,
+      superseded: response.data.superseded === true,
+    };
   } catch (error: unknown) {
     const { detail, errorData } = formatGarminMicroserviceError(error);
     log('error', `Error pushing run workout for user ${userId}:`, errorData);
@@ -1472,72 +1513,195 @@ async function pushRunWorkout(
   }
 }
 
+interface GarminBatchResponse<Result> {
+  results?: (Result & { index?: number })[];
+  /** Set when Garmin failed part way; `dates` are the days still to do of that item. */
+  stopped?: {
+    index: number;
+    dates?: string[] | null;
+    status: number;
+    detail: string;
+  } | null;
+  new_tokens?: GarminTokenPayload;
+}
+
+/** Times a batch that stopped on a Garmin failure is picked up where it stopped. */
+const BATCH_RESUMES = 2;
+
 /**
- * Uploads several running workouts in one Garmin login, each scheduled on its
- * own day. A workout already on Garmin under the same name is replaced in
- * place, and one already on that day is not scheduled twice.
+ * Sends one batch, and when Garmin fails part way sends the rest again.
+ * `sentAt` stays the same for every try, so none of them can replace a send
+ * asked for later. Throws GarminPartialSendError when it gives up with some of
+ * the workouts on Garmin, and the plain error when there are none.
  */
-async function pushRunWeek(
+async function sendGarminBatch<Item, Result>(
   userId: string,
-  workouts: {
-    name: string;
-    date: string;
-    activity: 'run' | 'walk';
-    indoor?: boolean;
-    steps: object[];
-  }[],
-  linkSession?: GarminLinkSession
-): Promise<
-  {
-    date: string;
-    name: string;
-    workoutId: number | string;
-    replaced: boolean;
-  }[]
-> {
-  try {
-    let snapshot = await resolvePinnedGarminSnapshot(userId, linkSession);
-    const response = await postWithRetry<{
-      results?: {
-        date: string;
-        name: string;
-        workout_id: number | string;
-        replaced: boolean;
-      }[];
-      new_tokens?: GarminTokenPayload;
-    }>(
-      `${GARMIN_MICROSERVICE_URL}/workouts/push_run_week`,
-      {
-        user_id: userId,
-        tokens: snapshot.tokens,
-        workouts,
-      },
-      2,
-      async () => {
+  path: string,
+  items: Item[],
+  sentAt: number | undefined,
+  linkSession: GarminLinkSession | undefined,
+  withDates: (item: Item, dates: string[]) => Item,
+  merge: (earlier: Result, later: Result) => Result
+): Promise<Result[]> {
+  const sent = new Map<number, Result>();
+  let rest = items.map((item, position) => ({ item, position }));
+  const stop = (reason: GarminSendStopReason, cause: unknown) =>
+    new GarminPartialSendError(
+      reason,
+      [...sent.values()],
+      rest.map(({ item }) => item),
+      cause
+    );
+  for (let resumes = 0; ; resumes++) {
+    let data: GarminBatchResponse<Result>;
+    let snapshot: OwnGarminProviderSnapshot;
+    try {
+      const load = async () => {
         snapshot = await resolvePinnedGarminSnapshot(userId, linkSession);
         return {
           user_id: userId,
           tokens: snapshot.tokens,
-          workouts,
+          workouts: rest.map(({ item }) => item),
+          ...(sentAt !== undefined ? { sent_at: sentAt } : {}),
         };
-      }
-    );
-    if (response.data.new_tokens) {
+      };
+      const response = await postWithRetry<GarminBatchResponse<Result>>(
+        `${GARMIN_MICROSERVICE_URL}${path}`,
+        await load(),
+        2,
+        load
+      );
+      data = response.data;
+    } catch (error: unknown) {
+      if (sent.size === 0) throw error;
+      throw stop(garminSendStopReason(error), error);
+    }
+    for (const [order, result] of (data.results ?? []).entries()) {
+      const position = rest[result.index ?? order]?.position ?? order;
+      const earlier = sent.get(position);
+      sent.set(position, earlier ? merge(earlier, result) : result);
+    }
+    if (data.new_tokens) {
       await saveBatchRefreshedGarminTokens(
         userId,
-        snapshot,
-        response.data.new_tokens,
+        snapshot!,
+        data.new_tokens,
         linkSession
       );
     }
-    return (response.data.results ?? []).map((result) => ({
-      date: result.date,
-      name: result.name,
-      workoutId: result.workout_id,
-      replaced: result.replaced,
-    }));
+    const { stopped } = data;
+    if (!stopped) return [...sent.values()];
+    rest = rest
+      .slice(stopped.index)
+      .map((entry, offset) =>
+        offset === 0 && stopped.dates
+          ? { ...entry, item: withDates(entry.item, stopped.dates) }
+          : entry
+      );
+    log(
+      'warn',
+      `[garminConnectService] Garmin stopped a send for user ${userId} with ${rest.length} workouts left: ${stopped.detail}`
+    );
+    if (stopped.status < 500 || resumes >= BATCH_RESUMES) {
+      throw stop(
+        stopped.status === 401
+          ? 'sign_in_needed'
+          : stopped.status === 429
+            ? 'rate_limited'
+            : 'garmin_error',
+        new Error(stopped.detail)
+      );
+    }
+    await new Promise((resolve) => setTimeout(resolve, (resumes + 1) * 1000));
+  }
+}
+
+/** The mapped rows of a batch, also when it stopped part way. */
+async function mapGarminBatch<Item, Result, Row>(
+  batch: Promise<Result[]>,
+  toRow: (result: Result) => Row
+): Promise<Row[]> {
+  try {
+    return (await batch).map(toRow);
   } catch (error: unknown) {
-    if (error instanceof GarminLinkChangedError) {
+    if (error instanceof GarminPartialSendError) {
+      throw new GarminPartialSendError<Row, Item>(
+        error.reason,
+        (error.sent as Result[]).map(toRow),
+        error.remaining as Item[],
+        error.cause
+      );
+    }
+    throw error;
+  }
+}
+
+export interface GarminRunWeekWorkout {
+  name: string;
+  date: string;
+  activity: 'run' | 'walk';
+  indoor?: boolean;
+  steps: object[];
+}
+
+export interface GarminRunWeekResult {
+  date: string;
+  name: string;
+  workoutId: number | string;
+  replaced: boolean;
+  keptExisting?: boolean;
+  /** A newer send of this workout was already on Garmin, so nothing changed. */
+  superseded?: boolean;
+}
+
+/**
+ * Uploads several running workouts in one Garmin login, each scheduled on its
+ * own day. A workout Sparky sent before under the same name is replaced in
+ * place, and one already on that day is not scheduled twice.
+ */
+async function pushRunWeek(
+  userId: string,
+  workouts: GarminRunWeekWorkout[],
+  linkSession?: GarminLinkSession,
+  sentAt?: number
+): Promise<GarminRunWeekResult[]> {
+  interface Result {
+    date: string;
+    name: string;
+    workout_id: number | string;
+    replaced: boolean;
+    kept_existing?: boolean;
+    superseded?: boolean;
+  }
+  try {
+    return await mapGarminBatch<
+      GarminRunWeekWorkout,
+      Result,
+      GarminRunWeekResult
+    >(
+      sendGarminBatch<GarminRunWeekWorkout, Result>(
+        userId,
+        '/workouts/push_run_week',
+        workouts,
+        sentAt,
+        linkSession,
+        (workout) => workout,
+        (_earlier, later) => later
+      ),
+      (result) => ({
+        date: result.date,
+        name: result.name,
+        workoutId: result.workout_id,
+        replaced: result.replaced,
+        keptExisting: result.kept_existing === true,
+        superseded: result.superseded === true,
+      })
+    );
+  } catch (error: unknown) {
+    if (
+      error instanceof GarminLinkChangedError ||
+      error instanceof GarminPartialSendError
+    ) {
       throw error;
     }
     const { detail, errorData } = formatGarminMicroserviceError(error);
@@ -1574,9 +1738,12 @@ async function pushStrengthWorkout(
         rest_seconds: number | null;
       }[];
     }[];
-  }
+  },
+  sentAt?: number
 ): Promise<{
   workoutId: number | string;
+  keptExisting?: boolean;
+  superseded?: boolean;
   unmatched: string[];
   matches: GarminExerciseMatch[];
 }> {
@@ -1584,6 +1751,8 @@ async function pushStrengthWorkout(
     const tokens = await getDecryptedGarminTokens(userId);
     const response = await postWithRetry<{
       workout_id?: number | string;
+      kept_existing?: boolean;
+      superseded?: boolean;
       unmatched?: string[];
       matches?: GarminExerciseMatch[];
       new_tokens?: GarminTokenPayload;
@@ -1591,6 +1760,7 @@ async function pushStrengthWorkout(
       user_id: userId,
       tokens,
       ...workout,
+      ...(sentAt !== undefined ? { sent_at: sentAt } : {}),
     });
     if (response.data.new_tokens) {
       await saveRefreshedGarminTokens(userId, tokens, response.data.new_tokens);
@@ -1600,6 +1770,8 @@ async function pushStrengthWorkout(
     }
     return {
       workoutId: response.data.workout_id,
+      keptExisting: response.data.kept_existing === true,
+      superseded: response.data.superseded === true,
       unmatched: response.data.unmatched ?? [],
       // Missing from a Garmin service older than this server.
       matches: response.data.matches ?? [],
@@ -1637,6 +1809,11 @@ export interface GarminStrengthPlanResult {
   name: string;
   workoutId: number | string;
   replaced: boolean;
+  keptExisting?: boolean;
+  /** A newer send of this workout was already on Garmin, so nothing changed. */
+  superseded?: boolean;
+  /** The days it is on the calendar for; missing from an older Garmin service. */
+  days?: string[];
   scheduled: string[];
   unmatched: string[];
   matches: GarminExerciseMatch[];
@@ -1649,55 +1826,59 @@ export interface GarminStrengthPlanResult {
 async function pushStrengthPlan(
   userId: string,
   workouts: GarminStrengthPlanWorkout[],
-  linkSession?: GarminLinkSession
+  linkSession?: GarminLinkSession,
+  sentAt?: number
 ): Promise<GarminStrengthPlanResult[]> {
+  interface Result {
+    name: string;
+    workout_id: number | string;
+    replaced?: boolean;
+    kept_existing?: boolean;
+    superseded?: boolean;
+    days?: string[];
+    scheduled?: string[];
+    unmatched?: string[];
+    matches?: GarminExerciseMatch[];
+  }
   try {
-    let snapshot = await resolvePinnedGarminSnapshot(userId, linkSession);
-    const response = await postWithRetry<{
-      results?: {
-        name: string;
-        workout_id: number | string;
-        replaced?: boolean;
-        scheduled?: string[];
-        unmatched?: string[];
-        matches?: GarminExerciseMatch[];
-      }[];
-      new_tokens?: GarminTokenPayload;
-    }>(
-      `${GARMIN_MICROSERVICE_URL}/workouts/push_strength_plan`,
-      {
-        user_id: userId,
-        tokens: snapshot.tokens,
-        workouts,
-      },
-      2,
-      async () => {
-        snapshot = await resolvePinnedGarminSnapshot(userId, linkSession);
-        return {
-          user_id: userId,
-          tokens: snapshot.tokens,
-          workouts,
-        };
-      }
-    );
-    if (response.data.new_tokens) {
-      await saveBatchRefreshedGarminTokens(
+    return await mapGarminBatch<
+      GarminStrengthPlanWorkout,
+      Result,
+      GarminStrengthPlanResult
+    >(
+      sendGarminBatch<GarminStrengthPlanWorkout, Result>(
         userId,
-        snapshot,
-        response.data.new_tokens,
-        linkSession
-      );
-    }
-    return (response.data.results ?? []).map((result) => ({
-      name: result.name,
-      workoutId: result.workout_id,
-      replaced: result.replaced === true,
-      scheduled: result.scheduled ?? [],
-      unmatched: result.unmatched ?? [],
-      matches: result.matches ?? [],
-    }));
+        '/workouts/push_strength_plan',
+        workouts,
+        sentAt,
+        linkSession,
+        (workout, dates) => ({ ...workout, dates }),
+        // The rest of the days of a workout that stopped half way.
+        (earlier, later) => ({
+          ...later,
+          replaced: earlier.replaced,
+          kept_existing: earlier.kept_existing,
+          days: [...(earlier.days ?? []), ...(later.days ?? [])],
+          scheduled: [...(earlier.scheduled ?? []), ...(later.scheduled ?? [])],
+        })
+      ),
+      (result) => ({
+        name: result.name,
+        workoutId: result.workout_id,
+        replaced: result.replaced === true,
+        keptExisting: result.kept_existing === true,
+        superseded: result.superseded === true,
+        days: result.days,
+        scheduled: result.scheduled ?? [],
+        unmatched: result.unmatched ?? [],
+        matches: result.matches ?? [],
+      })
+    );
   } catch (error: unknown) {
-    if (error instanceof GarminLinkChangedError) {
+    if (
+      error instanceof GarminLinkChangedError ||
+      error instanceof GarminPartialSendError
+    ) {
       throw error;
     }
     const { detail, errorData } = formatGarminMicroserviceError(error);

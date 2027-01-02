@@ -15638,6 +15638,7 @@
     "alreadySent": "This program is already on your Garmin calendar.",
     "sentThrough": "Sent to Garmin through {{date}}. Sending again replaces them.",
     "error": "Could not send the workout to Garmin Connect",
+    "keptExisting": "Garmin already had a workout with the same name that SparkyFitness did not send. It was left as it is, and the new one was added next to it.",
     "nothing": "No workout to send",
     "planSentHint_one": "{{count}} workout from {{from}} to {{to}} is on your Garmin calendar and will reach your watch with its next sync.",
     "planSentHint_other": "{{count}} workouts from {{from}} to {{to}} are on your Garmin calendar and will reach your watch with its next sync.",
@@ -15654,7 +15655,16 @@
     "sentHint": "{{name}} will reach your watch with its next sync, under Training → Workouts.",
     "sentUnmatched": "{{name}} will reach your watch with its next sync. Garmin has no exact match for: {{exercises}}. They are sent as generic steps with their names as notes.",
     "weekSentHint_one": "{{count}} workout is on your Garmin calendar and will reach your watch with its next sync.",
-    "weekSentHint_other": "{{count}} workouts are on your Garmin calendar and will reach your watch with its next sync."
+    "weekSentHint_other": "{{count}} workouts are on your Garmin calendar and will reach your watch with its next sync.",
+    "remaining_one": "{{count}} workout is still to send.",
+    "remaining_other": "{{count}} workouts are still to send.",
+    "sentPartly": "Partly sent to Garmin Connect",
+    "skipped": "Not sent: {{names}}. A workout needs exercises, must not be too long, and cannot hold a weighted carry.",
+    "stoppedGarmin": "Garmin stopped answering. Send again to add the rest.",
+    "stoppedLink": "Your Garmin connection changed during the send. Check it, then send again to add the rest.",
+    "stoppedRateLimit": "Garmin asked to slow down. Wait a while, then send again to add the rest.",
+    "stoppedSignIn": "Garmin needs you to sign in again. Then send again to add the rest.",
+    "superseded": "A newer send was already on Garmin, so that one was kept."
   },
   "workoutSplits": {
     "card": {

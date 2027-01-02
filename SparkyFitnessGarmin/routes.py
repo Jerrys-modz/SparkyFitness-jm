@@ -48,7 +48,9 @@ from personal_api import (
     exchange_api_key,
 )
 from strength import build_strength_workout, garmin_matches
+from workout_origin import describe_origin
 from workout_publish import (
+    PartlyScheduledError,
     publish_workout,
     publish_workout_on_days,
     track_active_workout_worker,
@@ -2397,7 +2399,7 @@ async def get_activities_and_workouts(request_data: ActivitiesAndWorkoutsRequest
                 return workout_item
             try:
                 w_details = await safe_garmin_call(garmin.get_workout_by_id, w_id)
-                return w_details if w_details else workout_item
+                return describe_origin(w_details) if w_details else workout_item
             except Exception as w_err:
                 logger.warning(
                     f"Could not retrieve details for workout ID {w_id}: {w_err}"
@@ -2575,6 +2577,7 @@ async def push_run_workout(request_data: PushRunWorkoutRequest):
             request_data.date,
             safe_garmin_workout_call,
             lock_key=f"{request_data.user_id}:{workout['workoutName']}",
+            sent_at=request_data.sent_at,
         )
         return {
             "status": "success",
@@ -2591,6 +2594,67 @@ async def push_run_workout(request_data: PushRunWorkoutRequest):
         raise HTTPException(status_code=502, detail=str(error))
 
 
+def _publish_failure(error: Exception) -> tuple[int, str] | None:
+    """The status and text a failed Garmin call is answered with, or None for a bug."""
+    if isinstance(error, GarminConnectAuthenticationError):
+        return 401, f"Garmin authentication failed: {error}"
+    if isinstance(error, GarminConnectTooManyRequestsError):
+        return 429, f"Garmin rate limit: {error}"
+    if isinstance(error, GarminConnectConnectionError):
+        return 502, f"Garmin connection error: {error}"
+    if isinstance(error, ValueError):
+        return 502, str(error)
+    return None
+
+
+async def _publish_batch(request_data, publishers) -> dict:
+    """Run each item's publisher in order, and say where it stopped if Garmin fails.
+
+    `publishers` are functions of the logged-in client that return the item's
+    result. With nothing done yet a failure is an error as for a single send.
+    Once something is on Garmin the answer carries it, with `stopped` naming
+    the item that failed (by `index`) and, for one with only some of its days
+    set, the `dates` still to do. Items after it were not tried.
+    """
+    results: list[dict] = []
+    stopped = None
+    try:
+        garmin = Garmin(is_cn=IS_CN)
+        await safe_garmin_workout_call(garmin.login, request_data.tokens)
+        for index, publish in enumerate(publishers):
+            dates = None
+            try:
+                results.append({"index": index, **await publish(garmin)})
+                continue
+            except PartlyScheduledError as partly:
+                results.append({"index": index, **partly.result})
+                dates = partly.remaining
+                error = partly.__cause__
+            except Exception as caught:
+                error = caught
+            failure = _publish_failure(error)
+            if failure is None or not results:
+                raise error
+            stopped = {
+                "index": index,
+                "dates": dates,
+                "status": failure[0],
+                "detail": failure[1],
+            }
+            break
+    except Exception as error:
+        failure = _publish_failure(error)
+        if failure is None:
+            raise
+        raise HTTPException(status_code=failure[0], detail=failure[1])
+    return {
+        "status": "partial" if stopped else "success",
+        "results": results,
+        "stopped": stopped,
+        "new_tokens": json.loads(garmin.client.dumps()),
+    }
+
+
 MAX_WEEK_WORKOUTS = 14
 
 
@@ -2598,8 +2662,8 @@ MAX_WEEK_WORKOUTS = 14
 async def push_run_week(request_data: PushRunWeekRequest):
     """Upload several running workouts and schedule each on its own day.
 
-    One login covers them all. A workout already on Garmin under the same name
-    is replaced in place, and one already on that day is not scheduled twice.
+    One login covers them all. A workout sent before under the same name is
+    replaced in place, and one already on that day is not scheduled twice.
     """
     if not request_data.tokens or not request_data.workouts:
         raise HTTPException(status_code=400, detail="Missing tokens or workouts.")
@@ -2624,32 +2688,23 @@ async def push_run_week(request_data: PushRunWeekRequest):
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error))
 
-    try:
-        garmin = Garmin(is_cn=IS_CN)
-        await safe_garmin_workout_call(garmin.login, request_data.tokens)
-        results = []
-        for item, workout in built:
+    def publisher(item, workout):
+        async def publish(garmin):
             published = await publish_workout(
                 garmin,
                 workout,
                 item.date,
                 safe_garmin_workout_call,
                 lock_key=f"{request_data.user_id}:{workout['workoutName']}",
+                sent_at=request_data.sent_at,
             )
-            results.append({"date": item.date, "name": item.name, **published})
-        return {
-            "status": "success",
-            "results": results,
-            "new_tokens": json.loads(garmin.client.dumps()),
-        }
-    except GarminConnectAuthenticationError as error:
-        raise HTTPException(status_code=401, detail=f"Garmin authentication failed: {error}")
-    except GarminConnectTooManyRequestsError as error:
-        raise HTTPException(status_code=429, detail=f"Garmin rate limit: {error}")
-    except GarminConnectConnectionError as error:
-        raise HTTPException(status_code=502, detail=f"Garmin connection error: {error}")
-    except ValueError as error:
-        raise HTTPException(status_code=502, detail=str(error))
+            return {"date": item.date, "name": item.name, **published}
+
+        return publish
+
+    return await _publish_batch(
+        request_data, [publisher(item, workout) for item, workout in built]
+    )
 
 
 @router.post("/workouts/push_strength")
@@ -2683,6 +2738,7 @@ async def push_strength_workout(request_data: PushStrengthWorkoutRequest):
             request_data.date,
             safe_garmin_workout_call,
             lock_key=f"{request_data.user_id}:{workout['workoutName']}",
+            sent_at=request_data.sent_at,
         )
         return {
             "status": "success",
@@ -2711,8 +2767,8 @@ async def push_strength_plan(request_data: PushStrengthPlanRequest):
     """Upload several strength workouts and schedule each on all of its days.
 
     One login covers them all. A workout is uploaded once however many days it
-    is on, one already on Garmin under the same name is replaced in place, and
-    a day it is already scheduled on is not scheduled twice.
+    is on, one sent before under the same name is replaced in place, and a day
+    it is already scheduled on is not scheduled twice.
     """
     if not request_data.tokens or not request_data.workouts:
         raise HTTPException(status_code=400, detail="Missing tokens or workouts.")
@@ -2748,36 +2804,28 @@ async def push_strength_plan(request_data: PushStrengthPlanRequest):
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error))
 
-    try:
-        garmin = Garmin(is_cn=IS_CN)
-        await safe_garmin_workout_call(garmin.login, request_data.tokens)
-        results = []
-        for item, workout, unmatched in built:
-            published = await publish_workout_on_days(
-                garmin,
-                workout,
-                item.dates,
-                safe_garmin_workout_call,
-                lock_key=f"{request_data.user_id}:{workout['workoutName']}",
-            )
-            results.append(
-                {
-                    "name": item.name,
-                    **published,
-                    "unmatched": unmatched,
-                    "matches": garmin_matches([e.name for e in item.exercises]),
-                }
-            )
-        return {
-            "status": "success",
-            "results": results,
-            "new_tokens": json.loads(garmin.client.dumps()),
+    def publisher(item, workout, unmatched):
+        about = {
+            "name": item.name,
+            "unmatched": unmatched,
+            "matches": garmin_matches([e.name for e in item.exercises]),
         }
-    except GarminConnectAuthenticationError as error:
-        raise HTTPException(status_code=401, detail=f"Garmin authentication failed: {error}")
-    except GarminConnectTooManyRequestsError as error:
-        raise HTTPException(status_code=429, detail=f"Garmin rate limit: {error}")
-    except GarminConnectConnectionError as error:
-        raise HTTPException(status_code=502, detail=f"Garmin connection error: {error}")
-    except ValueError as error:
-        raise HTTPException(status_code=502, detail=str(error))
+
+        async def publish(garmin):
+            try:
+                published = await publish_workout_on_days(
+                    garmin,
+                    workout,
+                    item.dates,
+                    safe_garmin_workout_call,
+                    lock_key=f"{request_data.user_id}:{workout['workoutName']}",
+                    sent_at=request_data.sent_at,
+                )
+            except PartlyScheduledError as partly:
+                partly.result = {**about, **partly.result}
+                raise
+            return {**about, **published}
+
+        return publish
+
+    return await _publish_batch(request_data, [publisher(*entry) for entry in built])

@@ -9743,6 +9743,18 @@
   "i18n": {
     "locale": "en-US"
   },
+  "garminPush": {
+    "keptExisting": "Garmin already had a workout with the same name that SparkyFitness did not send. It was left as it is, and the new one was added next to it.",
+    "remaining_one": "{{count}} workout is still to send.",
+    "remaining_other": "{{count}} workouts are still to send.",
+    "sentPartly": "Partly sent to Garmin Connect",
+    "skipped": "Not sent: {{names}}. A workout needs exercises, must not be too long, and cannot hold a weighted carry.",
+    "stoppedGarmin": "Garmin stopped answering. Send again to add the rest.",
+    "stoppedLink": "Your Garmin connection changed during the send. Check it, then send again to add the rest.",
+    "stoppedRateLimit": "Garmin asked to slow down. Wait a while, then send again to add the rest.",
+    "stoppedSignIn": "Garmin needs you to sign in again. Then send again to add the rest.",
+    "superseded": "A newer send was already on Garmin, so that one was kept."
+  },
   "integrations": {
     "corosLinkError": "Failed to link COROS account.",
     "corosLinkSuccess": "COROS account successfully linked!",

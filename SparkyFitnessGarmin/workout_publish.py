@@ -1,8 +1,9 @@
 """Upload a workout to Garmin Connect without piling up copies of it.
 
 Sending the same workout again (a re-tap, or the next day's push of a plan that
-was edited) replaces the template of that name in place and leaves the calendar
-alone when the workout is already on that day.
+was edited) replaces the one we sent before in place and leaves the calendar
+alone when the workout is already on that day. A workout of the same name that
+we did not send is left alone, and ours is added next to it.
 """
 
 from __future__ import annotations
@@ -12,6 +13,8 @@ import contextvars
 from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Any
+
+from workout_origin import is_marked, is_newer_send, same_content, with_marker
 
 AsyncGarminCall = Callable[..., Awaitable[Any]]
 
@@ -88,19 +91,55 @@ def _same_workout(entry: dict[str, Any], workout_id: int | str) -> bool:
     return str(entry.get("workoutId")) == str(workout_id)
 
 
-async def find_workout_id(
-    garmin: Any, name: str, call: AsyncGarminCall
-) -> int | str | None:
-    """The id of the person's own workout with exactly this name, if any."""
+class PartlyScheduledError(Exception):
+    """Garmin stopped after the workout was sent and some of its days were set."""
+
+    def __init__(self, result: dict[str, Any], remaining: list[str]):
+        super().__init__("Only some of the days were scheduled.")
+        self.result = result
+        self.remaining = remaining
+
+
+async def _as_ours(
+    garmin: Any,
+    saved: dict[str, Any],
+    workout: dict[str, Any],
+    call: AsyncGarminCall,
+) -> dict[str, Any] | None:
+    """A same-name workout that may be replaced: we sent it, or it is identical."""
+    if is_marked(saved):
+        return saved
+    # The list can leave out the description, and never has the steps.
+    full = await call(garmin.get_workout_by_id, saved["workoutId"])
+    if isinstance(full, dict) and (is_marked(full) or same_content(full, workout)):
+        return {**full, "workoutId": saved["workoutId"]}
+    return None
+
+
+async def find_own_workout(
+    garmin: Any, workout: dict[str, Any], call: AsyncGarminCall
+) -> tuple[dict[str, Any] | None, bool]:
+    """The earlier copy of this workout that we sent, and whether another has its name.
+
+    A workout of that name we did not send is never offered for replacement:
+    the second value tells the person it was left alone.
+    """
+    others = False
     for page in range(MAX_PAGES):
         workouts = await call(
             garmin.get_workouts, page * PAGE, PAGE, my_workouts_only=True
         )
-        for workout in workouts or []:
-            if workout.get("workoutName") == name and workout.get("workoutId"):
-                return workout["workoutId"]
+        for saved in workouts or []:
+            if saved.get("workoutName") != workout["workoutName"] or not saved.get(
+                "workoutId"
+            ):
+                continue
+            ours = await _as_ours(garmin, saved, workout, call)
+            if ours is not None:
+                return ours, others
+            others = True
         if not workouts or len(workouts) < PAGE:
-            return None
+            return None, others
     # Never report "not found" past the pages we read: that would upload a copy.
     raise ValueError(
         f"Could not tell whether the workout already exists: more than {MAX_PAGES * PAGE} workouts on Garmin Connect."
@@ -122,8 +161,20 @@ async def _publish_workout_unlocked(
     workout: dict[str, Any],
     day: str,
     call: AsyncGarminCall,
+    sent_at: int | None,
 ) -> dict[str, Any]:
-    existing = await find_workout_id(garmin, workout["workoutName"], call)
+    own, kept_existing = await find_own_workout(garmin, workout, call)
+    existing = own["workoutId"] if own else None
+    if own and is_newer_send(own, sent_at):
+        # A late retry of an older send: the newer one stands, calendar included.
+        return {
+            "workout_id": existing,
+            "replaced": False,
+            "kept_existing": kept_existing,
+            "already_scheduled": True,
+            "superseded": True,
+        }
+    workout = with_marker(workout, sent_at)
     if existing is not None:
         await call(
             garmin.update_workout, existing, {**workout, "workoutId": existing}
@@ -143,7 +194,9 @@ async def _publish_workout_unlocked(
     return {
         "workout_id": workout_id,
         "replaced": existing is not None,
+        "kept_existing": kept_existing,
         "already_scheduled": already,
+        "superseded": False,
     }
 
 
@@ -153,10 +206,11 @@ async def publish_workout(
     day: str,
     call: AsyncGarminCall,
     lock_key: str | None = None,
+    sent_at: int | None = None,
 ) -> dict[str, Any]:
     """Create or replace the workout and schedule it on `day`, yielding slots between Garmin API calls."""
     async with _workout_publish_lock(lock_key or str(workout["workoutName"])):
-        return await _publish_workout_unlocked(garmin, workout, day, call)
+        return await _publish_workout_unlocked(garmin, workout, day, call, sent_at)
 
 
 async def publish_workout_on_days(
@@ -165,6 +219,7 @@ async def publish_workout_on_days(
     days: list[str],
     call: AsyncGarminCall,
     lock_key: str | None = None,
+    sent_at: int | None = None,
 ) -> dict[str, Any]:
     """Create or replace the workout once and schedule it on each of `days`.
 
@@ -176,31 +231,47 @@ async def publish_workout_on_days(
     if not days:
         raise ValueError("No days to schedule the workout on.")
     async with _workout_publish_lock(lock_key or str(workout["workoutName"])):
-        first = await _publish_workout_unlocked(garmin, workout, days[0], call)
+        first = await _publish_workout_unlocked(
+            garmin, workout, days[0], call, sent_at
+        )
         workout_id = first["workout_id"]
         scheduled = [days[0]] if not first["already_scheduled"] else []
-        if len(days) > 1:
-            # One calendar read for the whole range instead of one per day.
-            entries = (
-                await call(
-                    garmin.get_scheduled_workouts_by_period, min(days), max(days)
-                )
-                or []
-            )
-            on_calendar = {
-                (str(entry.get("workoutId")), entry.get("date"))
-                for entry in entries
+
+        def result(done: list[str]) -> dict[str, Any]:
+            return {
+                "workout_id": workout_id,
+                "replaced": first["replaced"],
+                "kept_existing": first["kept_existing"],
+                "superseded": first["superseded"],
+                "days": done,
+                "scheduled": scheduled,
             }
-            on_calendar.add((str(workout_id), days[0]))
-            for day in days[1:]:
-                if (str(workout_id), day) in on_calendar:
-                    continue
-                await call(garmin.schedule_workout, workout_id, day)
-                on_calendar.add((str(workout_id), day))
-                scheduled.append(day)
-        return {
-            "workout_id": workout_id,
-            "replaced": first["replaced"],
-            "days": days,
-            "scheduled": scheduled,
-        }
+
+        if first["superseded"]:
+            return result([])
+        position = 1
+        try:
+            if len(days) > 1:
+                # One calendar read for the whole range instead of one per day.
+                entries = (
+                    await call(
+                        garmin.get_scheduled_workouts_by_period, min(days), max(days)
+                    )
+                    or []
+                )
+                on_calendar = {
+                    (str(entry.get("workoutId")), entry.get("date"))
+                    for entry in entries
+                }
+                on_calendar.add((str(workout_id), days[0]))
+                for position, day in enumerate(days[1:], start=1):
+                    if (str(workout_id), day) in on_calendar:
+                        continue
+                    await call(garmin.schedule_workout, workout_id, day)
+                    on_calendar.add((str(workout_id), day))
+                    scheduled.append(day)
+        except Exception as error:
+            raise PartlyScheduledError(
+                result(days[:position]), days[position:]
+            ) from error
+        return result(days)

@@ -106,6 +106,11 @@ export type GarminWorkoutDefinitionDto = {
   workoutName?: string;
   description?: string;
   workoutSegments?: Array<{ workoutSteps?: GarminWorkoutStepDto[] }>;
+  /**
+   * Set by the Garmin service on a workout Sparky sent: `sent` while it has the
+   * exercises it was sent with, `edited` once they were changed on Garmin.
+   */
+  sparky_origin?: 'sent' | 'edited';
 };
 
 interface SessionSetRow {
@@ -151,6 +156,8 @@ export interface GarminSyncWrites {
   newActivities?: NewGarminActivity[];
   /** Activities with an effort rating, to answer the program's question. */
   ratedActivities?: RatedGarminActivity[];
+  /** Names of the workouts Sparky sent that are on Garmin as they were sent. */
+  sentWorkoutNames?: ReadonlySet<string>;
 }
 
 const GARMIN_SOURCE = 'garmin';
@@ -411,6 +418,16 @@ export async function processActivitiesAndWorkouts(
     heartRateSeries: [],
     newActivities: [],
     ratedActivities: [],
+    sentWorkoutNames: new Set(
+      (Array.isArray(workouts)
+        ? (workouts as GarminWorkoutDefinitionDto[])
+        : []
+      ).flatMap((workout) =>
+        workout.sparky_origin === 'sent' && workout.workoutName
+          ? [workout.workoutName]
+          : []
+      )
+    ),
   };
   try {
     await client.query('BEGIN');
@@ -637,6 +654,10 @@ export async function processGarminWorkoutSession(
     workoutName
   );
   const isNewWorkoutPreset = !workoutPreset;
+  // Recorded from a saved workout that was sent to Garmin: what was done goes
+  // in the diary, and the saved workout stays as the person made it.
+  const keepsPreset =
+    !isNewWorkoutPreset && writes?.sentWorkoutNames?.has(workoutName) === true;
   if (isNewWorkoutPreset) {
     workoutPreset = await workoutPresetRepository.createWorkoutPreset({
       user_id: userId,
@@ -1105,14 +1126,16 @@ export async function processGarminWorkoutSession(
         endMs: endTime ?? null,
       });
 
-      await workoutPresetRepository.addExerciseToWorkoutPreset(
-        userId,
-        workoutPreset.id,
-        exercise.id,
-        null,
-        sets,
-        exerciseSortOrder
-      );
+      if (!keepsPreset) {
+        await workoutPresetRepository.addExerciseToWorkoutPreset(
+          userId,
+          workoutPreset.id,
+          exercise.id,
+          null,
+          sets,
+          exerciseSortOrder
+        );
+      }
       exerciseSortOrder++;
     }
 
@@ -1162,6 +1185,9 @@ export async function processGarminWorkoutDefinition(
   // Runs and other interval workouts (including the ones Sparky sends to
   // Garmin) have no named exercises, so importing them only left empty presets.
   if (!hasNamedExerciseStep(workoutData)) return;
+  // A workout Sparky sent that still has the exercises it was sent with is a
+  // copy of a saved workout here: reading it back could only change that one.
+  if (workoutData.sparky_origin === 'sent') return;
   const workoutName = workoutData.workoutName || 'Garmin Workout Definition';
   const description =
     workoutData.description || `Workout definition from Garmin: ${workoutName}`;

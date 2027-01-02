@@ -114,6 +114,9 @@ class RunWorkoutStep(BaseModel):
 class PushRunWorkoutRequest(BaseModel):
     user_id: str
     tokens: str
+    # When the send was asked for (ms since 1970). A retry keeps it, so an older
+    # send never replaces a newer one. Missing from an older Server.
+    sent_at: int | None = Field(default=None, gt=0, lt=2**48)
     name: str
     date: str  # YYYY-MM-DD, the day to schedule it on
     activity: str = "run"  # run | walk
@@ -132,6 +135,9 @@ class RunWorkoutItem(BaseModel):
 class PushRunWeekRequest(BaseModel):
     user_id: str
     tokens: str
+    # When the send was asked for (ms since 1970). A retry keeps it, so an older
+    # send never replaces a newer one. Missing from an older Server.
+    sent_at: int | None = Field(default=None, gt=0, lt=2**48)
     workouts: list[RunWorkoutItem]
 
 
@@ -155,6 +161,9 @@ class StrengthExercise(BaseModel):
 class PushStrengthWorkoutRequest(BaseModel):
     user_id: str
     tokens: str
+    # When the send was asked for (ms since 1970). A retry keeps it, so an older
+    # send never replaces a newer one. Missing from an older Server.
+    sent_at: int | None = Field(default=None, gt=0, lt=2**48)
     name: str = Field(max_length=255)
     date: str  # YYYY-MM-DD, the day to schedule it on
     exercises: list[StrengthExercise] = Field(max_length=MAX_EXERCISES)
@@ -169,4 +178,7 @@ class StrengthPlanItem(BaseModel):
 class PushStrengthPlanRequest(BaseModel):
     user_id: str
     tokens: str
+    # When the send was asked for (ms since 1970). A retry keeps it, so an older
+    # send never replaces a newer one. Missing from an older Server.
+    sent_at: int | None = Field(default=None, gt=0, lt=2**48)
     workouts: list[StrengthPlanItem]
