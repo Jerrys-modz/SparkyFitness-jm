@@ -287,11 +287,11 @@ export async function upsertRunProgramWith(
 /**
  * Moves on from workout `index`, but only if it is the one due, in one
  * statement so a repeated request cannot skip a workout. With `entryId`, also
- * records which diary entry the workout was done as. With `revision` (the
- * program's `updated_at` as it was read), it also fails when the program was
- * edited, switched or disabled since. Returns null when there is no program or
- * the index was not the due one. With `requireEntry`, it also fails when the
- * `entryId` diary entry was removed meanwhile.
+ * records which diary entry the workout was done as. With `stillDue`, it also
+ * fails when that refuses the program as it is under the lock, so a change made
+ * since the caller read it is never missed. With `requireEntry`, it also fails
+ * when the `entryId` diary entry was removed meanwhile. Returns null when there
+ * is no program or the index was not the due one.
  */
 export async function completeRunProgramWorkout(
   userId: string,
@@ -301,7 +301,7 @@ export async function completeRunProgramWorkout(
     programId?: string;
     day?: string;
     entryId?: string;
-    revision?: string;
+    stillDue?: (program: RunProgramResponse) => boolean;
     requireEntry?: boolean;
   } = {}
 ): Promise<RunProgramResponse | null> {
@@ -313,6 +313,16 @@ export async function completeRunProgramWorkout(
     // Under the training lock, so a better week sees this change or waits.
     await client.query('BEGIN');
     await lockTrainingInTransaction(client, userId);
+    if (options.stillDue) {
+      const current = await client.query(
+        `SELECT ${COLUMNS} FROM run_programs WHERE user_id = $1 FOR UPDATE`,
+        [userId]
+      );
+      if (!current.rows[0] || !options.stillDue(mapRow(current.rows[0]))) {
+        await client.query('ROLLBACK');
+        return null;
+      }
+    }
     // A workout finished under one program must not tick off another's. The
     // link list keeps its newest entries: the subquery drops the oldest ones
     // past the cap.
@@ -331,11 +341,9 @@ export async function completeRunProgramWorkout(
        WHERE user_id = $1 AND next_index = $2
          AND next_index < jsonb_array_length(workouts)
          AND ($3::text IS NULL OR program_id = $3)
-         AND (NOT $9::boolean OR EXISTS (
+         AND (NOT $8::boolean OR EXISTS (
            SELECT 1 FROM exercise_entries
            WHERE id::text = $5::text AND user_id = $1))
-         AND ($8::timestamptz IS NULL
-           OR (enabled AND date_trunc('milliseconds', updated_at) = $8::timestamptz))
        RETURNING ${COLUMNS}`,
       [
         userId,
@@ -345,7 +353,6 @@ export async function completeRunProgramWorkout(
         options.entryId ?? null,
         new Date().toISOString(),
         MAX_COMPLETION_ENTRIES,
-        options.revision ?? null,
         options.requireEntry ?? false,
       ]
     );
@@ -485,6 +492,13 @@ export class CustomRunProgramLimitError extends Error {}
 /** The program was saved by someone else after the caller read it. */
 export class CustomRunProgramStaleError extends Error {}
 
+/**
+ * Every column, with the save time as text: a JS Date keeps only milliseconds,
+ * so two saves in the same one would look alike.
+ */
+const CUSTOM_COLUMNS = `*,
+  to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS saved_at`;
+
 function mapCustomRow(row: Record<string, unknown>): CustomRunProgramResponse {
   const workouts = workoutsSchema.safeParse(row.workouts);
   return {
@@ -493,7 +507,7 @@ function mapCustomRow(row: Record<string, unknown>): CustomRunProgramResponse {
     activity: row.activity === 'walk' ? 'walk' : 'run',
     workouts: workouts.success ? workouts.data : [],
     created_at: new Date(row.created_at as string).toISOString(),
-    updated_at: new Date(row.updated_at as string).toISOString(),
+    updated_at: String(row.saved_at),
   };
 }
 
@@ -505,7 +519,7 @@ export async function listCustomRunPrograms(
   const client = await getClient(userId, authenticatedUserId);
   try {
     const result = await client.query(
-      'SELECT * FROM custom_run_programs WHERE user_id = $1 ORDER BY updated_at DESC',
+      `SELECT ${CUSTOM_COLUMNS} FROM custom_run_programs WHERE user_id = $1 ORDER BY updated_at DESC`,
       [userId]
     );
     return result.rows.map(mapCustomRow);
@@ -534,7 +548,7 @@ export async function createCustomRunProgramWith(
   }
   const result = await client.query(
     `INSERT INTO custom_run_programs (user_id, name, activity, workouts)
-     VALUES ($1, $2, $3, $4::jsonb) RETURNING *`,
+     VALUES ($1, $2, $3, $4::jsonb) RETURNING ${CUSTOM_COLUMNS}`,
     [
       userId,
       input.name,
@@ -590,9 +604,8 @@ export async function updateCustomRunProgram(
       `UPDATE custom_run_programs
          SET name = $3, activity = $4, workouts = $5::jsonb, updated_at = NOW()
        WHERE id = $1 AND user_id = $2
-         AND ($6::timestamptz IS NULL
-           OR date_trunc('milliseconds', updated_at) = $6::timestamptz)
-       RETURNING *`,
+         AND ($6::timestamptz IS NULL OR updated_at = $6::timestamptz)
+       RETURNING ${CUSTOM_COLUMNS}`,
       [
         id,
         userId,

@@ -52,6 +52,7 @@ BEGIN
     'food_variants',
     'foods',
     'garmin_exercise_links',
+    'garmin_waiting_program_runs',
     'garmin_water_pushes',
     'garmin_weight_pushes',
     'goal_presets',
@@ -1177,6 +1178,9 @@ SELECT create_owner_policy('garmin_weight_pushes');
 SELECT create_owner_policy('garmin_water_pushes');
 -- Exercises sent to Garmin under each Garmin code: owner-only, never shared.
 SELECT create_owner_policy('garmin_exercise_links');
+-- Synced runs not yet checked against the run program: written by whoever runs
+-- the sync, like the diary entry each one belongs to. The program stays owner-only.
+SELECT create_diary_policy('garmin_waiting_program_runs');
 
 -- User-defined mood tags. Mood is check-in data (mood_entries uses the check-in
 -- policy), and custom check-in definitions like custom_categories are shared with
