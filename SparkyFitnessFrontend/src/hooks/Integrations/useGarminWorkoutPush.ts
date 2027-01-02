@@ -29,10 +29,23 @@ export const useGarminLinked = (enabled: boolean): boolean => {
   );
 };
 
+/** The hint of a finished send, plus what happened to a workout that was there. */
+const useSentDescription = () => {
+  const { t } = useTranslation();
+  return (hint: string, sent: { keptExisting?: boolean }[]) =>
+    sent.some((workout) => workout.keptExisting)
+      ? `${hint} ${t(
+          'garminPush.keptExisting',
+          'Garmin already had a workout with the same name that SparkyFitness did not send. It was left as it is, and the new one was added next to it.'
+        )}`
+      : hint;
+};
+
 /** Sends the next run program workout to Garmin Connect and says how it went. */
 export const usePushRunWorkoutToGarminMutation = () => {
   const { t } = useTranslation();
   const { toast } = useToast();
+  const describe = useSentDescription();
   return useMutation({
     mutationFn: ({ date, indoor }: { date: string; indoor?: boolean }) =>
       pushRunWorkoutToGarmin(date, indoor),
@@ -43,10 +56,13 @@ export const usePushRunWorkoutToGarminMutation = () => {
             'trainingPrograms.banner.garminSent',
             'Sent to Garmin Connect'
           ),
-          description: t(
-            'trainingPrograms.banner.garminSentHint',
-            '{{name}} will reach your watch with its next sync, under Training → Workouts.',
-            { name: result.name }
+          description: describe(
+            t(
+              'trainingPrograms.banner.garminSentHint',
+              '{{name}} will reach your watch with its next sync, under Training → Workouts.',
+              { name: result.name }
+            ),
+            [result]
           ),
         });
       } else {
@@ -76,6 +92,7 @@ export const usePushRunWeekToGarminMutation = (
 ) => {
   const { t } = useTranslation();
   const { toast } = useToast();
+  const describe = useSentDescription();
   return useMutation({
     mutationFn: (indoor: boolean) => pushRunWeekToGarmin(indoor, scope),
     onSuccess: (result) => {
@@ -91,10 +108,13 @@ export const usePushRunWeekToGarminMutation = (
             'trainingPrograms.banner.garminWeekSent',
             'Sent to Garmin Connect'
           ),
-          description: t(
-            'trainingPrograms.banner.garminWeekSentHint',
-            '{{count}} workouts are on your Garmin calendar and will reach your watch with its next sync.',
-            { count: result.workouts.length }
+          description: describe(
+            t(
+              'trainingPrograms.banner.garminWeekSentHint',
+              '{{count}} workouts are on your Garmin calendar and will reach your watch with its next sync.',
+              { count: result.workouts.length }
+            ),
+            result.workouts
           ),
         });
       } else {
@@ -119,6 +139,7 @@ export const usePushRunWeekToGarminMutation = (
 export const usePushStrengthWorkoutToGarminMutation = () => {
   const { t } = useTranslation();
   const { toast } = useToast();
+  const describe = useSentDescription();
   return useMutation({
     mutationFn: ({
       presetId,
@@ -130,7 +151,7 @@ export const usePushStrengthWorkoutToGarminMutation = () => {
     onSuccess: (result) => {
       toast({
         title: t('workoutPresetsManager.garminSent', 'Sent to Garmin Connect'),
-        description:
+        description: describe(
           result.unmatched.length > 0
             ? t(
                 'workoutPresetsManager.garminSentUnmatched',
@@ -142,6 +163,8 @@ export const usePushStrengthWorkoutToGarminMutation = () => {
                 '{{name}} will reach your watch with its next sync, under Training → Workouts.',
                 { name: result.name }
               ),
+          [result]
+        ),
       });
     },
     meta: {
@@ -157,6 +180,7 @@ export const usePushStrengthWorkoutToGarminMutation = () => {
 export const usePushStrengthPlanToGarminMutation = () => {
   const { t } = useTranslation();
   const { toast } = useToast();
+  const describe = useSentDescription();
   return useMutation({
     mutationFn: ({
       planId,
@@ -173,7 +197,7 @@ export const usePushStrengthPlanToGarminMutation = () => {
         ];
         toast({
           title: t('workoutPlansManager.garminSent', 'Sent to Garmin Connect'),
-          description:
+          description: describe(
             unmatched.length > 0
               ? t(
                   'workoutPlansManager.garminSentUnmatched',
@@ -190,6 +214,8 @@ export const usePushStrengthPlanToGarminMutation = () => {
                   '{{days}} workouts from {{from}} to {{to}} are on your Garmin calendar and will reach your watch with its next sync.',
                   { days, from: result.from, to: result.to }
                 ),
+            result.workouts
+          ),
         });
       } else {
         toast({

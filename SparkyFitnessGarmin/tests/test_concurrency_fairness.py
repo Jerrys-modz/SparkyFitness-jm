@@ -368,7 +368,7 @@ class GarminConcurrencyFairnessTests(unittest.IsolatedAsyncioTestCase):
                         uploads += 1
                         wid = 100 + uploads
                         workouts.append(
-                            {"workoutName": workout["workoutName"], "workoutId": wid}
+                            {**workout, "workoutId": wid}
                         )
                         return {"workoutId": wid}
 
@@ -452,7 +452,7 @@ class GarminConcurrencyFairnessTests(unittest.IsolatedAsyncioTestCase):
                         uploads += 1
                         wid = 500 + uploads
                         workouts.append(
-                            {"workoutName": workout["workoutName"], "workoutId": wid}
+                            {**workout, "workoutId": wid}
                         )
                         return {"workoutId": wid}
 

@@ -1432,7 +1432,7 @@ async function fetchGarminGear(userId: string): Promise<unknown[]> {
  */
 /**
  * Uploads one running workout to Garmin Connect and schedules it on `date`.
- * Returns Garmin's workout id.
+ * `keptExisting` says a workout of that name Sparky did not send was left alone.
  */
 async function pushRunWorkout(
   userId: string,
@@ -1444,11 +1444,12 @@ async function pushRunWorkout(
     indoor?: boolean;
     steps: object[];
   }
-): Promise<number | string> {
+): Promise<{ workoutId: number | string; keptExisting?: boolean }> {
   try {
     const tokens = await getDecryptedGarminTokens(userId);
     const response = await postWithRetry<{
       workout_id?: number | string;
+      kept_existing?: boolean;
       new_tokens?: GarminTokenPayload;
     }>(`${GARMIN_MICROSERVICE_URL}/workouts/push_run`, {
       user_id: userId,
@@ -1461,7 +1462,10 @@ async function pushRunWorkout(
     if (response.data.workout_id === undefined) {
       throw new Error('Garmin did not return a workout id.');
     }
-    return response.data.workout_id;
+    return {
+      workoutId: response.data.workout_id,
+      keptExisting: response.data.kept_existing === true,
+    };
   } catch (error: unknown) {
     const { detail, errorData } = formatGarminMicroserviceError(error);
     log('error', `Error pushing run workout for user ${userId}:`, errorData);
@@ -1493,6 +1497,7 @@ async function pushRunWeek(
     name: string;
     workoutId: number | string;
     replaced: boolean;
+    keptExisting?: boolean;
   }[]
 > {
   try {
@@ -1503,6 +1508,7 @@ async function pushRunWeek(
         name: string;
         workout_id: number | string;
         replaced: boolean;
+        kept_existing?: boolean;
       }[];
       new_tokens?: GarminTokenPayload;
     }>(
@@ -1535,6 +1541,7 @@ async function pushRunWeek(
       name: result.name,
       workoutId: result.workout_id,
       replaced: result.replaced,
+      keptExisting: result.kept_existing === true,
     }));
   } catch (error: unknown) {
     if (error instanceof GarminLinkChangedError) {
@@ -1577,6 +1584,7 @@ async function pushStrengthWorkout(
   }
 ): Promise<{
   workoutId: number | string;
+  keptExisting?: boolean;
   unmatched: string[];
   matches: GarminExerciseMatch[];
 }> {
@@ -1584,6 +1592,7 @@ async function pushStrengthWorkout(
     const tokens = await getDecryptedGarminTokens(userId);
     const response = await postWithRetry<{
       workout_id?: number | string;
+      kept_existing?: boolean;
       unmatched?: string[];
       matches?: GarminExerciseMatch[];
       new_tokens?: GarminTokenPayload;
@@ -1600,6 +1609,7 @@ async function pushStrengthWorkout(
     }
     return {
       workoutId: response.data.workout_id,
+      keptExisting: response.data.kept_existing === true,
       unmatched: response.data.unmatched ?? [],
       // Missing from a Garmin service older than this server.
       matches: response.data.matches ?? [],
@@ -1637,6 +1647,7 @@ export interface GarminStrengthPlanResult {
   name: string;
   workoutId: number | string;
   replaced: boolean;
+  keptExisting?: boolean;
   scheduled: string[];
   unmatched: string[];
   matches: GarminExerciseMatch[];
@@ -1658,6 +1669,7 @@ async function pushStrengthPlan(
         name: string;
         workout_id: number | string;
         replaced?: boolean;
+        kept_existing?: boolean;
         scheduled?: string[];
         unmatched?: string[];
         matches?: GarminExerciseMatch[];
@@ -1692,6 +1704,7 @@ async function pushStrengthPlan(
       name: result.name,
       workoutId: result.workout_id,
       replaced: result.replaced === true,
+      keptExisting: result.kept_existing === true,
       scheduled: result.scheduled ?? [],
       unmatched: result.unmatched ?? [],
       matches: result.matches ?? [],

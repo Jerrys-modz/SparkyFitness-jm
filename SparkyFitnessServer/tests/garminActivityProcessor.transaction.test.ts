@@ -1,4 +1,4 @@
-import { vi, beforeEach, describe, it, expect } from 'vitest';
+import { vi, afterEach, beforeEach, describe, it, expect } from 'vitest';
 import { reapplyActivityEdits } from '../services/activityEditService.js';
 
 // processActivitiesAndWorkouts owns one transaction around every written
@@ -470,6 +470,57 @@ describe('processActivitiesAndWorkouts transaction boundary', () => {
       workoutPresetRepository.addExerciseToWorkoutPreset
     ).toHaveBeenCalledTimes(1);
     expect(result).toEqual({ processedEntries: 2, failedDefinitions: 1 });
+  });
+});
+
+describe('a session recorded from a workout Sparky sent', () => {
+  const session = {
+    activity: {
+      activityName: 'Push day',
+      startTimeLocal: '2026-08-01T07:00:00.0',
+      activityId: 43,
+      activityType: { typeKey: 'strength_training' },
+    },
+    exercise_sets: {
+      exerciseSets: [
+        { setType: 'ACTIVE', exercises: [{ name: 'PUSH_UP' }], duration: 30 },
+      ],
+    },
+  };
+  const sync = (sparky_origin?: 'sent' | 'edited') => {
+    clientQuery.mockResolvedValue({ rows: [{ id: 'session-1' }] });
+    return processActivitiesAndWorkouts(
+      UID,
+      {
+        activities: [session],
+        workouts: [{ ...bodyweightWorkout('Push day'), sparky_origin }],
+      },
+      '2026-08-01',
+      '2026-08-02',
+      'UTC'
+    );
+  };
+  afterEach(() => {
+    clientQuery.mockReset();
+    clientQuery.mockResolvedValue({ rows: [] });
+  });
+
+  it('is logged without changing the saved workout', async () => {
+    await sync('sent');
+    expect(
+      exerciseEntryRepository._createExerciseEntryWithClient
+    ).toHaveBeenCalledTimes(1);
+    expect(
+      workoutPresetRepository.addExerciseToWorkoutPreset
+    ).not.toHaveBeenCalled();
+  });
+
+  it('still fills a workout that was made on Garmin', async () => {
+    await sync();
+    // Once for the recorded session and once for the workout itself.
+    expect(
+      workoutPresetRepository.addExerciseToWorkoutPreset
+    ).toHaveBeenCalledTimes(2);
   });
 });
 

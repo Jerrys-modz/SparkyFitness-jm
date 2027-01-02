@@ -838,7 +838,7 @@ router.post(
  *               indoor: { type: 'boolean', description: 'Treadmill run: pace bands are left off and heart-rate bands kept.' }
  *     responses:
  *       200:
- *         description: '`{ status: "pushed", workoutId, date, name, steps }` or `{ status: "no_workout" }`.'
+ *         description: '`{ status: "pushed", workoutId, date, name, steps, keptExisting? }` or `{ status: "no_workout" }`.'
  *       400:
  *         description: Garmin is not linked or the date is invalid.
  */
@@ -883,7 +883,7 @@ router.post(
  * /integrations/garmin/push-run-week:
  *   post:
  *     summary: Send the coming week of run program workouts to Garmin Connect
- *     description: Uploads each workout the program schedules in the next 7 days as a structured Garmin workout on its day (with no weekdays chosen, only the next workout, for today). A workout already on Garmin under the same name is replaced instead of duplicated.
+ *     description: Uploads each workout the program schedules in the next 7 days as a structured Garmin workout on its day (with no weekdays chosen, only the next workout, for today). A workout Sparky sent before under the same name is replaced instead of duplicated. One of that name made on Garmin is left alone and ours is added next to it (`keptExisting`).
  *     tags: [External Integrations]
  *     security:
  *       - cookieAuth: []
@@ -897,7 +897,7 @@ router.post(
  *               scope: { type: 'string', enum: [week, program], description: 'week (default) sends the next 7 days; program sends every workout the program has left.' }
  *     responses:
  *       200:
- *         description: '`{ status: "pushed", workouts: [{ date, name, workoutId, replaced }], partial?, stoppedReason?, remainingWorkouts? }` or `{ status: "no_workout" }`.'
+ *         description: '`{ status: "pushed", workouts: [{ date, name, workoutId, replaced, keptExisting? }], partial?, stoppedReason?, remainingWorkouts? }` or `{ status: "no_workout" }`.'
  *       400:
  *         description: Garmin is not linked or indoor is not a boolean.
  *       409:
@@ -962,7 +962,7 @@ router.post(
  *             required: [preset_id]
  *     responses:
  *       200:
- *         description: '`{ status: "pushed", workoutId, date, name, exercises, unmatched }`.'
+ *         description: '`{ status: "pushed", workoutId, date, name, exercises, unmatched, keptExisting? }`.'
  *       400:
  *         description: Garmin is not linked, the date or preset id is invalid, or the workout has no exercises.
  *       404:
@@ -1021,7 +1021,7 @@ router.post(
  * /integrations/garmin/push-strength-plan:
  *   post:
  *     summary: Send a weekly workout plan to Garmin Connect
- *     description: Uploads the saved workouts of a weekly workout plan and schedules each on the plan's weekdays for the next few weeks (4 by default, at most 12), never past the plan's end day. With no `plan_id` the weekly plans active today are sent. A workout already on Garmin under the same name is replaced and a day it is already on is not scheduled twice. Sequential plans have no weekdays and are refused.
+ *     description: Uploads the saved workouts of a weekly workout plan and schedules each on the plan's weekdays for the next few weeks (4 by default, at most 12), never past the plan's end day. With no `plan_id` the weekly plans active today are sent. A workout Sparky sent before under the same name is replaced (one made on Garmin is left alone and ours is added next to it, `keptExisting` on that workout) and a day it is already on is not scheduled twice. Sequential plans have no weekdays and are refused.
  *     tags: [External Integrations]
  *     security:
  *       - cookieAuth: []

@@ -1,8 +1,9 @@
 """Upload a workout to Garmin Connect without piling up copies of it.
 
 Sending the same workout again (a re-tap, or the next day's push of a plan that
-was edited) replaces the template of that name in place and leaves the calendar
-alone when the workout is already on that day.
+was edited) replaces the one we sent before in place and leaves the calendar
+alone when the workout is already on that day. A workout of the same name that
+we did not send is left alone, and ours is added next to it.
 """
 
 from __future__ import annotations
@@ -12,6 +13,8 @@ import contextvars
 from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Any
+
+from workout_origin import is_marked, same_content, with_marker
 
 AsyncGarminCall = Callable[..., Awaitable[Any]]
 
@@ -88,19 +91,45 @@ def _same_workout(entry: dict[str, Any], workout_id: int | str) -> bool:
     return str(entry.get("workoutId")) == str(workout_id)
 
 
-async def find_workout_id(
-    garmin: Any, name: str, call: AsyncGarminCall
-) -> int | str | None:
-    """The id of the person's own workout with exactly this name, if any."""
+async def _is_ours(
+    garmin: Any,
+    saved: dict[str, Any],
+    workout: dict[str, Any],
+    call: AsyncGarminCall,
+) -> bool:
+    """Whether a same-name workout may be replaced: we sent it, or it is identical."""
+    if is_marked(saved):
+        return True
+    # The list can leave out the description, and never has the steps.
+    full = await call(garmin.get_workout_by_id, saved["workoutId"])
+    return isinstance(full, dict) and (
+        is_marked(full) or same_content(full, workout)
+    )
+
+
+async def find_own_workout(
+    garmin: Any, workout: dict[str, Any], call: AsyncGarminCall
+) -> tuple[int | str | None, bool]:
+    """The earlier copy of this workout that we sent, and whether another has its name.
+
+    A workout of that name we did not send is never offered for replacement:
+    the second value tells the person it was left alone.
+    """
+    others = False
     for page in range(MAX_PAGES):
         workouts = await call(
             garmin.get_workouts, page * PAGE, PAGE, my_workouts_only=True
         )
-        for workout in workouts or []:
-            if workout.get("workoutName") == name and workout.get("workoutId"):
-                return workout["workoutId"]
+        for saved in workouts or []:
+            if saved.get("workoutName") != workout["workoutName"] or not saved.get(
+                "workoutId"
+            ):
+                continue
+            if await _is_ours(garmin, saved, workout, call):
+                return saved["workoutId"], others
+            others = True
         if not workouts or len(workouts) < PAGE:
-            return None
+            return None, others
     # Never report "not found" past the pages we read: that would upload a copy.
     raise ValueError(
         f"Could not tell whether the workout already exists: more than {MAX_PAGES * PAGE} workouts on Garmin Connect."
@@ -123,7 +152,8 @@ async def _publish_workout_unlocked(
     day: str,
     call: AsyncGarminCall,
 ) -> dict[str, Any]:
-    existing = await find_workout_id(garmin, workout["workoutName"], call)
+    existing, kept_existing = await find_own_workout(garmin, workout, call)
+    workout = with_marker(workout)
     if existing is not None:
         await call(
             garmin.update_workout, existing, {**workout, "workoutId": existing}
@@ -143,6 +173,7 @@ async def _publish_workout_unlocked(
     return {
         "workout_id": workout_id,
         "replaced": existing is not None,
+        "kept_existing": kept_existing,
         "already_scheduled": already,
     }
 
@@ -201,6 +232,7 @@ async def publish_workout_on_days(
         return {
             "workout_id": workout_id,
             "replaced": first["replaced"],
+            "kept_existing": first["kept_existing"],
             "days": days,
             "scheduled": scheduled,
         }

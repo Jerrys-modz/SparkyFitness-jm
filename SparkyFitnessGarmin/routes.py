@@ -48,6 +48,7 @@ from personal_api import (
     exchange_api_key,
 )
 from strength import build_strength_workout, garmin_matches
+from workout_origin import describe_origin
 from workout_publish import (
     publish_workout,
     publish_workout_on_days,
@@ -2397,7 +2398,7 @@ async def get_activities_and_workouts(request_data: ActivitiesAndWorkoutsRequest
                 return workout_item
             try:
                 w_details = await safe_garmin_call(garmin.get_workout_by_id, w_id)
-                return w_details if w_details else workout_item
+                return describe_origin(w_details) if w_details else workout_item
             except Exception as w_err:
                 logger.warning(
                     f"Could not retrieve details for workout ID {w_id}: {w_err}"
@@ -2598,8 +2599,8 @@ MAX_WEEK_WORKOUTS = 14
 async def push_run_week(request_data: PushRunWeekRequest):
     """Upload several running workouts and schedule each on its own day.
 
-    One login covers them all. A workout already on Garmin under the same name
-    is replaced in place, and one already on that day is not scheduled twice.
+    One login covers them all. A workout sent before under the same name is
+    replaced in place, and one already on that day is not scheduled twice.
     """
     if not request_data.tokens or not request_data.workouts:
         raise HTTPException(status_code=400, detail="Missing tokens or workouts.")
@@ -2711,8 +2712,8 @@ async def push_strength_plan(request_data: PushStrengthPlanRequest):
     """Upload several strength workouts and schedule each on all of its days.
 
     One login covers them all. A workout is uploaded once however many days it
-    is on, one already on Garmin under the same name is replaced in place, and
-    a day it is already scheduled on is not scheduled twice.
+    is on, one sent before under the same name is replaced in place, and a day
+    it is already scheduled on is not scheduled twice.
     """
     if not request_data.tokens or not request_data.workouts:
         raise HTTPException(status_code=400, detail="Missing tokens or workouts.")

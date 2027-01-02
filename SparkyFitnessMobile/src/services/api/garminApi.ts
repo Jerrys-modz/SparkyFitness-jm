@@ -17,6 +17,8 @@ export type PushRunWorkoutResult =
       date: string;
       name: string;
       steps: number;
+      /** Garmin had a workout of this name that Sparky did not send; it was left alone. */
+      keptExisting?: boolean;
     };
 
 export type PushRunWeekResult =
@@ -28,6 +30,8 @@ export type PushRunWeekResult =
         name: string;
         workoutId: number | string;
         replaced: boolean;
+        /** Garmin had a workout of this name that Sparky did not send; it was left alone. */
+        keptExisting?: boolean;
       }[];
     };
 
@@ -55,6 +59,8 @@ export interface PushStrengthWorkoutResult {
   exercises: number;
   /** Exercises Garmin's catalog had no name for; they go up as generic steps. */
   unmatched: string[];
+  /** Garmin had a workout of this name that Sparky did not send; it was left alone. */
+  keptExisting?: boolean;
 }
 
 const fetchGarminStatus = (): Promise<GarminStatusResponse> =>
@@ -117,6 +123,8 @@ export type PushStrengthPlanResult =
         workoutId: number | string;
         days: number;
         replaced: boolean;
+        /** Garmin had a workout of this name that Sparky did not send; it was left alone. */
+        keptExisting?: boolean;
         unmatched: string[];
       }[];
       skipped: string[];
