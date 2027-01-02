@@ -2,12 +2,15 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { View, Text } from 'react-native';
 import { formatLocalizedNumber } from '../../localization';
+import Button from '../ui/Button';
 import { spmText, strideText } from '../../utils/cardioSessionStats';
 import type { FormSeriesSummary, RunFormTrend } from '../../utils/runningForm';
 
 interface RunningFormCardProps {
   trend: RunFormTrend;
   distanceUnit: 'km' | 'miles';
+  /** Opens the video check; left out where the phone cannot do it. */
+  onVideoCheck?: () => void;
 }
 
 /** The newest runs shown as bars; older ones fall off the left. */
@@ -80,6 +83,7 @@ const signed = (value: number, digits: number) =>
 const RunningFormCard: React.FC<RunningFormCardProps> = ({
   trend,
   distanceUnit,
+  onVideoCheck,
 }) => {
   const { t } = useTranslation();
   const { cadence, stride } = trend;
@@ -140,6 +144,15 @@ const RunningFormCard: React.FC<RunningFormCardProps> = ({
           defaultValue: 'A treadmill run counts once its steps were measured.',
         })}
       </Text>
+      {onVideoCheck ? (
+        <View className="mt-3">
+          <Button variant="outline" onPress={onVideoCheck}>
+            {t('runVideo.open', {
+              defaultValue: 'Check your form on video',
+            })}
+          </Button>
+        </View>
+      ) : null}
     </View>
   );
 };

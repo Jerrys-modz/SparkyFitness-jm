@@ -1,6 +1,6 @@
 # AGENTS.md
 
-*Last updated: 2026-12-31*
+*Last updated: 2027-01-02*
 
 This is the repo-root monorepo guide for SparkyFitness. Use it to choose the right package, understand shared repo-level rules, and find the next guide to read.
 
@@ -97,6 +97,10 @@ Owner-only `/api/v2/injuries` over `injuries` and `injury_checkins`; contract `s
 ## Bowel tracking (#4798)
 
 `bowel_movements` and `bowel_no_movement_days` behind `/api/v2/bowel-tracking` (contract `shared/src/schemas/api/BowelTracking.api.zod.ts`, types and summaries `shared/src/utils/bowelTracking.ts`), feature key `bowelTracking`, sharing through the `symptoms` permission; import of old symptom entries is owner-only. A day with nothing logged is unknown, never zero; only a "no movement" mark is zero. Wording says "seen together", never a cause, and there is no score or diagnosis. Never in Social, share cards, Year in Review, challenges or "What affects me". Web: Check-In tab, Reports pill, doctor report section. Mobile: `screens/Bowel*`, `components/bowel/`, offline through the outbox (`offline/bowelOffline.ts`, kind `bowel.log`; the no-movement mark is online only).
+
+## Running form video
+
+Mobile only, nothing saved and no server route. `shared/src/runningForm/analyze.ts` (`analyzeRunningForm`) reads one side-on video from body dots: cadence, lean, bounce, and shin, knee and foot at each landing, all from the near leg. Below 50 real pictures a second the landing is null, never guessed, and the screen must not call the form fine then. The pictures come from `analyzeRunVideo` in `modules/pose-tracking`, which decodes in order at up to 120 a second (rep counting's `analyzeVideo` stays at 30 or less). `RunVideoScreen` shows them next to the watch's own columns on a picked run (`runWatchNumbers`), whose cadence also settles how slow a slow-motion video is (`guessRunVideoSlowdown`). One suggestion at most; never describe it as preventing injury. Not built yet: front or back view, saved history, web.
 
 ## Race log
 

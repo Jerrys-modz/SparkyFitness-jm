@@ -3,6 +3,7 @@ import { ScrollView, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RUNNER_ROUTINES } from '@workspace/shared';
+import { isRunVideoAvailable } from '../../modules/pose-tracking';
 import Button from '../components/ui/Button';
 import { useActiveWorkoutBarPadding } from '../components/ActiveWorkoutBar';
 import {
@@ -67,6 +68,19 @@ const RunnerRoutinesScreen: React.FC<Props> = ({ navigation }) => {
               defaultValue: 'Connect to your server to add or start a routine.',
             })}
           </Text>
+        ) : null}
+
+        {isRunVideoAvailable ? (
+          <View className="mt-4">
+            <Button
+              variant="outline"
+              onPress={() => navigation.navigate('RunVideo')}
+            >
+              {t('runVideo.open', {
+                defaultValue: 'Check your form on video',
+              })}
+            </Button>
+          </View>
         ) : null}
 
         {RUNNER_ROUTINES.map((routine) => {

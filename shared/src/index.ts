@@ -632,6 +632,7 @@ export * from './schemas/database/UserCoaches.zod.ts';
 export * from './schemas/database/CoachNudges.zod.ts';
 export * from './coaches/index.ts';
 export * from './repCounting/index.ts';
+export * from './runningForm/analyze.ts';
 export * from './utils/loggingStreak.ts';
 export * from './utils/measuredRest.ts';
 

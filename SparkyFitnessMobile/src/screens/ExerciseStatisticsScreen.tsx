@@ -33,6 +33,7 @@ import { useAppPreferencesStore } from '../stores/appPreferencesStore';
 import type { ReportSectionKey } from '../constants/reports';
 import StatusView from '../components/StatusView';
 import CollapsibleSection from '../components/CollapsibleSection';
+import { isRunVideoAvailable } from '../../modules/pose-tracking';
 import RunningFormCard from '../components/exerciseStats/RunningFormCard';
 import ExerciseSessionList from '../components/exerciseStats/ExerciseSessionList';
 import RunningTrendsCard from '../components/exerciseStats/RunningTrendsCard';
@@ -392,7 +393,15 @@ const ExerciseStatisticsScreen: React.FC<ExerciseStatisticsScreenProps> = ({
             distanceUnit={cardio.distanceUnit}
           />
         ) : null}
-        <RunningFormCard trend={formTrend} distanceUnit={cardio.distanceUnit} />
+        <RunningFormCard
+          trend={formTrend}
+          distanceUnit={cardio.distanceUnit}
+          onVideoCheck={
+            isRunVideoAvailable
+              ? () => navigation.navigate('RunVideo')
+              : undefined
+          }
+        />
         <Text className="text-text-secondary text-xs mb-3">
           {t('exerciseStatistics.cardio.hint', {
             defaultValue: 'Tap a workout for its route and heart rate.',

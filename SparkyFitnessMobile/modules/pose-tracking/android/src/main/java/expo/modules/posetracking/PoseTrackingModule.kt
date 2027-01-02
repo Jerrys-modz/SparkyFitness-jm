@@ -32,6 +32,17 @@ class PoseTrackingModule : Module() {
       }
     }
 
+    AsyncFunction("analyzeRunVideo") { uri: String, maxFps: Double, maxFrames: Int, promise: Promise ->
+      val run = latestRun.incrementAndGet()
+      videoExecutor.execute {
+        try {
+          promise.resolve(analyzeInOrder(uri, maxFps, maxFrames, run))
+        } catch (error: Exception) {
+          promise.reject("ERR_POSE_VIDEO", error.message ?: "The video could not be read.", error)
+        }
+      }
+    }
+
     Function("cancelAnalysis") { latestRun.incrementAndGet() }
 
     View(PoseCameraView::class) {
@@ -80,6 +91,29 @@ class PoseTrackingModule : Module() {
       return mapOf("frames" to frames, "durationMs" to durationMs.toDouble())
     } finally {
       retriever.release()
+    }
+  }
+
+  private fun analyzeInOrder(
+    uri: String,
+    maxFps: Double,
+    maxFrames: Int,
+    run: Int,
+  ): Map<String, Any> {
+    val context = requireNotNull(appContext.reactContext) { "The app is not ready." }
+    val frames = ArrayList<Map<String, Any>>()
+    PoseEngine.create(context, RunningMode.VIDEO).use { landmarker ->
+      val durationMs = SequentialVideoReader.read(
+        context, Uri.parse(uri), maxFps, maxFrames,
+        isCancelled = { latestRun.get() != run },
+      ) { bitmap, timeMs, total ->
+        val result = landmarker.detectForVideo(BitmapImageBuilder(bitmap).build(), timeMs)
+        frames.add(PoseEngine.pack(result, timeMs, bitmap.width.toDouble() / bitmap.height, 128.0))
+        if (frames.size % 10 == 0) {
+          sendEvent("onProgress", mapOf("done" to minOf(frames.size, total), "total" to total))
+        }
+      }
+      return mapOf("frames" to frames, "durationMs" to durationMs.toDouble())
     }
   }
 

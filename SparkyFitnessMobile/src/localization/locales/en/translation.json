@@ -17797,5 +17797,79 @@
       "use": "Use for training paces"
     },
     "planLink": "Training plan"
+  },
+  "runVideo": {
+    "problem": {
+      "noPerson": "No person was found in that video.",
+      "legsHidden": "Your legs are out of sight for too much of the video. Film your whole body, feet included.",
+      "notFromSide": "This looks filmed from the front or back. Film straight from the side.",
+      "tooFewStrides": "There are too few clear strides. Film at least 5 seconds of running with the camera still."
+    },
+    "strike": {
+      "heel": "Heel first",
+      "midfoot": "Flat",
+      "forefoot": "Front first"
+    },
+    "focus": {
+      "shorterSteps": "Your foot lands well ahead of your knee. At the same speed, try slightly shorter, quicker steps: about {{cadence}}.",
+      "shorterStepsOnly": "Your foot lands well ahead of your knee. Try landing it a little closer under you.",
+      "leaningBack": "Your upper body leans back. Try running tall with a slight lean from the ankles.",
+      "leaningFar": "Your upper body leans well forward. Try running taller, with your chest up.",
+      "none": "Nothing stands out. Film again when you want to compare.",
+      "title": "One thing to try",
+      "partly": "Your landing could not be checked, so this is only part of the picture."
+    },
+    "degrees": "{{value}}°",
+    "inches": "{{value}} in",
+    "centimetres": "{{value}} cm",
+    "speed": {
+      "normal": "Normal",
+      "slower": "{{times}}× slower",
+      "title": "Video speed",
+      "guessed": "This looks like slow motion. Change it if that is wrong.",
+      "unlikely": "Nobody runs at this cadence. Try another video speed."
+    },
+    "title": "Running form video",
+    "how": {
+      "title": "How to film",
+      "side": "Put the phone straight to your side at hip height, with your whole body and both feet in view. A treadmill works best.",
+      "speed": "Keep the phone still and film about 10 seconds in slow motion, or at 60 or more frames per second."
+    },
+    "privacy": "The video is read on this phone and never uploaded. Please do not film other people.",
+    "run": {
+      "title": "Which run was this?",
+      "none": "None",
+      "nothing": "No watch measured your form on that run.",
+      "error": "That run could not be loaded."
+    },
+    "failed": "That video could not be read.",
+    "reading": "Reading your video: {{percent}}%",
+    "another": "Choose another video",
+    "choose": "Choose a video",
+    "open": "Check your form on video",
+    "row": {
+      "cadence": "Cadence",
+      "bounce": "Bounce",
+      "contact": "Ground contact",
+      "stride": "Stride length",
+      "shin": "Shin at landing",
+      "knee": "Knee bend at landing",
+      "strike": "Foot at landing",
+      "lean": "Body lean"
+    },
+    "milliseconds": "{{value}} ms",
+    "strides_one": "From {{count}} stride",
+    "strides_other": "From {{count}} strides",
+    "fromVideo": "Video",
+    "fromWatch": "Run average",
+    "cadenceDiffers": "The cadence here differs from the run average. You may have run at another pace on camera, or picked another run.",
+    "tooFewPictures": "This video could not show how your foot lands. Film in slow motion, or at 60 or more frames per second.",
+    "needsHeight": "Log your height in a check-in to see your bounce from the video.",
+    "video": "Your running video with body points on it",
+    "pause": "Pause",
+    "play": "Play slowly",
+    "previousLanding": "Previous landing",
+    "nextLanding": "Next landing",
+    "landingOf": "Landing {{number}} of {{total}} · shin {{angle}}"
   }
 }

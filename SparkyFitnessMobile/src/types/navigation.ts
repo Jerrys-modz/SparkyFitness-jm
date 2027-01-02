@@ -170,6 +170,7 @@ export type RootStackParamList = {
   WorkoutSplits: { goal?: WorkoutSplitGoal } | undefined;
   WorkoutFinder: undefined;
   RunnerRoutines: undefined;
+  RunVideo: undefined;
   HybridRace: undefined;
   WorkoutSplitImport: {
     splitId: string;

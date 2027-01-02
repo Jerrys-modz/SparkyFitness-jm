@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreImage
 import ExpoModulesCore
 import MediaPipeTasksVision
 
@@ -44,6 +45,37 @@ public class PoseTrackingModule: Module, @unchecked Sendable {
           self.videoQueue.async {
             do {
               promise.resolve(try self.analyze(asset: asset, durationMs: durationMs, fps: fps, run: run))
+            } catch {
+              promise.reject("ERR_POSE_VIDEO", error.localizedDescription)
+            }
+          }
+        } catch {
+          promise.reject("ERR_POSE_VIDEO", error.localizedDescription)
+        }
+      }
+    }
+
+    AsyncFunction("analyzeRunVideo") {
+      (uri: String, maxFps: Double, maxFrames: Int, promise: Promise) in
+      let run = self.nextRun()
+      guard let url = URL(string: uri) else {
+        promise.reject("ERR_POSE_VIDEO", "That video cannot be opened.")
+        return
+      }
+      let asset = AVURLAsset(url: url)
+      Task {
+        do {
+          guard let track = try await asset.loadTracks(withMediaType: .video).first else {
+            throw self.failure("That file has no video.")
+          }
+          let (range, transform, rate) = try await track.load(
+            .timeRange, .preferredTransform, .nominalFrameRate)
+          self.videoQueue.async {
+            do {
+              promise.resolve(
+                try self.analyzeInOrder(
+                  asset: asset, track: track, range: range, transform: transform,
+                  sourceFps: Double(rate), maxFps: maxFps, maxFrames: maxFrames, run: run))
             } catch {
               promise.reject("ERR_POSE_VIDEO", error.localizedDescription)
             }
@@ -106,5 +138,85 @@ public class PoseTrackingModule: Module, @unchecked Sendable {
     }
     if !isCurrent(run) { throw failure("cancelled") }
     return ["frames": frames, "durationMs": durationMs]
+  }
+
+  /// Every picture in order, which is far quicker at 120 a second than asking
+  /// for each time by itself, and gives the exact time of each one.
+  private func analyzeInOrder(
+    asset: AVURLAsset, track: AVAssetTrack, range: CMTimeRange, transform: CGAffineTransform,
+    sourceFps: Double, maxFps: Double, maxFrames: Int, run: Int
+  ) throws -> [String: Any] {
+    let fps = min(sourceFps > 0 ? sourceFps : 30, max(1, maxFps))
+    let length = CMTimeGetSeconds(range.duration)
+    let window = min(length, Double(maxFrames) / fps)
+    let start = CMTimeGetSeconds(range.start) + (length - window) / 2
+    let total = max(1, Int(window * fps))
+
+    let reader = try AVAssetReader(asset: asset)
+    let output = AVAssetReaderTrackOutput(
+      track: track,
+      outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
+    output.alwaysCopiesSampleData = false
+    guard reader.canAdd(output) else { throw failure("The video could not be read.") }
+    reader.add(output)
+    reader.timeRange = CMTimeRange(
+      start: CMTime(seconds: start, preferredTimescale: 600_000),
+      duration: CMTime(seconds: window, preferredTimescale: 600_000))
+    guard reader.startReading() else {
+      throw reader.error ?? failure("The video could not be read.")
+    }
+    defer { reader.cancelReading() }
+
+    let orientation = uprightOrientation(transform)
+    let context = CIContext(options: [.cacheIntermediates: false])
+    let landmarker = try PoseLandmarker(options: PoseEngine.options(mode: .video))
+    var frames: [[String: Any]] = []
+    var nextAt = -Double.infinity
+    var lastMs = -1
+    while frames.count < maxFrames, let sample = output.copyNextSampleBuffer() {
+      if !isCurrent(run) { throw failure("cancelled") }
+      try autoreleasepool {
+        let at = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sample))
+        guard at.isFinite, at >= nextAt, let buffer = CMSampleBufferGetImageBuffer(sample) else {
+          return
+        }
+        // A little early is fine, so an uneven 240 still gives every other one.
+        nextAt = at + 0.9 / fps
+        var picture = CIImage(cvPixelBuffer: buffer).oriented(orientation)
+        let scale = min(1, 640 / max(picture.extent.width, picture.extent.height))
+        picture = picture.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        guard let image = context.createCGImage(picture, from: picture.extent.integral) else {
+          return
+        }
+        let timeMs = max(lastMs + 1, Int((at * 1000).rounded()))
+        lastMs = timeMs
+        let result = try landmarker.detect(
+          videoFrame: MPImage(uiImage: UIImage(cgImage: image)),
+          timestampInMilliseconds: timeMs)
+        frames.append(
+          PoseEngine.pack(
+            result, timeMs: timeMs,
+            aspectRatio: Double(image.width) / Double(image.height), brightness: 128))
+        if frames.count % 10 == 0 {
+          sendEvent("onProgress", ["done": min(frames.count, total), "total": total])
+        }
+      }
+    }
+    if !isCurrent(run) { throw failure("cancelled") }
+    if reader.status == .failed {
+      throw reader.error ?? failure("The video could not be read.")
+    }
+    return ["frames": frames, "durationMs": Int(length * 1000)]
+  }
+
+  /// How to turn the stored picture so that the person stands upright.
+  private func uprightOrientation(_ transform: CGAffineTransform) -> CGImagePropertyOrientation {
+    let degrees = (atan2(transform.b, transform.a) * 180 / .pi).rounded()
+    switch degrees {
+    case 90: return .right
+    case -90: return .left
+    case 180, -180: return .down
+    default: return .up
+    }
   }
 }

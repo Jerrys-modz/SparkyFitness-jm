@@ -55,6 +55,16 @@ declare class PoseTrackingNativeModule extends NativeModule<{
   onProgress: (event: { done: number; total: number }) => void;
 }> {
   analyzeVideo(uri: string, framesPerSecond: number): Promise<AnalyzedVideo>;
+  /**
+   * Reads pictures one after another at the video's own rate, up to
+   * `maxFramesPerSecond`, from the middle of the video until `maxFrames`.
+   * Missing on a build made before it existed.
+   */
+  analyzeRunVideo?(
+    uri: string,
+    maxFramesPerSecond: number,
+    maxFrames: number
+  ): Promise<AnalyzedVideo>;
   cancelAnalysis(): void;
 }
 
@@ -63,6 +73,10 @@ export const poseTracking =
 
 /** False on a build made before the module existed. */
 export const isPoseTrackingAvailable = poseTracking !== null;
+
+/** False on a build that cannot read a video fast enough for running. */
+export const isRunVideoAvailable =
+  typeof poseTracking?.analyzeRunVideo === 'function';
 
 export const PoseCameraView: ComponentType<PoseCameraViewProps> | null =
   poseTracking !== null

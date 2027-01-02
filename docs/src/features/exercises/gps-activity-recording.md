@@ -367,7 +367,7 @@ For a run, the app also works out your **cadence** (steps per minute while you w
 - **Runs recorded on the Apple Watch** use the steps the watch counted, then the steps Apple Health has for the run, then the steps your phone counted if you carried it. A run the watch had to pick back up part-way through (for example after the app was closed) does not use the watch's count, because it only covers the part after the restart. If the steps are too few, or too few for the distance covered, nothing is shown. The app never asks for Motion & Fitness access only to do this: if you have not allowed it, the run is saved without them.
 - **After correcting a treadmill distance** (see below), the stride length is worked out again from the corrected distance.
 
-**Library → Exercise statistics → Cardio** has a **Running form** card showing your latest cadence and stride length, the average for the range, how the latest run compares with the earlier ones, and a bar for each recent run. It follows the range chosen at the top of the screen.
+**Library → Exercise statistics → Cardio** has a **Running form** card showing your latest cadence and stride length, the average for the range, how the latest run compares with the earlier ones, and a bar for each recent run. It follows the range chosen at the top of the screen. **Check your form on video** opens [Running Form Video](/features/exercises/running-form-video).
 
 ## Personal records
 
