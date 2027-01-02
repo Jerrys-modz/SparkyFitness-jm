@@ -141,7 +141,9 @@ describe('garmin workout push', () => {
 
   it('uploads the due workout on the given day', async () => {
     vi.mocked(getRunProgram).mockResolvedValue(program);
-    vi.mocked(garminConnectService.pushRunWorkout).mockResolvedValue(555);
+    vi.mocked(garminConnectService.pushRunWorkout).mockResolvedValue({
+      workoutId: 555,
+    });
     const result = await pushNextRunWorkoutToGarmin('u', 'u', '2026-12-05');
     expect(result).toEqual({
       status: 'pushed',
@@ -162,7 +164,9 @@ describe('garmin workout push', () => {
 
   it('marks the workout as a treadmill run when asked', async () => {
     vi.mocked(getRunProgram).mockResolvedValue(program);
-    vi.mocked(garminConnectService.pushRunWorkout).mockResolvedValue(556);
+    vi.mocked(garminConnectService.pushRunWorkout).mockResolvedValue({
+      workoutId: 556,
+    });
     await pushNextRunWorkoutToGarmin('u', 'u', '2026-12-05', true);
     expect(garminConnectService.pushRunWorkout).toHaveBeenCalledWith(
       'u',
@@ -201,7 +205,10 @@ describe('garmin workout push', () => {
     };
     const sentSteps = async () => {
       vi.mocked(getRunProgram).mockResolvedValue(zone2Program);
-      vi.mocked(garminConnectService.pushRunWorkout).mockResolvedValue(1);
+      vi.mocked(garminConnectService.pushRunWorkout).mockResolvedValue({
+        workoutId: 1,
+        keptExisting: false,
+      });
       await pushNextRunWorkoutToGarmin('u', 'u', '2026-12-05');
       return vi.mocked(garminConnectService.pushRunWorkout).mock.calls[0][1]
         .steps;
@@ -455,6 +462,20 @@ describe('garmin strength push', () => {
       },
     ],
   };
+
+  it('says when a workout of that name made on Garmin was left alone', async () => {
+    vi.mocked(getWorkoutPresetById).mockResolvedValue(preset);
+    vi.mocked(garminConnectService.pushStrengthWorkout).mockResolvedValue({
+      workoutId: 9,
+      keptExisting: true,
+      unmatched: [],
+      matches: [],
+    });
+    expect(await pushPresetToGarmin('u', 12, '2026-12-05')).toMatchObject({
+      status: 'pushed',
+      keptExisting: true,
+    });
+  });
 
   it('sends the preset with kilogram weights and Garmin-ready sets', async () => {
     vi.mocked(getWorkoutPresetById).mockResolvedValue(preset);

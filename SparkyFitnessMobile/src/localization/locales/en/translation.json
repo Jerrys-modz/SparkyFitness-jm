@@ -15638,6 +15638,7 @@
     "alreadySent": "This program is already on your Garmin calendar.",
     "sentThrough": "Sent to Garmin through {{date}}. Sending again replaces them.",
     "error": "Could not send the workout to Garmin Connect",
+    "keptExisting": "Garmin already had a workout with the same name that SparkyFitness did not send. It was left as it is, and the new one was added next to it.",
     "nothing": "No workout to send",
     "planSentHint_one": "{{count}} workout from {{from}} to {{to}} is on your Garmin calendar and will reach your watch with its next sync.",
     "planSentHint_other": "{{count}} workouts from {{from}} to {{to}} are on your Garmin calendar and will reach your watch with its next sync.",

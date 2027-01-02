@@ -9743,6 +9743,9 @@
   "i18n": {
     "locale": "en-US"
   },
+  "garminPush": {
+    "keptExisting": "Garmin already had a workout with the same name that SparkyFitness did not send. It was left as it is, and the new one was added next to it."
+  },
   "integrations": {
     "corosLinkError": "Failed to link COROS account.",
     "corosLinkSuccess": "COROS account successfully linked!",

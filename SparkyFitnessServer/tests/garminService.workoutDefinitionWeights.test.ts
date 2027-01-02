@@ -85,6 +85,42 @@ function capturedSetWeight() {
   return call[4][0].weight;
 }
 
+describe('processGarminWorkoutDefinition and workouts Sparky sent', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(exerciseRepository.findExerciseByNameAndUserId).mockResolvedValue(
+      { id: 'exercise-1', name: 'Bench Press', category: 'strength' }
+    );
+    vi.mocked(workoutPresetRepository.getWorkoutPresetByName).mockResolvedValue(
+      { id: 7 }
+    );
+  });
+
+  it('leaves the saved workout alone when the sent one is unchanged', async () => {
+    await processGarminWorkoutDefinition(UID, {
+      ...buildWorkoutData('kilogram'),
+      sparky_origin: 'sent',
+    });
+    expect(
+      workoutPresetRepository.addExerciseToWorkoutPreset
+    ).not.toHaveBeenCalled();
+    expect(workoutPresetRepository.createWorkoutPreset).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a sent workout whose exercises were changed on Garmin', 'edited'],
+    ['a workout made on Garmin', undefined],
+  ] as const)('imports %s', async (_what, sparky_origin) => {
+    await processGarminWorkoutDefinition(UID, {
+      ...buildWorkoutData('kilogram'),
+      sparky_origin,
+    });
+    expect(
+      workoutPresetRepository.addExerciseToWorkoutPreset
+    ).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('processGarminWorkoutDefinition set weights', () => {
   beforeEach(() => {
     vi.clearAllMocks();
