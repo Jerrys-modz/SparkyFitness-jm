@@ -3,10 +3,12 @@ import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   pushRunWeekToGarmin,
+  pushStrengthPlanToGarmin,
   pushStrengthWorkoutToGarmin,
 } from '@/api/Integrations/integrations';
 import {
   usePushRunWeekToGarminMutation,
+  usePushStrengthPlanToGarminMutation,
   usePushStrengthWorkoutToGarminMutation,
 } from '@/hooks/Integrations/useGarminWorkoutPush';
 
@@ -36,11 +38,11 @@ const wrapper = ({ children }: { children: React.ReactNode }) => (
 
 const shown = (): string => mockToast.mock.calls[0]?.[0].description;
 
-describe('a workout of the same name made on Garmin', () => {
+describe('what a finished send to Garmin says', () => {
   beforeEach(() => mockToast.mockReset());
 
   it.each([true, undefined])(
-    'is mentioned only when it was left alone (%s)',
+    'mentions a same-name workout only when it was left alone (%s)',
     async (keptExisting) => {
       (pushStrengthWorkoutToGarmin as jest.Mock).mockResolvedValue({
         status: 'pushed',
@@ -64,7 +66,7 @@ describe('a workout of the same name made on Garmin', () => {
     }
   );
 
-  it('is mentioned once for a week of runs', async () => {
+  it('mentions it once for a week of runs', async () => {
     const run = { workoutId: 1, replaced: false, keptExisting: true };
     (pushRunWeekToGarmin as jest.Mock).mockResolvedValue({
       status: 'pushed',
@@ -78,5 +80,40 @@ describe('a workout of the same name made on Garmin', () => {
     });
     await act(() => result.current.mutateAsync(false));
     expect(shown().split('It was left as it is')).toHaveLength(2);
+  });
+
+  it('says what is left when Garmin stopped part way', async () => {
+    (pushStrengthPlanToGarmin as jest.Mock).mockResolvedValue({
+      status: 'pushed',
+      from: '2026-12-05',
+      to: '2026-12-06',
+      workouts: [
+        {
+          name: 'A',
+          workoutId: 1,
+          days: 2,
+          replaced: false,
+          unmatched: [],
+          superseded: true,
+        },
+      ],
+      skipped: ['Carry day'],
+      partial: true,
+      stoppedReason: 'rate_limited',
+      remainingWorkouts: 3,
+      notSent: [],
+    });
+    const { result } = renderHook(() => usePushStrengthPlanToGarminMutation(), {
+      wrapper,
+    });
+    await act(() => result.current.mutateAsync({ planId: 1 }));
+    const text = shown();
+    expect(text).toContain('3 workouts are still to send');
+    expect(text).toContain('Garmin asked to slow down');
+    expect(text).toContain('Not sent: Carry day');
+    expect(text).toContain('A newer send was already on Garmin');
+    expect(mockToast.mock.calls[0]?.[0].title).toBe(
+      'Partly sent to Garmin Connect'
+    );
   });
 });

@@ -1,7 +1,13 @@
 import { act, renderHook } from '@testing-library/react-native';
 import Toast from 'react-native-toast-message';
-import { useSendPresetToGarmin } from '../../src/hooks/useGarminWorkoutPush';
-import { pushStrengthWorkoutToGarmin } from '../../src/services/api/garminApi';
+import {
+  useSendPresetToGarmin,
+  useSendStrengthPlanToGarmin,
+} from '../../src/hooks/useGarminWorkoutPush';
+import {
+  pushStrengthPlanToGarmin,
+  pushStrengthWorkoutToGarmin,
+} from '../../src/services/api/garminApi';
 import { createQueryWrapper, createTestQueryClient } from './queryTestUtils';
 
 jest.mock('../../src/services/api/garminApi', () => ({
@@ -15,11 +21,11 @@ jest.mock('../../src/services/api/garminApi', () => ({
 const shown = (): string =>
   (Toast.show as jest.Mock).mock.calls[0]?.[0].text2 ?? '';
 
-describe('a workout of the same name made on Garmin', () => {
+describe('what a finished send to Garmin says', () => {
   beforeEach(() => jest.clearAllMocks());
 
   it.each([true, undefined])(
-    'is mentioned only when it was left alone (%s)',
+    'mentions a same-name workout only when it was left alone (%s)',
     async (keptExisting) => {
       (pushStrengthWorkoutToGarmin as jest.Mock).mockResolvedValue({
         status: 'pushed',
@@ -41,4 +47,41 @@ describe('a workout of the same name made on Garmin', () => {
       );
     }
   );
+
+  it('says what is left when Garmin stopped part way', async () => {
+    (pushStrengthPlanToGarmin as jest.Mock).mockResolvedValue({
+      status: 'pushed',
+      from: '2026-12-05',
+      to: '2026-12-06',
+      workouts: [
+        {
+          name: 'A',
+          workoutId: 1,
+          days: 2,
+          replaced: false,
+          unmatched: [],
+          superseded: true,
+        },
+      ],
+      skipped: ['Carry day'],
+      partial: true,
+      stoppedReason: 'rate_limited',
+      remainingWorkouts: 3,
+      notSent: [],
+    });
+    const { result } = await renderHook(() => useSendStrengthPlanToGarmin(), {
+      wrapper: createQueryWrapper(createTestQueryClient()),
+    });
+    await act(async () => {
+      await result.current.mutateAsync('1');
+    });
+    const text = shown();
+    expect(text).toContain('3 workouts are still to send');
+    expect(text).toContain('Garmin asked to slow down');
+    expect(text).toContain('Not sent: Carry day');
+    expect(text).toContain('A newer send was already on Garmin');
+    expect((Toast.show as jest.Mock).mock.calls[0]?.[0].text1).toBe(
+      'Partly sent to Garmin Connect'
+    );
+  });
 });

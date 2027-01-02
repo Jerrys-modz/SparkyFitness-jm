@@ -12,6 +12,7 @@ export * from './schemas/api/Livsmedelsverket.api.zod.ts';
 export * from './schemas/api/FoodCatalog.api.zod.ts';
 export * from './schemas/api/CorosSync.api.zod.ts';
 export * from './schemas/api/ManualSync.api.zod.ts';
+export * from './integrations/garminSend.ts';
 export * from './integrations/manualSync.ts';
 export * from './schemas/api/CustomCategories.api.zod.ts';
 export * from './schemas/api/Routines.api.zod.ts';

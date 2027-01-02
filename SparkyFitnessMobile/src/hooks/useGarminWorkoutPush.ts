@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { garminSendNotes, type GarminSendNote } from '@workspace/shared';
 import Toast from 'react-native-toast-message';
 import {
   fetchGarminLinked,
@@ -45,16 +46,60 @@ function useSendFailedToast() {
   };
 }
 
-/** The hint of a finished send, plus what happened to a workout that was there. */
+/** The hint of a finished send, plus what else the person should know about it. */
 function useSentDescription() {
   const { t } = useTranslation();
-  return (hint: string, sent: { keptExisting?: boolean }[]) =>
-    sent.some((workout) => workout.keptExisting)
-      ? `${hint} ${t('garminPush.keptExisting', {
+  const word = (note: GarminSendNote): string => {
+    switch (note.id) {
+      case 'remaining':
+        return t('garminPush.remaining', {
+          count: note.count,
+          defaultValue: '{{count}} workouts are still to send.',
+        });
+      case 'stopped':
+        switch (note.reason) {
+          case 'sign_in_needed':
+            return t('garminPush.stoppedSignIn', {
+              defaultValue:
+                'Garmin needs you to sign in again. Then send again to add the rest.',
+            });
+          case 'rate_limited':
+            return t('garminPush.stoppedRateLimit', {
+              defaultValue:
+                'Garmin asked to slow down. Wait a while, then send again to add the rest.',
+            });
+          case 'link_removed':
+          case 'link_changed':
+            return t('garminPush.stoppedLink', {
+              defaultValue:
+                'Your Garmin connection changed during the send. Check it, then send again to add the rest.',
+            });
+          default:
+            return t('garminPush.stoppedGarmin', {
+              defaultValue:
+                'Garmin stopped answering. Send again to add the rest.',
+            });
+        }
+      case 'skipped':
+        return t('garminPush.skipped', {
+          names: note.names.join(', '),
+          defaultValue:
+            'Not sent: {{names}}. A workout needs exercises, must not be too long, and cannot hold a weighted carry.',
+        });
+      case 'superseded':
+        return t('garminPush.superseded', {
+          defaultValue:
+            'A newer send was already on Garmin, so that one was kept.',
+        });
+      case 'keptExisting':
+        return t('garminPush.keptExisting', {
           defaultValue:
             'Garmin already had a workout with the same name that SparkyFitness did not send. It was left as it is, and the new one was added next to it.',
-        })}`
-      : hint;
+        });
+    }
+  };
+  return (hint: string, sent: Parameters<typeof garminSendNotes>[0]) =>
+    [hint, ...garminSendNotes(sent).map(word)].join(' ');
 }
 
 /** Sends the run program's next workout to Garmin Connect and says how it went. */
@@ -82,7 +127,7 @@ export function useSendRunWorkoutToGarmin() {
                   defaultValue:
                     '{{name}} will reach your watch with its next sync, under Training → Workouts.',
                 }),
-                [result]
+                { workouts: [result] }
               )
             : undefined,
       });
@@ -114,10 +159,14 @@ export function useSendRunWeekToGarmin(scope: 'week' | 'program' = 'week') {
         }
       }
       Toast.show({
-        type: 'success',
+        type: result.status === 'pushed' && result.partial ? 'info' : 'success',
         text1:
           result.status === 'pushed'
-            ? t('garminPush.sent', { defaultValue: 'Sent to Garmin Connect' })
+            ? result.partial
+              ? t('garminPush.sentPartly', {
+                  defaultValue: 'Partly sent to Garmin Connect',
+                })
+              : t('garminPush.sent', { defaultValue: 'Sent to Garmin Connect' })
             : t('garminPush.nothing', { defaultValue: 'No workout to send' }),
         text2:
           result.status === 'pushed'
@@ -127,7 +176,7 @@ export function useSendRunWeekToGarmin(scope: 'week' | 'program' = 'week') {
                   defaultValue:
                     '{{count}} workouts are on your Garmin calendar and will reach your watch with its next sync.',
                 }),
-                result.workouts
+                result
               )
             : undefined,
       });
@@ -161,7 +210,7 @@ export function useSendPresetToGarmin() {
                 defaultValue:
                   '{{name}} will reach your watch with its next sync, under Training → Workouts.',
               }),
-          [result]
+          { workouts: [result] }
         ),
       });
     },
@@ -191,8 +240,12 @@ export function useSendStrengthPlanToGarmin() {
       ];
       const days = result.workouts.reduce((sum, w) => sum + w.days, 0);
       Toast.show({
-        type: 'success',
-        text1: t('garminPush.sent', { defaultValue: 'Sent to Garmin Connect' }),
+        type: result.partial ? 'info' : 'success',
+        text1: result.partial
+          ? t('garminPush.sentPartly', {
+              defaultValue: 'Partly sent to Garmin Connect',
+            })
+          : t('garminPush.sent', { defaultValue: 'Sent to Garmin Connect' }),
         text2: describe(
           unmatched.length > 0
             ? t('garminPush.planSentUnmatched', {
@@ -210,7 +263,7 @@ export function useSendStrengthPlanToGarmin() {
                 defaultValue:
                   '{{count}} workouts from {{from}} to {{to}} are on your Garmin calendar and will reach your watch with its next sync.',
               }),
-          result.workouts
+          result
         ),
       });
     },

@@ -838,7 +838,7 @@ router.post(
  *               indoor: { type: 'boolean', description: 'Treadmill run: pace bands are left off and heart-rate bands kept.' }
  *     responses:
  *       200:
- *         description: '`{ status: "pushed", workoutId, date, name, steps, keptExisting? }` or `{ status: "no_workout" }`.'
+ *         description: '`{ status: "pushed", workoutId, date, name, steps, keptExisting?, superseded? }` or `{ status: "no_workout" }`.'
  *       400:
  *         description: Garmin is not linked or the date is invalid.
  */
@@ -897,11 +897,11 @@ router.post(
  *               scope: { type: 'string', enum: [week, program], description: 'week (default) sends the next 7 days; program sends every workout the program has left.' }
  *     responses:
  *       200:
- *         description: '`{ status: "pushed", workouts: [{ date, name, workoutId, replaced, keptExisting? }], partial?, stoppedReason?, remainingWorkouts? }` or `{ status: "no_workout" }`.'
+ *         description: '`{ status: "pushed", workouts: [{ date, name, workoutId, replaced, keptExisting?, superseded? }], partial?, stoppedReason?, remainingWorkouts?, notSent?: [{ name, dates }] }` or `{ status: "no_workout" }`.'
  *       400:
  *         description: Garmin is not linked or indoor is not a boolean.
  *       409:
- *         description: The Garmin link was removed or replaced before any batch was sent.
+ *         description: The Garmin link was removed or replaced before anything was sent. Once something is on Garmin, a failure answers 200 with `partial`, a `stoppedReason` (`link_removed`, `link_changed`, `sign_in_needed`, `rate_limited`, `garmin_error`) and `notSent`.
  */
 router.post(
   '/push-run-week',
@@ -962,7 +962,7 @@ router.post(
  *             required: [preset_id]
  *     responses:
  *       200:
- *         description: '`{ status: "pushed", workoutId, date, name, exercises, unmatched, keptExisting? }`.'
+ *         description: '`{ status: "pushed", workoutId, date, name, exercises, unmatched, keptExisting?, superseded? }`.'
  *       400:
  *         description: Garmin is not linked, the date or preset id is invalid, or the workout has no exercises.
  *       404:
@@ -1035,13 +1035,13 @@ router.post(
  *               weeks: { type: 'integer', minimum: 1, maximum: 12 }
  *     responses:
  *       200:
- *         description: '`{ status: "pushed", from, to, workouts, skipped, partial?, stoppedReason?, remainingWorkouts? }` or `{ status: "no_workout" }`.'
+ *         description: '`{ status: "pushed", from, to, workouts, skipped, partial?, stoppedReason?, remainingWorkouts?, notSent?: [{ name, dates }] }` or `{ status: "no_workout" }`.'
  *       400:
  *         description: Garmin not linked, a sequential plan, or invalid input.
  *       404:
  *         description: Plan not found.
  *       409:
- *         description: The Garmin link was removed or replaced before any batch was sent.
+ *         description: The Garmin link was removed or replaced before anything was sent. Once something is on Garmin, a failure answers 200 with `partial`, a `stoppedReason` (`link_removed`, `link_changed`, `sign_in_needed`, `rate_limited`, `garmin_error`) and `notSent`.
  */
 router.post(
   '/push-strength-plan',

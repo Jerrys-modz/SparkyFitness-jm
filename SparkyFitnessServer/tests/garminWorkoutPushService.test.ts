@@ -21,6 +21,7 @@ import {
 import garminExerciseLinkRepository from '../models/garminExerciseLinkRepository.js';
 import garminConnectService, {
   GarminLinkChangedError,
+  GarminPartialSendError,
 } from '../integrations/garminconnect/garminConnectService.js';
 
 vi.mock('../utils/timezoneLoader.js', () => ({
@@ -41,6 +42,8 @@ vi.mock('../integrations/garminconnect/garminConnectService.js', async () => {
   >('../integrations/garminconnect/garminConnectService.js');
   return {
     GarminLinkChangedError: actual.GarminLinkChangedError,
+    GarminPartialSendError: actual.GarminPartialSendError,
+    garminSendStopReason: actual.garminSendStopReason,
     default: {
       pushRunWorkout: vi.fn(),
       pushRunWeek: vi.fn(),
@@ -158,7 +161,8 @@ describe('garmin workout push', () => {
         date: '2026-12-05',
         activity: 'run',
         indoor: false,
-      })
+      }),
+      expect.any(Number)
     );
   });
 
@@ -170,7 +174,8 @@ describe('garmin workout push', () => {
     await pushNextRunWorkoutToGarmin('u', 'u', '2026-12-05', true);
     expect(garminConnectService.pushRunWorkout).toHaveBeenCalledWith(
       'u',
-      expect.objectContaining({ indoor: true })
+      expect.objectContaining({ indoor: true }),
+      expect.any(Number)
     );
   });
 
@@ -389,6 +394,10 @@ describe('garmin workout push', () => {
         partial: true,
         stoppedReason: 'link_changed',
         remainingWorkouts: 6,
+        notSent: ['19', '20', '21', '22', '23', '24'].map((day, i) => ({
+          name: `10K build W3D${i + 2}`,
+          dates: [`2026-12-${day}`],
+        })),
       });
       expect(result.status === 'pushed' && result.workouts).toHaveLength(14);
     } finally {
@@ -415,7 +424,8 @@ describe('garmin workout push', () => {
     expect(garminConnectService.pushRunWeek).toHaveBeenCalledWith(
       'u',
       expect.any(Array),
-      routeSession
+      routeSession,
+      expect.any(Number)
     );
   });
 
@@ -493,29 +503,33 @@ describe('garmin strength push', () => {
       exercises: 1,
       unmatched: ['Mystery lift'],
     });
-    expect(garminConnectService.pushStrengthWorkout).toHaveBeenCalledWith('u', {
-      name: 'Push A',
-      date: '2026-12-05',
-      exercises: [
-        {
-          name: 'Bench Press',
-          sets: [
-            {
-              reps: 8,
-              weight_kg: 60,
-              duration_seconds: null,
-              rest_seconds: 120,
-            },
-            {
-              reps: 8,
-              weight_kg: 60,
-              duration_seconds: null,
-              rest_seconds: null,
-            },
-          ],
-        },
-      ],
-    });
+    expect(garminConnectService.pushStrengthWorkout).toHaveBeenCalledWith(
+      'u',
+      {
+        name: 'Push A',
+        date: '2026-12-05',
+        exercises: [
+          {
+            name: 'Bench Press',
+            sets: [
+              {
+                reps: 8,
+                weight_kg: 60,
+                duration_seconds: null,
+                rest_seconds: 120,
+              },
+              {
+                reps: 8,
+                weight_kg: 60,
+                duration_seconds: null,
+                rest_seconds: null,
+              },
+            ],
+          },
+        ],
+      },
+      expect.any(Number)
+    );
   });
 
   it('reports a missing or empty workout without calling Garmin', async () => {
@@ -701,6 +715,59 @@ describe('garmin strength plan push', () => {
     }
   });
 
+  it('reports what is done and what is left when Garmin stops inside a batch', async () => {
+    vi.mocked(getWorkoutPlanTemplateById).mockResolvedValue({
+      id: 9,
+      schedule_type: 'weekly' as const,
+      start_date: '2026-11-01',
+      end_date: null,
+      assignments: [1, 2, 3].map((n) => ({
+        id: n,
+        day_of_week: 1,
+        workout_preset_id: 100 + n,
+      })),
+    });
+    vi.mocked(getWorkoutPresetById).mockImplementation(async (id) =>
+      preset(`Preset ${id}`)
+    );
+    vi.mocked(garminConnectService.pushStrengthPlan).mockImplementation(
+      async (_user, batch) => {
+        const [first, second, third] = batch;
+        const row = {
+          workoutId: 1,
+          replaced: false,
+          scheduled: [],
+          unmatched: [],
+          matches: [],
+        };
+        throw new GarminPartialSendError(
+          'rate_limited',
+          [
+            { ...row, name: first.name, days: first.dates },
+            { ...row, name: second.name, days: second.dates.slice(0, 1) },
+          ],
+          [{ ...second, dates: second.dates.slice(1) }, third]
+        );
+      }
+    );
+
+    const result = await pushWorkoutPlanToGarmin('u', 9, 2);
+    expect(result).toMatchObject({
+      status: 'pushed',
+      workouts: [
+        { name: 'Preset 101', days: 2 },
+        { name: 'Preset 102', days: 1 },
+      ],
+      partial: true,
+      stoppedReason: 'rate_limited',
+      remainingWorkouts: 2,
+      notSent: [
+        { name: 'Preset 102', dates: ['2026-12-14'] },
+        { name: 'Preset 103', dates: ['2026-12-07', '2026-12-14'] },
+      ],
+    });
+  });
+
   it('throws when a route-pinned link changes before batch 1 of a strength plan succeeds', async () => {
     const routeSession = {
       pinned: {
@@ -720,7 +787,8 @@ describe('garmin strength plan push', () => {
     expect(garminConnectService.pushStrengthPlan).toHaveBeenCalledWith(
       'u',
       expect.any(Array),
-      routeSession
+      routeSession,
+      expect.any(Number)
     );
   });
 });

@@ -1,9 +1,11 @@
 """Tell a workout Sparky sent to Garmin Connect from one made there.
 
 A sent workout carries a line in its description, which the person can see on
-Garmin: "Sent from SparkyFitness [1f2e3d4c]". The code in brackets stands for
-the exercises it was sent with, so an import can tell a workout that is still
-as sent from one whose exercises were changed on Garmin.
+Garmin: "Sent from SparkyFitness [1f2e3d4c 19b7a3c1f00]". The first code stands
+for the exercises it was sent with, so an import can tell a workout that is
+still as sent from one whose exercises were changed on Garmin. The second says
+when the send was asked for, so a late retry of an older send cannot replace a
+newer one.
 """
 
 from __future__ import annotations
@@ -11,11 +13,14 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import time
 from collections.abc import Iterator
 from typing import Any
 
-MARKER_RE = re.compile(r"\s*Sent from SparkyFitness \[([0-9a-f]{8})\]")
+MARKER_RE = re.compile(r"\s*Sent from SparkyFitness \[([0-9a-f]{8})(?: ([0-9a-f]{1,12}))?\]")
 POUND_KG = 0.45359237
+# A stamp further ahead than this came from a clock that was wrong.
+CLOCK_SLACK_MS = 60_000
 
 
 def _steps(steps: Any) -> Iterator[dict[str, Any]]:
@@ -55,13 +60,26 @@ def is_marked(workout: dict[str, Any]) -> bool:
     return bool(MARKER_RE.search(str(workout.get("description") or "")))
 
 
-def with_marker(workout: dict[str, Any]) -> dict[str, Any]:
-    """The workout as it is sent, with the line that says it came from Sparky."""
+def with_marker(workout: dict[str, Any], sent_at: int | None = None) -> dict[str, Any]:
+    """The workout as it is sent, with the line that says it came from Sparky.
+
+    `sent_at` is when the send was asked for, in milliseconds.
+    """
+    stamp = f" {sent_at:x}" if sent_at else ""
     lines = [
         without_marker(workout.get("description")),
-        f"Sent from SparkyFitness [{_exercise_code(workout)}]",
+        f"Sent from SparkyFitness [{_exercise_code(workout)}{stamp}]",
     ]
     return {**workout, "description": "\n".join(line for line in lines if line)}
+
+
+def is_newer_send(saved: dict[str, Any], sent_at: int | None) -> bool:
+    """Whether `saved` came from a send asked for after the one of `sent_at`."""
+    marker = MARKER_RE.search(str(saved.get("description") or ""))
+    if not sent_at or not marker or not marker.group(2):
+        return False
+    stamp = int(marker.group(2), 16)
+    return sent_at < stamp <= time.time() * 1000 + CLOCK_SLACK_MS
 
 
 def describe_origin(workout: dict[str, Any]) -> dict[str, Any]:

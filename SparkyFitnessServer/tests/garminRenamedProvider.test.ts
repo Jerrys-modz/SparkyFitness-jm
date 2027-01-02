@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // @ts-expect-error TS(7016): Could not find a declaration file for module 'supertest'
 import request from 'supertest';
 import express from 'express';
@@ -667,6 +667,76 @@ describe('Garmin provider renamed from "garmin" to "Garmin Connect" (#4712)', ()
     );
     expect(results).toHaveLength(1);
     expect(results[0].workoutId).toBe(42);
+  });
+
+  describe('a batch that Garmin stops part way', () => {
+    const plan = [
+      { name: 'A', dates: ['2026-12-07'], exercises: [] },
+      { name: 'B', dates: ['2026-12-07', '2026-12-14'], exercises: [] },
+    ];
+    const done = (index: number, name: string, days: string[]) => ({
+      index,
+      name,
+      workout_id: name,
+      days,
+      scheduled: days,
+    });
+    const stoppedAt = (status: number) => ({
+      data: {
+        results: [done(0, 'A', ['2026-12-07']), done(1, 'B', ['2026-12-07'])],
+        stopped: {
+          index: 1,
+          dates: ['2026-12-14'],
+          status,
+          detail: 'Garmin stopped',
+        },
+      },
+    });
+
+    beforeEach(() => {
+      post.mockReset();
+      vi.useFakeTimers({ toFake: ['setTimeout'] });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('sends only the rest again, under the same send time', async () => {
+      post.mockResolvedValueOnce(stoppedAt(502)).mockResolvedValueOnce({
+        data: { results: [done(0, 'B', ['2026-12-14'])] },
+      });
+      const sending = garminConnectService.pushStrengthPlan(
+        'user-123',
+        plan,
+        undefined,
+        1000
+      );
+      await vi.runAllTimersAsync();
+      const sent = await sending;
+      expect(post.mock.calls.map((call) => call[1].sent_at)).toEqual([
+        1000, 1000,
+      ]);
+      expect(post.mock.calls[1][1].workouts).toEqual([
+        { name: 'B', dates: ['2026-12-14'], exercises: [] },
+      ]);
+      expect(sent.map((row) => [row.name, row.days])).toEqual([
+        ['A', ['2026-12-07']],
+        ['B', ['2026-12-07', '2026-12-14']],
+      ]);
+    });
+
+    it('reports a rate limit at once, with what is done and what is left', async () => {
+      post.mockResolvedValueOnce(stoppedAt(429));
+      await expect(
+        garminConnectService.pushStrengthPlan('user-123', plan)
+      ).rejects.toMatchObject({
+        name: 'GarminPartialSendError',
+        reason: 'rate_limited',
+        sent: [{ name: 'A' }, { name: 'B' }],
+        remaining: [{ name: 'B', dates: ['2026-12-14'] }],
+      });
+      expect(post).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('removes both active and dormant Garmin rows on POST /unlink while preserving unrelated and other-user providers', async () => {

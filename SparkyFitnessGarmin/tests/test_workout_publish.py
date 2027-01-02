@@ -1,11 +1,16 @@
 import sys
+import time
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from workout_origin import with_marker
-from workout_publish import publish_workout, publish_workout_on_days
+from workout_publish import (
+    PartlyScheduledError,
+    publish_workout,
+    publish_workout_on_days,
+)
 
 
 async def direct_call(fn, *args, **kwargs):
@@ -77,6 +82,7 @@ class PublishWorkoutTests(unittest.IsolatedAsyncioTestCase):
                 "replaced": False,
                 "kept_existing": False,
                 "already_scheduled": False,
+                "superseded": False,
             },
         )
         self.assertIn(("upload", "Plan W1D1"), garmin.calls)
@@ -95,6 +101,7 @@ class PublishWorkoutTests(unittest.IsolatedAsyncioTestCase):
                 "replaced": True,
                 "kept_existing": False,
                 "already_scheduled": True,
+                "superseded": False,
             },
         )
         self.assertIn(("update", 7, 7), garmin.calls)
@@ -232,6 +239,52 @@ class PublishOnDaysTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             await publish_workout_on_days(FakeGarmin(), WORKOUT, [], direct_call)
 
+
+class SendOrderTests(unittest.IsolatedAsyncioTestCase):
+    async def publish(self, saved_at, sent_at):
+        garmin = FakeGarmin(
+            workouts=[{**with_marker(WORKOUT, saved_at), "workoutId": 7}]
+        )
+        result = await publish_workout(
+            garmin, WORKOUT, "2026-12-06", direct_call, sent_at=sent_at
+        )
+        return garmin, result
+
+    async def test_a_late_retry_does_not_replace_a_newer_send(self):
+        garmin, result = await self.publish(2000, 1000)
+        self.assertTrue(result["superseded"])
+        self.assertFalse(
+            [c for c in garmin.calls if c[0] in ("upload", "update", "schedule")]
+        )
+
+    async def test_a_later_or_repeated_send_replaces_it(self):
+        for sent_at in (2000, 3000, None):
+            garmin, result = await self.publish(2000, sent_at)
+            self.assertFalse(result["superseded"])
+            self.assertIn(("update", 7, 7), garmin.calls)
+
+    async def test_a_time_far_ahead_does_not_block_sends(self):
+        now = int(time.time() * 1000)
+        _, result = await self.publish(now + 3_600_000, now)
+        self.assertFalse(result["superseded"])
+
+
+class PartlyScheduledTests(unittest.IsolatedAsyncioTestCase):
+    async def test_says_which_days_are_left(self):
+        garmin = FakeGarmin()
+        schedule = garmin.schedule_workout
+
+        def fail_on_third(workout_id, day):
+            if day == "2026-12-20":
+                raise ValueError("no answer")
+            return schedule(workout_id, day)
+
+        garmin.schedule_workout = fail_on_third
+        days = ["2026-12-06", "2026-12-13", "2026-12-20", "2026-12-27"]
+        with self.assertRaises(PartlyScheduledError) as caught:
+            await publish_workout_on_days(garmin, WORKOUT, days, direct_call)
+        self.assertEqual(caught.exception.result["days"], days[:2])
+        self.assertEqual(caught.exception.remaining, days[2:])
 
 if __name__ == "__main__":
     unittest.main()

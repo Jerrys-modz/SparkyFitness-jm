@@ -8,6 +8,8 @@ import {
   projectRuns,
   todayInZone,
   zone2TargetBand,
+  type GarminPartialSend,
+  type GarminSentWorkoutNotes,
   type HeartRateBand,
   type RunProgramNextResponse,
 } from '@workspace/shared';
@@ -16,6 +18,7 @@ import garminExerciseLinkRepository, {
   type GarminExerciseLink,
 } from '../models/garminExerciseLinkRepository.js';
 import { log } from '../config/logging.js';
+import { describeError } from '../utils/errors.js';
 import { loadUserTimezone } from '../utils/timezoneLoader.js';
 import { garminWorkoutName } from './garmin/garminWorkoutName.js';
 import { getRunProgramWithTimeOff } from './trainingBreakService.js';
@@ -26,23 +29,62 @@ import {
   type WorkoutPlanTemplateRow,
 } from '../models/workoutPlanTemplateRepository.js';
 import garminConnectService, {
-  GarminLinkChangedError,
+  GarminPartialSendError,
+  garminSendStopReason,
   type GarminExerciseMatch,
   type GarminLinkSession,
-  type GarminLinkStopReason,
   type GarminStrengthPlanWorkout,
 } from '../integrations/garminconnect/garminConnectService.js';
 
-/**
- * Set when Garmin already had a workout of this name that Sparky did not send:
- * that one was left alone and ours was added next to it.
- */
-interface KeptExisting {
-  keptExisting?: true;
-}
+const notesOf = (result: {
+  keptExisting?: boolean;
+  superseded?: boolean;
+}): GarminSentWorkoutNotes => ({
+  ...(result.keptExisting ? { keptExisting: true } : {}),
+  ...(result.superseded ? { superseded: true } : {}),
+});
 
-const keptExistingOf = (result: { keptExisting?: boolean }): KeptExisting =>
-  result.keptExisting ? { keptExisting: true } : {};
+/**
+ * Sends the batches one after another. Once something is on Garmin a failure
+ * ends the send and is reported with what is left; before that it is thrown.
+ */
+async function sendInBatches<Item, Row>(
+  batches: Item[][],
+  send: (batch: Item[]) => Promise<Row[]>,
+  toNotSent: (item: Item) => { name: string; dates: string[] }
+): Promise<{ sent: Row[]; partial: GarminPartialSend }> {
+  const sent: Row[] = [];
+  for (const [index, batch] of batches.entries()) {
+    try {
+      sent.push(...(await send(batch)));
+    } catch (error: unknown) {
+      const part =
+        error instanceof GarminPartialSendError
+          ? (error as GarminPartialSendError<Row, Item>)
+          : null;
+      if (part) sent.push(...part.sent);
+      if (sent.length === 0) throw error;
+      const remaining = [
+        ...(part ? part.remaining : batch),
+        ...batches.slice(index + 1).flat(),
+      ];
+      log(
+        'warn',
+        `A Garmin send stopped with ${remaining.length} workouts left: ${describeError(error)}`
+      );
+      return {
+        sent,
+        partial: {
+          partial: true,
+          stoppedReason: garminSendStopReason(error),
+          remainingWorkouts: remaining.length,
+          notSent: remaining.map(toNotSent),
+        },
+      };
+    }
+  }
+  return { sent, partial: {} };
+}
 
 type NextWorkout = NonNullable<RunProgramNextResponse['workout']>;
 type ProgramStep = NextWorkout['steps'][number];
@@ -66,7 +108,7 @@ export type PushNextRunWorkoutResult =
       date: string;
       name: string;
       steps: number;
-    } & KeptExisting);
+    } & GarminSentWorkoutNotes);
 
 /** A Zone 2 step that falls back to the person's range: a work or recovery
  * step with no band of its own. */
@@ -145,6 +187,8 @@ export async function pushNextRunWorkoutToGarmin(
   date?: string,
   indoor = false
 ): Promise<PushNextRunWorkoutResult> {
+  // Taken before anything is read, so a later send never looks older.
+  const sentAt = Date.now();
   const program = await getRunProgramWithTimeOff(userId, authenticatedUserId);
   const due = program?.enabled ? program.workouts[program.next_index] : null;
   if (!program || !due) return { status: 'no_workout' };
@@ -166,40 +210,38 @@ export async function pushNextRunWorkoutToGarmin(
     due.plan.steps,
     await loadZone2Band(userId, [due])
   );
-  const sent = await garminConnectService.pushRunWorkout(userId, {
-    name,
-    date: day,
-    activity,
-    indoor,
-    steps,
-  });
+  const sent = await garminConnectService.pushRunWorkout(
+    userId,
+    {
+      name,
+      date: day,
+      activity,
+      indoor,
+      steps,
+    },
+    sentAt
+  );
   return {
     status: 'pushed',
     workoutId: sent.workoutId,
     date: day,
     name,
     steps: steps.length,
-    ...keptExistingOf(sent),
+    ...notesOf(sent),
   };
 }
 
-export type GarminPushStoppedReason = GarminLinkStopReason;
-
 export type PushRunWeekResult =
   | { status: 'no_workout' }
-  | {
+  | ({
       status: 'pushed';
       workouts: ({
         date: string;
         name: string;
         workoutId: number | string;
         replaced: boolean;
-      } & KeptExisting)[];
-      /** Present when a multi-batch send stopped early after the Garmin link changed or was removed. */
-      partial?: true;
-      stoppedReason?: GarminPushStoppedReason;
-      remainingWorkouts?: number;
-    };
+      } & GarminSentWorkoutNotes)[];
+    } & GarminPartialSend);
 
 /** Days ahead (today included) a week push schedules. */
 const WEEK_DAYS = 7;
@@ -223,6 +265,7 @@ export async function pushRunProgramWeekToGarmin(
   scope: PushRunScope = 'week',
   linkSession?: GarminLinkSession
 ): Promise<PushRunWeekResult> {
+  const sentAt = Date.now();
   const program = await getRunProgramWithTimeOff(userId, authenticatedUserId);
   if (!program?.enabled || program.next_index >= program.workouts.length) {
     return { status: 'no_workout' };
@@ -276,37 +319,22 @@ export async function pushRunProgramWeekToGarmin(
     ];
   });
   const session: GarminLinkSession = linkSession ?? { pinned: null };
-  const pushed: Awaited<ReturnType<typeof garminConnectService.pushRunWeek>> =
-    [];
-  let stoppedReason: GarminPushStoppedReason | undefined;
-  let remainingWorkouts = 0;
-  for (let from = 0; from < workouts.length; from += PUSH_BATCH_SIZE) {
-    try {
-      pushed.push(
-        ...(await garminConnectService.pushRunWeek(
-          userId,
-          workouts.slice(from, from + PUSH_BATCH_SIZE),
-          session
-        ))
-      );
-    } catch (error: unknown) {
-      if (error instanceof GarminLinkChangedError && pushed.length > 0) {
-        stoppedReason = error.reason;
-        remainingWorkouts = workouts.length - from;
-        break;
-      }
-      throw error;
-    }
-  }
+  const batches = Array.from(
+    { length: Math.ceil(workouts.length / PUSH_BATCH_SIZE) },
+    (_, n) => workouts.slice(n * PUSH_BATCH_SIZE, (n + 1) * PUSH_BATCH_SIZE)
+  );
+  const { sent, partial } = await sendInBatches(
+    batches,
+    (batch) => garminConnectService.pushRunWeek(userId, batch, session, sentAt),
+    (workout) => ({ name: workout.name, dates: [workout.date] })
+  );
   return {
     status: 'pushed',
-    workouts: pushed.map(({ keptExisting, ...workout }) => ({
+    workouts: sent.map(({ keptExisting, superseded, ...workout }) => ({
       ...workout,
-      ...keptExistingOf({ keptExisting }),
+      ...notesOf({ keptExisting, superseded }),
     })),
-    ...(stoppedReason
-      ? { partial: true as const, stoppedReason, remainingWorkouts }
-      : {}),
+    ...partial,
   };
 }
 
@@ -425,7 +453,7 @@ export type PushStrengthWorkoutResult =
       name: string;
       exercises: number;
       unmatched: string[];
-    } & KeptExisting);
+    } & GarminSentWorkoutNotes);
 
 /** Sends a saved strength workout to Garmin Connect, scheduled on `date`. */
 export async function pushPresetToGarmin(
@@ -433,6 +461,7 @@ export async function pushPresetToGarmin(
   presetId: number | string,
   date?: string
 ): Promise<PushStrengthWorkoutResult> {
+  const sentAt = Date.now();
   const row: unknown = await getWorkoutPresetById(presetId, userId);
   if (!isOwnPreset(row, userId)) return { status: 'not_found' };
   const parsed = presetForGarminSchema.safeParse(row);
@@ -443,12 +472,16 @@ export async function pushPresetToGarmin(
   if (hasDistanceSets(preset.exercises)) return { status: 'unsupported' };
 
   const day = date ?? todayInZone(await loadUserTimezone(userId));
-  const { workoutId, unmatched, matches, keptExisting } =
-    await garminConnectService.pushStrengthWorkout(userId, {
-      name: preset.name,
-      date: day,
-      exercises: toGarminStrengthExercises(preset.exercises),
-    });
+  const { workoutId, unmatched, matches, keptExisting, superseded } =
+    await garminConnectService.pushStrengthWorkout(
+      userId,
+      {
+        name: preset.name,
+        date: day,
+        exercises: toGarminStrengthExercises(preset.exercises),
+      },
+      sentAt
+    );
   await rememberSentExercises(
     userId,
     preset.exercises.map((exercise, index) => ({
@@ -463,7 +496,7 @@ export async function pushPresetToGarmin(
     name: preset.name,
     exercises: preset.exercises.length,
     unmatched,
-    ...keptExistingOf({ keptExisting }),
+    ...notesOf({ keptExisting, superseded }),
   };
 }
 
@@ -472,7 +505,7 @@ export type PushStrengthPlanResult =
   | { status: 'unsupported' }
   | { status: 'too_large' }
   | { status: 'no_workout' }
-  | {
+  | ({
       status: 'pushed';
       /** First and last day scheduled. */
       from: string;
@@ -483,14 +516,10 @@ export type PushStrengthPlanResult =
         days: number;
         replaced: boolean;
         unmatched: string[];
-      } & KeptExisting)[];
+      } & GarminSentWorkoutNotes)[];
       /** Workouts of the plan with no exercises, which were left out. */
       skipped: string[];
-      /** Present when a multi-batch send stopped early after the Garmin link changed or was removed. */
-      partial?: true;
-      stoppedReason?: GarminPushStoppedReason;
-      remainingWorkouts?: number;
-    };
+    } & GarminPartialSend);
 
 /** Weeks a plan push schedules ahead when none is asked for. */
 export const DEFAULT_PLAN_WEEKS = 4;
@@ -529,6 +558,7 @@ export async function pushWorkoutPlanToGarmin(
   weeks: number = DEFAULT_PLAN_WEEKS,
   linkSession?: GarminLinkSession
 ): Promise<PushStrengthPlanResult> {
+  const sentAt = Date.now();
   const today = todayInZone(await loadUserTimezone(userId));
   const horizon = addDays(
     today,
@@ -651,67 +681,43 @@ export async function pushWorkoutPlanToGarmin(
   batches.push(batch);
 
   const session: GarminLinkSession = linkSession ?? { pinned: null };
-  const workouts: Extract<
-    PushStrengthPlanResult,
-    { status: 'pushed' }
-  >['workouts'] = [];
-  const sentItems: GarminStrengthPlanWorkout[] = [];
-  const sentExercises: SentExercise[] = [];
-  let stoppedReason: GarminPushStoppedReason | undefined;
-  let remainingWorkouts = 0;
-  for (let batchIndex = 0; batchIndex < batches.length; batchIndex++) {
-    const group = batches[batchIndex];
-    let results: Awaited<
-      ReturnType<typeof garminConnectService.pushStrengthPlan>
-    >;
-    try {
-      results = await garminConnectService.pushStrengthPlan(
-        userId,
-        group,
-        session
-      );
-    } catch (error: unknown) {
-      if (error instanceof GarminLinkChangedError && workouts.length > 0) {
-        stoppedReason = error.reason;
-        remainingWorkouts = batches
-          .slice(batchIndex)
-          .reduce((sum, pending) => sum + pending.length, 0);
-        break;
-      }
-      await rememberSentExercises(userId, sentExercises);
-      throw error;
-    }
-    sentItems.push(...group);
-    // The service answers in the order it was given, one result per workout.
-    for (const [index, result] of results.entries()) {
-      const sent = group[index];
-      workouts.push({
-        name: result.name,
-        workoutId: result.workoutId,
-        days: sent?.dates.length ?? result.scheduled.length,
-        replaced: result.replaced,
-        unmatched: result.unmatched,
-        ...keptExistingOf(result),
-      });
-      const exercises = (sent && presetExercises.get(sent)) ?? [];
-      sentExercises.push(
-        ...exercises.map((exercise, position) => ({
-          exerciseId: exercise.exercise_id,
-          match: result.matches[position],
-        }))
-      );
-    }
-  }
-  await rememberSentExercises(userId, sentExercises);
-  const all = sentItems.flatMap((item) => item.dates).sort();
+  const { sent, partial } = await sendInBatches(
+    batches,
+    (group) =>
+      garminConnectService.pushStrengthPlan(userId, group, session, sentAt),
+    (item) => ({ name: item.name, dates: item.dates })
+  );
+  // One result per workout, in the order they were given. A workout that
+  // stopped half way has the days it did get.
+  const results = sent.map((result, index) => ({
+    result,
+    item: items[index],
+    days: result.days ?? items[index]?.dates ?? result.scheduled,
+  }));
+  await rememberSentExercises(
+    userId,
+    results.flatMap(({ result, item }) =>
+      ((item && presetExercises.get(item)) ?? []).map((exercise, position) => ({
+        exerciseId: exercise.exercise_id,
+        match: result.matches[position],
+      }))
+    )
+  );
+  const sentDays = results.flatMap(({ days }) => days).sort();
   return {
     status: 'pushed',
-    from: all[0],
-    to: all[all.length - 1],
-    workouts,
+    // With every workout already on Garmin from a newer send there are no days.
+    from: sentDays[0] ?? today,
+    to: sentDays[sentDays.length - 1] ?? today,
+    workouts: results.map(({ result, days }) => ({
+      name: result.name,
+      workoutId: result.workoutId,
+      days: days.length,
+      replaced: result.replaced,
+      unmatched: result.unmatched,
+      ...notesOf(result),
+    })),
     skipped,
-    ...(stoppedReason
-      ? { partial: true as const, stoppedReason, remainingWorkouts }
-      : {}),
+    ...partial,
   };
 }

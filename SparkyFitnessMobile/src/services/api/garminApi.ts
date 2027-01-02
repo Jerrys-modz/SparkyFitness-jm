@@ -1,4 +1,8 @@
-import { GARMIN_PERSONAL_PROVIDER_TYPE } from '@workspace/shared';
+import {
+  GARMIN_PERSONAL_PROVIDER_TYPE,
+  type GarminPartialSend,
+  type GarminSentWorkoutNotes,
+} from '@workspace/shared';
 import { apiFetch } from './apiClient';
 
 const SERVICE = 'Garmin API';
@@ -11,29 +15,25 @@ interface GarminStatusResponse {
 
 export type PushRunWorkoutResult =
   | { status: 'no_workout' }
-  | {
+  | (GarminSentWorkoutNotes & {
       status: 'pushed';
       workoutId: number | string;
       date: string;
       name: string;
       steps: number;
-      /** Garmin had a workout of this name that Sparky did not send; it was left alone. */
-      keptExisting?: boolean;
-    };
+    });
 
 export type PushRunWeekResult =
   | { status: 'no_workout' }
-  | {
+  | (GarminPartialSend & {
       status: 'pushed';
-      workouts: {
+      workouts: (GarminSentWorkoutNotes & {
         date: string;
         name: string;
         workoutId: number | string;
         replaced: boolean;
-        /** Garmin had a workout of this name that Sparky did not send; it was left alone. */
-        keptExisting?: boolean;
-      }[];
-    };
+      })[];
+    });
 
 /** Sends the program's workouts for the coming week to Garmin Connect. */
 export const pushRunWeekToGarmin = (
@@ -51,7 +51,7 @@ export const pushRunWeekToGarmin = (
     },
   });
 
-export interface PushStrengthWorkoutResult {
+export interface PushStrengthWorkoutResult extends GarminSentWorkoutNotes {
   status: 'pushed';
   workoutId: number | string;
   date: string;
@@ -59,8 +59,6 @@ export interface PushStrengthWorkoutResult {
   exercises: number;
   /** Exercises Garmin's catalog had no name for; they go up as generic steps. */
   unmatched: string[];
-  /** Garmin had a workout of this name that Sparky did not send; it was left alone. */
-  keptExisting?: boolean;
 }
 
 const fetchGarminStatus = (): Promise<GarminStatusResponse> =>
@@ -114,21 +112,19 @@ export const pushStrengthWorkoutToGarmin = (
 
 export type PushStrengthPlanResult =
   | { status: 'no_workout' }
-  | {
+  | (GarminPartialSend & {
       status: 'pushed';
       from: string;
       to: string;
-      workouts: {
+      workouts: (GarminSentWorkoutNotes & {
         name: string;
         workoutId: number | string;
         days: number;
         replaced: boolean;
-        /** Garmin had a workout of this name that Sparky did not send; it was left alone. */
-        keptExisting?: boolean;
         unmatched: string[];
-      }[];
+      })[];
       skipped: string[];
-    };
+    });
 
 /** Sends a weekly workout plan to Garmin Connect, on its weekdays for the next few weeks. */
 export const pushStrengthPlanToGarmin = (
