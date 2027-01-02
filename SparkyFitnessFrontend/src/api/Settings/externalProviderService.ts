@@ -697,6 +697,8 @@ export interface GarminStatusResponse {
   providerType?: string;
   /** Garmin refused the stored Personal API key; a new one is needed. */
   keyRefused?: boolean;
+  /** Opaque; changes when another Garmin account is linked. */
+  accountKey?: string;
 }
 
 export const fetchGarminStatus = async (): Promise<GarminStatusResponse> => {

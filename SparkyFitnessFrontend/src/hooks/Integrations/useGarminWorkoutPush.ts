@@ -10,7 +10,10 @@ import {
 } from '@/api/Integrations/integrations';
 import { fetchGarminStatus } from '@/api/Settings/externalProviderService';
 import { useToast } from '@/hooks/use-toast';
-import { rememberProgramSentToGarmin } from './useGarminProgramSent';
+import {
+  rememberProgramSentToGarmin,
+  useGarminProgramSentScope,
+} from './useGarminProgramSent';
 
 /**
  * Whether workouts can be sent to Garmin Connect: a Garmin account linked by
@@ -76,14 +79,17 @@ export const usePushRunWeekToGarminMutation = (
 ) => {
   const { t } = useTranslation();
   const { toast } = useToast();
+  const sentScope = useGarminProgramSentScope();
   return useMutation({
     mutationFn: (indoor: boolean) => pushRunWeekToGarmin(indoor, scope),
-    onSuccess: (result) => {
+    // The program or the linked account can change while the send runs.
+    onMutate: () => ({ sentScope }),
+    onSuccess: (result, _indoor, started) => {
       if (scope === 'program' && result.status === 'pushed') {
         const lastDay = result.workouts
           .map((w) => w.date)
           .reduce((a, b) => (a > b ? a : b), '');
-        if (lastDay) rememberProgramSentToGarmin(lastDay);
+        if (lastDay) rememberProgramSentToGarmin(started.sentScope, lastDay);
       }
       if (result.status === 'pushed') {
         toast({

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { authenticate } from '../middleware/authMiddleware.js';
 import checkPermissionMiddleware from '../middleware/checkPermissionMiddleware.js';
 import requireSelfActor from '../middleware/requireSelfMiddleware.js';
+import { garminAccountKey } from '../integrations/garminconnect/garminAccountKey.js';
 import garminConnectService from '../integrations/garminconnect/garminConnectService.js';
 import externalProviderRepository from '../models/externalProviderRepository.js';
 import measurementService from '../services/measurementService.js';
@@ -74,6 +75,8 @@ interface GarminStatusResponse {
    * or expired in Garmin Connect); syncing needs a new key.
    */
   keyRefused?: boolean;
+  /** Opaque; changes when another Garmin account is linked. */
+  accountKey?: string;
   message: string;
 }
 
@@ -687,7 +690,6 @@ router.get(
       if (provider) {
         // For security, do not send raw tokens to the frontend.
         // Instead, send status, last updated, and token expiry.
-        // You might also send a masked external_user_id if available and useful for display.
         const body: GarminStatusResponse = {
           isLinked: true,
           // updated_at moves on any change to the provider row; kept for
@@ -702,7 +704,7 @@ router.get(
           keyRefused:
             provider.provider_type === GARMIN_PERSONAL_PROVIDER_TYPE &&
             !provider.token_expires_at,
-          // externalUserId: provider.external_user_id ? `${provider.external_user_id.substring(0, 4)}...` : null, // Example masking
+          accountKey: garminAccountKey(userId, provider),
           message: 'Garmin Connect is linked.',
         };
         res.status(200).json(body);

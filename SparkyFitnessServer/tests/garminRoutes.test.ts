@@ -400,6 +400,7 @@ describe('GET /integrations/garmin/status', () => {
         tokenExpiresAt: provider.token_expires_at,
         providerType: 'garmin',
         keyRefused: false,
+        accountKey: expect.stringMatching(/^[0-9a-f]{16}$/),
         serviceReachable: reachable,
         message: 'Garmin Connect is linked.',
       });
