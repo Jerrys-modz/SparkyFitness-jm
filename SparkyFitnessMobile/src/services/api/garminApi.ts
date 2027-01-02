@@ -1,4 +1,5 @@
 import { GARMIN_PERSONAL_PROVIDER_TYPE } from '@workspace/shared';
+import { getActiveServerConfigId } from '../storage';
 import { apiFetch } from './apiClient';
 
 const SERVICE = 'Garmin API';
@@ -7,6 +8,8 @@ interface GarminStatusResponse {
   isLinked: boolean;
   /** `garmin` (sign-in) or `garmin_personal` (Personal API key). */
   providerType?: string;
+  /** Opaque; changes when another Garmin account is linked. Absent from an older server. */
+  accountKey?: string;
 }
 
 export type PushRunWorkoutResult =
@@ -68,16 +71,28 @@ const fetchGarminStatus = (): Promise<GarminStatusResponse> =>
 export const fetchGarminConnected = async (): Promise<boolean> =>
   Boolean((await fetchGarminStatus()).isLinked);
 
-/**
- * Whether workouts can be sent to Garmin Connect: an account linked by
- * sign-in. A Personal API key connection is read-only, so it cannot.
- */
-export const fetchGarminLinked = async (): Promise<boolean> => {
+export interface GarminLink {
+  /**
+   * Whether workouts can be sent to Garmin Connect: an account linked by
+   * sign-in. A Personal API key connection is read-only, so it cannot.
+   */
+  canSend: boolean;
+  /** Which Garmin account it is, or null when the server does not say. */
+  accountKey: string | null;
+  /** The saved server that answered. */
+  serverId: string | null;
+}
+
+export const fetchGarminLink = async (): Promise<GarminLink> => {
+  const serverId = await getActiveServerConfigId();
   const status = await fetchGarminStatus();
-  return (
-    Boolean(status.isLinked) &&
-    status.providerType !== GARMIN_PERSONAL_PROVIDER_TYPE
-  );
+  return {
+    canSend:
+      Boolean(status.isLinked) &&
+      status.providerType !== GARMIN_PERSONAL_PROVIDER_TYPE,
+    accountKey: status.accountKey ?? null,
+    serverId,
+  };
 };
 
 /** Sends the run program's next workout to Garmin Connect, scheduled on `date`. */

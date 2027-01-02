@@ -1,18 +1,20 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import Toast from 'react-native-toast-message';
 import {
-  fetchGarminLinked,
   pushRunWeekToGarmin,
   pushRunWorkoutToGarmin,
   pushStrengthPlanToGarmin,
   pushStrengthWorkoutToGarmin,
 } from '../services/api/garminApi';
 import { addLog } from '../services/LogService';
-import { garminLinkedQueryKey } from './queryKeys';
+import { useGarminLink } from './useGarminLink';
 import { useRefetchOnFocus } from './useRefetchOnFocus';
 import { formatDateWithYear } from '../utils/dayLabel';
-import { rememberProgramSentToGarmin } from './useGarminProgramSent';
+import {
+  rememberProgramSentToGarmin,
+  useGarminProgramSentScope,
+} from './useGarminProgramSent';
 
 /**
  * Whether Garmin Connect is linked on the server. A server that cannot say
@@ -20,15 +22,10 @@ import { rememberProgramSentToGarmin } from './useGarminProgramSent';
  * need it simply stay out of the way.
  */
 export function useGarminLinked(): boolean {
-  const query = useQuery({
-    queryKey: garminLinkedQueryKey,
-    queryFn: fetchGarminLinked,
-    retry: false,
-    staleTime: 5 * 60 * 1000,
-  });
+  const query = useGarminLink();
   // Linking Garmin elsewhere (the web) should show here when the person returns.
   useRefetchOnFocus(query.refetch, true);
-  return query.data === true;
+  return query.data?.canSend === true;
 }
 
 function useSendFailedToast() {
@@ -80,15 +77,22 @@ export function useSendRunWeekToGarmin(scope: 'week' | 'program' = 'week') {
   const { t } = useTranslation();
   const failed = useSendFailedToast();
   const queryClient = useQueryClient();
+  const sentScope = useGarminProgramSentScope();
   return useMutation({
     mutationFn: (indoor: boolean) => pushRunWeekToGarmin(indoor, scope),
-    onSuccess: (result) => {
+    // The program or the linked account can change while the send runs.
+    onMutate: () => ({ sentScope }),
+    onSuccess: (result, _indoor, started) => {
       if (scope === 'program' && result.status === 'pushed') {
         const lastDay = result.workouts
           .map((w) => w.date)
           .reduce((a, b) => (a > b ? a : b), '');
         if (lastDay) {
-          rememberProgramSentToGarmin(queryClient, lastDay).catch((error) =>
+          rememberProgramSentToGarmin(
+            queryClient,
+            started.sentScope,
+            lastDay
+          ).catch((error) =>
             addLog(
               `[Garmin] Could not remember the sent program: ${error}`,
               'WARNING'

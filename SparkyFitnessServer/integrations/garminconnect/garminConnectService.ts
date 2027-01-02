@@ -23,6 +23,10 @@ import {
   type GarminMfaState,
 } from './garminMfaState.js';
 import {
+  isVerifiedGarminExternalUserId,
+  syntheticGarminExternalUserId,
+} from './garminAccountKey.js';
+import {
   addDays,
   GARMIN_PERSONAL_PROVIDER_TYPE,
   GARMIN_PROVIDER_TYPES,
@@ -357,10 +361,6 @@ export interface GarminLinkSession {
   abortedReason?: GarminLinkStopReason;
 }
 
-function syntheticGarminExternalUserId(userId: string): string {
-  return `garmin_user_${userId}`;
-}
-
 function isPerLinkSyntheticGarminExternalUserId(
   userId: string,
   externalUserId: string | null | undefined
@@ -368,25 +368,6 @@ function isPerLinkSyntheticGarminExternalUserId(
   return (
     typeof externalUserId === 'string' &&
     externalUserId.startsWith(`${syntheticGarminExternalUserId(userId)}_`)
-  );
-}
-
-function isSyntheticGarminExternalUserId(
-  userId: string,
-  externalUserId: string
-): boolean {
-  const prefix = syntheticGarminExternalUserId(userId);
-  return externalUserId === prefix || externalUserId.startsWith(`${prefix}_`);
-}
-
-function isVerifiedGarminExternalUserId(
-  userId: string,
-  externalUserId: string | null | undefined
-): externalUserId is string {
-  return (
-    typeof externalUserId === 'string' &&
-    externalUserId.length > 0 &&
-    !isSyntheticGarminExternalUserId(userId, externalUserId)
   );
 }
 

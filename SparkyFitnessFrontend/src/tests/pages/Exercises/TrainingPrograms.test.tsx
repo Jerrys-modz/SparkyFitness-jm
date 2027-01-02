@@ -41,6 +41,9 @@ jest.mock('@/hooks/Exercises/useRunProgram', () => ({
   useCompleteRunProgramWorkoutMutation: jest.fn(),
 }));
 
+jest.mock('@/hooks/Integrations/useGarminProgramSent', () => ({
+  useGarminProgramSentThrough: () => null,
+}));
 jest.mock('@/hooks/Integrations/useGarminWorkoutPush', () => ({
   useGarminLinked: () => false,
   usePushRunWeekToGarminMutation: () => ({
